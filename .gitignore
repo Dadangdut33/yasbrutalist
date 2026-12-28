@@ -1,0 +1,9 @@
+/config.yaml.bak
+/yasb.log
+/dist/
+/build/
+*.egg-info/
+.pytest_cache/
+__pycache__/
+reference/
+.yasbrutalist-install.json

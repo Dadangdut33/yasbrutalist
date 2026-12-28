@@ -1,0 +1,311 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import Yasb
+import Yasb.Bar
+import Yasb.Common
+import Yasb.Themes
+import "../BrutKit"
+import "../BrutSkin"
+import "../BrutShell"
+
+// Live Windows Privacy Indicator bar widget:
+// Monitors active Microphone, Camera, and Location access via CapabilityAccessManager.
+// Auto-hides cleanly when idle (or shows a calm privacy shield when hideWhenIdle is off),
+// and opens a crisp popup listing active apps with one-click links to Windows Privacy Settings.
+Item {
+    id: root
+
+    required property BarBase bar
+    readonly property Theme theme: bar.theme
+    readonly property Look look: Look {
+        theme: root.theme
+        strongFont.family: "Segoe UI"
+        titleFont.family: "Segoe UI"
+        smallFont.family: "Segoe UI"
+    }
+
+    readonly property QtObject settings: QtObject {
+        property bool hideWhenIdle: true
+        property bool showMic: true
+        property bool showCamera: true
+        property bool showLocation: true
+        property int updateInterval: 2500
+        property int iconSize: root.theme.bar.iconFont.pixelSize
+        property color textColor: root.look.onFill
+    }
+
+    property var micApps: []
+    property var camApps: []
+    property var locApps: []
+    readonly property bool micActive: settings.showMic && micApps.length > 0
+    readonly property bool camActive: settings.showCamera && camApps.length > 0
+    readonly property bool locActive: settings.showLocation && locApps.length > 0
+    readonly property bool anyActive: micActive || camActive || locActive
+    readonly property bool shown: anyActive || !settings.hideWhenIdle || popup.visible
+    readonly property bool popupOpen: popup.visible
+    readonly property string scriptPath: decodeURIComponent(Qt.resolvedUrl("privacy_status.ps1").toString().replace("file:///", ""))
+
+    function applyStatus(raw) {
+        let obj = raw
+        if (typeof obj === "string") {
+            const s = obj.replace(/^\ufeff/, "").trim()
+            if (!s) return
+            try { obj = JSON.parse(s) } catch (_) { return }
+        }
+        if (!obj || typeof obj !== "object") return
+        const norm = arr => {
+            if (!arr) return []
+            if (typeof arr === "string") return arr ? [arr] : []
+            if (Array.isArray(arr)) return arr.filter(Boolean).map(String)
+            return []
+        }
+        micApps = norm(obj.mic)
+        camApps = norm(obj.cam)
+        locApps = norm(obj.loc)
+    }
+
+    function pollStatus() {
+        if (probe.running || Shell.shuttingDown) return
+        probe.command = [
+            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", scriptPath
+        ]
+        if (typeof probe.run === "function") probe.run()
+        else if (typeof probe.start === "function") probe.start()
+    }
+
+    Process {
+        id: probe
+        format: "json"
+        timeout: 4000
+        onFinished: {
+            if (data) root.applyStatus(data)
+            else if (output) root.applyStatus(output)
+        }
+    }
+
+    Timer {
+        interval: Math.max(1000, root.settings.updateInterval)
+        repeat: true
+        running: !Shell.shuttingDown
+        onTriggered: root.pollStatus()
+    }
+
+    function placePopup() {
+        Shell.placePopup(popup, root, bar, "center")
+    }
+
+    function togglePopup() {
+        if (popup.visible) {
+            popup.close()
+            return
+        }
+        pollStatus()
+        placePopup()
+        popup.open()
+        Qt.callLater(() => { if (popup.visible) root.placePopup() })
+    }
+
+    Component.onCompleted: Qt.callLater(pollStatus)
+    Component.onDestruction: popup.hide()
+
+    implicitWidth: shown ? iconGrid.implicitWidth : 0
+    implicitHeight: shown ? iconGrid.implicitHeight : 0
+    visible: shown
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: anyActive
+        ? ("Privacy alert: " + [micActive ? "Microphone" : "", camActive ? "Camera" : "", locActive ? "Location" : ""].filter(Boolean).join(", ") + " in use")
+        : "Privacy indicator · Idle"
+    Accessible.onPressAction: togglePopup()
+    Keys.onReturnPressed: togglePopup()
+    Keys.onSpacePressed: togglePopup()
+
+    GridLayout {
+        id: iconGrid
+        anchors.centerIn: parent
+        columns: root.bar.vertical ? 1 : 4
+        rowSpacing: 4
+        columnSpacing: 6
+
+        // Pulsing live dot when any sensor is actively used
+        Rectangle {
+            objectName: "privacy-live-dot"
+            visible: root.anyActive
+            Layout.alignment: Qt.AlignCenter
+            width: 7; height: 7; radius: 4
+            color: root.settings.textColor
+            SequentialAnimation on opacity {
+                running: root.anyActive && Motion.speed > 0
+                loops: Animation.Infinite
+                NumberAnimation { from: 1.0; to: 0.3; duration: Motion.ms(620) }
+                NumberAnimation { from: 0.3; to: 1.0; duration: Motion.ms(620) }
+            }
+        }
+
+        // Calm shield when idle and hideWhenIdle is off
+        Text {
+            objectName: "privacy-idle-icon"
+            visible: !root.anyActive
+            Layout.alignment: Qt.AlignCenter
+            text: "\ue72e"
+            font.family: root.theme.bar.iconFont.family
+            font.pixelSize: root.settings.iconSize
+            color: root.settings.textColor
+            opacity: 0.78
+        }
+
+        Text {
+            objectName: "privacy-mic-icon"
+            visible: root.micActive
+            Layout.alignment: Qt.AlignCenter
+            text: "\ue720"
+            font.family: root.theme.bar.iconFont.family
+            font.pixelSize: root.settings.iconSize
+            color: root.settings.textColor
+        }
+
+        Text {
+            objectName: "privacy-cam-icon"
+            visible: root.camActive
+            Layout.alignment: Qt.AlignCenter
+            text: "\ue714"
+            font.family: root.theme.bar.iconFont.family
+            font.pixelSize: root.settings.iconSize
+            color: root.settings.textColor
+        }
+
+        Text {
+            objectName: "privacy-loc-icon"
+            visible: root.locActive
+            Layout.alignment: Qt.AlignCenter
+            text: "\ue81d"
+            font.family: root.theme.bar.iconFont.family
+            font.pixelSize: root.settings.iconSize
+            color: root.settings.textColor
+        }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.togglePopup()
+    }
+
+    BackdropPopup {
+        id: popup
+        objectName: "privacy-popup"
+        property bool flushLeft: false
+        property bool flushRight: false
+        property bool flushTop: false
+        property bool flushBottom: false
+        title: "Privacy indicator"
+        anchor: root
+        theme: root.theme
+        backdropItem: card
+        width: 342 + (Skin.popupConnected ? 0 : root.look.shadow)
+        height: card.implicitHeight + (Skin.popupConnected ? 0 : root.look.shadow)
+        onHeightChanged: if (visible) root.placePopup()
+        onVisibleChanged: if (visible) Qt.callLater(() => { if (popup.visible) root.placePopup() })
+
+        Card {
+            id: card
+            width: 342
+            look: root.look
+            attachEdge: root.bar.edge
+            flushLeft: popup.flushLeft
+            flushRight: popup.flushRight
+            flushTop: popup.flushTop
+            flushBottom: popup.flushBottom
+            spacing: 12
+
+            Item {
+                width: parent.width; height: 32
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter; spacing: 8
+                    Text { text: "Privacy"; font: root.look.titleFont; color: root.look.text; anchors.verticalCenter: parent.verticalCenter }
+                    Tag {
+                        anchors.verticalCenter: parent.verticalCenter
+                        look: root.look
+                        fill: root.anyActive ? root.look.coral : root.look.green
+                        label: root.anyActive ? "Active" : "All clear"
+                    }
+                }
+                Raised {
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    look: root.look; width: 32; height: 28; glyph: "\ue72c"
+                    Accessible.name: "Refresh privacy sensors"
+                    onClicked: root.pollStatus()
+                }
+            }
+
+            Repeater {
+                model: [
+                    { id: "mic", title: "Microphone", glyph: "\ue720", tone: root.look.coral, apps: root.micApps, uri: "ms-settings:privacy-microphone", enabled: root.settings.showMic },
+                    { id: "cam", title: "Camera", glyph: "\ue714", tone: root.look.orange, apps: root.camApps, uri: "ms-settings:privacy-webcam", enabled: root.settings.showCamera },
+                    { id: "loc", title: "Location", glyph: "\ue81d", tone: root.look.sky, apps: root.locApps, uri: "ms-settings:privacy-location", enabled: root.settings.showLocation }
+                ]
+                delegate: Rectangle {
+                    id: sCard
+                    required property var modelData
+                    readonly property bool live: modelData.apps.length > 0
+                    visible: modelData.enabled
+                    width: parent.width
+                    height: sCol.implicitHeight + 18
+                    radius: 10
+                    color: live ? Qt.alpha(modelData.tone, Skin.isDark ? 0.24 : 0.20) : root.look.inset
+                    border.width: 2; border.color: root.look.ink
+
+                    Column {
+                        id: sCol
+                        x: 12; y: 9; width: parent.width - 24; spacing: 6
+
+                        Item {
+                            width: parent.width; height: 26
+                            Row {
+                                anchors.verticalCenter: parent.verticalCenter; spacing: 8
+                                Rectangle {
+                                    width: 24; height: 24; radius: 6
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: sCard.live ? sCard.modelData.tone : root.look.face
+                                    border.width: 1.5; border.color: root.look.ink
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: sCard.modelData.glyph
+                                        font.family: root.look.iconFont.family; font.pixelSize: 12
+                                        color: sCard.live ? root.look.onFill : root.look.text
+                                    }
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: sCard.modelData.title
+                                    font: root.look.strongFont; color: root.look.text
+                                }
+                            }
+                            Raised {
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                look: root.look; height: 24
+                                label: "Settings"
+                                fill: root.look.paper
+                                onClicked: { popup.close(); Qt.openUrlExternally(sCard.modelData.uri) }
+                            }
+                        }
+
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.WordWrap
+                            textFormat: Text.PlainText
+                            text: sCard.live
+                                ? ("In use by: " + sCard.modelData.apps.join(", "))
+                                : "No apps currently using " + sCard.modelData.title.toLowerCase() + "."
+                            font: root.look.smallFont
+                            color: sCard.live ? root.look.text : root.look.secondary
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

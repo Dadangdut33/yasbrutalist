@@ -1,0 +1,425 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls.Basic
+import Yasb
+import "../BrutKit"
+import "../BrutSkin"
+import "Model.js" as Model
+
+// Neo-brutalist visual Wallpaper Chooser overlay. Opened by the WallpaperChooser bar widget,
+// global hotkey, hotzone, or bar right-click menu.
+Window {
+    id: picker
+
+    required property var theme
+    property var display: Qt.application.screens[0]
+    property string targetScreen: "all" // "all" or exact screen name
+    property string query: ""
+    property int selectedIndex: 0
+    property bool opening: false
+    property real reveal: 0
+
+    readonly property Look kit: Look {
+        theme: picker.theme
+        strongFont.family: "Segoe UI"
+        titleFont.family: "Segoe UI"
+        smallFont.family: "Segoe UI"
+    }
+    readonly property var activeProfile: targetScreen === "all"
+        ? Model.wallpaperSettings(Shell.state).shared
+        : Model.monitorWallpaper(Shell.state, targetScreen)
+    readonly property var rawImages: lib.images ?? []
+    readonly property var filteredImages: {
+        const q = query.trim().toLowerCase()
+        const out = []
+        for (let i = 0; i < rawImages.length; ++i) {
+            const img = rawImages[i]
+            const name = String(img.name || img.path || "")
+            if (!q || name.toLowerCase().includes(q)) out.push(img)
+        }
+        return out
+    }
+    readonly property var pickedItem: filteredImages[Math.max(0, Math.min(selectedIndex, filteredImages.length - 1))] ?? null
+    readonly property var screenTargets: {
+        const list = [{ id: "all", label: "All displays" }]
+        const scrs = Qt.application.screens
+        for (let i = 0; i < scrs.length; ++i) {
+            const name = scrs[i].name
+            list.push({ id: name || ("display-" + i), label: name ? ((i + 1) + " · " + name) : ("Display " + (i + 1)) })
+        }
+        return list
+    }
+
+    readonly property bool connected: Skin.popupConnected
+    readonly property int shadowSize: connected ? 0 : kit.shadow
+    readonly property var insets: Model.safeInsets(Shell.state, display?.name ?? "", Qt.application.screens[0]?.name ?? "")
+    readonly property string anchorEdge: {
+        if (insets.top > 0) return "top"
+        if (insets.bottom > 0) return "bottom"
+        if (insets.left > 0) return "left"
+        if (insets.right > 0) return "right"
+        return "top"
+    }
+
+    title: "Wallpaper chooser"
+    objectName: "wallpaper-picker-overlay"
+    screen: display ?? Qt.application.screens[0]
+    transientParent: null
+    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
+    color: "transparent"
+    width: Math.min(900, Math.max(640, (display?.width ?? 1280) - 80)) + shadowSize
+    height: Math.min(580, Math.max(420, (display?.height ?? 720) - 100)) + shadowSize
+    visible: false
+
+    WallpaperLibrary {
+        id: lib
+        folders: picker.activeProfile.folder ? [picker.activeProfile.folder] : []
+        transition: ""
+        transitionDuration: picker.activeProfile.duration ?? 800
+    }
+
+    function place() {
+        const scr = display
+        if (!scr) return
+        if (connected) {
+            if (anchorEdge === "top") {
+                x = scr.virtualX + Math.round((scr.width - width) / 2)
+                y = scr.virtualY + insets.top
+            } else if (anchorEdge === "bottom") {
+                x = scr.virtualX + Math.round((scr.width - width) / 2)
+                y = scr.virtualY + scr.height - height - insets.bottom
+            } else if (anchorEdge === "left") {
+                x = scr.virtualX + insets.left
+                y = scr.virtualY + Math.round((scr.height - height) / 2)
+            } else {
+                x = scr.virtualX + scr.width - width - insets.right
+                y = scr.virtualY + Math.round((scr.height - height) / 2)
+            }
+            return
+        }
+        x = scr.virtualX + Math.round((scr.width - width) / 2)
+        y = scr.virtualY + Math.round((scr.height - height) / 2)
+    }
+
+    function openPicker(screenName) {
+        const scrs = Qt.application.screens
+        let idx = screenName ? scrs.findIndex(s => s.name === screenName) : -1
+        if (idx < 0) idx = 0
+        display = scrs[idx] ?? scrs[0]
+        targetScreen = display?.name || ("display-" + idx)
+        place()
+        query = ""
+        selectedIndex = 0
+        opening = true
+        lib.refresh()
+        show()
+        raise()
+        requestActivate()
+        revealAnim.restart()
+        openGuard.restart()
+        keyScope.forceActiveFocus()
+    }
+
+    function closePicker() {
+        hide()
+        reveal = 0
+    }
+
+    function applySelected(item) {
+        const chosen = item ?? pickedItem
+        if (!chosen || !chosen.path) return
+        const tr = Model.pickTransition(activeProfile)
+        const dur = activeProfile.duration ?? 800
+        if (targetScreen === "all" || Qt.application.screens.length <= 1) {
+            Shell.wallpapers.applyToScreens(lib, chosen.path, [], dur, tr)
+        } else {
+            const idx = Shell.wallpapers.screens.findIndex((s, i) => (s.name || ("display-" + i)) === targetScreen)
+            Shell.wallpapers.applyToScreens(lib, chosen.path, idx >= 0 ? [idx] : [0], dur, tr)
+        }
+        closePicker()
+    }
+
+    function moveSelection(delta) {
+        if (!filteredImages.length) return
+        selectedIndex = Math.max(0, Math.min(filteredImages.length - 1, selectedIndex + delta))
+        grid.positionViewAtIndex(selectedIndex, GridView.Contain)
+    }
+
+    onActiveChanged: {
+        if (!active && visible && !opening) {
+            Qt.callLater(() => {
+                if (picker.visible && !picker.active && !picker.opening) picker.closePicker()
+            })
+        }
+    }
+
+    Timer { id: openGuard; interval: 200; onTriggered: picker.opening = false }
+    NumberAnimation {
+        id: revealAnim
+        target: picker; property: "reveal"
+        from: 0; to: 1; duration: Motion.ms(150); easing.type: Easing.OutCubic
+    }
+
+    Item {
+        id: keyScope
+        anchors.fill: parent
+        focus: true
+        opacity: picker.reveal
+        Keys.onEscapePressed: picker.closePicker()
+        Keys.onLeftPressed: picker.moveSelection(-1)
+        Keys.onRightPressed: picker.moveSelection(1)
+        Keys.onUpPressed: picker.moveSelection(-Math.max(1, Math.floor(grid.width / grid.cellWidth)))
+        Keys.onDownPressed: picker.moveSelection(Math.max(1, Math.floor(grid.width / grid.cellWidth)))
+        Keys.onReturnPressed: picker.applySelected(picker.pickedItem)
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Slash) { searchField.forceActiveFocus(); event.accepted = true }
+        }
+
+        // Offset shadow (floating mode only)
+        Rectangle {
+            visible: !picker.connected
+            x: picker.kit.shadow; y: picker.kit.shadow
+            width: picker.width - picker.shadowSize
+            height: picker.height - picker.shadowSize
+            radius: 16
+            color: picker.kit.slab
+            border.width: 2; border.color: picker.kit.ink
+        }
+
+        // Main card (attaches flush to bar/frame edge when Skin.popupConnected)
+        Rectangle {
+            width: picker.width - picker.shadowSize
+            height: picker.height - picker.shadowSize
+            topLeftRadius: picker.connected && (picker.anchorEdge === "top" || picker.anchorEdge === "left") ? 0 : 16
+            topRightRadius: picker.connected && (picker.anchorEdge === "top" || picker.anchorEdge === "right") ? 0 : 16
+            bottomLeftRadius: picker.connected && (picker.anchorEdge === "bottom" || picker.anchorEdge === "left") ? 0 : 16
+            bottomRightRadius: picker.connected && (picker.anchorEdge === "bottom" || picker.anchorEdge === "right") ? 0 : 16
+            color: Qt.alpha(picker.kit.paper, Skin.popupOpacity)
+            border.width: 3; border.color: picker.kit.ink
+
+            Column {
+                anchors { fill: parent; margins: 18 }
+                spacing: 12
+
+                // Title bar
+                Item {
+                    width: parent.width; height: 34
+                    Row {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 10
+                        Rectangle {
+                            width: 30; height: 30; radius: 8
+                            color: picker.kit.teal; border.width: 2; border.color: picker.kit.ink
+                            Text {
+                                anchors.centerIn: parent
+                                text: "\ue91b"; font.family: picker.kit.iconFont.family; font.pixelSize: 16
+                                color: picker.kit.onFill
+                            }
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Wallpaper chooser"
+                            font: picker.kit.titleFont; color: picker.kit.text
+                        }
+                        Tag {
+                            anchors.verticalCenter: parent.verticalCenter
+                            look: picker.kit; fill: picker.kit.yellow
+                            label: picker.filteredImages.length + " images"
+                        }
+                    }
+                    Row {
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        spacing: 8
+                        Raised {
+                            objectName: "wp-picker-random"
+                            look: picker.kit; height: 30
+                            glyph: "\ue8b1"; label: "Random"
+                            fill: picker.kit.accent
+                            onClicked: {
+                                if (picker.targetScreen === "all") Shell.wallpapers.nextShared()
+                                else Shell.wallpapers.nextForMonitor(picker.targetScreen)
+                                picker.closePicker()
+                            }
+                        }
+                        Raised {
+                            look: picker.kit; width: 32; height: 30; glyph: "\ue72c"
+                            Accessible.name: "Refresh wallpapers"
+                            onClicked: lib.refresh()
+                        }
+                        Raised {
+                            objectName: "wp-picker-close"
+                            look: picker.kit; width: 32; height: 30; glyph: "\ue711"
+                            Accessible.name: "Close wallpaper chooser"
+                            onClicked: picker.closePicker()
+                        }
+                    }
+                }
+
+                // Search + Target monitor row
+                Row {
+                    width: parent.width; spacing: 10
+                    BrutField {
+                        id: searchField
+                        objectName: "wp-picker-search"
+                        look: picker.kit
+                        width: 250
+                        placeholderText: "Filter wallpapers (/)…"
+                        Accessible.name: "Filter wallpapers"
+                        text: picker.query
+                        onTextEdited: { picker.query = text; picker.selectedIndex = 0 }
+                        Keys.onEscapePressed: picker.closePicker()
+                        Keys.onReturnPressed: picker.applySelected(picker.pickedItem)
+                    }
+                    Flow {
+                        width: parent.width - 260
+                        spacing: 6
+                        Repeater {
+                            model: picker.screenTargets
+                            delegate: Raised {
+                                required property var modelData
+                                objectName: "wp-picker-target-" + modelData.id
+                                look: picker.kit; height: 32
+                                label: modelData.label
+                                fill: picker.targetScreen === modelData.id ? picker.kit.yellow : picker.kit.face
+                                onClicked: { picker.targetScreen = modelData.id; picker.selectedIndex = 0 }
+                            }
+                        }
+                    }
+                }
+
+                // Thumbnail GridView
+                Rectangle {
+                    width: parent.width
+                    height: parent.height - 144
+                    radius: 12
+                    color: picker.kit.inset
+                    border.width: 2; border.color: picker.kit.ink
+
+                    GridView {
+                        id: grid
+                        objectName: "wp-picker-grid"
+                        anchors { fill: parent; margins: 10 }
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        cellWidth: Math.max(180, Math.floor(width / Math.max(2, Math.floor(width / 200))))
+                        cellHeight: 146
+                        model: picker.filteredImages
+                        ScrollBar.vertical: BrutScrollBar { look: picker.kit }
+                        SmoothWheel { flickable: grid; step: 146 }
+
+                        delegate: Item {
+                            id: cell
+                            required property var modelData
+                            required property int index
+                            readonly property bool selected: picker.selectedIndex === index
+                            width: grid.cellWidth
+                            height: grid.cellHeight
+
+                            Rectangle {
+                                anchors { fill: parent; margins: 6 }
+                                radius: 10
+                                color: cell.selected ? picker.kit.yellow : picker.kit.face
+                                border.width: cell.selected ? 3 : 2
+                                border.color: picker.kit.ink
+                                clip: true
+
+                                Image {
+                                    x: 4; y: 4
+                                    width: parent.width - 8
+                                    height: parent.height - 32
+                                    asynchronous: true
+                                    cache: true
+                                    fillMode: Image.PreserveAspectCrop
+                                    sourceSize: Qt.size(320, 180)
+                                    source: cell.modelData.path ? "file:///" + String(cell.modelData.path).replace(/\\/g, "/") : ""
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        visible: parent.status !== Image.Ready
+                                        color: picker.kit.inset
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "\ue91b"; font.family: picker.kit.iconFont.family; font.pixelSize: 22
+                                            color: picker.kit.secondary
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    anchors { bottom: parent.bottom; bottomMargin: 6; left: parent.left; leftMargin: 8; right: parent.right; rightMargin: 8 }
+                                    elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                    text: cell.modelData.name || String(cell.modelData.path || "").replace(/\\/g, "/").split("/").pop()
+                                    font: picker.kit.smallFont
+                                    color: cell.selected ? picker.kit.onFill : picker.kit.text
+                                }
+
+                                MouseArea {
+                                    objectName: "wp-card-" + cell.index
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (picker.selectedIndex === cell.index) picker.applySelected(cell.modelData)
+                                        else picker.selectedIndex = cell.index
+                                    }
+                                    onDoubleClicked: picker.applySelected(cell.modelData)
+                                }
+                            }
+                        }
+                    }
+
+                    Column {
+                        visible: picker.filteredImages.length === 0
+                        anchors.centerIn: parent
+                        spacing: 10
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: picker.rawImages.length === 0
+                                ? ("No wallpapers found in " + (picker.activeProfile.folder || "Pictures"))
+                                : "No wallpapers match your filter."
+                            font: picker.kit.strongFont; color: picker.kit.secondary
+                        }
+                        Raised {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            look: picker.kit; label: "Open Wallpaper settings"; fill: picker.kit.accent
+                            onClicked: {
+                                picker.closePicker()
+                                Shell.openSettingsPage(7)
+                            }
+                        }
+                    }
+                }
+
+                // Bottom action bar
+                Item {
+                    width: parent.width; height: 34
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - 230
+                        elide: Text.ElideRight
+                        text: picker.pickedItem
+                            ? ((picker.pickedItem.name || picker.pickedItem.path) + "   ·   Arrows to browse, Enter or click twice to apply")
+                            : "Select a wallpaper to apply"
+                        font: picker.kit.smallFont; color: picker.kit.secondary
+                    }
+                    Row {
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        spacing: 8
+                        Raised {
+                            look: picker.kit; height: 32; label: "Settings"
+                            onClicked: { picker.closePicker(); Shell.openSettingsPage(7) }
+                        }
+                        Raised {
+                            objectName: "wp-picker-apply"
+                            look: picker.kit; height: 32; label: "Apply wallpaper"
+                            fill: picker.kit.green
+                            enabled: !!picker.pickedItem
+                            onClicked: picker.applySelected(picker.pickedItem)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

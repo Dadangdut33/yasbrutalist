@@ -1,0 +1,657 @@
+const fs = require("node:fs")
+const vm = require("node:vm")
+const assert = require("node:assert/strict")
+const m = vm.createContext({})
+vm.runInContext(fs.readFileSync("widgets/BrutShell/Model.js", "utf8"), m)
+const state = m.defaults()
+const yaml = m.render(state)
+if (process.argv.includes("--defaults")) fs.writeFileSync("config.yaml", yaml)
+assert.equal(fs.readFileSync("config.yaml","utf8").replaceAll("\r\n","\n"), yaml)
+assert.deepEqual(m.parse(yaml.replaceAll("\n","\r\n")), state)
+assert.equal(m.parse(yaml + "# external change"), null)
+assert.equal(m.parse("garbage"), null)
+assert.equal(m.normalize("\ufeff" + yaml.replaceAll("\n", "\r\n")), m.normalize(yaml))
+const layout = m.defaults()
+layout.bars[0].edge = "left"
+layout.dock.enabled = true
+layout.dock.edge = "right"
+for (const style of m.styles) {
+    layout.bars[0].style = style
+    const restored = m.parse(m.render(layout))
+    assert.deepEqual(restored, layout)
+    assert.equal(m.surfaces(restored).length, style === "frame" ? 4 : 2)
+}
+layout.dock.enabled = false
+layout.bars[0].screen = "Unplugged"
+assert.ok(m.validate(layout, ["Primary"]))
+assert.ok(!m.surfaces(layout).some(b => b.id === "dock"))
+m.addBar(state)
+const [a,b] = state.bars
+a.settings.BrutClock = {format:"HH:mm:ss"}
+assert.equal(b.settings.BrutClock, undefined)
+m.move(b,"center",0,"left",0)
+assert.equal(b.left[0],"BrutClock")
+assert.equal(b.center.length,0)
+b.style = "frame"
+assert.equal(m.surfaces(state).length,4)
+state.dock.enabled = true
+assert.equal(m.validate(state), "")
+assert.equal(m.surfaces(state).length,4)
+const legacy = m.render(state, true)
+assert.match(legacy, /length: auto/)
+assert.equal(m.render(m.parse(legacy), true), legacy)
+assert.match(m.render(state), /length: "100%"/)
+b.frameColor = "#8040ff"
+b.frameRadius = 3
+b.title = "Main controls"
+b.autoHide = "maximized"
+assert.equal(m.title(b), b.title)
+assert.equal(m.surfaces(state).find(s => s.id === "dock").frame.color, b.frameColor)
+assert.match(m.render(state), /bar-1:\n[^]*?reserve_space: false[^]*?auto_hide: maximized/)
+assert.equal(m.parse(m.render(state)).bars[1].id, "bar-1")
+a.title = b.title.toUpperCase()
+assert.ok(m.validate(state))
+delete a.title
+b.left.push("Performance")
+b.settings.Performance = {cpu:false, memory:false}
+assert.ok(m.validate(state))
+b.settings.Performance.gpu = true
+assert.equal(m.validate(state), "")
+const release = vm.createContext({})
+vm.runInContext(fs.readFileSync("widgets/BrutShell/Release.js","utf8"), release)
+assert.equal(release.compare("v1.10.0", "1.9.9"), 1)
+assert.equal(release.compare("1.0.0", "1.0.1"), -1)
+assert.equal(release.compare("v1.0.0-beta", "1.0.0"), null)
+const version = JSON.parse(fs.readFileSync("manifest.json","utf8")).shellVersion
+assert.equal(release.compare("v"+version, version), 0)
+state.desktop.push(m.newTile("Note"))
+state.desktop[0].text = "Hello\nworld # : 🙂"
+assert.equal(m.render(m.parse(m.render(state))), m.render(state))
+b.edge = a.edge
+assert.ok(m.validate(state))
+b.screen = "primary"
+a.screen = "Secondary"
+state.dock.enabled = false
+assert.equal(m.validate(state, ["Main", "Secondary"]), "")
+a.screen = "Main"
+assert.ok(m.validate(state, ["Main", "Secondary"]))
+const card = m.newTile("Note")
+m.editTile(card, 2000, -10, 200, 1920, 1080)
+assert.equal(card.size, 150)
+assert.equal(card.x, 1506)
+assert.equal(card.y, 0)
+const custom = m.defaults()
+custom.bars[0].center.push("SpeakerWave","ControlCenter")
+custom.bars[0].paint = {SpeakerWave:{foreground:"#123456",background:"pink"}}
+custom.quickTiles = ["Wi-Fi", "Screenshot"]
+const modern = m.parse(m.render(custom))
+assert.equal(modern.bars[0].paint.Visualizer.foreground, "#123456")
+assert.equal(m.validate(modern), "")
+assert.equal(version, "1.0")
+assert.equal(release.compare("v1.0.0", version), 0)
+assert.equal(release.compare("v1.0.1", version), 1)
+assert.equal(m.label("BrutClock"), "Clock")
+assert.equal(m.label("Visualizer"), "Audio visualizer")
+assert.equal(m.speed("Off"), 0)
+modern.animation = "Slow"
+modern.tileSizes = {"Wi-Fi": "Wide", Screenshot: "Compact"}
+assert.equal(m.tileSpan(modern, "Wi-Fi"), 4)
+assert.equal(m.tileSpan(modern, "Screenshot"), 1)
+const main = modern.bars[0]
+m.combine(main, "Media", "Visualizer")
+m.combine(main, "Media", "Volume")
+assert.equal(main.center.slice(0,3).join(","), "Media,Visualizer,Volume")
+assert.equal(m.validate(modern), "")
+assert.equal(m.render(m.parse(m.render(modern))), m.render(modern))
+m.move(main,"center",1,"center",0)
+assert.equal(m.groupOf(main,"Visualizer")[0], "Visualizer")
+assert.equal(m.validate(modern), "")
+m.move(main,"center",0,"right",0)
+assert.equal(m.groupOf(main, "Visualizer"), undefined)
+assert.equal(m.validate(modern), "")
+assert.equal(m.parse(m.render(state,"inset")).bars[1].style,"frame")
+assert.match(m.render(state), /bar-1:\n[^]*?thickness: 48\n/)
+
+assert.equal(m.tileOrder(m.parse(m.render(custom))).join(","),"Wi-Fi,Screenshot")
+const compact = m.defaults()
+const thin = compact.bars[0]
+thin.thickness = 24
+thin.frameRadius = 48
+thin.settings.BrutClock = {format:"HH.mm.ss",dateFormat:"dd MMM yyyy"}
+compact.desktop.push(m.newTile("Clock"),m.newTile("Date"))
+compact.desktop[1].dateFormat = "yyyy-MM-dd"
+assert.equal(m.desktopFormat(compact.desktop[1]),"yyyy-MM-dd")
+for (const style of m.styles) for (const edge of m.edges) {
+    thin.style = style
+    thin.edge = edge
+    assert.equal(m.validate(compact), "")
+    assert.deepEqual(m.parse(m.render(compact)), m.copy(compact))
+    if (style === "frame") {
+        const all = m.surfaces(compact)
+        assert.equal(all.length,4)
+        assert.equal(all[0].frame.start.radius,48)
+        assert.equal(all[0].frame.end.width,8)
+        assert.equal(all.filter(b => Object.values(b.trim).includes(24)).length,2)
+    }
+}
+thin.thickness = 23
+assert.match(m.validate(compact),/24/)
+thin.thickness = 24
+const moved = m.copy(compact)
+moved.desktop[0].x = 420
+moved.bars[0].thickness = 28
+const pending = {...compact.desktop[0],format:"hh:mm:ss AP"}
+assert.equal(m.mergeWidget(compact,moved,0,pending),"")
+assert.equal(moved.desktop[0].format,pending.format)
+assert.equal(moved.desktop[0].x,420)
+assert.equal(moved.bars[0].thickness,28)
+assert.match(m.mergeWidget(compact,moved,0,{...pending,format:"h:mm"}),/format changed/)
+const pair = m.defaults()
+pair.bars[0].edge = "left"
+pair.bars[0].thickness = 44
+m.addBar(pair)
+const [left,top] = pair.bars
+assert.equal(top.edge,"top")
+const oldConfig = m.render(pair,"unordered")
+assert.equal(m.render(m.parse(oldConfig)),m.render(pair))
+assert.match(m.render(pair),/bar-1:\n[^]*?left: 56\n/)
+assert.equal(m.surfaces(pair)[1].trim.left,50)
+m.moveBar(pair,1,-1)
+assert.equal(m.surfaces(pair)[1].trim.top,54)
+assert.equal(m.surfaces(pair)[0].trim.left,0)
+top.screen = "Office"
+assert.equal(m.surfaces(pair)[1].trim.top,0)
+assert.equal(m.extraTrim(m.surfaces(pair),left,"top","Office","Office"),54)
+assert.equal(m.extraTrim(m.surfaces(pair),left,"top","Other","Office"),0)
+top.screen = "**"
+top.frameColor = "pink"
+top.frameRadius = 38
+m.setBarStyle(pair,top,"frame")
+m.setBarStyle(pair,left,"frame")
+left.frameColor = "green"
+const joined = m.surfaces(pair)
+assert.equal(joined.length,4)
+assert.ok(joined.every(b=>b.frame.color==="pink" && b.frame.radius===38))
+assert.equal(joined[1].trim.top,48)
+assert.equal(joined[1].frame.start.width,0)
+assert.equal(joined[0].frame.start.width,44)
+top.joinFrame = false
+assert.equal(m.surfaces(pair)[1].frame.color,"green")
+m.moveBar(pair,1,-1)
+assert.equal(left.joinFrame,false)
+m.setBarStyle(pair,left,"island")
+assert.equal(m.surfaces(pair)[0].style,"island")
+assert.equal(m.surfaces(pair)[1].trim.left,58)
+assert.equal(m.extraTrim(m.surfaces(pair),m.surfaces(pair)[1],"left"),0)
+assert.equal(m.surfaces(pair)[1].frame.start.width,-50)
+assert.equal(m.render(m.parse(m.render(pair))),m.render(pair))
+
+// Bar spacing and orientation-aware 4-side padding
+const spaced = m.defaults()
+const sb = spaced.bars[0]
+sb.widgetGap = 14
+sb.padStart = 20
+sb.padEnd = 12
+sb.padOuter = 4
+sb.padInner = 10
+assert.equal(m.validate(spaced), "")
+assert.deepEqual(m.parse(m.render(spaced)), m.copy(spaced))
+assert.equal(m.edgePaddingRows("top").map(r => r.key).join(","), "padOuter,padInner,padStart,padEnd")
+assert.equal(m.edgePaddingRows("bottom").map(r => r.key).join(","), "padInner,padOuter,padStart,padEnd")
+assert.equal(m.edgePaddingRows("left").map(r => r.key).join(","), "padStart,padEnd,padOuter,padInner")
+assert.equal(m.edgePaddingRows("right").map(r => r.key).join(","), "padStart,padEnd,padInner,padOuter")
+sb.widgetGap = 99
+assert.match(m.validate(spaced), /Widget spacing/)
+sb.widgetGap = 14
+sb.padStart = -1
+assert.match(m.validate(spaced), /end padding/)
+sb.padStart = 20
+sb.padOuter = 30
+assert.match(m.validate(spaced), /side padding/)
+sb.padOuter = 4
+
+// Desktop grid snapping, scaling validation, auto-show, safe insets, and click-through tiles
+spaced.desktopGrid = { enabled: true, size: 48 }
+assert.equal(m.validate(spaced), "")
+assert.deepEqual(JSON.parse(JSON.stringify(m.gridSettings(spaced))), { enabled: true, size: 48, autoShow: true })
+spaced.desktopGrid.autoShow = false
+assert.equal(m.gridSettings(spaced).autoShow, false)
+assert.equal(m.stepGridSize(32, 1), 48)
+assert.equal(m.stepGridSize(32, -1), 24)
+assert.equal(m.stepGridSize(4, -1), 1)
+assert.equal(m.stepGridSize(1, -1), 1)
+assert.equal(m.stepGridSize(160, 1), 160)
+const insetDemo = m.defaults()
+insetDemo.bars[0].edge = "top"
+insetDemo.bars[0].thickness = 44
+insetDemo.bars[0].style = "frame"
+m.addBar(insetDemo)
+insetDemo.bars[1].edge = "left"
+insetDemo.bars[1].thickness = 48
+insetDemo.bars[1].style = "frame"
+const safe = m.safeInsets(insetDemo, "Primary", "Primary")
+assert.equal(safe.top, 44)
+assert.equal(safe.left, 48)
+assert.equal(safe.right, 8)
+assert.equal(safe.bottom, 8)
+const snappedTile = m.newTile("Clock")
+snappedTile.clickThrough = true
+m.editTile(snappedTile, 107, 139, 100, 1920, 1080, spaced.desktopGrid)
+assert.equal(snappedTile.x, 96)
+assert.equal(snappedTile.y, 144)
+const weatherTile = m.newTile("Weather")
+assert.equal(weatherTile.kind, "Weather")
+assert.equal(weatherTile.units, "metric")
+assert.equal(m.tileBaseHeight("Weather"), 156)
+spaced.desktop.push(snappedTile, weatherTile)
+assert.deepEqual(m.parse(m.render(spaced)), m.copy(spaced))
+spaced.desktopGrid.size = 1
+assert.equal(m.validate(spaced), "")
+spaced.desktopGrid.size = 0
+assert.match(m.validate(spaced), /grid size/)
+spaced.desktopGrid.size = 48
+
+// Audio visualizer hiding options and widget metadata helpers
+assert.equal(m.options.Visualizer.hideIdle.join(","), "true,false")
+assert.equal(m.options.Visualizer.hideNoMedia.join(","), "false,true")
+assert.equal(m.optionLabel("hideIdle"), "Hide when nothing is playing")
+assert.equal(m.formatOptionValue("idleAfter", 2000), "2 s")
+assert.equal(m.meta("Visualizer").icon, "\ue995")
+
+// Expanded color presets, bar outline color, new widgets (Clipboard, Notes, Tasks), multi-GPU, Matugen & Wallpapers
+assert.equal(m.colors.length, 16)
+assert.ok(m.colors.includes("teal") && m.colors.includes("sky") && m.colors.includes("ink") && m.colors.includes("orange"))
+const rich = m.defaults()
+rich.bars[0].borderColor = "#ff00aa"
+rich.bars[0].frameColor = "teal"
+rich.bars[0].right.push("Clipboard", "Notes", "Tasks", "Weather")
+rich.bars[0].center.push("Performance")
+rich.bars[0].settings.Performance = { cpu: true, memory: true, gpu: true, vram: true, gpus: [0, 1] }
+rich.bars[0].settings.Weather = { units: "imperial", showCondition: true, hours: 6 }
+assert.equal(m.selectedGpus(rich.bars[0].settings.Performance).join(","), "0,1")
+assert.equal(m.label("Weather"), "Weather")
+assert.equal(m.meta("Weather").icon, "\ue753")
+rich.matugen = { enabled: true, mode: "dark", scheme: "scheme-vibrant", monitor: "MSI G27C4X", autoSwitch: true }
+assert.equal(m.matugenSettings(rich).monitor, "MSI G27C4X")
+rich.wallpaper = {
+    shared: {
+        enabled: true, folder: "C:\\Wallpapers", interval: 30, transition: "random",
+        randomPool: ["circle", "diamond"], duration: 900,
+        differentImagePerMonitor: true, differentTransitionPerMonitor: true
+    },
+    monitors: {
+        "MSI G27C4X": { custom: true, enabled: true, folder: "D:\\Vertical", interval: 5, transition: "sweep", randomPool: ["sweep"], duration: 600 },
+        "ASUS VG249": { custom: false, enabled: true, folder: "", interval: 15, transition: "random", randomPool: ["circle"], duration: 800 }
+    }
+}
+assert.equal(m.validate(rich), "")
+assert.deepEqual(m.parse(m.render(rich)), m.copy(rich))
+assert.equal(m.wallpaperSettings(rich).shared.differentImagePerMonitor, true)
+assert.equal(m.wallpaperSettings(rich).shared.differentTransitionPerMonitor, true)
+assert.equal(m.monitorWallpaper(rich, "MSI G27C4X").interval, 5)
+assert.equal(m.monitorWallpaper(rich, "ASUS VG249").interval, 30)
+// Auto frame color stays undefined when inheriting from frame leader and resolves to theme frame/paper
+const autoFrame = m.defaults()
+m.setBarStyle(autoFrame, autoFrame.bars[0], "frame")
+m.addBar(autoFrame)
+m.setBarStyle(autoFrame, autoFrame.bars[1], "frame")
+assert.equal(autoFrame.bars[0].frameColor, undefined)
+assert.equal(autoFrame.bars[1].frameColor, undefined)
+assert.equal(m.surfaces(autoFrame)[0].frame.color, "frame")
+assert.equal(m.resolvedColor({ paper: "#111111", frame: "#050505", slab: "#ff00aa" }, "frame", "frame"), "#050505")
+assert.equal(m.resolvedColor({ paper: "#111111", slab: "#ff00aa" }, "frame", "frame"), "#111111")
+assert.ok(["circle", "diamond"].includes(m.pickTransition(rich.wallpaper.shared, 0.1)))
+assert.equal(m.pickTransition(rich.wallpaper.shared, 0.9), "diamond")
+assert.equal(m.pickTransition(m.monitorWallpaper(rich, "MSI G27C4X")), "sweep")
+rich.bars[0].settings.Performance.gpus = [9]
+assert.match(m.validate(rich), /GPU indices/)
+rich.bars[0].settings.Performance.gpus = [0, 1]
+rich.wallpaper.shared.randomPool = []
+assert.match(m.validate(rich), /random pool/)
+rich.wallpaper.shared.randomPool = ["circle"]
+rich.matugen.mode = "neon"
+assert.match(m.validate(rich), /Matugen mode/)
+rich.matugen.mode = "dark"
+
+// WallpaperChooser widget, Surface backdrop/opacity, Connected popups, Hotzones, and disabled-by-default Global Hotkeys
+assert.equal(m.label("WallpaperChooser"), "Wallpaper chooser")
+assert.equal(m.meta("WallpaperChooser").icon, "\ue91b")
+assert.equal(m.hotkeySettings(m.defaults()).enabled, false)
+assert.equal(m.popupStyle(m.defaults()), "floating")
+rich.bars[0].right.push("WallpaperChooser")
+rich.popupStyle = "connected"
+rich.backdrop = { mode: "acrylic", blur: true, barOpacity: 76, popupOpacity: 84, settingsOpacity: 88 }
+rich.hotzones = { enabled: true, zones: m.defaultHotzoneList() }
+assert.equal(m.hotzoneSettings(rich).zones.length, 0)
+const extraHz0 = m.newHotzone(rich.hotzones.zones, "dashboard", "top", "center")
+rich.hotzones.zones.push(extraHz0)
+rich.hotkeys = {
+    enabled: true,
+    items: {
+        wallpapers: { enabled: true, keys: "Alt+Shift+W" },
+        volume: { enabled: true, keys: "Alt+Shift+V" },
+        notes: { enabled: false, keys: "Alt+Shift+N" }
+    }
+}
+assert.equal(m.validate(rich), "")
+assert.match(m.render(rich), /backdrop: true/)
+assert.deepEqual(m.parse(m.render(rich)), m.copy(rich))
+assert.equal(m.popupStyle(rich), "connected")
+assert.equal(m.backdropSettings(rich).mode, "acrylic")
+assert.equal(m.backdropSettings(m.defaults()).mode, "none")
+assert.equal(m.hotzoneSettings(rich).zones.length, 1)
+assert.equal(m.hotkeySettings(rich).enabled, true)
+assert.equal(m.hotkeySettings(rich).items.wallpapers.keys, "Alt+Shift+W")
+assert.equal(m.hotkeySettings(rich).items.notes.enabled, false)
+// Legacy flat hotkeys upgrade cleanly with enabled=false by default
+assert.equal(m.hotkeySettings({ hotkeys: { wallpapers: "Alt+B" } }).enabled, false)
+assert.equal(m.hotkeySettings({ hotkeys: { wallpapers: "Alt+B" } }).items.wallpapers.keys, "Alt+B")
+const extraHz = m.newHotzone(rich.hotzones.zones, "wallpapers")
+assert.equal(extraHz.popup, "wallpapers")
+rich.hotkeys.items.brightness = { enabled: true, keys: "alt+shift+w" }
+assert.match(m.validate(rich), /Duplicate hotkey/)
+delete rich.hotkeys.items.brightness
+rich.popupStyle = "invalid"
+assert.match(m.validate(rich), /popup style/)
+rich.popupStyle = "connected"
+rich.backdrop.barOpacity = 10
+assert.match(m.validate(rich), /Bar opacity/)
+rich.backdrop.barOpacity = 76
+assert.equal(m.validate(rich), "")
+
+// Hotkey normalization, screen targeting, and new widgets (Pomodoro, NetworkTraffic, PowerPlan, RecycleBin)
+assert.equal(m.normalizeHotkey("Control + Shift + W"), "ctrl+shift+w")
+assert.equal(m.normalizeHotkey("Meta+Y"), "win+y")
+assert.equal(m.normalizeHotkey("Super + Return"), "win+enter")
+assert.equal(m.hotkeySettings(m.defaults()).screen, "cursor")
+rich.hotkeys.screen = "active"
+assert.equal(m.hotkeySettings(rich).screen, "active")
+for (const w of ["Pomodoro", "NetworkTraffic", "PowerPlan", "RecycleBin", "ClipboardPlus", "Dashboard"]) {
+    assert.ok(m.options[w], "Missing options for " + w)
+    assert.ok(m.labels[w], "Missing label for " + w)
+    assert.ok(m.meta(w).icon && m.meta(w).desc, "Missing metadata for " + w)
+}
+assert.ok(m.hotzonePopupIds.includes("clipboardPlus"))
+assert.ok(m.hotzonePopupIds.includes("dashboard"))
+assert.ok(m.hotkeyActionIds.includes("clipboardPlus"))
+assert.ok(m.hotkeyActionIds.includes("dashboard"))
+assert.deepEqual(Array.from(m.options.Clipboard.openMode), ["popup", "workspace"])
+
+// Corner hotzones, presets, BrutHotkeys YAML injection, and Dock hideWindowsTaskbar / process stats
+assert.ok(m.isCorner("top-left") && m.isCorner("bottom-right") && !m.isCorner("top"))
+const corners = m.hotzonePreset("corners")
+assert.equal(corners.length, 4)
+assert.ok(corners.every(z => m.isCorner(z.edge)))
+const dashPreset = m.hotzonePreset("dashboard")
+assert.equal(dashPreset[0].popup, "dashboard")
+rich.hotzones = { enabled: true, zones: corners }
+rich.dock.hideWindowsTaskbar = true
+rich.dock.settings.Taskbar.showProcessStats = true
+assert.equal(m.validate(rich), "")
+const renderedWithHk = m.render(rich)
+assert.match(renderedWithHk, /"BrutHotkeys"/)
+assert.deepEqual(m.parse(renderedWithHk), m.copy(rich))
+// Defaults always mount zero-size BrutHotkeys so newly registered hotkeys bind immediately without bar reload
+assert.ok(m.render(m.defaults()).includes('"BrutHotkeys"'))
+// Backwards-compatible parse for legacy configs saved without BrutHotkeys
+const legacyNoHk = m.render(rich).replace('"BrutHotkeys",', '')
+assert.equal(m.parse(legacyNoHk).hotkeys.enabled, true)
+
+// New 18-item additions: Divider, VolumeBrightness, Volume.showValue, BrutClock.orientation,
+// Empty/Unassigned/Free hotzones, OSD & Notification Toast settings
+for (const w of ["Divider", "VolumeBrightness"]) {
+    assert.ok(m.options[w], "Missing options for " + w)
+    assert.ok(m.labels[w], "Missing label for " + w)
+    assert.ok(m.meta(w).icon && m.meta(w).desc, "Missing meta for " + w)
+}
+assert.deepEqual(Array.from(m.options.Volume.showValue), [false, true])
+assert.deepEqual(Array.from(m.options.BrutClock.orientation), ["vertical", "horizontal", "auto"])
+assert.deepEqual(Array.from(m.options.Divider.dividerStyle), ["line", "dots", "dash", "pill", "spacer"])
+assert.deepEqual(Array.from(m.options.VolumeBrightness.volumeStep), [2, 1, 5, 10])
+assert.deepEqual(Array.from(m.options.VolumeBrightness.brightnessStep), [5, 2, 10, 15])
+assert.deepEqual(Array.from(m.defaultHotzoneList()), [])
+const unassignedHz = m.newHotzone([], "", "top", "center")
+assert.equal(unassignedHz.popup, "")
+assert.equal(unassignedHz.enabled, false)
+const freeHz = m.newFreeHotzone([unassignedHz], "notes")
+assert.equal(freeHz.edge, "free")
+assert.equal(m.isFree(freeHz.edge), true)
+assert.equal(freeHz.popup, "notes")
+assert.equal(freeHz.enabled, true)
+rich.hotzones = { enabled: true, zones: [unassignedHz, freeHz] }
+rich.osd = {
+    enabled: true, screen: "primary", position: "top-center", style: "card",
+    duration: 2400, offset: 60, showPercent: true, showBar: true, sound: true,
+    volume: true, brightness: true, media: false, dnd: true
+}
+rich.notifications = {
+    enabled: true, screen: "primary", position: "bottom-right", maxVisible: 5,
+    width: 380, timeout: 6000, offset: 24, spacing: 12, respectDnd: true,
+    pauseOnHover: true, showProgress: true, clickAction: "openCenter", sound: "chime"
+}
+assert.equal(m.validate(rich), "")
+assert.deepEqual(m.parse(m.render(rich)), m.copy(rich))
+assert.equal(m.osdSettings(m.defaults()).style, "pill")
+assert.equal(m.notificationSettings(m.defaults()).position, "top-right")
+rich.osd.style = "bogus"
+assert.match(m.validate(rich), /OSD style/)
+rich.osd.style = "card"
+rich.notifications.sound = "airhorn"
+assert.match(m.validate(rich), /notification sound/i)
+rich.notifications.sound = "chime"
+assert.equal(m.validate(rich), "")
+
+const pomoBar = m.newBar("bar-tools", "bottom")
+pomoBar.left = ["Pomodoro", "PowerPlan"]
+pomoBar.center = ["NetworkTraffic"]
+pomoBar.right = ["RecycleBin"]
+pomoBar.settings = { Pomodoro: { focusMinutes: 30, showMode: true }, RecycleBin: { showSize: true } }
+rich.bars.push(pomoBar)
+const pomoDesktop = m.newTile("Pomodoro")
+assert.equal(pomoDesktop.kind, "Pomodoro")
+assert.equal(m.tileBaseHeight("Pomodoro"), 172)
+rich.desktop.push(pomoDesktop)
+assert.equal(m.validate(rich), "")
+assert.deepEqual(m.parse(m.render(rich)), m.copy(rich))
+
+// Item 1-16 additions: Dashboard rename, Clipboard settings, Gallery & Collage desktop widgets, Clock clickAction, Dock Launcher & Everything
+assert.equal(m.hotzonePopups.find(p => p.id === "dashboard").name, "Dashboard")
+assert.equal(m.hotkeyActions.find(a => a.id === "dashboard").name, "Dashboard")
+assert.ok(m.hotzonePopupIds.includes("launcher") && m.hotkeyActionIds.includes("launcher"))
+assert.equal(m.label("Launcher"), "App Launcher")
+assert.deepEqual(Array.from(m.options.BrutClock.clickAction), ["popup", "dashboard"])
+assert.deepEqual(Array.from(m.options.Taskbar.launcherPosition), ["start", "center", "end"])
+assert.deepEqual(Array.from(m.options.Taskbar.everythingBackend), ["auto", "everything", "disk"])
+
+const defClip = m.clipboardSettings(m.defaults())
+assert.equal(defClip.maxItems, 100)
+assert.equal(defClip.maxAgeDays, 0)
+assert.equal(defClip.backdrop, "blur")
+assert.equal(defClip.coverBars, true)
+assert.equal(defClip.clickOutsideToClose, true)
+rich.clipboard = {
+    maxItems: 150, maxAgeDays: 14, maxTextKb: 256, maxImageMb: 12, autoCapture: true,
+    backdrop: "mica", scrimOpacity: 55, panelOpacity: 92, coverBars: true,
+    maxWidth: 1600, maxHeight: 900, clickOutsideToClose: true
+}
+assert.equal(m.validate(rich), "")
+assert.deepEqual(m.parse(m.render(rich)), m.copy(rich))
+rich.clipboard.maxItems = 5
+assert.match(m.validate(rich), /clipboard max items/i)
+rich.clipboard.maxItems = 150
+
+// Gallery & Collage desktop widgets + deep array mergeWidget safety
+const gal = m.newTile("Gallery")
+gal.images = ["C:\\img1.png", "C:\\img2.png"]
+gal.interval = 15
+const col = m.newTile("Collage")
+col.preset = "scrapbook"
+col.images = ["C:\\a.png", "C:\\b.png", "C:\\c.png"]
+assert.equal(m.tileBaseWidth("Collage"), 344)
+assert.equal(m.tileBaseHeight("Collage"), 256)
+assert.equal(m.tileBaseHeight("Gallery"), 236)
+assert.equal(m.collagePresets.length, 6)
+rich.desktop.push(gal, col)
+assert.equal(m.validate(rich), "")
+const baseForMerge = m.copy(rich)
+const latestForMerge = m.copy(rich)
+latestForMerge.desktop[rich.desktop.length - 1].x = 220
+const editedCol = m.copy(col)
+editedCol.caption = "Holiday Book"
+assert.equal(m.mergeWidget(baseForMerge, latestForMerge, rich.desktop.length - 1, editedCol), "")
+assert.equal(latestForMerge.desktop[rich.desktop.length - 1].x, 220)
+assert.equal(latestForMerge.desktop[rich.desktop.length - 1].caption, "Holiday Book")
+
+// OEM hotkey punctuation normalization (Win+\ -> win+backslash, etc.)
+assert.equal(m.normalizeHotkey("Win+\\"), "win+backslash")
+assert.equal(m.normalizeHotkey("Ctrl+Alt+/"), "ctrl+alt+slash")
+assert.equal(m.normalizeHotkey("Alt+-"), "alt+minus")
+assert.equal(m.normalizeHotkey("Ctrl+="), "ctrl+equal")
+assert.equal(m.normalizeHotkey("Win+`"), "win+grave")
+assert.equal(m.normalizeHotkey("Ctrl+["), "ctrl+bracketleft")
+assert.equal(m.normalizeHotkey("Ctrl+]"), "ctrl+bracketright")
+assert.equal(m.normalizeHotkey("Alt+Space"), "alt+space")
+
+// Multi-monitor OSD & Toasts ("all"), native suppression opt-ins, and toast frame-connection
+const defOsd = m.osdSettings(m.defaults())
+const defNotif = m.notificationSettings(m.defaults())
+assert.equal(defOsd.hideWindowsOsd, false)
+assert.equal(defNotif.hideWindowsToasts, false)
+assert.equal(defNotif.connectToFrame, true)
+rich.osd = Object.assign({}, defOsd, { screen: "all", hideWindowsOsd: true })
+rich.notifications = Object.assign({}, defNotif, { screen: "all", hideWindowsToasts: true, connectToFrame: true })
+assert.equal(m.validate(rich), "")
+assert.deepEqual(m.parse(m.render(rich)), m.copy(rich))
+rich.notifications.connectToFrame = false
+assert.equal(m.validate(rich), "")
+assert.deepEqual(m.parse(m.render(rich)), m.copy(rich))
+
+// 26-item batch additions: OSD lock keys + soundStyle, Toast backdrop + connectedStack, Privacy widget,
+// NetworkTraffic consistentWidth, ActiveWindow placeholder, Performance per-metric colors, Collage/Gallery folder & Scrapbook options
+assert.equal(defOsd.capslock, true)
+assert.equal(defOsd.numlock, true)
+assert.equal(defOsd.scrolllock, true)
+assert.equal(defOsd.insertKey, true)
+assert.equal(defOsd.soundStyle, "pop")
+assert.equal(defNotif.connectedStack, true)
+assert.equal(defNotif.backdrop, "none")
+assert.equal(defNotif.opacity, 94)
+rich.osd = Object.assign({}, defOsd, { sound: true, soundStyle: "marimba", capslock: true, numlock: false, scrolllock: true, insertKey: true })
+rich.notifications = Object.assign({}, defNotif, { connectedStack: true, backdrop: "acrylic", opacity: 88 })
+assert.equal(m.label("Privacy"), "Privacy indicator")
+assert.ok(m.options.Privacy && m.options.Privacy.hideWhenIdle)
+assert.ok(m.options.NetworkTraffic.consistentWidth && m.options.NetworkTraffic.minWidth)
+assert.ok(m.options.ActiveWindow.showEmpty && m.options.ActiveWindow.emptyText && m.options.ActiveWindow.emptyIcon)
+assert.ok(m.options.Performance.cpuColor && m.options.Performance.gpu1Color)
+const scCol = m.newTile("Collage")
+assert.equal(scCol.folder, "")
+assert.equal(scCol.scrapbookCount, 4)
+assert.equal(scCol.scrapbookScale, 52)
+assert.equal(scCol.scrapbookTilt, 4)
+assert.equal(scCol.scrapbookFrame, 6)
+assert.equal(scCol.scrapbookTape, true)
+assert.equal(scCol.transition, "fade")
+const galFolder = m.newTile("Gallery")
+assert.equal(galFolder.folder, "")
+assert.equal(galFolder.random, false)
+assert.equal(galFolder.transition, "fade")
+assert.equal(defNotif.hideOnFullscreen, true)
+rich.notifications.hideOnFullscreen = false
+assert.equal(m.validate(rich), "")
+assert.deepEqual(m.parse(m.render(rich)), m.copy(rich))
+
+// FUNDING.yml parser for About page Support Me links
+const fundingRaw = fs.readFileSync(".github/FUNDING.yml", "utf8")
+const funding = m.parseFundingYaml(fundingRaw)
+assert.equal(funding.length, 2)
+assert.equal(funding[0].platform, "ko_fi")
+assert.equal(funding[0].label, "Ko-fi")
+assert.equal(funding[0].url, "https://ko-fi.com/dadangdut33")
+assert.equal(funding[1].platform, "custom")
+assert.equal(funding[1].label, "PayPal")
+assert.equal(funding[1].url, "https://paypal.me/dadangdut33")
+const multiFunding = m.parseFundingYaml("github: [alice, bob]\npatreon: carol\ncustom:\n  - https://buymeacoffee.com/dev\n  - saweria.co/dev\n")
+assert.equal(multiFunding.length, 5)
+assert.equal(multiFunding[0].url, "https://github.com/sponsors/alice")
+assert.equal(multiFunding[1].url, "https://github.com/sponsors/bob")
+assert.equal(multiFunding[2].url, "https://www.patreon.com/carol")
+assert.equal(multiFunding[3].label, "Buy Me a Coffee")
+assert.equal(multiFunding[4].label, "Saweria")
+
+// 16-item batch additions: Clipboard+ tabOrder, Free hotzone 1% bounds, volumeBrightness hotzone,
+// Performance multi-drive, Dashboard perf toggles, toast clickAction=openApp, Clock world clocks removed
+assert.equal(m.options.BrutClock.showWorldClocks, undefined)
+assert.ok(m.hotzonePopupIds.includes("volumeBrightness"))
+const defClip2 = m.clipboardSettings(m.defaults())
+assert.deepEqual(Array.from(defClip2.tabOrder), ["search", "history", "pinned", "todo", "notes"])
+const customOrder = m.normalizeTabOrder(["notes", "history", "invalid", "notes"])
+assert.deepEqual(Array.from(customOrder), ["notes", "history", "search", "pinned", "todo"])
+const slimFree = m.normalizeHotzone({ edge: "free", popup: "volumeBrightness", fx: 0.01, fy: 0.01, fw: 0.01, fh: 0.01 }, "hz-slim")
+assert.equal(slimFree.fx, 0.01)
+assert.equal(slimFree.fw, 0.01)
+assert.equal(slimFree.fh, 0.01)
+assert.deepEqual(Array.from(m.selectedDrives({ drive: "C", drives: ["c", "G", "g"] })), ["C", "G"])
+const defDashPerf = m.dashboardPerfSettings(m.defaults())
+assert.equal(defDashPerf.cpu, true)
+assert.equal(defDashPerf.storage, true)
+assert.deepEqual(Array.from(defDashPerf.drives), [])
+rich.dashboardPerf = { cpu: true, memory: true, gpu: false, storage: true, network: false, drives: ["C", "G"] }
+rich.clipboard.tabOrder = ["history", "search", "pinned", "todo", "notes"]
+rich.notifications.clickAction = "openApp"
+rich.hotzones.zones.push(slimFree)
+assert.equal(m.validate(rich), "")
+assert.deepEqual(m.parse(m.render(rich)), m.copy(rich))
+
+// Bar right-click menu customization + Windhawk Windows 11 Taskbar Styler tests
+const defMenu = m.barMenuSettings(m.defaults())
+assert.equal(defMenu.width, 248)
+assert.equal(defMenu.maxHeight, 480)
+assert.equal(defMenu.showHeaders, true)
+assert.equal(defMenu.showIcons, true)
+assert.ok(defMenu.items.length >= 15)
+assert.ok(defMenu.items.some(it => it.type === "builtin" && it.action === "launcher"))
+const customCmd = m.newBarMenuEntry(defMenu.items, "custom", { label: "Terminal", glyph: "\ue756", kind: "command", command: "wt.exe" })
+assert.equal(customCmd.type, "custom")
+assert.equal(customCmd.kind, "command")
+assert.equal(customCmd.command, "wt.exe")
+const customUrl = m.newBarMenuEntry(defMenu.items, "custom", { label: "Display", glyph: "\ue7f4", kind: "url", url: "ms-settings:display" })
+assert.equal(customUrl.kind, "url")
+rich.barMenu = {
+    width: 280,
+    maxHeight: 520,
+    showHeaders: true,
+    showIcons: true,
+    items: defMenu.items.concat([
+        m.newBarMenuEntry(defMenu.items, "header", { label: "My Tools" }),
+        customCmd,
+        customUrl,
+        m.newBarMenuEntry(defMenu.items, "separator")
+    ])
+}
+assert.equal(m.validate(rich), "")
+const badMenu = m.copy(rich)
+badMenu.barMenu.width = 120
+assert.ok(m.validate(badMenu).includes("width"))
+const badItem = m.copy(rich)
+badItem.barMenu.items.push({ id: "x", type: "invalid" })
+assert.ok(m.validate(badItem).includes("entry type"))
+
+// Windhawk Windows 11 Taskbar Styler JSON generation across presets
+for (const preset of ["floating", "pill", "strip", "acrylic"]) {
+    const rawJson = m.buildWindhawkJson({ preset, colorMode: "paper", hardShadow: true, hideTray: preset !== "strip", hideExtras: true, height: 48, bottomMargin: 6 })
+    const parsed = JSON.parse(rawJson)
+    assert.equal(parsed.theme, "")
+    assert.equal(parsed["styleConstants[0]"], "BrutBg=#FFF7F4EE")
+    const vals = Object.values(parsed)
+    assert.ok(vals.includes("Taskbar.TaskbarFrame#TaskbarFrame"))
+    assert.ok(vals.includes("Taskbar.TaskbarFrame > Grid#RootGrid"))
+    if (preset === "acrylic") assert.ok(vals.some(v => typeof v === "string" && v.includes("AcrylicBrush")))
+    if (preset === "floating") assert.ok(vals.includes("BorderThickness=2,2,5,5"))
+    if (preset !== "strip") assert.ok(vals.includes("SystemTray.SystemTrayFrame"))
+}
+rich.dock.taskbarMode = "windhawk"
+rich.dock.windhawk = { preset: "pill", colorMode: "night", radius: 20, borderWidth: 2, hardShadow: true, height: 48, bottomMargin: 8, hideTray: true, hideExtras: true }
+assert.equal(m.validate(rich), "")
+assert.deepEqual(m.parse(m.render(rich)), m.copy(rich))
+
+console.log("Shell model tests passed")

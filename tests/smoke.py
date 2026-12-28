@@ -1,0 +1,2404 @@
+"""Exercise YASB's real QML layouts with in-memory stand-ins for native services."""
+import json
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ["QT_QUICK_BACKEND"] = "software"
+
+import yaml
+from PySide6.QtCore import QUrl, QObject, Slot, QPoint, QRect, Qt
+from PySide6.QtGui import QGuiApplication, QFontDatabase, QFont
+from PySide6.QtQml import QQmlEngine, QQmlComponent, qmlRegisterSingletonType
+from PySide6.QtTest import QTest
+from PySide6.QtQuick import QQuickWindow
+
+root = Path(__file__).resolve().parents[1]
+path = (root / "config.yaml").as_posix()
+config = Path(path).read_text(encoding="utf8")
+assert yaml.safe_load(config)["bars"]["yasb-bar"]["screens"] == ["**"]
+
+
+class Store(QObject):
+    data = {
+        path: config,
+        (root / "manifest.json").as_posix(): (root / "manifest.json").read_text(encoding="utf8"),
+        (root / "changelog.json").as_posix(): (root / "changelog.json").read_text(encoding="utf8"),
+        (root / ".github" / "FUNDING.yml").as_posix(): (root / ".github" / "FUNDING.yml").read_text(encoding="utf8"),
+    }
+
+    @Slot(str, result=str)
+    def read(self, path):
+        if path.endswith("theme.json") and path not in self.data:
+            return json.dumps({"theme": os.environ.get("SHELL_PALETTE", "paper")})
+        if path.endswith("onboarding.json") and path not in self.data:
+            return json.dumps({"completed": True, "seenVersion": "1.0"})
+        return self.data.get(path.removeprefix("file:///"), "")
+
+    @Slot(QObject, str, result=str)
+    def dataPath(self, obj, name):
+        return name
+
+    @Slot(str, str, result=bool)
+    def write(self, path, text):
+        self.data[path] = text
+        return True
+
+
+app = QGuiApplication([])
+for file in ["segoeui", "segoeuib", "consola", "seguisym", "seguisb", "SegoeIcons", "seguiemj"]:
+    QFontDatabase.addApplicationFont(f"C:/Windows/Fonts/{file}.ttf")
+app.setFont(QFont("Segoe UI"))
+store = Store()
+_stores = [store]
+def _make_store(_eng):
+    s = Store()
+    _stores.append(s)
+    return s
+qmlRegisterSingletonType(Store, "Yasb", 1, 0, "FileStore", _make_store)
+engine = QQmlEngine()
+errors = []
+engine.warnings.connect(lambda messages: errors.extend(m.toString() for m in messages))
+temp = tempfile.TemporaryDirectory()
+base = Path(temp.name)
+yasb = base / "Yasb"
+installed = Path(os.environ["ProgramFiles"]) / "YASB/core/qml/Yasb"
+for name in ["Themes", "Common", "Bar"]:
+    shutil.copytree(installed / name, yasb / name)
+(yasb / "qmldir").write_text("module Yasb\nProcess 1.0 Process.qml\nBarContext 1.0 BarContext.qml\nWallpaperLibrary 1.0 WallpaperLibrary.qml\nsingleton PowerPlans 1.0 PowerPlans.qml\nsingleton PowerModes 1.0 PowerModes.qml\nsingleton Notifier 1.0 Notifier.qml\n")
+(yasb / "PowerPlans.qml").write_text("""pragma Singleton
+import QtQuick
+QtObject {
+    property var plans: [{id:"bal", name:"Balanced"}, {id:"high", name:"High performance"}, {id:"eco", name:"Power saver"}]
+    property string activeId: "bal"
+    property bool loading: false
+    property string error: ""
+    function refresh() {}
+    function selectPlan(id) { activeId = id }
+}
+""")
+(yasb / "PowerModes.qml").write_text("""pragma Singleton
+import QtQuick
+QtObject {
+    property var modes: [{id:"eff", name:"Best power efficiency"}, {id:"bal", name:"Balanced"}, {id:"perf", name:"Best performance"}]
+    property string acModeId: "bal"
+    property string dcModeId: "eff"
+    property bool supported: true
+    property bool loading: false
+    property string error: ""
+    function refresh() {}
+    function setMode(kind, id) { if (kind === "ac") acModeId = id; else dcModeId = id }
+}
+""")
+(yasb / "Notifier.qml").write_text("""pragma Singleton
+import QtQuick
+QtObject {
+    property string lastTitle: ""
+    property string lastBody: ""
+    property string lastSound: ""
+    function toast(title, body) { lastTitle = title; lastBody = body }
+    function playSound(name) { lastSound = name || "default" }
+    function stopSound() {}
+}
+""")
+(yasb / "Process.qml").write_text("""import QtQuick
+QtObject {
+    property var command: ""
+    property string format: ""
+    property int timeout: 10000
+    property bool running: false
+    property string output: ""
+    property var data: null
+    property string errorOutput: ""
+    signal received(string line)
+    signal finished()
+    signal failed(string error)
+    function start() { run() }
+    function run() {}
+    function kill() { running = false }
+}
+""")
+# Generate two real tiny sample wallpaper images in temp so QQuickImage loads cleanly with zero warnings
+from PySide6.QtGui import QImage, QColor
+wp_a = (base / "sample-a.jpg").as_posix()
+wp_b = (base / "sample-b.jpg").as_posix()
+img_a = QImage(320, 180, QImage.Format_RGB32); img_a.fill(QColor("#38bdf8")); img_a.save(wp_a)
+img_b = QImage(320, 180, QImage.Format_RGB32); img_b.fill(QColor("#f472b6")); img_b.save(wp_b)
+(yasb / "WallpaperLibrary.qml").write_text(f"""import QtQuick
+QtObject {{
+    property var folders: []
+    property string transition: ""
+    property int transitionDuration: 800
+    property var images: [{{ path: "{wp_a}", name: "Ocean Sky" }}, {{ path: "{wp_b}", name: "Coral Sunset" }}]
+    property bool scanning: false
+    property string lastSetPath: ""
+    property int lastSetScreen: -2
+    signal wallpaperSet(string path)
+    signal currentChanged()
+    function refresh() {{}}
+    function screenCount() {{ return Qt.application.screens.length }}
+    function currentIndex(name) {{ return 0 }}
+    function setWallpaper(path) {{ lastSetPath = path; lastSetScreen = -1; wallpaperSet(path); return true }}
+    function setWallpaperOn(path, idx) {{ lastSetPath = path; lastSetScreen = idx; wallpaperSet(path); return true }}
+    function setRandomWallpaper() {{ return setWallpaper(images[0].path) }}
+}}
+""")
+(yasb / "BarContext.qml").write_text("""import QtQuick
+QtObject {
+    property QtObject theme
+    property string name: "yasb-bar"
+    property string screenName: ""
+    property string edge: "top"
+    property var widgets: ({})
+}
+""")
+engine.addImportPath(str(base))
+
+# The native providers aren't registered in this isolated engine.
+services = {
+    "AudioOutput": """
+        property bool available: true; property bool muted; property int volume: 70
+        property var devices: [{id:1,name:"Speakers",current:true},{id:2,name:"Headphones",current:false}]
+        property var apps: [{pid:101,name:"Spotify",volume:80,muted:false},{pid:202,name:"Browser",volume:65,muted:false}]
+        function refreshApps() {}
+        function toggleMute() { muted = !muted }
+        function setVolume(n) { volume = n }
+        function setDevice(id) {}
+        function setAppVolume(pid, n) {}
+        function setAppMuted(pid, m) {}
+    """,
+    "NowPlaying": """
+        property bool available: true; property bool playing: true; property int sessionCount: 1
+        property string title: "Test track"; property string artist: "Test artist"; property string albumTitle: ""
+        property string thumbnail; property string process; property string appName: "Audio"; property string appId: "mock.app"
+        property int positionInterval; property real position: 23; property real duration: 90
+        property bool canNext: true; property bool canPrevious: true; property bool canPlayPause: true
+        property bool canSeek; property bool canRepeat; property bool canShuffle; property string repeat: "none"; property bool shuffle
+        property int switchCalls: 0
+        function playPause() { playing = !playing }
+        function previous() {}
+        function next() {}
+        function seek(v) { position = v }
+        function toggleShuffle() { shuffle = !shuffle }
+        function cycleRepeat() {}
+        function switchSession(d) { switchCalls += d }
+        function openApp() {}
+    """,
+    "WeatherForecast": """
+        property string locationId: "weather"; property string units: "metric"; property bool hideDecimal: true
+        property bool hasLocation: true; property bool ready: true
+        property bool searching: false; property string searchError: ""
+        property var searchResults: []
+        property var upcoming: [
+            {now: true, timeText: "Now", condition: "sunnyDay", temperature: 22, temperatureText: "22°", precipitationChance: 10, text: "Sunny"},
+            {now: false, timeText: "13:00", condition: "cloudyDay", temperature: 24, temperatureText: "24°", precipitationChance: 20, text: "Partly cloudy"},
+            {now: false, timeText: "14:00", condition: "rainyDay", temperature: 21, temperatureText: "21°", precipitationChance: 65, text: "Light rain"},
+            {now: false, timeText: "15:00", condition: "sunnyDay", temperature: 20, temperatureText: "20°", precipitationChance: 15, text: "Clearing"},
+            {now: false, timeText: "16:00", condition: "clearNight", temperature: 18, temperatureText: "18°", precipitationChance: 5, text: "Clear"},
+            {now: false, timeText: "17:00", condition: "clearNight", temperature: 17, temperatureText: "17°", precipitationChance: 5, text: "Clear"}
+        ]
+        property var hours: [upcoming, upcoming, upcoming, upcoming, upcoming]
+        property var days: [
+            {weekday: 2, condition: "sunnyDay", low: 17, high: 25, lowText: "17°", highText: "25°", precipitationChance: 20, text: "Partly cloudy"},
+            {weekday: 3, condition: "cloudyDay", low: 16, high: 23, lowText: "16°", highText: "23°", precipitationChance: 35, text: "Cloudy"},
+            {weekday: 4, condition: "rainyDay", low: 15, high: 21, lowText: "15°", highText: "21°", precipitationChance: 70, text: "Showers"},
+            {weekday: 5, condition: "sunnyDay", low: 18, high: 26, lowText: "18°", highText: "26°", precipitationChance: 10, text: "Sunny"},
+            {weekday: 6, condition: "sunnyDay", low: 19, high: 27, lowText: "19°", highText: "27°", precipitationChance: 5, text: "Clear"}
+        ]
+        property string condition: "sunnyDay"
+        property var location: ({name: "Tokyo", country: "Japan"})
+        property string error: ""
+        property var values: ({temp: "22°", feelslike: "23°", condition_text: "Partly cloudy", humidity: "58%", wind: "12 km/h", wind_dir: "NE", uv: "5", rain_chance: "20%", pressure: "1014 hPa", sunrise: "06:48", sunset: "16:36", max_temp: "25°", min_temp: "17°"})
+        function search(term) { searchResults = term ? [{name: term, country: "Test"}] : [] }
+        function setLocation(loc) { location = loc; hasLocation = true; ready = true }
+        function refresh() {}
+    """,
+    "WifiNetworks": "property bool watching; property bool enabled; property bool available: true; function setEnabled(b) { enabled = b }",
+    "NetworkConnections": 'property var primary: ({ssid:"Wi-Fi",name:"Local",connectivity:"internet"})',
+    "BluetoothMonitor": "property bool watching; property bool busy; property bool radioOn: true; property var connected: [{name:'Headphones'}]; function setRadio(b) { radioOn = b }",
+    "DisplayBrightness": "property QtObject window; property int pollInterval; property int brightness: 55; property bool available: true; function setBrightness(v) { brightness = v }",
+    "DoNotDisturb": "property bool active; property bool available: true; function toggle(m) { active = !active }",
+    "AudioLevels": """
+        property string source; property int bands; property bool stereo; property string monoChannel
+        property int sensitivity; property int smoothness; property bool autoGain; property int freqMin; property int freqMax
+        property int framerate; property int idleAfter; property bool running; property bool playing: true
+        property var levels: [0.2,0.6,0.8,0.3]
+    """,
+    "CpuMonitor": "property var data: ({percent:{total:52},freq:{current:3200,max:4000},cores:{physical:4,total:8}})",
+    "MemoryMonitor": "property var data: ({virtual:{percent:68,used:680,total:1000,available:320},swap:{percent:0,used:0},cached_bytes:0})",
+    "GpuMonitor": "property int gpuIndex; property bool available: true; property var data: ({utilization:49 + gpuIndex*7, mem_used:2147483648, mem_total:8589934592, name: 'Mock GPU ' + gpuIndex, temp: 54 + gpuIndex*5, power_draw: 75 + gpuIndex*25})",
+    "DiskMonitor": 'property var drives: [{letter:"C",percent:72,label:"System",used:360000000000,total:500000000000},{letter:"G",percent:44,label:"Games",used:880000000000,total:2000000000000}]',
+    "Backdrop": "property QtObject bar; property Item item",
+    "GraphicsMemory": "property QtObject window",
+    "Hotkey": "property string keys; property string screen; signal activated()",
+    "ActiveWindowTracker": """
+        property string screenName; property bool monitorExclusive
+        property string label; property string alternateLabel
+        property string ellipsis; property int maxLength
+        property string text: "Editor"; property string icon
+        property bool hasWindow: true
+        property var window: ({hwnd:1, title:"Editor", process:{name:"Editor.exe"}})
+    """,
+    "RecycleBin": """
+        property int itemCount: 7
+        property real sizeBytes: 52428800
+        property bool opened: false
+        function open() { opened = true }
+        function empty() { itemCount = 0; sizeBytes = 0 }
+    """,
+    "NetworkTrafficMonitor": """
+        property string interfaceName: "auto"
+        property bool loading: false
+        property string error: ""
+        property var data: ({downloadRate: 4404019, uploadRate: 393216, sessionDownloaded: 1288490188, sessionUploaded: 157286400, sessionSeconds: 3600, profileName: "Home Wi-Fi", adapterName: "Intel Wi-Fi 6", ipAddress: "192.168.1.42"})
+        property var history: ({hourly: [], daily: []})
+        function reset() { data = Object.assign({}, data, {sessionDownloaded: 0, sessionUploaded: 0}) }
+        function refresh() {}
+    """,
+    "TaskbarApps": """
+        property string screenName: ""
+        property bool strictFiltering: true
+        property bool peekAvailable: false
+        property var apps: [{id:"pwsh", name:"PowerShell", pinned:true, icon:"", windows:[{hwnd:1, title:"PowerShell", process:"powershell.exe", active:true, flashing:false}]}]
+        function activate(hwnd) {}
+        function focus(hwnd) {}
+        function close(hwnd) {}
+        function launch(id) {}
+        function pin(id, hwnd) {}
+        function unpin(id) {}
+        function peek(hwnd, keep) {}
+    """,
+    "PowerSession": """
+        property int uptime: 7200
+        property string lastAction: ""
+        function refresh() {}
+        function run(action) { lastAction = action }
+    """,
+    "User": """
+        property string name: "Yasbrutalist"
+        property string email: "user@local"
+        property string accountType: "Administrator"
+        property string picture: ""
+    """,
+    "NotificationCenter": """
+        property var notifications: []
+        property int count: notifications.length
+        property bool allowed: true
+        property bool doNotDisturb: false
+        property bool doNotDisturbAvailable: true
+        property bool centerOpened: false
+        property int lastActivatedId: 0
+        function refresh() {}
+        function dismiss(id) { notifications = notifications.filter(n => n.id !== id) }
+        function clearAll() { notifications = [] }
+        function clearApp(appId) {}
+        function activate(id) { lastActivatedId = id }
+        function setDoNotDisturb(v) { doNotDisturb = v }
+        function openNotificationCenter() { centerOpened = true }
+    """
+}
+services["AudioInput"] = services["AudioOutput"]
+with (yasb / "qmldir").open("a") as out:
+    out.write("WindowThumbnail 1.0 WindowThumbnail.qml\n")
+    (yasb / "WindowThumbnail.qml").write_text("""import QtQuick
+Rectangle {
+    property int hwnd: 0
+    property int sourceWidth: 320
+    property int sourceHeight: 180
+    color: "#1e1e2e"
+    Text { anchors.centerIn: parent; text: "PS W:\\\\> live preview"; color: "#a6e3a1"; font.family: "Cascadia Mono"; font.pixelSize: 10 }
+}
+""")
+    out.write("QuickLaunchSearch 1.0 QuickLaunchSearch.qml\n")
+    (yasb / "QuickLaunchSearch.qml").write_text("""import QtQuick
+QtObject {
+    property var providers: ({})
+    property int maxResults: 30
+    property bool homePage: true
+    property bool loading: false
+    property string lastQuery: ""
+    property int lastExecuted: -1
+    signal closeRequested()
+    signal queryRequested(string text)
+    readonly property ListModel results: ListModel {
+        ListElement { title: "Applications"; description: ""; icon: ""; iconText: ""; separator: true; path: "" }
+        ListElement { title: "Visual Studio Code"; description: "Code Editor"; icon: ""; iconText: "💻"; separator: false; path: "C:/Program Files/Microsoft VS Code/Code.exe" }
+        ListElement { title: "Everything Files"; description: ""; icon: ""; iconText: ""; separator: true; path: "" }
+        ListElement { title: "README.md"; description: "W:\\\\Codes\\\\Open-Source\\\\yasbrutalist\\\\README.md"; icon: ""; iconText: "📄"; separator: false; path: "W:/Codes/Open-Source/yasbrutalist/README.md" }
+    }
+    function activate(win) {}
+    function deactivate() {}
+    function search(q) { lastQuery = q }
+    function execute(idx) { lastExecuted = idx; closeRequested() }
+    function contextActions(idx) { return [{ id: "open", title: "Open containing folder" }] }
+    function runContextAction(idx, act) {}
+}
+""")
+    for name, props in services.items():
+        out.write(f"{name} 1.0 {name}.qml\n")
+        (yasb / f"{name}.qml").write_text("import QtQuick\nQtObject { property int updateInterval\n" + props + "\n}")
+
+
+def create(path, **props):
+    comp = QQmlComponent(engine)
+    if isinstance(path, bytes):
+        comp.setData(path, QUrl.fromLocalFile(str(root / "Bridge.qml")))
+    else:
+        comp.loadUrl(QUrl.fromLocalFile(str(root / path)))
+    assert comp.isReady(), comp.errorString()
+    obj = comp.createWithInitialProperties(props)
+    assert obj, comp.errorString()
+    obj.comp = comp
+    return obj
+
+
+def evaluate(obj, code):
+    engine.globalObject().setProperty("subject", engine.newQObject(obj))
+    value = engine.evaluate("subject." + code)
+    assert not value.isError(), value.toString()
+    return value
+
+
+theme = create("themes/neobrutal.qml")
+sample = base / "Sample.qml"
+sample.write_text("""import QtQuick
+Item {
+    required property QtObject bar
+    readonly property QtObject settings: QtObject { property int iconSize: 15; property color textColor: "black" }
+    implicitWidth: settings.iconSize
+    implicitHeight: settings.iconSize
+}
+""")
+widgets = {"left": [{"name": "PowerMenu", "url": QUrl.fromLocalFile(str(sample))}]}
+context = create(yasb / "BarContext.qml", theme=theme, widgets=widgets)
+bar = create("layouts/neobrutal.qml", context=context, width=1080, height=48)
+bridge = b"""import QtQuick
+import "widgets/BrutShell"
+import "widgets/BrutSkin"
+import "widgets/Clipboard"
+import "widgets/Notes"
+import "widgets/Tasks"
+import "widgets/BrutShell/Model.js" as Model
+QtObject {
+    function testMatugen() {
+        const sample = {
+            colors: {
+                surface: { dark: { color: "#191206" }, default: { color: "#191206" } },
+                surface_container_low: { dark: { color: "#221a0d" }, default: { color: "#221a0d" } },
+                surface_container_high: { dark: { color: "#32291a" }, default: { color: "#32291a" } },
+                surface_container_highest: { dark: { color: "#3d3424" }, default: { color: "#3d3424" } },
+                surface_container_lowest: { dark: { color: "#120d04" }, default: { color: "#120d04" } },
+                on_surface: { dark: { color: "#f0e1cf" }, default: { color: "#f0e1cf" } },
+                on_surface_variant: { dark: { color: "#d5c5b0" }, default: { color: "#d5c5b0" } },
+                primary: { dark: { color: "#fcbc00" }, default: { color: "#fcbc00" } },
+                secondary: { dark: { color: "#dec290" }, default: { color: "#dec290" } },
+                tertiary: { dark: { color: "#b1cfa8" }, default: { color: "#b1cfa8" } },
+                error: { dark: { color: "#ffb4ab" }, default: { color: "#ffb4ab" } }
+            },
+            palettes: { neutral: { "5": { color: "#110d05" } } }
+        }
+        const prev = Skin.currentId
+        const built = Skin.buildMatugenTheme(sample, "dark", "sample.jpg")
+        const ok = Skin.applyMatugen(built, true) && Skin.currentId === "matugen"
+            && Skin.current.accent === "#fcbc00" && Skin.current.dark === true
+            && Skin.current.frame === "#120d04" && Skin.isDark === true
+        Skin.select(prev)
+        return ok
+    }
+    function frameDemo() {
+        const layout = Model.defaults()
+        const left = layout.bars[0]
+        left.edge = "left"
+        left.thickness = 44
+        left.style = "frame"
+        left.frameColor = "#f2a458"
+        left.frameRadius = 24
+        Model.addBar(layout)
+        Model.setBarStyle(layout,layout.bars[1],"frame")
+        return Model.render(layout)
+    }
+    required property QtObject bar
+    property QtObject editor: Shell.editor
+    property int tileCount: Shell.tiles.count
+    function reopen() { Shell.open(bar) }
+    function refreshSource() { Shell.refreshSource() }
+    function openPanel() { Shell.controlCenter(bar, bar) }
+    property QtObject center: Shell.center
+    property QtObject toastStack: Shell.toastStack
+    property QtObject osdOverlay: Shell.osdOverlay
+    property bool foregroundFullscreen: Shell.foregroundFullscreen
+    function setForegroundFullscreen(v) { Shell.foregroundFullscreen = v }
+    function pushToastRaw(app, title, body, force) { Shell.showToast(app, title, body, "normal", "", force) }
+    function clearAllToasts() { Shell.clearToasts() }
+    property QtObject clipboardPlus: Shell.clipboardPlus
+    property string hotkeySpec: Shell.hotkeySpec
+    property QtObject wallpapers: Shell.wallpapers
+    property QtObject matugen: Shell.matugen
+    property var skin: Skin
+    property int hotzoneCount: Shell.hotzones.count
+    property int hotkeyCount: Shell.activeHotkeys.length
+    function dismissGrid() { Shell.dismissGrid() }
+    function openOverlay(kind) { Shell.toggleQuickOverlay(kind, "") }
+    function openWallpaperPicker() { Shell.openWallpaperPicker("") }
+    function openClipboardPlus() { Shell.openClipboardPlus("") }
+    function openLauncher() { Shell.openLauncher("") }
+    function seedClipboardPlus(imgPath) {
+        ClipboardStore.recordRich({ type: "image", text: "Image 320x180", imagePath: imgPath, imageWidth: 320, imageHeight: 180, hash: "mockimg1" })
+        ClipboardStore.record("#ff7a45")
+        ClipboardStore.record("https://github.com/Dadangdut33/dms-plugins")
+        ClipboardStore.record("layer-rule {\\n  match namespace='^yasbrutalist'\\n  background-effect {\\n    blur true\\n  }\\n}")
+        ClipboardStore.record("\\uD83D\\uDD25\\u2728")
+        ClipboardStore.recordRich({ type: "files", text: "2 files: setup.ps1, theme.json", files: ["C:\\\\Users\\\\PC\\\\setup.ps1", "C:\\\\Users\\\\PC\\\\theme.json"] })
+        ClipboardStore.record("control the backdrop")
+        if (ClipboardStore.entries.length >= 2) {
+            ClipboardStore.togglePin(ClipboardStore.entries[0].uid)
+            const imgEntry = ClipboardStore.entries.find(e => e.type === "image")
+            if (imgEntry) ClipboardStore.togglePin(imgEntry.uid)
+        }
+        NotesStore.addCanvasNote("test", "layer-rule {\\n  background-effect {\\n    blur true\\n  }\\n}", "yellow", 40, 64)
+        TasksStore.add("control the backdrop", 1, "Today")
+        return ClipboardStore.countsByType
+    }
+    function openOnboarding(tab) { Shell.openOnboarding(tab) }
+    Component.onCompleted: Shell.open(bar)
+}
+"""
+host = create(bridge, bar=bar)
+editor = host.property("editor")
+assert not editor.property("fileError"), editor.property("fileError")
+assert not evaluate(editor, "draft.dock.enabled").toBool()
+# Frameless custom window decoration and initial clean dirty-state gating
+assert editor.flags() & Qt.FramelessWindowHint
+assert not evaluate(editor, "hasChanges").toBool()
+editor.resize(1140, 840)
+editor.show()
+# Item 1: Pressing Escape while focused in Shell Settings must NOT close the window
+QTest.keyClick(editor, Qt.Key_Escape)
+QTest.qWait(60)
+assert editor.isVisible(), "Pressing Escape in Shell Settings must not close Settings"
+
+def lookup(name):
+    queue = [editor.contentItem()]
+    while queue:
+        item = queue.pop()
+        if item.objectName() == name and item.isVisible():
+            return item
+        queue.extend(item.childItems())
+    raise AssertionError(name)
+
+for page in range(15):
+    editor.setProperty("page", page)
+    if page == 2:
+        evaluate(editor, f'draft.desktop.push({{kind:"Clock",screen:"primary",size:100,x:30,y:40,fill:"pink",format:"HH:mm"}}, {{kind:"Collage",screen:"primary",size:100,x:340,y:40,fill:"yellow",foreground:"onFill",preset:"scrapbook",images:["{wp_a}","{wp_b}"],gap:6,caption:"Memories"}})')
+        editor.refresh()
+    QTest.qWait(200)
+    if page == 13:
+        # Verify About page parsed .github/FUNDING.yml live (Ko-fi + PayPal)
+        kofi_btn = lookup("about-funding-open-0")
+        paypal_btn = lookup("about-funding-open-1")
+        assert "Ko-fi" in kofi_btn.property("label"), "About page must load Ko-fi from FUNDING.yml"
+        assert "PayPal" in paypal_btn.property("label"), "About page must load PayPal from FUNDING.yml"
+    image = editor.grabWindow()
+    assert not image.isNull()
+    if os.environ.get("SHELL_PREVIEWS"):
+        image.save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"page-{page}.png"))
+
+# Reset the preview-only desktop tile so clean-state checks start clean
+evaluate(editor, "draft.desktop = []")
+editor.refresh()
+QTest.qWait(60)
+assert not evaluate(editor, "hasChanges").toBool()
+assert not lookup("apply").property("enabled")
+assert not lookup("cancel-changes").property("enabled")
+assert lookup("custom-titlebar").isVisible()
+assert lookup("win-minimize").isVisible() and lookup("win-maximize").isVisible() and lookup("win-close").isVisible()
+
+
+def scroll_to(name):
+    item = lookup(name)
+    scr = lookup("settings-scroll")
+    top = item.mapToItem(scr.property("contentItem"), QPoint(0, 0)).y()
+    scr.setProperty("contentY", max(0, top - 160))
+    QTest.qWait(60)
+    return item
+
+def hit(name, fraction=0.5):
+    item = lookup(name)
+    assert item and item.isVisible(), name
+    point = item.mapToScene(QPoint(round(item.width()*fraction), round(item.height()/2)))
+    click(round(point.x()), round(point.y()))
+
+
+def click(x, y):
+    QTest.mouseClick(editor, Qt.LeftButton, Qt.NoModifier, QPoint(x, y))
+    QTest.qWait(50)
+
+
+# Create a widget and interact with its normal desktop window directly.
+evaluate(editor, "draft.desktop = []")
+evaluate(editor, "launchDesktop(-1, 'Clock')")
+QTest.qWait(70)
+def desktop_window(title):
+    return next(w for w in app.topLevelWindows() if w.title() == title and w.isVisible())
+
+dialog = desktop_window("Add desktop widget")
+evaluate(dialog, "update('x',30)")
+evaluate(dialog, "update('y',40)")
+evaluate(dialog, "commit(false)")
+QTest.qWait(70)
+# Auto-show desktop grid on drag, non-overlapping interactive HUD with size controls, then auto-hide / dismiss.
+grid_overlay = next(w for w in app.topLevelWindows() if w.title() == "Desktop grid")
+assert grid_overlay.flags() & Qt.WindowTransparentForInput
+assert not grid_overlay.property("shown")
+assert not any(w.title() == "Desktop grid controls" and w.isVisible() for w in app.topLevelWindows())
+tile = desktop_window("Desktop widget · Clock")
+assert tile.x() == 30 and tile.y() == 40
+assert not tile.flags() & Qt.WindowTransparentForInput
+QTest.mousePress(tile, Qt.LeftButton, Qt.NoModifier, QPoint(60, 70))
+QTest.mouseMove(tile, QPoint(130, 110))
+QTest.qWait(80)
+# Grid must automatically appear while dragging without canceling the pointer grab!
+assert grid_overlay.property("shown")
+QTest.mouseRelease(tile, Qt.LeftButton, Qt.NoModifier, QPoint(60, 70))
+QTest.qWait(90)
+assert evaluate(editor, "draft.desktop[0].x").toInt() == 100
+tile = desktop_window("Desktop widget · Clock")
+assert tile.x() == 100 and tile.y() == 80
+# On drop, interactive HUD appears at the exact safe-inset coordinates clear of the 54px top bar!
+hud = desktop_window("Desktop grid controls")
+assert not (hud.flags() & Qt.WindowTransparentForInput)
+top_inset = 54  # starter bar: 48px thickness + 6px gap
+assert hud.y() >= hud.screen().virtualGeometry().y() + top_inset + 16, hud.y()
+if os.environ.get("SHELL_PREVIEWS"):
+    hud.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "grid-hud.png"))
+# Click + and - buttons directly on the HUD beside the grid indicator
+inc_btn = hud.findChild(QObject, "grid-hud-inc")
+dec_btn = hud.findChild(QObject, "grid-hud-dec")
+close_btn = hud.findChild(QObject, "grid-hud-close")
+QTest.mouseClick(hud, Qt.LeftButton, Qt.NoModifier, inc_btn.mapToScene(QPoint(13, 13)).toPoint())
+QTest.qWait(70)
+assert evaluate(editor, "draft.desktopGrid.size").toInt() == 48
+QTest.mouseClick(hud, Qt.LeftButton, Qt.NoModifier, dec_btn.mapToScene(QPoint(13, 13)).toPoint())
+QTest.qWait(70)
+assert evaluate(editor, "draft.desktopGrid.size").toInt() == 32
+QTest.mouseClick(hud, Qt.LeftButton, Qt.NoModifier, close_btn.mapToScene(QPoint(13, 13)).toPoint())
+QTest.qWait(70)
+assert not grid_overlay.property("shown")
+assert not any(w.title() == "Desktop grid controls" and w.isVisible() for w in app.topLevelWindows())
+
+tile = desktop_window("Desktop widget · Clock")
+QTest.mousePress(tile, Qt.LeftButton, Qt.NoModifier, QPoint(265, 118))
+QTest.mouseMove(tile, QPoint(295, 130))
+QTest.mouseRelease(tile, Qt.LeftButton, Qt.NoModifier, QPoint(295, 130))
+QTest.qWait(70)
+assert evaluate(editor, "draft.desktop[0].size").toInt() > 100
+
+# Desktop grid snap toggle + 1x1 px support + preset 64 px + snapped drag + clean dismiss
+editor.requestActivate()
+editor.setProperty("page", 2)
+QTest.qWait(80)
+hit("desktop-subtab-2")
+QTest.qWait(70)
+hit("toggle-desktop-grid")
+QTest.qWait(90)
+hit("grid-preset-1")
+QTest.qWait(60)
+assert evaluate(editor, "draft.desktopGrid.size").toInt() == 1
+hit("grid-preset-64")
+QTest.qWait(60)
+assert evaluate(editor, "draft.desktopGrid.size").toInt() == 64
+tile = desktop_window("Desktop widget · Clock")
+QTest.mousePress(tile, Qt.LeftButton, Qt.NoModifier, QPoint(60, 60))
+QTest.mouseMove(tile, QPoint(110, 95))
+QTest.mouseRelease(tile, Qt.LeftButton, Qt.NoModifier, QPoint(60, 60))
+QTest.qWait(80)
+snapped_x = evaluate(editor, "draft.desktop[0].x").toInt()
+snapped_y = evaluate(editor, "draft.desktop[0].y").toInt()
+assert snapped_x % 64 == 0 and snapped_y % 64 == 0, (snapped_x, snapped_y)
+editor.requestActivate()
+hit("toggle-desktop-grid")
+host.dismissGrid()
+QTest.qWait(80)
+assert not grid_overlay.property("shown")
+assert not any(w.title() == "Desktop grid controls" and w.isVisible() for w in app.topLevelWindows())
+hit("desktop-subtab-0")
+QTest.qWait(70)
+
+# Desktop Weather, Gallery, and Collage Book widgets creation, render previews, and cleanup
+evaluate(editor, "launchDesktop(-1, 'Weather')")
+QTest.qWait(70)
+w_dialog = desktop_window("Add desktop widget")
+evaluate(w_dialog, "update('x', 360)")
+evaluate(w_dialog, "update('y', 64)")
+evaluate(w_dialog, "commit(false)")
+QTest.qWait(80)
+w_tile = desktop_window("Desktop widget · Weather")
+assert w_tile.isVisible()
+if os.environ.get("SHELL_PREVIEWS"):
+    w_tile.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-weather.png"))
+# Gallery + Collage Book desktop widget test
+evaluate(editor, "launchDesktop(-1, 'Collage')")
+QTest.qWait(70)
+c_dialog = desktop_window("Add desktop widget")
+evaluate(c_dialog, f'addPhotos(["{wp_a}", "{wp_b}"])')
+evaluate(c_dialog, "update('preset', 'scrapbook')")
+evaluate(c_dialog, "update('x', 420)")
+evaluate(c_dialog, "update('y', 240)")
+evaluate(c_dialog, "commit(false)")
+QTest.qWait(90)
+c_tile = desktop_window("Desktop widget · Collage")
+assert c_tile.isVisible() and c_tile.width() == 344
+if os.environ.get("SHELL_PREVIEWS"):
+    c_tile.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-collage.png"))
+editor.requestActivate()
+scroll_to("desktop-remove-2")
+hit("desktop-remove-2")
+QTest.qWait(60)
+hit("confirm-accept")
+QTest.qWait(60)
+scroll_to("desktop-remove-1")
+hit("desktop-remove-1")
+QTest.qWait(60)
+hit("confirm-accept")
+QTest.qWait(60)
+assert evaluate(editor, "draft.desktop.length").toInt() == 1
+scroll_to("desktop-lock-0")
+
+# Desktop widget click-through toggle makes the window transparent for input and back.
+hit("desktop-lock-0")
+QTest.qWait(80)
+tile = desktop_window("Desktop widget · Clock")
+assert tile.flags() & Qt.WindowTransparentForInput
+hit("desktop-lock-0")
+QTest.qWait(80)
+tile = desktop_window("Desktop widget · Clock")
+assert not (tile.flags() & Qt.WindowTransparentForInput)
+
+# Desktop widget popup closes automatically when clicking outside (deactivating), unless pinned.
+QTest.mouseClick(tile, Qt.RightButton, Qt.NoModifier, QPoint(75, 80))
+QTest.qWait(220)
+dialog = desktop_window("Edit clock")
+editor.requestActivate()
+QTest.qWait(90)
+assert not any(w.title() == "Edit clock" and w.isVisible() for w in app.topLevelWindows()), "Desktop editor should auto-close when losing focus"
+tile = desktop_window("Desktop widget · Clock")
+QTest.mouseClick(tile, Qt.RightButton, Qt.NoModifier, QPoint(75, 80))
+QTest.qWait(220)
+dialog = desktop_window("Edit clock")
+pin_btn = dialog.findChild(QObject, "desktop-pin")
+QTest.mouseClick(dialog, Qt.LeftButton, Qt.NoModifier, pin_btn.mapToScene(QPoint(20, 14)).toPoint())
+QTest.qWait(60)
+editor.requestActivate()
+QTest.qWait(90)
+assert any(w.title() == "Edit clock" and w.isVisible() for w in app.topLevelWindows()), "Pinned desktop editor should remain open"
+
+# Edit custom clock format and save.
+dialog = desktop_window("Edit clock")
+dialog.requestActivate()
+QTest.qWait(50)
+evaluate(dialog, "update('x', 100)")
+field = dialog.findChild(QObject, "desktop-format")
+field.forceActiveFocus()
+QTest.keyClick(dialog, Qt.Key_A, Qt.ControlModifier)
+for key in [Qt.Key_H,Qt.Key_H,Qt.Key_Period,Qt.Key_M,Qt.Key_M]:
+    QTest.keyClick(dialog, key)
+assert evaluate(dialog, "draft.format").toString() == "hh.mm"
+evaluate(dialog, "update('captionFormat', 'yyyy-MM-dd')")
+QTest.qWait(50)
+if os.environ.get("SHELL_PREVIEWS"):
+    dialog.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-edit.png"))
+save_button = dialog.findChild(QObject, "save-widget")
+QTest.mouseClick(dialog, Qt.LeftButton, Qt.NoModifier, save_button.mapToScene(QPoint(28,15)).toPoint())
+QTest.qWait(70)
+assert evaluate(editor, "draft.desktop[0].format").toString() == "hh.mm"
+assert evaluate(editor, "draft.desktop[0].captionFormat").toString() == "yyyy-MM-dd"
+desktop_config = store.data[path]
+editor.requestActivate()
+editor.setProperty("page", 0)
+QTest.qWait(50)
+hit("add-bar")
+assert evaluate(editor, "bar.id").toString() == "bar-1"
+# Dirty state activates Apply/Cancel, shows Unsaved badge, and prompts confirmation on close/cancel
+assert evaluate(editor, "hasChanges").toBool()
+assert lookup("unsaved-pill").isVisible()
+assert lookup("apply").property("enabled")
+assert lookup("cancel-changes").property("enabled")
+hit("win-close")
+QTest.qWait(60)
+assert lookup("settings-confirm").isVisible()
+hit("confirm-cancel")
+QTest.qWait(50)
+assert editor.isVisible()
+hit("cancel-changes")
+QTest.qWait(60)
+assert lookup("settings-confirm").isVisible()
+hit("confirm-cancel")
+QTest.qWait(50)
+assert evaluate(editor, "draft.bars.length").toInt() == 2
+
+# Bar remove triggers confirmation modal; cancel preserves bar.
+hit("remove-bar")
+QTest.qWait(60)
+assert lookup("settings-confirm").isVisible()
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "confirm-modal.png"))
+hit("confirm-cancel")
+QTest.qWait(60)
+assert evaluate(editor, "draft.bars.length").toInt() == 2
+
+hit("earlier-bar")
+assert evaluate(editor, "draft.bars[0].id").toString() == "bar-1"
+assert evaluate(editor, "bar.id").toString() == "bar-1"
+hit("later-bar")
+assert evaluate(editor, "draft.bars[0].id").toString() == "yasb-bar"
+assert evaluate(editor, "bar.id").toString() == "bar-1"
+if os.environ.get("SHELL_PREVIEWS"):
+    QTest.qWait(140)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "bar-priority.png"))
+hit("bar-name")
+QTest.keyClick(editor, Qt.Key_A)
+QTest.keyClick(editor, Qt.Key_B)
+assert evaluate(editor, "bar.title.toLowerCase()").toString() == "ab"
+# Switch to Size & Padding sub-tab (2)
+hit("bars-subtab-2")
+QTest.qWait(60)
+hit("slider-gap", 0.6)
+assert evaluate(editor, "bar.gap").toInt() > 6
+hit("input-thickness")
+QTest.keyClick(editor, Qt.Key_A, Qt.ControlModifier)
+QTest.keyClick(editor, Qt.Key_6)
+QTest.keyClick(editor, Qt.Key_4)
+QTest.keyClick(editor, Qt.Key_Return)
+assert evaluate(editor, "bar.thickness").toInt() == 64
+
+# Bar widget spacing, edge padding and outside border/outline color
+evaluate(editor, "setValue(subject.bar, 'widgetGap', 12)")
+evaluate(editor, "setValue(subject.bar, 'padStart', 16)")
+evaluate(editor, "setValue(subject.bar, 'padEnd', 10)")
+evaluate(editor, "setValue(subject.bar, 'padOuter', 4)")
+evaluate(editor, "setValue(subject.bar, 'padInner', 8)")
+evaluate(editor, "setValue(subject.bar, 'borderColor', '#cc2288')")
+assert evaluate(editor, "bar.widgetGap").toInt() == 12
+assert evaluate(editor, "bar.padStart").toInt() == 16
+assert evaluate(editor, "bar.borderColor").toString() == "#cc2288"
+if os.environ.get("SHELL_PREVIEWS"):
+    QTest.qWait(100)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "bar-spacing.png"))
+
+# Switch to Colors & Border sub-tab (3) and verify Auto reset
+hit("bars-subtab-3")
+QTest.qWait(60)
+evaluate(editor, "setValue(subject.bar, 'color', 'green')")
+assert evaluate(editor, "bar.color").toString() == "green"
+scroll_to("swatch-color-auto")
+hit("swatch-color-auto")
+QTest.qWait(50)
+assert evaluate(editor, "bar.color").isUndefined()
+lookup("settings-scroll").setProperty("contentY", 0)
+QTest.qWait(50)
+
+# Switch to Style & Frame sub-tab (1)
+hit("bars-subtab-1")
+QTest.qWait(60)
+hit("style-frame")
+assert evaluate(editor, "bar.style").toString() == "frame"
+evaluate(editor, "setValue(subject.bar, 'frameRadius', 32)")
+evaluate(editor, "setValue(subject.bar, 'frameColor', '#eb9dcb')")
+hit("select-yasb-bar")
+hit("style-frame")
+assert evaluate(editor,"bar.frameRadius").toInt() == 32
+hit("select-bar-1")
+assert evaluate(editor,"frameSettings.id").toString() == "yasb-bar"
+scroll_to("toggle-joinFrame")
+hit("toggle-joinFrame")
+assert evaluate(editor, "frameSettings.id").toString() == "bar-1"
+hit("toggle-joinFrame")
+assert evaluate(editor,"frameSettings.id").toString() == "yasb-bar"
+if os.environ.get("SHELL_PREVIEWS"):
+    QTest.qWait(120)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "join-frames.png"))
+lookup("settings-scroll").setProperty("contentY", 0)
+QTest.qWait(70)
+hit("select-yasb-bar")
+hit("style-island")
+hit("select-bar-1")
+assert evaluate(editor,"bar.style").toString() == "frame"
+hit("nav-page-1")  # widgets (redesigned WidgetsPage with selected-bar switcher)
+QTest.qWait(120)
+assert lookup("widgets-active-bar-tag").isVisible()
+assert lookup("widgets-bar-card-bar-1").isVisible()
+# Verify Bar Widgets contrast helper handles hex strings cleanly (no white-on-white)
+wp_item = lookup("widgets-page")
+assert evaluate(wp_item, 'contrastFor("#ffffff")').toString().lower() == "#141210"
+assert evaluate(wp_item, 'contrastFor("#121216")').toString().lower() == "#f7f4ee"
+assert evaluate(wp_item, 'resolvedChipFg("BrutClock")').toString() != evaluate(wp_item, 'resolvedChipBg("BrutClock")').toString()
+scroll_to("widget-PowerMenu")
+hit("widget-PowerMenu")
+scroll_to("pill-PowerMenu-iconSize-18")
+hit("pill-PowerMenu-iconSize-18")
+QTest.qWait(60)
+assert evaluate(editor, "bar.settings.PowerMenu.iconSize").toInt() == 18
+for key, color in [("foreground", "#102030"), ("background", "#abcdef")]:
+    picker = lookup("paint-PowerMenu-" + key)
+    evaluate(picker, f'text = "{color}"')
+    evaluate(picker, "textEdited()")
+    QTest.qWait(130)
+    assert evaluate(editor, "bar.paint.PowerMenu." + key).toString() == color
+assert evaluate(editor, "draft.bars[0].paint").isUndefined()
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "page-1-inspector.png"))
+scroll_to("widget-BrutClock")
+hit("widget-BrutClock")
+clock_format = lookup("custom-format")
+evaluate(clock_format, "text = 'hh.mm.ss'")
+evaluate(clock_format, "textEdited()")
+assert evaluate(editor, "bar.settings.BrutClock.format").toString() == "hh.mm.ss"
+scroll_to("pill-BrutClock-clickAction-dashboard")
+hit("pill-BrutClock-clickAction-dashboard")
+assert evaluate(editor, "bar.settings.BrutClock.clickAction").toString() == "dashboard"
+hit("pill-BrutClock-clickAction-popup")
+scroll_to("open-catalog")
+hit("open-catalog")
+QTest.qWait(60)
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "page-1-catalog.png"))
+scroll_to("catalog-add-Gpu")
+hit("catalog-add-Gpu")
+QTest.qWait(60)
+assert evaluate(editor, "bar.center.includes('Gpu')").toBool()
+# Remove Gpu via confirmation modal (cancel keeps it, accept removes it)
+scroll_to("remove-active-widget")
+hit("remove-active-widget")
+QTest.qWait(60)
+hit("confirm-cancel")
+QTest.qWait(60)
+assert evaluate(editor, "bar.center.includes('Gpu')").toBool()
+scroll_to("remove-active-widget")
+hit("remove-active-widget")
+QTest.qWait(60)
+hit("confirm-accept")
+QTest.qWait(60)
+assert not evaluate(editor, "bar.center.includes('Gpu')").toBool()
+
+scroll_to("group-builder")
+hit("group-builder")
+scroll_to("combine")
+hit("combine")
+assert evaluate(editor, "bar.groups[0].join(',')").toString() == "Media,Visualizer"
+editor.setProperty("page", 6)
+QTest.qWait(80)
+hit("quick-add-Network")
+a = lookup("grip-Microphone").mapToScene(QPoint(14,18)).toPoint()
+b = lookup("grip-Do not disturb").mapToScene(QPoint(14,18)).toPoint()
+QTest.mousePress(editor, Qt.LeftButton, Qt.NoModifier, a)
+QTest.mouseMove(editor, b)
+QTest.mouseRelease(editor, Qt.LeftButton, Qt.NoModifier, b)
+QTest.qWait(60)
+assert evaluate(editor, "draft.quickTiles[3]").toString() == "Microphone"
+hit("size-Wi-Fi")
+assert evaluate(editor, "draft.tileSizes['Wi-Fi']").toString() == "Wide"
+hit("size-Bluetooth")
+hit("size-Bluetooth")
+assert evaluate(editor, "draft.tileSizes.Bluetooth").toString() == "Compact"
+assert evaluate(editor, "draft.quickTiles.includes('Network')").toBool()
+assert evaluate(editor, "draft.bars[0].settings.PowerMenu").isUndefined()
+assert evaluate(bar, "shapes.chips.length").toInt() == 1
+editor.setProperty("page", 7)
+QTest.qWait(100)
+hit("wp-enable-shared")
+assert evaluate(editor, "draft.wallpaper.shared.enabled").toBool()
+hit("wp-int-shared-30")
+assert evaluate(editor, "draft.wallpaper.shared.interval").toInt() == 30
+hit("wp-pool-shared-circle")
+assert not evaluate(editor, "draft.wallpaper.shared.randomPool.includes('circle')").toBool()
+scroll_to("wp-shared-diff-img")
+hit("wp-shared-diff-img")
+hit("wp-shared-diff-tr")
+assert evaluate(editor, "draft.wallpaper.shared.differentImagePerMonitor").toBool()
+assert evaluate(editor, "draft.wallpaper.shared.differentTransitionPerMonitor").toBool()
+scroll_to("wp-mon-custom-0")
+hit("wp-mon-custom-0")
+QTest.qWait(90)
+assert evaluate(editor, "draft.wallpaper.monitors[Object.keys(subject.draft.wallpaper.monitors)[0]].custom").toBool()
+scroll_to("wp-int-mon-0-5")
+hit("wp-int-mon-0-5")
+assert evaluate(editor, "draft.wallpaper.monitors[Object.keys(subject.draft.wallpaper.monitors)[0]].interval").toInt() == 5
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "wallpapers-custom.png"))
+scroll_to("wp-mon-shared-0")
+hit("wp-mon-shared-0")
+QTest.qWait(60)
+lookup("settings-scroll").setProperty("contentY", 0)
+QTest.qWait(50)
+editor.setProperty("page", 4)
+QTest.qWait(80)
+hit("appearance-subtab-1")
+QTest.qWait(60)
+hit("matugen-enabled")
+assert evaluate(editor, "draft.matugen.enabled").toBool()
+hit("matugen-monitor-primary")
+assert evaluate(editor, "draft.matugen.monitor").toString() == "primary"
+hit("matugen-scheme-scheme-vibrant")
+assert evaluate(editor, "draft.matugen.scheme").toString() == "scheme-vibrant"
+# Changing scheme must automatically invoke matugen with the chosen scheme and monitor coords
+mat_cmd = evaluate(host, "matugen.runner.command.join(' ')").toString()
+assert "scheme-vibrant" in mat_cmd and "-MonitorIndex" in mat_cmd and "-MonitorX" in mat_cmd, mat_cmd
+# Verify Updates page has all 4 distinct cards including In-App Updater and Source badge
+editor.setProperty("page", 5)
+QTest.qWait(80)
+assert lookup("updates-card-version").isVisible()
+assert lookup("updates-card-inapp").isVisible()
+assert lookup("updates-card-cli").isVisible()
+assert lookup("updates-card-manual").isVisible()
+assert lookup("updates-source-tag").isVisible()
+# Verify Hotzones page (page 8) — empty by default, unassigned click until popup picked, Free drag/resize box
+editor.setProperty("page", 8)
+QTest.qWait(100)
+# Presets strip must be removed and zones start empty even if master toggled
+try:
+    lookup("hz-preset-corners")
+    raise AssertionError("Hotzones presets strip should be removed")
+except AssertionError as exc:
+    if str(exc) != "hz-preset-corners":
+        raise
+assert evaluate(editor, "draft.hotzones?.zones?.length ?? 0").toInt() == 0
+hit("hz-master-enable")
+QTest.qWait(50)
+assert evaluate(editor, "draft.hotzones.enabled").toBool()
+assert evaluate(editor, "draft.hotzones.zones.length").toInt() == 0, "Hotzones must start empty by default"
+# Item 18: Clicking an empty edge pad creates an UNASSIGNED zone until a popup is chosen!
+hit("hz-pad-top")
+QTest.qWait(60)
+assert evaluate(editor, "draft.hotzones.zones.length").toInt() == 1
+assert evaluate(editor, "draft.hotzones.zones[0].edge").toString() == "top"
+assert evaluate(editor, "draft.hotzones.zones[0].popup").toString() == ""
+assert not evaluate(editor, "draft.hotzones.zones[0].enabled").toBool()
+scroll_to("hz-popup-dashboard")
+hit("hz-popup-dashboard")
+QTest.qWait(50)
+assert evaluate(editor, "draft.hotzones.zones[0].popup").toString() == "dashboard"
+assert evaluate(editor, "draft.hotzones.zones[0].enabled").toBool()
+# Add a Free custom hotzone and verify its draggable/resizable box on the monitor map
+scroll_to("hz-add-free")
+hit("hz-add-free")
+QTest.qWait(70)
+assert evaluate(editor, "draft.hotzones.zones.length").toInt() == 2
+assert evaluate(editor, "draft.hotzones.zones[1].edge").toString() == "free"
+assert evaluate(editor, "draft.hotzones.zones[1].popup").toString() == ""
+scroll_to("hz-popup-notes")
+hit("hz-popup-notes")
+QTest.qWait(60)
+assert evaluate(editor, "draft.hotzones.zones[1].popup").toString() == "notes"
+assert evaluate(editor, "draft.hotzones.zones[1].enabled").toBool()
+lookup("settings-scroll").setProperty("contentY", 0)
+QTest.qWait(60)
+free_box = lookup("hz-free-box-1")
+assert free_box is not None and free_box.isVisible()
+old_fx = evaluate(editor, "draft.hotzones.zones[1].fx").toNumber()
+fb_pt = free_box.mapToScene(QPoint(round(free_box.width() / 2), round(free_box.height() / 2))).toPoint()
+QTest.mousePress(editor, Qt.LeftButton, Qt.NoModifier, fb_pt)
+QTest.mouseMove(editor, QPoint(fb_pt.x() + 60, fb_pt.y() + 45))
+QTest.mouseRelease(editor, Qt.LeftButton, Qt.NoModifier, QPoint(fb_pt.x() + 60, fb_pt.y() + 45))
+QTest.qWait(60)
+assert evaluate(editor, "draft.hotzones.zones[1].fx").toNumber() > old_fx
+# Add one more zone and remove it via confirmation modal
+hit("hz-pad-right")
+QTest.qWait(50)
+assert evaluate(editor, "draft.hotzones.zones.length").toInt() == 3
+scroll_to("hz-remove-selected")
+hit("hz-remove-selected")
+QTest.qWait(60)
+hit("confirm-accept")
+QTest.qWait(60)
+assert evaluate(editor, "draft.hotzones.zones.length").toInt() == 2
+if os.environ.get("SHELL_PREVIEWS"):
+    lookup("settings-scroll").setProperty("contentY", 0)
+    QTest.qWait(80)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "hotzones-populated.png"))
+
+# Verify dedicated Global Hotkeys page (page 9) + Alt+Space registration (Item 14)
+editor.setProperty("page", 9)
+QTest.qWait(100)
+assert not evaluate(editor, "draft.hotkeys?.enabled ?? false").toBool()
+hit("hk-master-enable")
+scroll_to("hk-record-launcher")
+hit("hk-record-launcher")
+QTest.qWait(60)
+assert lookup("hk-record-helper-launcher").isVisible()
+hit("hk-quick-launcher-alt-space")
+QTest.qWait(60)
+assert evaluate(editor, "draft.hotkeys.items.launcher.keys").toString() == "Alt+Space"
+scroll_to("hk-suggest-dashboard")
+hit("hk-suggest-dashboard")
+scroll_to("hk-suggest-clipboardPlus")
+hit("hk-suggest-clipboardPlus")
+scroll_to("hk-suggest-wallpapers")
+hit("hk-suggest-wallpapers")
+scroll_to("hk-suggest-volume")
+hit("hk-suggest-volume")
+QTest.qWait(60)
+assert evaluate(editor, "draft.hotkeys.enabled").toBool()
+assert evaluate(editor, "draft.hotkeys.items.launcher.keys").toString() == "Alt+Space"
+assert evaluate(editor, "draft.hotkeys.items.dashboard.keys").toString() == "Alt+Shift+D"
+assert evaluate(editor, "draft.hotkeys.items.clipboardPlus.keys").toString() == "Alt+Shift+X"
+assert evaluate(editor, "draft.hotkeys.items.wallpapers.keys").toString() == "Alt+Shift+W"
+assert evaluate(editor, "draft.hotkeys.items.volume.keys").toString() == "Alt+Shift+V"
+if os.environ.get("SHELL_PREVIEWS"):
+    lookup("settings-scroll").setProperty("contentY", 0)
+    QTest.qWait(80)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "hotkeys-populated.png"))
+
+# Verify OSD & Notification Toasts page (page 11): All displays, lock-key triggers, sounds, native suppression, joined stack & backdrop
+editor.setProperty("page", 11)
+QTest.qWait(100)
+# Item 4, 5, 6, 7 (OSD): All displays, lock keys & opt-in Hide original Windows OSD
+assert not evaluate(editor, "draft.osd?.hideWindowsOsd ?? false").toBool()
+scroll_to("osd-screen-all")
+hit("osd-screen-all")
+QTest.qWait(40)
+assert evaluate(editor, "draft.osd.screen").toString() == "all"
+scroll_to("osd-opt-capslock")
+assert evaluate(editor, "draft.osd?.capslock ?? true").toBool()
+assert evaluate(editor, "draft.osd?.numlock ?? true").toBool()
+assert evaluate(editor, "draft.osd?.scrolllock ?? true").toBool()
+assert evaluate(editor, "draft.osd?.insertKey ?? true").toBool()
+scroll_to("osd-opt-sound")
+hit("osd-opt-sound")
+QTest.qWait(40)
+scroll_to("osd-sound-marimba")
+hit("osd-sound-marimba")
+QTest.qWait(40)
+assert evaluate(editor, "draft.osd.soundStyle").toString() == "marimba"
+hit("osd-opt-sound")
+scroll_to("osd-opt-hideWindowsOsd")
+hit("osd-opt-hideWindowsOsd")
+QTest.qWait(40)
+assert evaluate(editor, "draft.osd.hideWindowsOsd").toBool()
+hit("osd-opt-hideWindowsOsd")
+QTest.qWait(40)
+assert not evaluate(editor, "draft.osd.hideWindowsOsd").toBool()
+lookup("settings-scroll").setProperty("contentY", 0)
+QTest.qWait(50)
+hit("osd-style-card")
+hit("osd-pos-top-center")
+hit("osd-test-volume")
+QTest.qWait(220)
+osd_win = next((w for w in app.topLevelWindows() if w.objectName() == "yasbrutalist-osd" and w.isVisible()), None)
+assert osd_win is not None, "OSD preview window should appear when clicking Test Volume"
+if os.environ.get("SHELL_PREVIEWS"):
+    osd_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "osd-preview.png"))
+hit("osd-test-capslock")
+QTest.qWait(100)
+hit("osd-test-capslock-off")
+QTest.qWait(140)
+osd_off_win = next((w for w in app.topLevelWindows() if w.objectName() == "yasbrutalist-osd" and w.isVisible()), None)
+assert osd_off_win is not None, "Caps Lock Off OSD preview should be visible"
+def find_osd_item(root_item, obj_name):
+    q = [root_item]
+    while q:
+        c = q.pop()
+        if c.objectName() == obj_name and c.isVisible():
+            return c
+        q.extend(c.childItems())
+    return None
+off_slash = find_osd_item(osd_off_win.contentItem(), "osd-lock-off-slash")
+assert off_slash is not None and off_slash.isVisible(), "Lock-off OSD must show crossed-out off icon"
+if os.environ.get("SHELL_PREVIEWS"):
+    osd_off_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "osd-lock-off.png"))
+hit("osd-style-pill")
+hit("osd-pos-bottom-center")
+hit("osd-tab-notifications")
+QTest.qWait(80)
+# Item 2, 3, 4, 5, 6 (Toasts): All displays, backdrop material, connected multi-toast stack, Hide Windows toasts & Connect to frame
+assert not evaluate(editor, "draft.notifications?.hideWindowsToasts ?? false").toBool()
+assert evaluate(editor, "draft.notifications?.connectToFrame ?? true").toBool()
+assert evaluate(editor, "draft.notifications?.connectedStack ?? true").toBool()
+scroll_to("notif-screen-all")
+hit("notif-screen-all")
+QTest.qWait(40)
+assert evaluate(editor, "draft.notifications.screen").toString() == "all"
+scroll_to("notif-backdrop-acrylic")
+hit("notif-backdrop-acrylic")
+QTest.qWait(40)
+assert evaluate(editor, "draft.notifications.backdrop").toString() == "acrylic"
+hit("notif-backdrop-none")
+QTest.qWait(40)
+scroll_to("notif-opt-hideWindowsToasts")
+hit("notif-opt-hideWindowsToasts")
+QTest.qWait(40)
+assert evaluate(editor, "draft.notifications.hideWindowsToasts").toBool()
+hit("notif-opt-hideWindowsToasts")
+QTest.qWait(40)
+assert not evaluate(editor, "draft.notifications.hideWindowsToasts").toBool()
+# First test FLOATING connected multi-toast stack (connectToFrame = false, connectedStack = true)
+scroll_to("notif-opt-connectToFrame")
+hit("notif-opt-connectToFrame")
+QTest.qWait(40)
+assert not evaluate(editor, "draft.notifications.connectToFrame").toBool()
+lookup("settings-scroll").setProperty("contentY", 0)
+QTest.qWait(50)
+hit("notif-test-normal")
+hit("notif-test-warning")
+hit("notif-test-critical")
+QTest.qWait(320)
+toast_win = next((w for w in app.topLevelWindows() if w.objectName() == "yasbrutalist-toasts" and w.isVisible()), None)
+assert toast_win is not None, "Notification toast stack window should appear when sending test toasts"
+assert not toast_win.property("frameDocked"), "Floating toast stack should not be frameDocked when connectToFrame is false"
+assert toast_win.property("joinedStack"), "Multiple toasts must connect together when connectedStack is enabled"
+# Verify toast card finished its show animation cleanly (full opacity 1.0, never recreated by countdown ticks!)
+toast_card0 = None
+q_tc = [toast_win.contentItem()]
+while q_tc:
+    cur = q_tc.pop()
+    if cur.objectName() == "toast-card-0":
+        toast_card0 = cur
+        break
+    q_tc.extend(cur.childItems())
+assert toast_card0 is not None and toast_card0.opacity() > 0.98, f"Toast card must animate to full opacity 1.0, got {toast_card0.opacity() if toast_card0 else None}"
+if os.environ.get("SHELL_PREVIEWS"):
+    toast_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "toast-preview.png"))
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "page-11-toasts.png"))
+# Verify smooth animated single-toast dismissal
+toast_ctrl = host.property("toastStack")
+assert toast_ctrl is not None and evaluate(toast_ctrl, "toastCount").toInt() == 3
+first_uid = evaluate(toast_ctrl, "uidAt(0)").toString()
+evaluate(toast_ctrl, f'beginDismiss("{first_uid}")')
+QTest.qWait(320)
+assert evaluate(toast_ctrl, "toastCount").toInt() == 2, "Animated beginDismiss must remove toast cleanly"
+# Now test FRAME-CONNECTED redesigned toasts (connectToFrame = true; bar-1 is a frame bar!)
+scroll_to("notif-opt-connectToFrame")
+hit("notif-opt-connectToFrame")
+QTest.qWait(90)
+assert evaluate(editor, "draft.notifications.connectToFrame").toBool()
+toast_win_f = next((w for w in app.topLevelWindows() if w.objectName() == "yasbrutalist-toasts" and w.isVisible()), None)
+assert toast_win_f is not None and toast_win_f.property("frameDocked"), "Toast stack must dock into frame when frame is enabled"
+assert toast_win_f.property("shadowSize") == 0, "Frame-connected toast stack should sit flush without offset shadow"
+if os.environ.get("SHELL_PREVIEWS"):
+    toast_win_f.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "toast-frame-preview.png"))
+lookup("settings-scroll").setProperty("contentY", 0)
+QTest.qWait(40)
+hit("notif-test-clear")
+QTest.qWait(100)
+assert not any(w.objectName() == "yasbrutalist-toasts" and w.isVisible() for w in app.topLevelWindows()), "Clear all must dismiss toast stack"
+hit("osd-tab-osd")
+QTest.qWait(50)
+
+# Verify Bar Right-Click Menu settings page (page 14): custom entries, templates, headers, reorder & remove confirmation
+editor.setProperty("page", 14)
+QTest.qWait(100)
+bm_page = lookup("bar-menu-page")
+assert bm_page.isVisible()
+bm_init_count = evaluate(bm_page, "items.length").toInt()
+scroll_to("bm-tpl-0")
+hit("bm-tpl-0")
+QTest.qWait(70)
+assert evaluate(editor, "draft.barMenu.items.length").toInt() == bm_init_count + 1
+assert evaluate(editor, "draft.barMenu.items[subject.draft.barMenu.items.length - 1].label").toString() == "Windows Terminal"
+scroll_to("bm-add-header")
+hit("bm-add-header")
+QTest.qWait(60)
+assert evaluate(editor, "draft.barMenu.items.length").toInt() == bm_init_count + 2
+# Remove the newly added header via confirmation modal
+last_idx = bm_init_count + 1
+scroll_to(f"bm-remove-{last_idx}")
+hit(f"bm-remove-{last_idx}")
+QTest.qWait(60)
+assert lookup("settings-confirm").isVisible()
+hit("confirm-accept")
+QTest.qWait(60)
+assert evaluate(editor, "draft.barMenu.items.length").toInt() == bm_init_count + 1
+if os.environ.get("SHELL_PREVIEWS"):
+    lookup("settings-scroll").setProperty("contentY", 0)
+    QTest.qWait(70)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "bar-menu-page.png"))
+
+# Verify dedicated Clipboard Settings page (page 10)
+editor.setProperty("page", 10)
+QTest.qWait(90)
+hit("clip-max-items-200")
+hit("clip-age-14")
+scroll_to("clip-backdrop-mica")
+hit("clip-backdrop-mica")
+scroll_to("clip-click-outside")
+hit("clip-click-outside")
+QTest.qWait(60)
+assert evaluate(editor, "draft.clipboard.maxItems").toInt() == 200
+assert evaluate(editor, "draft.clipboard.maxAgeDays").toInt() == 14
+assert evaluate(editor, "draft.clipboard.backdrop").toString() == "mica"
+assert not evaluate(editor, "draft.clipboard.clickOutsideToClose").toBool()
+# Re-enable clickOutsideToClose so we also test clicking empty space to auto-close later!
+hit("clip-click-outside")
+QTest.qWait(40)
+assert evaluate(editor, "draft.clipboard.clickOutsideToClose").toBool()
+if os.environ.get("SHELL_PREVIEWS"):
+    lookup("settings-scroll").setProperty("contentY", 0)
+    QTest.qWait(60)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "clipboard-settings.png"))
+
+editor.setProperty("page", 4)
+QTest.qWait(80)
+hit("appearance-subtab-2")
+QTest.qWait(60)
+scroll_to("backdrop-mode-acrylic")
+hit("backdrop-mode-acrylic")
+QTest.qWait(80)
+assert evaluate(editor, "draft.backdrop.mode").toString() == "acrylic"
+assert evaluate(editor, "draft.backdrop.blur").toBool()
+assert evaluate(host, "skin.barOpacity").toNumber() < 1.0
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "backdrop-acrylic.png"))
+# Verify connected popup style option
+scroll_to("popup-style-connected")
+hit("popup-style-connected")
+QTest.qWait(50)
+assert evaluate(editor, "draft.popupStyle").toString() == "connected"
+assert evaluate(host, "skin.popupConnected").toBool()
+hit("popup-style-floating")
+QTest.qWait(50)
+assert not evaluate(host, "skin.popupConnected").toBool()
+# Reset backdrop to none for the frame pixel-exact opacity check later, after verifying acrylic works
+scroll_to("backdrop-mode-none")
+hit("backdrop-mode-none")
+QTest.qWait(60)
+assert evaluate(editor, "draft.backdrop.mode").toString() == "none"
+lookup("settings-scroll").setProperty("contentY", 0)
+QTest.qWait(50)
+evaluate(editor, "setValue(subject.draft, 'animation', 'Off')")
+QTest.qWait(40)
+assert evaluate(theme, "popup.openDuration").toInt() == 0
+evaluate(editor, "setValue(subject.draft, 'animation', 'Fast')")
+QTest.qWait(40)
+assert 0 < evaluate(theme, "popup.openDuration").toInt() < 140
+editor.setProperty("page", 3)
+QTest.qWait(70)
+# Verify Windhawk Windows 11 Taskbar Styler mode + preset switching + valid generated JSON
+hit("dock-mode-windhawk")
+QTest.qWait(90)
+assert evaluate(editor, "draft.dock.taskbarMode").toString() == "windhawk"
+assert not evaluate(editor, "draft.dock.enabled").toBool()
+assert not evaluate(editor, "draft.dock.hideWindowsTaskbar ?? false").toBool()
+scroll_to("wh-preset-acrylic")
+hit("wh-preset-acrylic")
+QTest.qWait(60)
+wh_json_txt = lookup("wh-json-preview").property("text")
+wh_parsed = json.loads(wh_json_txt)
+assert wh_parsed.get("theme") == "" and any("AcrylicBrush" in str(v) for v in wh_parsed.values()), wh_parsed
+scroll_to("wh-preset-floating")
+hit("wh-preset-floating")
+QTest.qWait(60)
+if os.environ.get("SHELL_PREVIEWS"):
+    lookup("settings-scroll").setProperty("contentY", 0)
+    QTest.qWait(60)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dock-windhawk.png"))
+# Switch back to Yasbrutalist Dock mode for built-in dock checks
+scroll_to("dock-mode-dock")
+hit("dock-mode-dock")
+QTest.qWait(70)
+assert evaluate(editor, "draft.dock.taskbarMode").toString() == "dock"
+hit("toggle-enabled")
+assert evaluate(editor, "draft.dock.enabled").toBool()
+assert lookup("toggle-hideWindowsTaskbar").isVisible()
+assert not evaluate(editor, "draft.dock.hideWindowsTaskbar ?? false").toBool()
+# Item 16: turning dock OFF must automatically turn hideWindowsTaskbar OFF!
+evaluate(editor, "setValue(subject.draft.dock, 'hideWindowsTaskbar', true)")
+assert evaluate(editor, "draft.dock.hideWindowsTaskbar").toBool()
+hit("toggle-enabled")
+QTest.qWait(50)
+assert not evaluate(editor, "draft.dock.enabled").toBool()
+assert not evaluate(editor, "draft.dock.hideWindowsTaskbar").toBool()
+hit("toggle-enabled")
+QTest.qWait(50)
+assert evaluate(editor, "draft.dock.enabled").toBool()
+# Item 15: Launcher & Everything Search sub-tab (subTab 1)
+scroll_to("dock-subtab-1")
+hit("dock-subtab-1")
+QTest.qWait(70)
+scroll_to("dock-launcher-pos-center")
+hit("dock-launcher-pos-center")
+assert evaluate(editor, "draft.dock.settings.Taskbar.launcherPosition").toString() == "center"
+hit("dock-launcher-pos-start")
+assert evaluate(editor, "draft.dock.settings.Taskbar.launcherPosition").toString() == "start"
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dock-launcher-tab.png"))
+# Previews & Processes sub-tab (subTab 2)
+scroll_to("dock-subtab-2")
+hit("dock-subtab-2")
+QTest.qWait(70)
+assert lookup("dock-process-stats").isVisible()
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dock-previews-tab.png"))
+hit("apply")
+QTest.qWait(60)
+assert lookup("settings-confirm").isVisible()
+hit("confirm-accept")
+QTest.qWait(60)
+# Saving keeps Shell Settings open and clears hasChanges cleanly!
+assert editor.isVisible()
+assert not evaluate(editor, "hasChanges").toBool()
+assert editor.property("savedNotice") != ""
+saved = yaml.safe_load(store.data[path])
+assert len(saved["bars"]) == 4
+assert saved["bars"]["dock"]["edge"] == "bottom"
+assert saved["bars"]["dock"]["length"] == "100%"
+assert saved["bars"]["bar-1"]["thickness"] == 64
+assert store.data[path + ".bak"] == desktop_config
+editor.close()
+QTest.qWait(50)
+
+
+def reopen():
+    host.reopen()
+    QTest.qWait(70)
+    window = host.property("editor")
+    window.resize(1140, 840)
+    QTest.qWait(30)
+    assert window and not window.property("fileError") and not window.property("message")
+    return window
+
+
+# YASB can rebuild the bars while keeping the engine and singletons alive.
+first_save = store.data[path]
+editor = reopen()
+assert not evaluate(editor, "hasChanges").toBool()
+assert evaluate(editor, "draft.dock.enabled").toBool(), "Dock reverted after Apply"
+assert evaluate(editor, "draft.bars[1].title.toLowerCase()").toString() == "ab"
+assert evaluate(editor, "draft.bars[1].settings.PowerMenu.iconSize").toInt() == 18
+assert evaluate(editor, "draft.desktop[0].x").toInt() == 100
+assert host.property("tileCount") == 1
+assert host.property("hotzoneCount") >= 2
+assert host.property("hotkeyCount") == 5
+assert "BrutHotkeys" in saved["bars"]["yasb-bar"]["widgets"]["left"]
+# Verify BrutHotkeys widget exposes native Hotkey QObjects discoverable by YASB WidgetHotkeys
+hk_widget = create("widgets/BrutHotkeys/BrutHotkeys.qml", bar=bar)
+assert not hk_widget.property("shown") and hk_widget.implicitWidth() == 0
+hk_clip = hk_widget.findChild(QObject, "hk-clipboardPlus")
+hk_dash = hk_widget.findChild(QObject, "hk-dashboard")
+hk_launch = hk_widget.findChild(QObject, "hk-launcher")
+assert hk_clip and hk_clip.property("keys") == "alt+shift+x", hk_clip.property("keys") if hk_clip else None
+assert hk_dash and hk_dash.property("keys") == "alt+shift+d", hk_dash.property("keys") if hk_dash else None
+assert hk_launch and hk_launch.property("keys") == "alt+space", hk_launch.property("keys") if hk_launch else None
+evaluate(editor, "draft.desktop[0].x = 77")
+evaluate(editor, "draft.bars[1].settings.PowerMenu.iconSize = 20")
+editor.refresh()
+hit("apply")
+QTest.qWait(60)
+hit("confirm-accept")
+QTest.qWait(60)
+assert editor.isVisible() and not evaluate(editor, "hasChanges").toBool()
+editor.close()
+QTest.qWait(50)
+assert store.data[path + ".bak"] == first_save
+second_save = store.data[path]
+metadata = json.loads(second_save.splitlines()[0].removeprefix("# Yasbrutalist v1 "))
+assert metadata["desktop"][0]["x"] == 77
+assert metadata["bars"][1]["settings"]["PowerMenu"]["iconSize"] == 20
+assert metadata["dock"]["enabled"]
+
+# A real concurrent change must leave the draft, file and backup intact, even
+# if another bar has already picked up the new config in this engine.
+editor = reopen()
+evaluate(editor, "draft.desktop[0].x = 90")
+editor.refresh()
+store.data[path] = first_save
+host.refreshSource()
+hit("apply")
+QTest.qWait(60)
+hit("confirm-accept")
+QTest.qWait(60)
+assert "changed while" in editor.property("message")
+assert evaluate(editor, "draft.desktop[0].x").toInt() == 90
+assert store.data[path] == first_save and store.data[path + ".bak"] == first_save
+editor.reloadFile()
+assert not editor.property("message")
+assert evaluate(editor, "draft.desktop[0].x").toInt() == 100
+editor.close()
+QTest.qWait(50)
+
+# If the file changed while the editor was closed, the next open reads it.
+store.data[path] = second_save
+editor = reopen()
+assert evaluate(editor, "draft.desktop[0].x").toInt() == 77
+assert not evaluate(editor, "hasChanges").toBool()
+editor.close()
+QTest.qWait(50)
+assert not host.property("editor")
+assert store.data[path + ".bak"] == first_save
+
+# Simulate YASB recreating its QML engine after the config write.
+for w in list(app.topLevelWindows()):
+    if w.isVisible():
+        w.hide()
+QTest.qWait(80)
+_old_engine = engine
+_old_refs = [bar, context, theme, host, hk_widget]
+engine = QQmlEngine()
+engine.warnings.connect(lambda messages: errors.extend(m.toString() for m in messages))
+engine.addImportPath(str(base))
+theme = create("themes/neobrutal.qml")
+context = create(yasb / "BarContext.qml", theme=theme, widgets=widgets)
+bar = create("layouts/neobrutal.qml", context=context, width=1080, height=48)
+context2 = create(yasb / "BarContext.qml", theme=theme, name="bar-1", edge="right", widgets=widgets)
+bar2 = create("layouts/neobrutal.qml", context=context2, width=saved["bars"]["bar-1"]["thickness"], height=1080)
+surface = QQuickWindow()
+surface.resize(1080, 1080)
+bar.setParentItem(surface.contentItem())
+bar2.setParentItem(surface.contentItem())
+surface.show()
+QTest.qWait(100)
+host2 = create(bridge, bar=bar2)
+assert evaluate(host2, "editor.draft.dock.enabled").toBool()
+assert evaluate(host2, "editor.draft.desktop[0].x").toInt() == 77
+assert host2.property("tileCount") == 1
+assert evaluate(bar2, "mode").toString() == "frame"
+assert evaluate(bar2, "cross").toInt() == 64
+assert evaluate(bar2, "inset").toInt() == 0
+assert evaluate(bar2, "chipGap").toInt() == 12
+assert evaluate(bar2, "chipCrossPos").toInt() == 8
+assert evaluate(bar2, "chipCrossSize").toInt() == 52
+assert evaluate(bar2, "ink").toString() == "#cc2288"
+assert evaluate(host2, "testMatugen()").toBool()
+assert evaluate(host2, "wallpapers.nextShared()").toBool()
+assert evaluate(host2, "wallpapers.sharedLib.lastSetPath").toString().endswith(".jpg")
+assert evaluate(host2, "wallpapers.sharedLib.transition").toString() != "circle"
+assert evaluate(host2, "editor.draft.desktop[0].format").toString() == "hh.mm"
+assert evaluate(host2, "editor.bar.settings.BrutClock.format").toString() == "hh.mm.ss"
+clock = create("widgets/BrutClock/BrutClock.qml", bar=bar)
+evaluate(clock, "settings.format = 'hh.mm.ss'")
+assert clock.property("text").count(".") == 2
+
+# Verify BrutClock at the bottom of a vertical left bar stays strictly within screen bounds on FIRST open.
+left_ctx = create(yasb / "BarContext.qml", theme=theme, name="yasb-bar", edge="left", widgets={
+    "right": [{"name": "BrutClock", "url": QUrl.fromLocalFile(str(root / "widgets/BrutClock/BrutClock.qml"))}]
+})
+left_bar = create("layouts/neobrutal.qml", context=left_ctx, width=48, height=900)
+left_win = QQuickWindow()
+left_win.resize(48, 900)
+left_win.setPosition(0, 0)
+left_bar.setParentItem(left_win.contentItem())
+left_win.show()
+QTest.qWait(120)
+fresh_clock = create("widgets/BrutClock/BrutClock.qml", bar=left_bar)
+fresh_clock.setParentItem(left_win.contentItem())
+fresh_clock.setX(8)
+fresh_clock.setY(840)
+fresh_clock.setWidth(32)
+fresh_clock.setHeight(44)
+QTest.qWait(40)
+fresh_clock.togglePopup()
+QTest.qWait(260)
+clock_popup = fresh_clock.findChild(QObject, "clock-popup")
+assert clock_popup and clock_popup.property("visible")
+assert fresh_clock.property("popupOpen") is True
+# Item 2: Clock popup must NOT contain 12/24, Dashboard or Settings buttons
+assert clock_popup.findChild(QObject, "clock-toggle-24h") is None
+assert clock_popup.findChild(QObject, "clock-open-dashboard") is None
+assert clock_popup.findChild(QObject, "clock-open-settings") is None
+# Item 26: Clock bar text always matches bar orientation (stacked on vertical bar); orientation controls popup layout
+assert "\n" in fresh_clock.property("text")
+evaluate(fresh_clock, "settings.orientation = 'horizontal'")
+QTest.qWait(30)
+assert "\n" in fresh_clock.property("text")
+evaluate(fresh_clock, "settings.orientation = 'auto'")
+scr = left_win.screen()
+virt_y = scr.virtualGeometry().y()
+avail_h = scr.availableGeometry().height()
+pop_y = clock_popup.property("y")
+pop_h = clock_popup.property("height")
+assert pop_y >= virt_y and (pop_y + pop_h) <= virt_y + avail_h, (pop_y, pop_h, virt_y, avail_h)
+# Item 8 & 9: Multi-card Clock popup must NOT blur transparent background gaps and must NOT show seconds pill or world clocks
+assert clock_popup.property("backdropItem") is None
+assert clock_popup.findChild(QObject, "clock-world-grid") is None
+# Item 2: Verify long custom format ("hh:mm AP [dd/MM/yy]") fits cleanly and NEVER bleeds behind the analog clock dial!
+evaluate(fresh_clock, 'settings.format = "hh:mm AP [dd/MM/yy]"')
+QTest.qWait(90)
+cpop_win = next((w for w in app.topLevelWindows() if w.title() == "Clock" and w.isVisible()), None)
+assert cpop_win is not None, "Clock popup window should be capturable"
+hero_time = None
+analog_dial = None
+q_clk = [cpop_win.contentItem()]
+while q_clk:
+    cur = q_clk.pop()
+    if cur.objectName() == "clock-hero-time":
+        hero_time = cur
+    elif cur.objectName() == "clock-analog-dial":
+        analog_dial = cur
+    q_clk.extend(cur.childItems())
+assert hero_time is not None and analog_dial is not None
+ht_right = hero_time.mapToScene(QPoint(round(hero_time.width()), 0)).x()
+ad_left = analog_dial.mapToScene(QPoint(0, 0)).x()
+assert ht_right <= ad_left + 1, f"Long clock format overflowed behind analog dial: hero right={ht_right}, dial left={ad_left}"
+if os.environ.get("SHELL_PREVIEWS"):
+    cpop_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "clock-popup.png"))
+# Item 26: Clock popup orientation = "horizontal" renders wide 2-column landscape popup!
+evaluate(fresh_clock, 'settings.orientation = "horizontal"')
+QTest.qWait(90)
+assert cpop_win.width() > 650, f"Horizontal clock popup must widen into 2-column layout, got {cpop_win.width()}"
+if os.environ.get("SHELL_PREVIEWS"):
+    cpop_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "clock-popup-wide.png"))
+evaluate(fresh_clock, 'settings.orientation = "vertical"')
+evaluate(fresh_clock, 'settings.format = "HH:mm"')
+QTest.qWait(40)
+fresh_clock.togglePopup()
+# Item 10: Clock clickAction = "dashboard" opens Dashboard directly!
+evaluate(fresh_clock, "settings.clickAction = 'dashboard'")
+fresh_clock.activatePrimary()
+QTest.qWait(120)
+clk_dash = next((w for w in app.topLevelWindows() if w.objectName() == "top-dashboard-drawer" and w.isVisible()), None)
+assert clk_dash is not None, "Clock clickAction=dashboard must open Dashboard"
+clk_dash.closeDashboard()
+left_win.hide()
+QTest.qWait(60)
+assert evaluate(bar2, "shapes.islands.length").toInt() == 0
+assert evaluate(bar2, "leftSlot.contentLength").toInt() == 20
+assert evaluate(bar2, "shapes.chips[0].color").toString() == "#abcdef"
+assert evaluate(bar2, "leftSlot.content.children[0].item.settings.textColor").toString() == "#102030"
+assert evaluate(bar, "leftSlot.contentLength").toInt() == 15
+items = []
+for panel in [bar, bar2]:
+    for name in ["Performance", "Gpu", "Disk", "Cpu", "Memory", "ActiveWindow"]:
+        item = create(f"widgets/{name}/{name}.qml", bar=panel)
+        items.append(item)
+        item.setParentItem(surface.contentItem())
+        if name == "ActiveWindow":
+            item.toggle()
+            assert evaluate(item, "target.hwnd").toInt() == 1
+            item.toggle()
+            # Item 25: ActiveWindow idle placeholder text & icon when no window is active
+            evaluate(item, "settings.showEmpty = true")
+            evaluate(item, 'settings.emptyText = "Desktop"')
+            evaluate(item, 'settings.emptyIcon = "\\ue7f4"')
+            aw_tracker = next(c for c in item.children() if c.property("hasWindow") is not None)
+            aw_tracker.setProperty("hasWindow", False)
+            QTest.qWait(30)
+            assert item.property("shown") and item.implicitWidth() > 0
+            assert item.findChild(QObject, "active-window-label").property("text") == "Desktop"
+            aw_tracker.setProperty("hasWindow", True)
+            evaluate(item, "settings.showEmpty = false")
+            continue
+        if name == "Performance":
+            for key in ["gpu", "vram", "disk"]:
+                evaluate(item, f"settings.{key} = true")
+            evaluate(item, "settings.gpus = [0, 1]")
+            evaluate(item, 'settings.drives = ["C", "G"]')
+            QTest.qWait(40)
+            assert evaluate(item, "series.vram.value").toInt() == 25
+            assert evaluate(item, "series['gpu-0'].value").toInt() == 49
+            assert evaluate(item, "series['gpu-1'].value").toInt() == 56
+            assert evaluate(item, "series['disk-C'].value").toInt() == 72
+            assert evaluate(item, "series['disk-G'].value").toInt() == 44
+            assert evaluate(item, "metrics.length").toInt() == 8
+            if panel is bar:
+                # Verify extractProcesses handles wrapped JSON object, JSON string, and ignores blank {} objects
+                assert evaluate(item, "extractProcesses({}).length").toInt() == 0
+                assert evaluate(item, 'extractProcesses(\'{"ok":true,"items":[{"pid":202,"name":"code","ram":312.4,"cpu":8.1,"started":"11:02:14"}]}\')[0].name').toString() == "code"
+                item.toggle()
+                QTest.qWait(80)
+                item.setProperty("activeTab", 1)
+                evaluate(item, 'processes = subject.extractProcesses({ok:true, items:[{pid:100,name:"yasb",ram:128,cpu:4.2,started:"10:15:00"},{pid:204,name:"firefox",ram:640,cpu:11.6,started:"10:18:22"},{pid:312,name:"code",ram:418,cpu:6.4,started:"10:21:09"}]})')
+                QTest.qWait(60)
+                assert evaluate(item, "processes.length").toInt() == 3
+                if os.environ.get("SHELL_PREVIEWS"):
+                    perf_win = next(w for w in app.topLevelWindows() if w.title() == "System monitor" and w.isVisible())
+                    perf_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "perf-processes.png"))
+                item.setProperty("activeTab", 0)
+                QTest.qWait(50)
+                if os.environ.get("SHELL_PREVIEWS"):
+                    perf_win = next(w for w in app.topLevelWindows() if w.title() == "System monitor" and w.isVisible())
+                    perf_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "perf-overview.png"))
+                item.toggle()
+                QTest.qWait(40)
+        for mode in ["icon + text", "ring", "ring + text", "graph", "graph + text", "icon", "text"]:
+            evaluate(item, f'settings.display = "{mode}"')
+            QTest.qWait(20)
+            assert item.implicitHeight() > 0 and item.implicitWidth() > 0, (name, mode)
+            if panel is bar2:
+                assert item.implicitWidth() <= 34, (name, mode, item.implicitWidth())
+            else:
+                assert item.implicitHeight() <= 26, (name, mode, item.implicitHeight())
+    for name in ["Media", "SpeakerWave", "Visualizer", "ControlCenter", "Clipboard", "Notes", "Tasks", "Weather", "WallpaperChooser"]:
+        item = create(f"widgets/{name}/{name}.qml", bar=panel)
+        items.append(item)
+        item.setParentItem(surface.contentItem())
+        QTest.qWait(40)
+        assert item.implicitWidth() > 0 and item.implicitHeight() > 0
+        if name == "Weather" and panel is bar:
+            item.togglePopup()
+            QTest.qWait(100)
+            w_win = next(w for w in app.topLevelWindows() if w.title() == "Weather" and w.isVisible())
+            w_pop = item.findChild(QObject, "weather-popup")
+            assert w_pop is not None
+            # Verify interactive hourly temperature curve + scrubber
+            def find_w(root_item, obj_name):
+                q = [root_item]
+                while q:
+                    c = q.pop()
+                    if c.objectName() == obj_name:
+                        return c
+                    q.extend(c.childItems())
+                return None
+            assert find_w(w_win.contentItem(), "weather-temp-canvas") is not None
+            assert find_w(w_win.contentItem(), "weather-hour-scrub") is not None
+            w_pop.setProperty("selectedHour", 2)
+            QTest.qWait(70)
+            if os.environ.get("SHELL_PREVIEWS"):
+                w_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "weather-popup.png"))
+            # Switch to Detailed Forecast tab and expand Day 0 collapsible accordion
+            w_pop.setProperty("activeTab", 1)
+            QTest.qWait(90)
+            w_pop.setProperty("expandedDay", 0)
+            QTest.qWait(90)
+            day0_details = find_w(w_win.contentItem(), "weather-day-details-0")
+            assert day0_details is not None and day0_details.isVisible(), "Detailed forecast Day 0 accordion must expand"
+            if os.environ.get("SHELL_PREVIEWS"):
+                w_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "weather-detailed.png"))
+            w_pop.setProperty("activeTab", 0)
+            item.togglePopup()
+        if name == "WallpaperChooser" and panel is bar:
+            item.openChooser()
+            QTest.qWait(100)
+            wp_win = next(w for w in app.topLevelWindows() if w.title() == "Wallpaper chooser" and w.isVisible())
+            if os.environ.get("SHELL_PREVIEWS"):
+                wp_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "wallpaper-picker.png"))
+            wp_win.closePicker()
+            QTest.qWait(40)
+        if name == "Clipboard" and panel is bar:
+            item.togglePopup()
+            QTest.qWait(60)
+            assert evaluate(item, "recordText('https://github.com/Dadangdut33/yasbrutalist')").toBool()
+            assert evaluate(item, "recordText('#ff7a45')").toBool()
+            assert evaluate(item, "recordText('const ok = true;\\nfunction run() { return ok }')").toBool()
+            assert evaluate(item, "recordText('Hello from Yasbrutalist clipboard!')").toBool()
+            QTest.qWait(50)
+            if os.environ.get("SHELL_PREVIEWS"):
+                c_win = next(w for w in app.topLevelWindows() if w.title() == "Clipboard" and w.isVisible())
+                c_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "clipboard-popup.png"))
+            item.togglePopup()
+        if name == "Notes" and panel is bar:
+            item.togglePopup()
+            QTest.qWait(50)
+            item.startNew()
+            item.setProperty("draftText", "Quick brutalist note\nLine two")
+            item.saveActiveDraft()
+            QTest.qWait(50)
+            if os.environ.get("SHELL_PREVIEWS"):
+                n_win = next(w for w in app.topLevelWindows() if w.title() == "Notes" and w.isVisible())
+                n_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "notes-popup.png"))
+            item.togglePopup()
+        if name == "Tasks" and panel is bar:
+            item.togglePopup()
+            QTest.qWait(60)
+            t_win = next(w for w in app.topLevelWindows() if w.title() == "Tasks" and w.isVisible())
+            q = [t_win.contentItem()]
+            t_in = None
+            while q:
+                cur = q.pop()
+                if cur.objectName() == "tasks-input":
+                    t_in = cur
+                    break
+                q.extend(cur.childItems())
+            assert t_in is not None
+            t_in.setProperty("text", "Ship Yasbrutalist update")
+            item.setProperty("newPriority", 2)
+            item.submitTask()
+            QTest.qWait(60)
+            if os.environ.get("SHELL_PREVIEWS"):
+                t_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "tasks-popup.png"))
+            item.togglePopup()
+        if name == "Visualizer":
+            item.togglePlayer()
+            QTest.qWait(60)
+            assert evaluate(item, "children[0].item.playerVisible").toBool()
+            item.togglePlayer()
+            # Test hiding when audio stops playing (hideIdle) and when no media is playing (hideNoMedia)
+            audio_src = item.findChild(QObject, "visualizer-audio")
+            media_src = item.findChild(QObject, "visualizer-media")
+            audio_src.setProperty("playing", False)
+            QTest.qWait(20)
+            assert item.implicitWidth() == 0 and item.implicitHeight() == 0 and not item.property("shown")
+            evaluate(item, "settings.hideIdle = false")
+            assert item.implicitWidth() > 0 and item.implicitHeight() > 0
+            evaluate(item, "settings.hideNoMedia = true")
+            media_src.setProperty("playing", False)
+            QTest.qWait(20)
+            assert item.implicitWidth() == 0 and item.implicitHeight() == 0
+            media_src.setProperty("playing", True)
+            audio_src.setProperty("playing", True)
+            evaluate(item, "settings.hideIdle = true")
+            evaluate(item, "settings.hideNoMedia = false")
+            QTest.qWait(20)
+            assert item.implicitWidth() > 0 and item.implicitHeight() > 0
+        if name == "Media":
+            evaluate(item, 'settings.controls = "all"')
+            evaluate(item, 'settings.verticalTitle = true')
+            QTest.qWait(60)
+            if panel is bar2:
+                assert item.implicitHeight() > 82 and item.implicitWidth() < 32
+            bar_thumb = item.findChild(QObject, "media-bar-thumb")
+            assert bar_thumb is not None and bar_thumb.property("cache") is False, "Media bar thumbnail must disable Qt cache"
+            source = item.findChild(QObject, "media-source")
+            source.setProperty("playing", False)
+            assert item.implicitHeight() > 0
+            evaluate(item, "settings.hidePaused = true")
+            assert item.implicitHeight() == 0
+            evaluate(item, "settings.hidePaused = false")
+            source.setProperty("title", "")
+            source.setProperty("artist", "")
+            assert item.implicitWidth() == 0 and item.implicitHeight() == 0
+            assert item.property("label") == ""
+            evaluate(item, "settings.hideEmpty = false")
+            assert item.implicitWidth() > 0
+# Exercise compact vertical Volume, Brightness & combined Volume+Brightness OSDs + Control Center/Notes/Tasks drawers + Top Dashboard
+for ov_kind in ["volume", "brightness", "volumeBrightness", "controlCenter", "notes", "tasks"]:
+    host2.openOverlay(ov_kind)
+    QTest.qWait(90)
+    ov_win = next(w for w in app.topLevelWindows() if w.objectName() == "quick-overlay-drawer" and w.isVisible())
+    if ov_kind in ("volume", "brightness"):
+        assert ov_win.width() <= 100, (ov_kind, ov_win.width())
+    if ov_kind == "volumeBrightness":
+        assert 120 <= ov_win.width() <= 180, (ov_kind, ov_win.width())
+    # Item 11: Expanding Volume output devices on the right edge must NEVER clip offscreen!
+    if ov_kind in ("volume", "volumeBrightness"):
+        ov_scr = ov_win.screen().geometry()
+        assert ov_win.x() >= ov_scr.x() and ov_win.x() + ov_win.width() <= ov_scr.x() + ov_scr.width()
+        ov_win.setProperty("devicesOpen", True)
+        QTest.qWait(90)
+        assert ov_win.x() >= ov_scr.x() and ov_win.x() + ov_win.width() <= ov_scr.x() + ov_scr.width(), (ov_win.x(), ov_win.width(), ov_scr)
+        ov_win.setProperty("devicesOpen", False)
+        QTest.qWait(50)
+    if os.environ.get("SHELL_PREVIEWS") and ov_kind in ("volume", "brightness", "volumeBrightness", "notes"):
+        ov_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"quick-drawer-{ov_kind}.png"))
+    # Verify cursor leaving bounds auto-closes hover-opened drawer reliably
+    ov_win.setProperty("pinned", False)
+    for _ in range(3):
+        ov_win.handleCursorPoint("-9999 -9999")
+    QTest.qWait(40)
+    assert not ov_win.isVisible(), f"Drawer {ov_kind} failed to auto-close when cursor left bounds"
+
+# Exercise NEW Yasbelestia-style Top Dashboard drawer across all 4 tabs + cursor-outside auto-close
+host2.openOverlay("dashboard")
+QTest.qWait(140)
+dash_win = next(w for w in app.topLevelWindows() if w.objectName() == "top-dashboard-drawer" and w.isVisible())
+if os.environ.get("SHELL_PREVIEWS"):
+    dash_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dashboard.png"))
+for t_idx in [1, 2, 3, 0]:
+    dash_win.setProperty("currentTab", t_idx)
+    QTest.qWait(60)
+    if t_idx == 2:
+        # Verify multi-drive storage (C: and G:) + inline Performance customization picker!
+        assert evaluate(dash_win, "shownDrives.length").toInt() == 2
+        dash_win.setProperty("perfCustomizeOpen", True)
+        QTest.qWait(50)
+        if os.environ.get("SHELL_PREVIEWS"):
+            dash_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dashboard-perf.png"))
+        dash_win.setProperty("perfCustomizeOpen", False)
+# Simulate unpinned hover dashboard closing reliably when cursor moves outside
+dash_win.setProperty("pinned", False)
+for _ in range(3):
+    dash_win.handleCursorPoint("-9999 -9999")
+QTest.qWait(40)
+assert not dash_win.isVisible(), "Top Dashboard failed to auto-close when cursor left bounds"
+
+# Exercise optional Dashboard & Launcher bar widgets + revamped Dock Taskbar widget & LauncherOverlay
+dash_bar_item = create("widgets/Dashboard/Dashboard.qml", bar=bar)
+dash_bar_item.setParentItem(surface.contentItem())
+launch_bar_item = create("widgets/Launcher/Launcher.qml", bar=bar)
+launch_bar_item.setParentItem(surface.contentItem())
+QTest.qWait(30)
+assert dash_bar_item.implicitWidth() > 0 and dash_bar_item.implicitHeight() > 0
+assert launch_bar_item.implicitWidth() > 0 and launch_bar_item.implicitHeight() > 0
+# Item 7: Exercise revamped Dock Taskbar inside a real neobrutal bar (no whole-dock hover scale, per-icon magnification + stable live previews!)
+dock_widgets = {"center": [{"name": "Taskbar", "url": QUrl.fromLocalFile(str(root / "widgets/Taskbar/Taskbar.qml"))}]}
+dock_ctx = create(yasb / "BarContext.qml", theme=theme, name="dock", edge="bottom", widgets=dock_widgets)
+dock_bar = create("layouts/neobrutal.qml", context=dock_ctx, width=900, height=58)
+dock_win = QQuickWindow()
+dock_win.resize(900, 58)
+dock_win.setPosition(0, 700)
+dock_bar.setParentItem(dock_win.contentItem())
+dock_win.show()
+QTest.qWait(100)
+tb_loader = evaluate(dock_bar, "centerSlot.content.children[0]").toQObject()
+assert tb_loader.findChild(QObject, "widget-feedback") is None, "Taskbar must NOT get whole-dock hover scaling"
+tb_item = evaluate(dock_bar, "centerSlot.content.children[0].item").toQObject()
+assert tb_item is not None and tb_item.implicitWidth() > 0 and tb_item.implicitHeight() > 0
+tb_preview = tb_item.findChild(QObject, "dock-preview-popup")
+assert tb_preview is not None
+tb_preview.setProperty("statsCache", {"powershell": {"ok": True, "name": "powershell", "count": 5, "cpu": 0.0, "ramMb": 126, "gpu": 0.0}})
+assert evaluate(tb_preview, 'statsLine("powershell.exe")').toString() == "CPU: 0.0% · RAM: 126 MB · GPU: 0.0% · 5 processes"
+assert evaluate(tb_item, "dockItems.length").toInt() == 3  # launcher + divider + PowerShell
+assert evaluate(tb_item, "dockItems[0].kind").toString() == "launcher"
+evaluate(tb_item, "settings.launcherPosition = 'end'")
+QTest.qWait(30)
+assert evaluate(tb_item, "dockItems[2].kind").toString() == "launcher"
+evaluate(tb_item, "settings.launcherPosition = 'start'")
+QTest.qWait(30)
+q_tb = [tb_item]
+tb_btn = None
+tb_launcher = None
+while q_tb:
+    cur = q_tb.pop()
+    if cur.objectName() == "dock-app-pwsh":
+        tb_btn = cur
+    if cur.objectName() == "dock-launcher-btn":
+        tb_launcher = cur
+    if hasattr(cur, "childItems"):
+        q_tb.extend(cur.childItems())
+assert tb_btn is not None and tb_launcher is not None
+# Verify ONLY the hovered icon enlarges (not the whole dock or sibling icons!)
+btn_pt = tb_btn.mapToScene(QPoint(round(tb_btn.width() / 2), round(tb_btn.height() / 2))).toPoint()
+QTest.mouseMove(dock_win, btn_pt)
+QTest.qWait(220)
+assert tb_btn.property("hoverScale") > 1.10, f"Hovered dock icon must enlarge individually, got {tb_btn.property('hoverScale')}"
+assert abs(tb_launcher.property("hoverScale") - 1.0) < 0.02, f"Un-hovered sibling icon must stay 1.0x, got {tb_launcher.property('hoverScale')}"
+assert abs(tb_loader.property("scale") - 1.0) < 0.02, "Whole dock must NOT scale on hover"
+# Verify stable live preview opens via hoverButton() and survives syncDockModel() refreshes!
+evaluate(tb_item, "settings.previewDelay = 25")
+evaluate(tb_preview, 'hoverButton(subject.host.dockItems[2] ? subject.pendingItem : null, "pwsh", false)')
+tb_preview.hoverButton(tb_btn, "pwsh", True)
+QTest.qWait(200)
+assert tb_preview.isVisible(), "Dock live window preview must open on hover"
+assert tb_preview.property("previewKey") == "pwsh"
+assert tb_preview.property("reveal") > 0.9
+# Live model refresh mid-hover must NOT destroy the hovered button or close the preview
+tb_item.syncDockModel()
+QTest.qWait(50)
+assert tb_preview.isVisible(), "Live TaskbarApps refresh must not close an active dock preview"
+if os.environ.get("SHELL_PREVIEWS"):
+    tb_preview.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dock-preview.png"))
+tb_preview.dismiss()
+dock_win.hide()
+QTest.qWait(50)
+
+# Exercise App & Everything Launcher overlay across Files (/), Open Windows (w), Win Settings (@), Commands (>) & search indicator
+host2.openLauncher()
+QTest.qWait(140)
+ln_win = next(w for w in app.topLevelWindows() if w.objectName() == "launcher-overlay" and w.isVisible())
+if os.environ.get("SHELL_PREVIEWS"):
+    ln_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "launcher.png"))
+for m_id in ["files", "windows", "winsettings", "system", "calc", "all"]:
+    ln_win.setProperty("mode", m_id)
+    ln_win.runSearch()
+    QTest.qWait(40)
+ln_win.closeLauncher()
+QTest.qWait(40)
+
+# Exercise Onboarding & Changelog window
+host2.openOnboarding(0)
+QTest.qWait(100)
+ob_win = next(w for w in app.topLevelWindows() if w.objectName() == "onboarding-window" and w.isVisible())
+if os.environ.get("SHELL_PREVIEWS"):
+    ob_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "onboarding-welcome.png"))
+ob_win.setProperty("tab", 1)
+QTest.qWait(80)
+if os.environ.get("SHELL_PREVIEWS"):
+    ob_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "onboarding-changelog.png"))
+ob_win.close()
+QTest.qWait(50)
+
+# Exercise connected mode on WallpaperPickerOverlay and verify it defaults to the current monitor (not "all")
+evaluate(host2, "skin.popupConnected = true")
+host2.openWallpaperPicker()
+QTest.qWait(90)
+wp_conn = next(w for w in app.topLevelWindows() if w.title() == "Wallpaper chooser" and w.isVisible())
+assert wp_conn.property("connected") and wp_conn.property("shadowSize") == 0
+expected_scr = (app.screens()[0].name() if app.screens() else "") or "display-0"
+assert wp_conn.property("targetScreen") == expected_scr, (wp_conn.property("targetScreen"), expected_scr)
+wp_conn.closePicker()
+evaluate(host2, "skin.popupConnected = false")
+QTest.qWait(40)
+
+# Exercise native widgets + Privacy Indicator + ClipboardPlus in horizontal + vertical bars
+for panel in [bar, bar2]:
+    for wname in ["Pomodoro", "NetworkTraffic", "Privacy", "PowerPlan", "RecycleBin", "ClipboardPlus"]:
+        witem = create(f"widgets/{wname}/{wname}.qml", bar=panel)
+        items.append(witem)
+        witem.setParentItem(surface.contentItem())
+        QTest.qWait(30)
+        if wname == "Privacy":
+            # Idle hidden by default; lights up cleanly when Mic/Camera/Location apps are active
+            assert witem.implicitWidth() == 0 and not witem.property("shown")
+            evaluate(witem, 'applyStatus({mic:["Discord"], cam:["OBS"], loc:[]})')
+            QTest.qWait(30)
+            assert witem.property("shown") and witem.implicitWidth() > 0 and witem.implicitHeight() > 0
+            if panel is bar:
+                witem.togglePopup()
+                QTest.qWait(120)
+                if os.environ.get("SHELL_PREVIEWS"):
+                    pr_win = next((w for w in app.topLevelWindows() if w.title() == "Privacy indicator" and w.isVisible()), None)
+                    if pr_win:
+                        pr_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "privacy-popup.png"))
+                witem.togglePopup()
+                QTest.qWait(40)
+            continue
+        assert witem.implicitWidth() > 0 and witem.implicitHeight() > 0, (wname, panel is bar2)
+        if wname == "NetworkTraffic":
+            if panel is bar2:
+                assert witem.implicitWidth() <= 34, ("Vertical NetworkTraffic overflow", witem.implicitWidth())
+            else:
+                evaluate(witem, "settings.consistentWidth = true")
+                evaluate(witem, "settings.minWidth = 168")
+                QTest.qWait(20)
+                assert witem.implicitWidth() >= 168, ("Consistent width must lock minWidth", witem.implicitWidth())
+        if panel is bar and wname != "ClipboardPlus":
+            witem.togglePopup()
+            QTest.qWait(140)
+            pop_name = {"Pomodoro": "pomodoro-popup", "NetworkTraffic": "traffic-popup", "PowerPlan": "powerplan-popup", "RecycleBin": "recyclebin-popup"}[wname]
+            pop_title = {"Pomodoro": "Pomodoro", "NetworkTraffic": "Network traffic", "PowerPlan": "Power plan", "RecycleBin": "Recycle Bin"}[wname]
+            wpop = witem.findChild(QObject, pop_name)
+            assert wpop and wpop.property("visible"), (wname, pop_name)
+            if os.environ.get("SHELL_PREVIEWS"):
+                wpop_win = next((w for w in app.topLevelWindows() if w.title() == pop_title and w.isVisible()), None)
+                if wpop_win:
+                    wpop_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"{pop_name}.png"))
+            witem.togglePopup()
+            QTest.qWait(40)
+
+# Exercise full-screen Clipboard+ Workspace: categories (no emoji category!), Emoji Chooser, full-header note drag, click-outside
+counts = evaluate(host2, f'seedClipboardPlus("{wp_a}")').toVariant()
+assert counts["image"] >= 1 and counts["color"] >= 1 and counts["link"] >= 1 and counts["code"] >= 1 and counts["files"] >= 1, counts
+assert "emoji" not in counts, "Emoji must NOT be a clipboard category"
+host2.openClipboardPlus()
+QTest.qWait(160)
+cp_win = next(w for w in app.topLevelWindows() if w.objectName() == "clipboard-plus-overlay" and w.isVisible())
+# Verify pinned items are excluded from bottom history strip and render in compact pinned cards
+assert evaluate(cp_win, "filteredEntries.every(e => !e.pinned)").toBool(), "Pinned entries must not clutter bottom history strip"
+# Verify keyboard Tab navigation cycles through configured tabFlow
+cp_win.focusTabZone("search")
+QTest.qWait(30)
+assert cp_win.property("focusZone") == "search"
+cp_win.stepTabZone(1)
+QTest.qWait(30)
+assert cp_win.property("focusZone") == "history"
+cp_win.stepTabZone(1)
+QTest.qWait(30)
+assert cp_win.property("focusZone") == "pinned"
+cp_win.stepTabZone(-1)
+QTest.qWait(30)
+assert cp_win.property("focusZone") == "history"
+if os.environ.get("SHELL_PREVIEWS"):
+    cp_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "clipboard-plus.png"))
+# Item 1: Emoji Chooser toggle & pick
+cp_win.setProperty("emojiOpen", True)
+QTest.qWait(80)
+if os.environ.get("SHELL_PREVIEWS"):
+    cp_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "clipboard-plus-emoji.png"))
+cp_win.pickEmoji("🔥")
+QTest.qWait(40)
+assert cp_win.property("copiedEmoji") == "🔥"
+cp_win.setProperty("emojiOpen", False)
+# Item 3: Drag sticky note from CENTER of colored header (previously blocked by TextInput!)
+def find_obj_in(win_obj, obj_name):
+    q = [win_obj.contentItem()]
+    while q:
+        cur = q.pop()
+        if cur.objectName() == obj_name:
+            return cur
+        q.extend(cur.childItems())
+    return None
+note_item = find_obj_in(cp_win, "cp-note-0")
+note_drag = find_obj_in(cp_win, "cp-note-drag-0")
+assert note_item is not None and note_drag is not None
+assert note_drag.width() > 140, f"Note drag handle should cover full header width, got {note_drag.width()}"
+start_x = note_item.x()
+mid_pt = note_drag.mapToScene(QPoint(round(note_drag.width() * 0.55), 18)).toPoint()
+QTest.mousePress(cp_win, Qt.LeftButton, Qt.NoModifier, mid_pt)
+QTest.mouseMove(cp_win, QPoint(mid_pt.x() + 90, mid_pt.y() + 24))
+QTest.mouseRelease(cp_win, Qt.LeftButton, Qt.NoModifier, QPoint(mid_pt.x() + 90, mid_pt.y() + 24))
+QTest.qWait(60)
+note_item = find_obj_in(cp_win, "cp-note-0")
+assert note_item is not None and note_item.x() > start_x + 40, (start_x, note_item.x() if note_item else None)
+# Switch category filter inside Clipboard+ Workspace
+cp_win.setProperty("category", "code")
+QTest.qWait(40)
+assert evaluate(cp_win, "filteredEntries.length").toInt() >= 1
+cp_win.setProperty("category", "all")
+# Item 2: Verify clickOutsideToClose dismisses & cleanly destroys Clipboard+ (fresh HWND on every open!)
+QTest.mouseClick(cp_win, Qt.LeftButton, Qt.NoModifier, QPoint(cp_win.width() - 22, 160))
+QTest.qWait(90)
+assert host2.property("clipboardPlus") is None, "Clipboard+ must destroy its HWND on close so 2nd open never inherits stale DWM state"
+# Item 1: Verify 2nd open succeeds cleanly with backdrop active AND again cleanly with backdrop = none (Off)
+host2.openClipboardPlus()
+QTest.qWait(360)
+cp_win2 = next((w for w in app.topLevelWindows() if w.objectName() == "clipboard-plus-overlay" and w.isVisible()), None)
+assert cp_win2 is not None and cp_win2.property("reveal") > 0.5, f"2nd Clipboard+ open must succeed cleanly, got reveal={cp_win2.property('reveal') if cp_win2 else None}"
+assert cp_win2.property("backdropActive"), "Mica/blur backdrop must be active when selected"
+cp_win2.closeWorkspace()
+QTest.qWait(90)
+assert host2.property("clipboardPlus") is None
+# Switch clipboard backdrop to 'none' (Off) via Shell.source and verify a fresh open has backdropActive == False
+raw_cfg = store.data[path]
+hdr_line = raw_cfg.splitlines()[0]
+hdr_obj = json.loads(hdr_line.removeprefix("# Yasbrutalist v1 "))
+hdr_obj["clipboard"]["backdrop"] = "none"
+store.data[path] = "# Yasbrutalist v1 " + json.dumps(hdr_obj, separators=(",", ":"), ensure_ascii=False) + "\n" + "\n".join(raw_cfg.splitlines()[1:]) + "\n"
+host2.refreshSource()
+if host2.property("editor"):
+    host2.property("editor").reloadFile()
+QTest.qWait(40)
+host2.openClipboardPlus()
+QTest.qWait(180)
+cp_win3 = next((w for w in app.topLevelWindows() if w.objectName() == "clipboard-plus-overlay" and w.isVisible()), None)
+assert cp_win3 is not None and not cp_win3.property("backdropActive"), "Backdrop Off ('none') must NOT activate DWM blur"
+cp_win3.closeWorkspace()
+QTest.qWait(90)
+assert host2.property("clipboardPlus") is None
+# Restore original config
+store.data[path] = raw_cfg
+host2.refreshSource()
+if host2.property("editor"):
+    host2.property("editor").reloadFile()
+QTest.qWait(40)
+
+# Exercise Diagnostics page (page 12) in Shell Settings with a realistic simulated report
+diag_ed = host2.property("editor")
+if diag_ed:
+    diag_ed.setProperty("page", 12)
+    QTest.qWait(90)
+    diag_page = diag_ed.findChild(QObject, "diagnostics-page")
+    assert diag_page is not None
+    diag_page.setProperty("loading", False)
+    diag_page.setProperty("report", {
+        "ok": True, "os": "Windows 11 26H2 (Build 26300)", "build": 26300, "checkedAt": "13:55:00",
+        "yasb": {"running": True, "pid": 12345, "memoryMb": 118.4, "yasbcPath": "C:\\Program Files\\YASB\\yasbc.exe", "version": "YASB v3.0.0"},
+        "dependencies": [
+            {"id": "yasb", "name": "YASB 3 & yasbc CLI", "category": "Required", "status": "ok", "detail": "YASB v3.0.0 · Running (PID 12345, 118.4 MB)", "path": "C:\\Program Files\\YASB\\yasbc.exe", "installCmd": ""},
+            {"id": "matugen", "name": "Matugen (Wallpaper color generator)", "category": "Optional", "status": "ok", "detail": "matugen 4.2.0", "path": "C:\\Users\\PC\\.cargo\\bin\\matugen.exe", "installCmd": ""},
+            {"id": "pipx", "name": "pipx (Global Python CLI installer)", "category": "Optional", "status": "missing", "detail": "Not installed · Optional alternative to uvx", "path": "", "installCmd": "pip install --user pipx"}
+        ],
+        "storage": [
+            {"id": "config", "label": "Shell configuration (bars, widgets, hotzones, hotkeys)", "path": "C:\\Users\\PC\\.config\\yasb\\config.yaml", "exists": True, "kind": "file", "info": "3.9 KB"},
+            {"id": "dataDir", "label": "Widget & theme data (Matugen, Notes, Tasks, Clipboard, Pomodoro)", "path": "C:\\Users\\PC\\AppData\\Local\\yasb\\data", "exists": True, "kind": "dir", "info": "17 file(s)"}
+        ],
+        "logHealth": {"exists": True, "totalLines": 120, "errorCount": 0, "crashCount": 0, "bindingLoops": 0, "timerWarnCount": 0, "lastError": ""},
+        "hotkeyProbes": [{"action": "wallpapers", "keys": "Alt+Shift+W", "status": "ok", "note": "Claimed by YASB"}]
+    })
+    QTest.qWait(70)
+    if os.environ.get("SHELL_PREVIEWS"):
+        diag_ed.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "page-12.png"))
+    diag_ed.setProperty("page", 0)
+    QTest.qWait(40)
+
+# Exercise new Divider, Volume (showValue), VolumeBrightness, Active Open Indicator, AND Live Bar Widget Updates without bar reload!
+mod_widgets = {
+    "center": [
+        {"name": "Volume", "url": QUrl.fromLocalFile(str(root / "widgets/Volume/Volume.qml"))},
+        {"name": "Divider", "url": QUrl.fromLocalFile(str(root / "widgets/Divider/Divider.qml"))},
+        {"name": "VolumeBrightness", "url": QUrl.fromLocalFile(str(root / "widgets/VolumeBrightness/VolumeBrightness.qml"))},
+        {"name": "Clipboard", "url": QUrl.fromLocalFile(str(root / "widgets/Clipboard/Clipboard.qml"))},
+        {"name": "BrutClock", "url": QUrl.fromLocalFile(str(root / "widgets/BrutClock/BrutClock.qml"))}
+    ]
+}
+mod_ctx = create(yasb / "BarContext.qml", theme=theme, name="yasb-bar", edge="top", widgets=mod_widgets)
+mod_bar = create("layouts/neobrutal.qml", context=mod_ctx, width=900, height=48)
+mod_win = QQuickWindow()
+mod_win.resize(900, 48)
+mod_win.setPosition(0, 0)
+mod_bar.setParentItem(mod_win.contentItem())
+mod_win.show()
+QTest.qWait(140)
+# Divider must NOT get a raised chip in bar.shapes.chips (4 chips for Volume, VolumeBrightness, Clipboard, BrutClock)
+assert evaluate(mod_bar, "shapes.chips.length").toInt() == 4, evaluate(mod_bar, "shapes.chips.length").toInt()
+vol_item = evaluate(mod_bar, "centerSlot.content.children[0].item").toQObject()
+vb_item = evaluate(mod_bar, "centerSlot.content.children[2].item").toQObject()
+clip_item = evaluate(mod_bar, "centerSlot.content.children[3].item").toQObject()
+live_clk_item = evaluate(mod_bar, "centerSlot.content.children[4].item").toQObject()
+# Item 2 & 3: Mutating config.yaml updates BOTH mounted bar widget settings (BrutClock format) AND live hotkeySpec immediately with ZERO bar reload!
+orig_cfg_live = store.data[path]
+live_hdr = json.loads(orig_cfg_live.splitlines()[0].removeprefix("# Yasbrutalist v1 "))
+live_hdr["bars"][0].setdefault("settings", {}).setdefault("BrutClock", {})["format"] = "hh:mm AP"
+live_hdr["hotkeys"]["items"]["launcher"] = {"enabled": True, "keys": "Win+\\"}
+store.data[path] = "# Yasbrutalist v1 " + json.dumps(live_hdr, separators=(",", ":"), ensure_ascii=False) + "\n" + "\n".join(orig_cfg_live.splitlines()[1:]) + "\n"
+host2.refreshSource()
+QTest.qWait(100)
+assert evaluate(live_clk_item, "settings.format").toString() == "hh:mm AP", "BrutClock bar widget must update immediately on Save without bar reload"
+assert "launcher=win+backslash" in host2.property("hotkeySpec"), f"Live hotkeySpec must update immediately with OEM backslash key, got {host2.property('hotkeySpec')}"
+store.data[path] = orig_cfg_live
+host2.refreshSource()
+QTest.qWait(80)
+# Item 10: Volume showValue shows numeric level in bar
+evaluate(vol_item, "settings.showValue = true")
+QTest.qWait(40)
+assert "%" in evaluate(vol_item, "barText").toString()
+# Item 6: Clipboard popup has NO Live/Pause button
+clip_item.togglePopup()
+QTest.qWait(100)
+clip_pop = clip_item.findChild(QObject, "clipboard-popup")
+assert clip_pop and clip_pop.property("visible")
+assert clip_pop.findChild(QObject, "clip-pause") is None
+clip_item.togglePopup()
+QTest.qWait(60)
+# Item 17 & 8: VolumeBrightness scroll steps + popupOpen + active open indicator on bar chip!
+evaluate(vb_item, "settings.volumeStep = 5")
+evaluate(vb_item, "settings.brightnessStep = 10")
+evaluate(vb_item, "stepVolume(true)")
+evaluate(vb_item, "stepBrightness(true)")
+QTest.qWait(40)
+assert "75%" in vb_item.findChild(QObject, "vb-vol-text").property("text")
+assert "65%" in vb_item.findChild(QObject, "vb-bri-text").property("text")
+vb_item.togglePopup()
+QTest.qWait(140)
+assert vb_item.property("popupOpen") is True
+vb_loader = evaluate(mod_bar, "centerSlot.content.children[2]").toQObject()
+active_ind = vb_loader.findChild(QObject, "widget-active-indicator")
+assert active_ind is not None and active_ind.isVisible(), "Active open indicator must appear on chip while popup is open"
+if os.environ.get("SHELL_PREVIEWS"):
+    vb_pop_win = next((w for w in app.topLevelWindows() if w.title() == "Volume & Brightness" and w.isVisible()), None)
+    if vb_pop_win:
+        vb_pop_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "volume-brightness-popup.png"))
+vb_item.togglePopup()
+QTest.qWait(100)
+assert not active_ind.isVisible()
+mod_win.hide()
+QTest.qWait(60)
+
+bar.openContextMenu(QPoint(100, 10))
+QTest.qWait(90)
+menu_win = next(w for w in app.topLevelWindows() if w.title() == "Bar menu" and w.isVisible())
+assert menu_win.height() <= 480, f"Bar context menu must be height-capped and scrollable, got {menu_win.height()}"
+if os.environ.get("SHELL_PREVIEWS"):
+    menu_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "bar-menu.png"))
+menu_win.close()
+QTest.qWait(40)
+
+host2.openPanel()
+QTest.qWait(420)
+center = host2.property("center")
+assert center and center.property("visible")
+popup = next(window for window in app.topLevelWindows() if window.title() == "Control center")
+def find_in(win_obj, obj_name):
+    q = [win_obj.contentItem()]
+    while q:
+        cur = q.pop()
+        if cur.objectName() == obj_name:
+            return cur
+        q.extend(cur.childItems())
+    return None
+assert find_in(popup, "cc-weather-card").isVisible()
+assert find_in(popup, "cc-tab-audio") is None, "Control Center must remain single-view without tabs"
+# Verify Control Center Now Playing card uses non-cached artwork and hides cleanly on empty stale session
+cc_media_thumb = find_in(popup, "cc-media-thumb")
+assert cc_media_thumb is not None and cc_media_thumb.property("cache") is False
+cc_media_src = center.findChild(QObject, "cc-media-source")
+assert cc_media_src is not None
+cc_media_card = find_in(popup, "cc-media-card")
+assert cc_media_card.isVisible()
+cc_media_src.setProperty("playing", False)
+cc_media_src.setProperty("title", "")
+cc_media_src.setProperty("artist", "")
+QTest.qWait(40)
+assert not cc_media_card.isVisible(), "Control Center Now Playing card must hide on empty/stale session"
+cc_media_src.setProperty("title", "New Fresh Song")
+cc_media_src.setProperty("artist", "Fresh Artist")
+cc_media_src.setProperty("playing", True)
+QTest.qWait(50)
+assert cc_media_card.isVisible()
+if os.environ.get("SHELL_PREVIEWS"):
+    assert popup.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "control-center.png"))
+# Clicking Palette opens the inline Palette chooser cleanly without tabs
+prev_skin = evaluate(host2, "skin.currentId").toString()
+evaluate(center, 'action("Palette")')
+QTest.qWait(90)
+assert evaluate(center, "paletteOpen").toBool()
+assert find_in(popup, "cc-palette-chooser").isVisible()
+if os.environ.get("SHELL_PREVIEWS"):
+    popup.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "control-center-palette.png"))
+nord_btn = find_in(popup, "cc-palette-nord")
+assert nord_btn is not None
+nord_btn.clicked.emit()
+QTest.qWait(60)
+assert evaluate(host2, "skin.currentId").toString() == "nord"
+evaluate(host2, f'skin.select("{prev_skin}")')
+evaluate(center, 'action("Palette")')
+QTest.qWait(40)
+evaluate(center, 'action("Wi-Fi")')
+assert evaluate(center, 'quick["Wi-Fi"][2]').toBool()
+# Item 11: Control Center Power Drawer & Direct Inline Tile Editing (no redirect to Settings!)
+pwr_btn = find_in(popup, "cc-power-btn")
+assert pwr_btn is not None
+pwr_btn.clicked.emit()
+QTest.qWait(80)
+assert find_in(popup, "cc-power-drawer").isVisible()
+find_in(popup, "cc-power-restart").clicked.emit()
+QTest.qWait(50)
+assert find_in(popup, "cc-power-confirm").isVisible()
+if os.environ.get("SHELL_PREVIEWS"):
+    popup.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "control-center-power.png"))
+pwr_btn.clicked.emit()
+QTest.qWait(50)
+edit_btn = find_in(popup, "cc-edit-btn")
+assert edit_btn is not None
+edit_btn.clicked.emit()
+QTest.qWait(80)
+assert find_in(popup, "cc-inline-editor").isVisible()
+find_in(popup, "cc-tile-size-Wi-Fi-wide").clicked.emit()
+QTest.qWait(60)
+if os.environ.get("SHELL_PREVIEWS"):
+    popup.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "control-center-edit.png"))
+find_in(popup, "cc-edit-done").clicked.emit()
+QTest.qWait(60)
+assert not find_in(popup, "cc-inline-editor").isVisible()
+center.setProperty("devices", "Speaker")
+QTest.qWait(60)
+center.hide()
+# Verify custom BrutBarMenu builds configured items including custom Windows Terminal entry
+bmenu = create("widgets/BrutMenu/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56), area=QRect(0, 0, 1280, 720), selfManaged=False)
+QTest.qWait(90)
+assert bmenu.isVisible()
+bm_inner = bmenu.findChild(QObject, "bar-context-menu")
+assert bm_inner is not None
+assert evaluate(bm_inner, "count").toInt() >= 15
+bm_texts = [evaluate(bm_inner, f"itemAt({i}).text").toString() for i in range(evaluate(bm_inner, "count").toInt())]
+assert "Windows Terminal" in bm_texts, bm_texts
+if os.environ.get("SHELL_PREVIEWS"):
+    bmenu.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "bar-context-menu.png"))
+bmenu.close()
+QTest.qWait(60)
+
+# Verify fullscreen toast suppression + Open App button activation
+host2.clearAllToasts()
+host2.setForegroundFullscreen(True)
+QTest.qWait(20)
+host2.pushToastRaw("GameAlert", "Hidden", "Should be suppressed in fullscreen", False)
+QTest.qWait(40)
+assert host2.property("toastStack").property("toastCount") == 0, "Toasts must be suppressed while foreground app is fullscreen"
+host2.pushToastRaw("Preview", "Forced", "Manual test button still previews", True)
+QTest.qWait(40)
+assert host2.property("toastStack").property("toastCount") == 1, "Forced preview toasts must still show"
+toast_win_chk = next((w for w in app.topLevelWindows() if w.objectName() == "yasbrutalist-toasts" and w.isVisible()), None)
+assert toast_win_chk is not None and find_in(toast_win_chk, "toast-open-0") is not None, "Toast must render Open App button"
+host2.property("toastStack").activateToast(host2.property("toastStack").uidAt(0), 777, "PowerShell")
+QTest.qWait(40)
+assert evaluate(host2.property("toastStack"), "center.lastActivatedId").toInt() == 777, "Toast Open button must call center.activate(nativeId)"
+host2.clearAllToasts()
+host2.setForegroundFullscreen(False)
+QTest.qWait(20)
+# Use the host's actual slot loaders, exercising both orientations and the old visualizer ID.
+for edge in ["left", "bottom"]:
+    names = ["Media", "SpeakerWave" if edge == "left" else "Visualizer"]
+    grouped = {"center": [{"name": name, "url": QUrl.fromLocalFile(str(root / f"widgets/{name}/{name}.qml"))} for name in names]}
+    ctx = create(yasb / "BarContext.qml", theme=theme, name="bar-1", edge=edge, widgets=grouped)
+    actual = create("layouts/neobrutal.qml", context=ctx, width=64 if edge == "left" else 900, height=900 if edge == "left" else 64)
+    screen = QQuickWindow()
+    screen.resize(900, 900)
+    screen.setPosition(-950, 100)
+    actual.setParentItem(screen.contentItem())
+    screen.show()
+    QTest.qWait(120)
+    assert evaluate(actual, "shapes.chips.length").toInt() == 1
+    # User-grouped widgets join cleanly without a seam dot.
+    assert evaluate(actual, "shapes.dots.length").toInt() == 0
+    assert evaluate(actual, "shapes.chips[0].segments.length").toInt() == 1
+    if edge == "bottom":
+        corners = [w for w in app.topLevelWindows() if w.title() == "Frame corner" and w.isVisible() and w.transientParent() == screen]
+        assert len(corners) == 2 and all(w.width() == 32 for w in corners), [(w.x(), w.y(), w.width()) for w in corners]
+        start_width = evaluate(actual, "frame.start.width").toInt()
+        end_width = evaluate(actual, "frame.end.width").toInt()
+        assert screen.x() < 0 and sorted(w.x() for w in corners) == [
+            screen.x() + start_width, screen.x() + 900 - end_width - 32
+        ], (screen.x(), start_width, end_width, [w.x() for w in corners])
+        if os.environ.get("SHELL_PREVIEWS"):
+            corners[0].grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "corner.png"))
+            screen.grabWindow().copy(0,0,900,64).save(str(Path(os.environ["SHELL_PREVIEWS"]) / "frame.png"))
+    wave = evaluate(actual, "centerSlot.content.children[1].item").toQObject()
+    pos = wave.mapToScene(QPoint(round(wave.width()/2), round(wave.height()/2))).toPoint()
+    QTest.mouseMove(screen, pos)
+    QTest.qWait(120)
+    assert evaluate(wave, "parent.scale").toNumber() > 1
+    QTest.mousePress(screen, Qt.LeftButton, Qt.NoModifier, pos)
+    QTest.qWait(120)
+    assert evaluate(wave, "parent.scale").toNumber() < 1
+    QTest.mouseRelease(screen, Qt.LeftButton, Qt.NoModifier, pos)
+    QTest.qWait(130)
+    assert evaluate(actual, "centerSlot.content.children[0].item.playerVisible").toBool()
+    # When Visualizer becomes idle with hideIdle=true, its Loader collapses with zero ghost chip or dot.
+    vis_audio = wave.findChild(QObject, "visualizer-audio")
+    vis_audio.setProperty("playing", False)
+    QTest.qWait(40)
+    assert not evaluate(actual, "centerSlot.content.children[1].visible").toBool()
+    assert evaluate(actual, "shapes.dots.length").toInt() == 0
+    vis_audio.setProperty("playing", True)
+    QTest.qWait(40)
+    assert evaluate(actual, "centerSlot.content.children[1].visible").toBool()
+    assert evaluate(actual, "shapes.dots.length").toInt() == 0
+    if edge == "left":
+        actual.setWidth(24)
+    else:
+        actual.setHeight(24)
+    QTest.qWait(120)
+    assert evaluate(actual, "cross").toInt() == 24
+    if os.environ.get("SHELL_PREVIEWS"):
+        image = screen.grabWindow().copy(0,0,24 if edge == "left" else 900,900 if edge == "left" else 24)
+        image.save(str(Path(os.environ["SHELL_PREVIEWS"]) / ("thin-" + edge + ".png")))
+    screen.hide()
+    QTest.qWait(70)
+# Move the widget after opening its editor (pinned so focus changes don't close it). Saving the new format must keep the move.
+tile = desktop_window("Desktop widget · Clock")
+QTest.mouseClick(tile, Qt.RightButton, Qt.NoModifier, QPoint(30, 45))
+QTest.qWait(70)
+dialog = desktop_window("Edit clock")
+# Item 13: Existing desktop widget editor must NOT allow switching widget kind!
+kind_picker = dialog.findChild(QObject, "editor-kind-picker")
+assert kind_picker is not None and not kind_picker.isVisible(), "Existing widget editor must hide kind-switcher"
+dialog.setProperty("pinned", True)
+evaluate(dialog, "update('format', 'hh-mm-ss')")
+# The desktop remains directly editable without the settings window.
+host2.property("editor").close()
+QTest.qWait(60)
+assert not host2.property("editor")
+tile = desktop_window("Desktop widget · Clock")
+QTest.mousePress(tile, Qt.LeftButton, Qt.NoModifier, QPoint(54, 53))
+QTest.mouseMove(tile, QPoint(95, 83))
+QTest.mouseRelease(tile, Qt.LeftButton, Qt.NoModifier, QPoint(54, 53))
+QTest.qWait(90)
+assert desktop_window("Desktop widget · Clock").x() == 118
+assert json.loads(store.data[path].splitlines()[0].removeprefix("# Yasbrutalist v1 "))["desktop"][0]["x"] == 118
+assert not host2.property("editor")
+evaluate(dialog, "commit(false)")
+QTest.qWait(60)
+latest = json.loads(store.data[path].splitlines()[0].removeprefix("# Yasbrutalist v1 "))
+assert latest["desktop"][0]["x"] == 118 and latest["desktop"][0]["format"] == "hh-mm-ss"
+# Four adjacent native surfaces on a monitor left of the primary.
+store.data[path] = evaluate(host2, "frameDemo()").toString()
+host2.refreshSource()
+demo = yaml.safe_load(store.data[path])["bars"]
+windows = []
+for name, desc in demo.items():
+    edge = desc["edge"]
+    margin = desc.get("margin", {})
+    left, top = margin.get("left", 0), margin.get("top", 0)
+    w, h = 700 - left - margin.get("right",0), 480 - top - margin.get("bottom",0)
+    if edge in ["left","right"]:
+        w = desc["thickness"]
+    else:
+        h = desc["thickness"]
+    ctx = create(yasb / "BarContext.qml", theme=theme, name=name, edge=edge, widgets={})
+    actual = create("layouts/neobrutal.qml", context=ctx, width=w, height=h)
+    screen = QQuickWindow()
+    screen.setColor(Qt.transparent)
+    screen.resize(w,h)
+    screen.setPosition(-800 + (700-w if edge == "right" else left), 50 + (480-h if edge == "bottom" else top))
+    actual.setParentItem(screen.contentItem())
+    screen.show()
+    windows.append((screen,actual,ctx))
+QTest.qWait(250)
+for i, (screen,actual,ctx) in enumerate(windows):
+    rect = screen.geometry()
+    assert not any(rect.intersects(other.geometry()) for other,_,_ in windows[:i])
+    painted = screen.grabWindow()
+    for x in [0, painted.width()-1]:
+        for y in [0, painted.height()-1]:
+            assert painted.pixelColor(x,y).name() == "#f2a458", (rect,x,y,painted.pixelColor(x,y))
+arcs = [w for w in app.topLevelWindows() if w.title() == "Frame corner" and w.isVisible()
+        and w.transientParent() in [host for host,_,_ in windows]]
+assert len(arcs) == 4
+for arc in arcs:
+    img = arc.grabWindow()
+    assert img.pixelColor(1 if arc.x() < -450 else 22, 1 if arc.y() < 250 else 22).alpha() == 255
+    assert img.pixelColor(22 if arc.x() < -450 else 1, 22 if arc.y() < 250 else 1).alpha() == 0
+for screen,_,_ in windows:
+    screen.hide()
+assert not errors, errors
+print("QML smoke test passed", flush=True)
+temp.cleanup()
+os._exit(0)

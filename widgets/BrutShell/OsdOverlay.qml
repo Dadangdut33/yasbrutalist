@@ -1,0 +1,507 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQml.Models
+import Yasb
+import "../BrutKit"
+import "../BrutSkin"
+import "Model.js" as Model
+
+// Multi-monitor Custom Neo-Brutalist On-Screen Display (OSD) controller.
+// Shows on the active/cursor monitor, primary monitor, a named monitor, OR all displays simultaneously.
+QtObject {
+    id: ctrl
+
+    required property var theme
+    readonly property Look kit: Look {
+        theme: ctrl.theme
+        strongFont.family: "Segoe UI"
+        titleFont.family: "Segoe UI"
+        smallFont.family: "Segoe UI"
+    }
+    readonly property var cfg: Shell.liveOsd
+    readonly property int shadowSize: 5
+
+    property bool armed: false
+    property bool active: false
+    property string kind: "volume"
+    property string heading: "Volume"
+    property string subtitle: ""
+    property string glyph: "\ue767"
+    property int level: 50
+    property string requestedScreen: ""
+    property real reveal: 0
+
+    property int lastVol: -1
+    property bool lastMuted: false
+    property int lastBri: -1
+    property bool lastPlaying: false
+    property string lastMediaTrack: ""
+    property bool lastDnd: false
+
+    function mediaSubtitle() {
+        const t = media.title || ""
+        const a = media.artist || ""
+        if (t && a) return t + "  ·  " + a
+        return t || a || media.appName || ""
+    }
+
+    function mediaTrackKey() {
+        return (media.title || "") + "|" + (media.artist || "") + "|" + (media.appId || "")
+    }
+
+    readonly property Timer mediaSettleTimer: Timer {
+        interval: 160
+        repeat: false
+        onTriggered: {
+            if (!ctrl.cfg.enabled || !ctrl.cfg.media) return
+            if (!media.available || !(media.title || media.artist || media.playing)) return
+            ctrl.lastMediaTrack = ctrl.mediaTrackKey()
+            ctrl.trigger("media", media.playing ? "Playing" : "Paused", -1, ctrl.mediaSubtitle(), media.playing ? "\uf5b0" : "\uf8ae", "")
+        }
+    }
+
+    readonly property bool verticalStyle: cfg.style === "vertical"
+    readonly property bool cardStyle: cfg.style === "card"
+    readonly property int cardW: verticalStyle ? 74 : (cardStyle ? 316 : 284)
+    readonly property int cardH: verticalStyle ? 224 : (cardStyle ? 98 : 62)
+
+    readonly property bool isLockOff: kind === "lock-off"
+    readonly property color badgeTone: {
+        if (kind === "volume") return level <= 0 ? kit.coral : kit.accent
+        if (kind === "brightness") return kit.yellow
+        if (kind === "media") return kit.pink
+        if (kind === "dnd") return kit.purple
+        if (kind === "lock-on") return kit.yellow
+        if (kind === "lock-off") return kit.inset
+        return kit.green
+    }
+
+    component OsdBadge: Rectangle {
+        id: badge
+        property int glyphSize: 18
+        radius: 10
+        color: ctrl.badgeTone
+        border.width: 2
+        border.color: ctrl.kit.ink
+
+        Text {
+            anchors.centerIn: parent
+            text: ctrl.glyph
+            font.family: ctrl.kit.iconFont.family
+            font.pixelSize: badge.glyphSize
+            color: ctrl.isLockOff ? ctrl.kit.secondary : ctrl.kit.onFill
+            opacity: ctrl.isLockOff ? 0.52 : 1.0
+        }
+
+        // Crossed-out diagonal slash for lock-key OFF states (Caps/Num/Scroll/Insert Off)
+        Item {
+            objectName: "osd-lock-off-slash"
+            visible: ctrl.isLockOff
+            anchors.centerIn: parent
+            width: Math.round(parent.width * 0.78)
+            height: 6
+            rotation: -45
+            Rectangle {
+                anchors.centerIn: parent
+                width: parent.width + 2
+                height: 5
+                radius: 2.5
+                color: ctrl.badgeTone
+            }
+            Rectangle {
+                anchors.centerIn: parent
+                width: parent.width
+                height: 2.5
+                radius: 1.25
+                color: ctrl.kit.coral
+            }
+        }
+    }
+
+    readonly property var targetScreens: {
+        const scrs = Qt.application.screens
+        if (!scrs || scrs.length === 0) return []
+        const pref = cfg.screen || "cursor"
+        if (pref === "all") return Array.from(scrs)
+        if (requestedScreen) {
+            const exact = scrs.find(s => s.name === requestedScreen)
+            if (exact) return [exact]
+        }
+        if (pref === "primary") return [scrs[0]]
+        if (pref !== "cursor") {
+            const named = scrs.find(s => s.name === pref)
+            if (named) return [named]
+        }
+        const hostName = Shell.hostBar?.screenName ?? ""
+        return [scrs.find(s => s.name === hostName) ?? scrs[0]]
+    }
+
+    function volumeGlyph(v, m) {
+        if (m) return "\ue74f"
+        if (v <= 0) return "\ue992"
+        if (v < 35) return "\ue993"
+        if (v < 70) return "\ue994"
+        return "\ue995"
+    }
+
+    function trigger(k, titleText, val, sub, iconGlyph, screenName) {
+        if (Shell.shuttingDown) return
+        kind = k || "custom"
+        heading = titleText || "Status"
+        level = (typeof val === "number" && isFinite(val)) ? Math.max(-1, Math.min(100, Math.round(val))) : -1
+        subtitle = sub || ""
+        glyph = iconGlyph || (kind === "brightness" ? "\ue706" : kind === "media" ? "\ue8d6" : kind === "dnd" ? "\ue708" : "\ue767")
+        requestedScreen = screenName || ""
+        hideAnim.stop()
+        if (!active) {
+            reveal = 0
+            active = true
+        }
+        showAnim.restart()
+        dismissTimer.interval = Math.max(600, Math.min(8000, cfg.duration ?? 1800))
+        dismissTimer.restart()
+        if (cfg.sound) {
+            const st = cfg.soundStyle || "pop"
+            let wav = "pop"
+            if (kind === "lock-on") wav = st === "glass" ? "glass" : "toggle_on"
+            else if (kind === "lock-off" || (kind === "volume" && level <= 0)) wav = "toggle_off"
+            else if (st === "marimba") wav = "toggle_on"
+            else if (st === "glass") wav = "glass"
+            Shell.playUiSound(wav)
+        }
+    }
+
+    function hideAll() {
+        mediaSettleTimer.stop()
+        dismissTimer.stop()
+        showAnim.stop()
+        hideAnim.stop()
+        active = false
+        reveal = 0
+    }
+
+    readonly property Timer armTimer: Timer {
+        interval: 650
+        running: true
+        repeat: false
+        onTriggered: {
+            ctrl.lastVol = audio.volume
+            ctrl.lastMuted = audio.muted
+            ctrl.lastBri = light.brightness
+            ctrl.lastPlaying = media.playing
+            ctrl.lastMediaTrack = ctrl.mediaTrackKey()
+            ctrl.lastDnd = dnd.active
+            ctrl.armed = true
+        }
+    }
+
+    readonly property Timer dismissTimer: Timer {
+        interval: 1800
+        repeat: false
+        onTriggered: hideAnim.restart()
+    }
+
+    readonly property NumberAnimation showAnim: NumberAnimation {
+        target: ctrl; property: "reveal"
+        to: 1; duration: Motion.ms(145); easing.type: Easing.OutCubic
+    }
+
+    readonly property SequentialAnimation hideAnim: SequentialAnimation {
+        NumberAnimation { target: ctrl; property: "reveal"; to: 0; duration: Motion.ms(150); easing.type: Easing.InCubic }
+        ScriptAction { script: ctrl.active = false }
+    }
+
+    readonly property AudioOutput audio: AudioOutput {
+        id: audio
+        onVolumeChanged: {
+            if (!ctrl.armed) { ctrl.lastVol = volume; return }
+            if (volume === ctrl.lastVol) return
+            ctrl.lastVol = volume
+            if (ctrl.cfg.enabled && ctrl.cfg.volume)
+                ctrl.trigger("volume", muted ? "Muted" : "Volume", muted ? 0 : volume, deviceName, ctrl.volumeGlyph(volume, muted), "")
+        }
+        onMutedChanged: {
+            if (!ctrl.armed) { ctrl.lastMuted = muted; return }
+            if (muted === ctrl.lastMuted) return
+            ctrl.lastMuted = muted
+            if (ctrl.cfg.enabled && ctrl.cfg.volume)
+                ctrl.trigger("volume", muted ? "Muted" : "Volume", muted ? 0 : volume, deviceName, ctrl.volumeGlyph(volume, muted), "")
+        }
+    }
+
+    readonly property DisplayBrightness light: DisplayBrightness {
+        id: light
+        pollInterval: 2000
+        onBrightnessChanged: {
+            if (!ctrl.armed) { ctrl.lastBri = brightness; return }
+            if (brightness === ctrl.lastBri) return
+            ctrl.lastBri = brightness
+            if (ctrl.cfg.enabled && ctrl.cfg.brightness && available)
+                ctrl.trigger("brightness", "Brightness", brightness, "Display", "\ue706", "")
+        }
+    }
+
+    readonly property NowPlaying media: NowPlaying {
+        id: media
+        objectName: "osd-media-source"
+        onPlayingChanged: {
+            if (!ctrl.armed) {
+                ctrl.lastPlaying = playing
+                ctrl.lastMediaTrack = ctrl.mediaTrackKey()
+                return
+            }
+            if (playing !== ctrl.lastPlaying) {
+                ctrl.lastPlaying = playing
+                // Wait briefly for Windows SMTC MediaPropertiesChanged so we show the NEW track title, not the previous one
+                ctrl.mediaSettleTimer.restart()
+            } else if (ctrl.active && ctrl.kind === "media" && available) {
+                // Live-refresh the visible media OSD if metadata updates right after playback starts
+                ctrl.heading = playing ? "Playing" : "Paused"
+                ctrl.subtitle = ctrl.mediaSubtitle()
+                ctrl.glyph = playing ? "\uf5b0" : "\uf8ae"
+            }
+        }
+        onTitleChanged: {
+            if (!ctrl.armed) { ctrl.lastMediaTrack = ctrl.mediaTrackKey(); return }
+            const key = ctrl.mediaTrackKey()
+            if (ctrl.active && ctrl.kind === "media" && available) {
+                ctrl.subtitle = ctrl.mediaSubtitle()
+            }
+            if (key !== ctrl.lastMediaTrack) {
+                ctrl.lastMediaTrack = key
+                if (ctrl.cfg.enabled && ctrl.cfg.media && available && playing && title) {
+                    ctrl.mediaSettleTimer.restart()
+                }
+            }
+        }
+        onArtistChanged: {
+            if (ctrl.active && ctrl.kind === "media" && available)
+                ctrl.subtitle = ctrl.mediaSubtitle()
+        }
+    }
+
+    readonly property DoNotDisturb dnd: DoNotDisturb {
+        id: dnd
+        onActiveChanged: {
+            if (!ctrl.armed) { ctrl.lastDnd = active; return }
+            if (active === ctrl.lastDnd) return
+            ctrl.lastDnd = active
+            if (ctrl.cfg.enabled && ctrl.cfg.dnd && available)
+                ctrl.trigger("dnd", active ? "Do Not Disturb On" : "Do Not Disturb Off", -1, active ? "Notifications silenced" : "Notifications resumed", "\ue708", "")
+        }
+    }
+
+    // One click-through OSD surface per active target monitor
+    readonly property Instantiator windows: Instantiator {
+        model: ctrl.active && !Shell.shuttingDown ? ctrl.targetScreens : []
+        delegate: Window {
+            id: win
+
+            required property var modelData
+            required property int index
+            readonly property var scr: modelData ?? Qt.application.screens[0]
+            readonly property int off: Math.max(8, Math.min(180, ctrl.cfg.offset ?? 48))
+            readonly property string pos: ctrl.cfg.position || "bottom-center"
+
+            title: "Yasbrutalist OSD"
+            objectName: index === 0 ? "yasbrutalist-osd" : ("yasbrutalist-osd-" + index)
+            screen: scr
+            transientParent: null
+            flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+                | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput | Qt.NoDropShadowWindowHint
+            color: "transparent"
+            width: ctrl.cardW + ctrl.shadowSize
+            height: ctrl.cardH + ctrl.shadowSize
+            x: {
+                const vx = scr?.virtualX ?? 0
+                const sw = scr?.width ?? 1280
+                if (pos === "top-left" || pos === "bottom-left" || pos === "left-center") return vx + off
+                if (pos === "top-right" || pos === "bottom-right" || pos === "right-center") return vx + sw - width - off
+                return vx + Math.round((sw - width) / 2)
+            }
+            y: {
+                const vy = scr?.virtualY ?? 0
+                const sh = scr?.height ?? 720
+                if (pos.startsWith("top")) return vy + off
+                if (pos === "left-center" || pos === "right-center") return vy + Math.round((sh - height) / 2)
+                return vy + sh - height - off
+            }
+            visible: !!scr && ctrl.active && !Shell.shuttingDown
+            Component.onCompleted: if (visible) raise()
+
+            Item {
+                anchors.fill: parent
+                opacity: ctrl.reveal
+                scale: 0.93 + 0.07 * ctrl.reveal
+                transform: Translate {
+                    x: win.pos === "left-center" ? (1 - ctrl.reveal) * -14 : win.pos === "right-center" ? (1 - ctrl.reveal) * 14 : 0
+                    y: win.pos.startsWith("top") ? (1 - ctrl.reveal) * -12 : win.pos.startsWith("bottom") ? (1 - ctrl.reveal) * 12 : 0
+                }
+
+                // Hard neo-brutalist offset shadow
+                Rectangle {
+                    x: ctrl.shadowSize; y: ctrl.shadowSize
+                    width: ctrl.cardW; height: ctrl.cardH
+                    radius: ctrl.verticalStyle ? 16 : 14
+                    color: ctrl.kit.slab
+                    border.width: 2; border.color: ctrl.kit.ink
+                }
+
+                // Main OSD face
+                Rectangle {
+                    width: ctrl.cardW; height: ctrl.cardH
+                    radius: ctrl.verticalStyle ? 16 : 14
+                    color: Qt.alpha(ctrl.kit.paper, Skin.popupOpacity)
+                    border.width: 3; border.color: ctrl.kit.ink
+
+                    // 1. PILL STYLE
+                    Row {
+                        visible: !ctrl.verticalStyle && !ctrl.cardStyle
+                        anchors { fill: parent; margins: 10 }
+                        spacing: 10
+
+                        OsdBadge {
+                            width: 40; height: 40; radius: 10
+                            glyphSize: 18
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Column {
+                            width: parent.width - (ctrl.level >= 0 && ctrl.cfg.showPercent ? 104 : 52)
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 5
+
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                text: ctrl.heading; textFormat: Text.PlainText
+                                font: ctrl.kit.strongFont; color: ctrl.kit.text
+                            }
+
+                            Rectangle {
+                                visible: ctrl.level >= 0 && ctrl.cfg.showBar
+                                width: parent.width; height: 11; radius: 5
+                                color: ctrl.kit.inset
+                                border.width: 2; border.color: ctrl.kit.ink
+                                Rectangle {
+                                    x: 2; y: 2; height: parent.height - 4; radius: 3
+                                    width: Math.max(0, Math.round((parent.width - 4) * Math.max(0, ctrl.level) / 100))
+                                    color: ctrl.badgeTone
+                                    Behavior on width { enabled: Motion.speed > 0; NumberAnimation { duration: Motion.ms(75) } }
+                                }
+                            }
+
+                            Text {
+                                visible: (ctrl.level < 0 || !ctrl.cfg.showBar) && ctrl.subtitle !== ""
+                                width: parent.width; elide: Text.ElideRight
+                                text: ctrl.subtitle; textFormat: Text.PlainText
+                                font: ctrl.kit.smallFont; color: ctrl.kit.secondary
+                            }
+                        }
+
+                        Text {
+                            visible: ctrl.level >= 0 && ctrl.cfg.showPercent
+                            width: 44
+                            anchors.verticalCenter: parent.verticalCenter
+                            horizontalAlignment: Text.AlignRight
+                            text: ctrl.level + "%"
+                            font.family: "Cascadia Mono"; font.pixelSize: 15; font.weight: Font.Black
+                            color: ctrl.kit.text
+                        }
+                    }
+
+                    // 2. CARD STYLE
+                    Column {
+                        visible: ctrl.cardStyle
+                        anchors { fill: parent; margins: 14 }
+                        spacing: 10
+
+                        Item {
+                            width: parent.width; height: 42
+                            Row {
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 10
+                                OsdBadge {
+                                    width: 40; height: 40; radius: 10
+                                    glyphSize: 18
+                                }
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 172; spacing: 1
+                                    Text {
+                                        width: parent.width; elide: Text.ElideRight
+                                        text: ctrl.heading; textFormat: Text.PlainText
+                                        font: ctrl.kit.titleFont; color: ctrl.kit.text
+                                    }
+                                    Text {
+                                        visible: ctrl.subtitle !== ""
+                                        width: parent.width; elide: Text.ElideRight
+                                        text: ctrl.subtitle; textFormat: Text.PlainText
+                                        font: ctrl.kit.smallFont; color: ctrl.kit.secondary
+                                    }
+                                }
+                            }
+                            Text {
+                                visible: ctrl.level >= 0 && ctrl.cfg.showPercent
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                text: ctrl.level + "%"
+                                font.family: "Cascadia Mono"; font.pixelSize: 20; font.weight: Font.Black
+                                color: ctrl.kit.text
+                            }
+                        }
+
+                        Rectangle {
+                            visible: ctrl.level >= 0 && ctrl.cfg.showBar
+                            width: parent.width; height: 16; radius: 7
+                            color: ctrl.kit.inset
+                            border.width: 2; border.color: ctrl.kit.ink
+                            Rectangle {
+                                x: 2; y: 2; height: parent.height - 4; radius: 4
+                                width: Math.max(0, Math.round((parent.width - 4) * Math.max(0, ctrl.level) / 100))
+                                color: ctrl.badgeTone
+                                Behavior on width { enabled: Motion.speed > 0; NumberAnimation { duration: Motion.ms(75) } }
+                            }
+                        }
+                    }
+
+                    // 3. VERTICAL BAR STYLE
+                    Column {
+                        visible: ctrl.verticalStyle
+                        anchors { fill: parent; margins: 12 }
+                        spacing: 10
+
+                        OsdBadge {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: 44; height: 44; radius: 11
+                            glyphSize: 20
+                        }
+
+                        Rectangle {
+                            visible: ctrl.level >= 0 && ctrl.cfg.showBar
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: 20; height: 106; radius: 8
+                            color: ctrl.kit.inset
+                            border.width: 2; border.color: ctrl.kit.ink
+                            Rectangle {
+                                x: 2
+                                width: parent.width - 4
+                                height: Math.max(0, Math.round((parent.height - 4) * Math.max(0, ctrl.level) / 100))
+                                y: parent.height - 2 - height
+                                radius: 5
+                                color: ctrl.badgeTone
+                                Behavior on height { enabled: Motion.speed > 0; NumberAnimation { duration: Motion.ms(75) } }
+                            }
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: ctrl.level >= 0 && ctrl.cfg.showPercent ? (ctrl.level + "%") : ctrl.heading.slice(0, 6)
+                            font.family: "Cascadia Mono"; font.pixelSize: 13; font.weight: Font.Black
+                            color: ctrl.kit.text
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

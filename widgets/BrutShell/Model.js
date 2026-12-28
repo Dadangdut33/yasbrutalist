@@ -1,0 +1,1839 @@
+// Pure JS shared by QML and the Node tests. One widget of each kind per bar.
+var edges = ["top", "right", "bottom", "left"]
+var styles = ["island", "separated", "connected", "frame"]
+var slots = ["left", "center", "right"]
+var toggles = [true, false]
+var hideModes = ["never", "maximized", "always"]
+var minThickness = 24
+var maxThickness = 128
+var maxFrameRadius = 64
+var maxWidgetGap = 32
+var maxEndPad = 48
+var maxCrossPad = 24
+var minGridSize = 1
+var maxGridSize = 160
+var defaultGridSize = 32
+var gridPresets = [1, 4, 8, 16, 24, 32, 48, 64, 96, 128, 160]
+var popupStyles = [
+    { id: "floating", name: "Floating" },
+    { id: "connected", name: "Connected to bar / frame" }
+]
+var popupStyleIds = popupStyles.map(p => p.id)
+var dateFormats = ["d MMM yyyy", "ddd, d MMM", "yyyy-MM-dd"]
+var colors = ["paper", "face", "inset", "ink", "tray", "slab", "accent", "sky", "teal", "green", "lime", "yellow", "orange", "coral", "pink", "purple"]
+var matugenModes = ["dark", "light", "smart"]
+var matugenSchemes = [
+    { id: "scheme-tonal-spot", name: "Tonal spot" },
+    { id: "scheme-vibrant", name: "Vibrant" },
+    { id: "scheme-expressive", name: "Expressive" },
+    { id: "scheme-fidelity", name: "Fidelity" },
+    { id: "scheme-content", name: "Content" },
+    { id: "scheme-rainbow", name: "Rainbow" },
+    { id: "scheme-fruit-salad", name: "Fruit salad" },
+    { id: "scheme-neutral", name: "Neutral" },
+    { id: "scheme-monochrome", name: "Monochrome" },
+    { id: "scheme-smart", name: "Smart" }
+]
+var wallpaperTransitions = [
+    { id: "circle", name: "Circle" },
+    { id: "circle_top", name: "Circle top" },
+    { id: "diamond", name: "Diamond" },
+    { id: "split", name: "Split" },
+    { id: "zoom", name: "Zoom" },
+    { id: "hyperspeed", name: "Hyperspeed" },
+    { id: "sweep", name: "Sweep" },
+    { id: "drops", name: "Drops" },
+    { id: "dive", name: "Dive" },
+    { id: "transform", name: "Transform" }
+]
+var allTransitionIds = wallpaperTransitions.map(t => t.id)
+var wallpaperTransitionChoices = [{ id: "random", name: "Random" }].concat(wallpaperTransitions, [{ id: "", name: "None" }])
+var intervalPresets = [1, 5, 15, 30, 60, 120]
+var backdropModes = [
+    { id: "none", name: "Off (Solid)", desc: "Crisp opaque solid paper surfaces." },
+    { id: "blur", name: "Blur", desc: "Native Windows 11 blur behind translucent bars and popups." },
+    { id: "acrylic", name: "Acrylic", desc: "Frosted translucent glass tint on bars, popups and Settings." },
+    { id: "mica", name: "Mica", desc: "Wallpaper-tinted Windows 11 Mica material on Settings and frosted bars." },
+    { id: "mica_alt", name: "Mica Alt", desc: "Deeper tabbed Mica material on Settings and translucent bars." }
+]
+var backdropModeIds = backdropModes.map(b => b.id)
+var hotzoneCorners = ["top-left", "top-right", "bottom-left", "bottom-right"]
+var hotzoneLocations = edges.concat(hotzoneCorners, ["free"])
+function isCorner(edge) { return hotzoneCorners.includes(edge) }
+function isFree(edge) { return edge === "free" }
+var osdPositions = [
+    { id: "top-center", name: "Top Center" },
+    { id: "top-left", name: "Top Left" },
+    { id: "top-right", name: "Top Right" },
+    { id: "bottom-center", name: "Bottom Center" },
+    { id: "bottom-left", name: "Bottom Left" },
+    { id: "bottom-right", name: "Bottom Right" },
+    { id: "left-center", name: "Left Center" },
+    { id: "right-center", name: "Right Center" }
+]
+var osdPositionIds = osdPositions.map(p => p.id)
+var osdStyles = [
+    { id: "pill", name: "Pill" },
+    { id: "card", name: "Card" },
+    { id: "vertical", name: "Vertical Bar" }
+]
+var osdStyleIds = osdStyles.map(s => s.id)
+var osdSoundStyles = [
+    { id: "pop", name: "Droplet" },
+    { id: "marimba", name: "Chime" },
+    { id: "glass", name: "Message" }
+]
+var osdSoundStyleIds = osdSoundStyles.map(s => s.id)
+var notificationPositions = [
+    { id: "top-right", name: "Top Right" },
+    { id: "top-left", name: "Top Left" },
+    { id: "top-center", name: "Top Center" },
+    { id: "bottom-right", name: "Bottom Right" },
+    { id: "bottom-left", name: "Bottom Left" },
+    { id: "bottom-center", name: "Bottom Center" }
+]
+var notificationPositionIds = notificationPositions.map(p => p.id)
+var notificationSounds = [
+    { id: "none", name: "Silent" },
+    { id: "default", name: "Message" },
+    { id: "chime", name: "Instant Alert" },
+    { id: "pop", name: "Soft Droplet" },
+    { id: "alert", name: "Chime" }
+]
+var notificationSoundIds = notificationSounds.map(s => s.id)
+var hotzonePopups = [
+    { id: "dashboard", name: "Dashboard", icon: "\ue8a9", tone: "accent" },
+    { id: "launcher", name: "Launcher", icon: "\ue721", tone: "yellow" },
+    { id: "volume", name: "Volume", icon: "\ue767", tone: "accent" },
+    { id: "brightness", name: "Brightness", icon: "\ue706", tone: "yellow" },
+    { id: "volumeBrightness", name: "Vol + Bright", icon: "\ue995", tone: "yellow" },
+    { id: "controlCenter", name: "Control center", icon: "\ue9e9", tone: "green" },
+    { id: "notes", name: "Notes", icon: "\ue70b", tone: "yellow" },
+    { id: "tasks", name: "Tasks", icon: "\ue73a", tone: "teal" },
+    { id: "wallpapers", name: "Wallpaper chooser", icon: "\ue91b", tone: "pink" },
+    { id: "clipboardPlus", name: "Clipboard+", icon: "\uf0e3", tone: "sky" }
+]
+var hotzonePopupIds = hotzonePopups.map(p => p.id)
+var hotzoneAligns = ["start", "center", "end"]
+var hotkeyActions = [
+    { id: "launcher", name: "App & File Launcher", icon: "\ue721", desc: "Search installed apps, Everything files, calculator & commands", suggested: "Alt+Shift+Space" },
+    { id: "dashboard", name: "Dashboard", icon: "\ue8a9", desc: "Slide-down Overview, Media, Performance & Weather hub", suggested: "Alt+Shift+D" },
+    { id: "clipboardPlus", name: "Clipboard+ workspace", icon: "\uf0e3", desc: "Open the full-screen Clipboard+, sticky notes & ToDo workspace", suggested: "Alt+Shift+X" },
+    { id: "wallpapers", name: "Wallpaper chooser", icon: "\ue91b", desc: "Open the visual wallpaper picker on the cursor's monitor", suggested: "Alt+Shift+W" },
+    { id: "nextWallpaper", name: "Next wallpaper", icon: "\ue895", desc: "Advance to the next wallpaper immediately", suggested: "Alt+Shift+R" },
+    { id: "volume", name: "Volume overlay", icon: "\ue767", desc: "Toggle the quick volume slider & output picker", suggested: "Alt+Shift+V" },
+    { id: "brightness", name: "Brightness overlay", icon: "\ue706", desc: "Toggle the display brightness slider", suggested: "Alt+Shift+B" },
+    { id: "volumeBrightness", name: "Volume + Brightness", icon: "\ue995", desc: "Toggle the combined volume and brightness sliders", suggested: "Alt+Shift+A" },
+    { id: "controlCenter", name: "Control center", icon: "\ue9e9", desc: "Toggle Control Center on the active monitor", suggested: "Alt+Shift+C" },
+    { id: "notes", name: "Notes drawer", icon: "\ue70b", desc: "Toggle the quick sticky notes overlay", suggested: "Alt+Shift+N" },
+    { id: "tasks", name: "Tasks drawer", icon: "\ue73a", desc: "Toggle the quick tasks checklist overlay", suggested: "Alt+Shift+T" },
+    { id: "settings", name: "Shell Settings", icon: "\ue713", desc: "Open Yasbrutalist Shell Settings", suggested: "Alt+Shift+S" }
+]
+var desktopKinds = ["Clock", "Date", "Note", "Weather", "Pomodoro", "Gallery", "Collage"]
+var collagePresets = [
+    { id: "grid-2x2", name: "2×2 Grid", slots: 4, desc: "Four balanced square tiles" },
+    { id: "hero-left", name: "Hero + 2 Stack", slots: 3, desc: "One large portrait beside two stacked shots" },
+    { id: "hero-top", name: "Banner + 3 Strip", slots: 4, desc: "Wide banner header over three thumbnails" },
+    { id: "triptych", name: "Triptych", slots: 3, desc: "Three side-by-side vertical frames" },
+    { id: "scrapbook", name: "Scrapbook", slots: 4, desc: "Tilted Polaroid-style overlapping frames" },
+    { id: "mosaic-6", name: "3×2 Mosaic", slots: 6, desc: "Six-photo contact sheet grid" }
+]
+var collagePresetIds = collagePresets.map(p => p.id)
+var mediaTransitions = [
+    { id: "fade", name: "Fade" },
+    { id: "slide", name: "Slide" },
+    { id: "zoom", name: "Zoom" },
+    { id: "none", name: "None" }
+]
+var mediaTransitionIds = mediaTransitions.map(t => t.id)
+var hotkeyActionIds = hotkeyActions.map(a => a.id)
+var meterOptions = {
+    display: ["icon + text", "ring", "ring + text", "graph", "graph + text", "text", "icon"],
+    updateInterval: [2000, 1000, 5000, 10000]
+}
+var drives = "CDEFGHIJKLMNOPQRSTUVWXYZAB".split("")
+var meterModes = ["inherit"].concat(meterOptions.display)
+var options = {
+    PowerMenu: {iconSize: [15, 18, 20, 22]},
+    WindowsDesktops: {squareSize: [20, 16, 18, 22], scrollSwitching: toggles},
+    ActiveWindow: {maxLength: [32, 16, 24, 48], monitorExclusive: [false, true],
+        showEmpty: [false, true], emptyText: ["Desktop", "Workspace", "Ready", ""],
+        emptyIcon: ["\ue7f4", "\ue80f", "\ue737", "\ue734"]},
+    Media: {hideEmpty: toggles, hidePaused: [false, true], showThumbnail: toggles,
+        showTitle: toggles, showArtist: toggles, showProgress: [false, true],
+        controls: ["play", "all", "none"], verticalTitle: [false, true], maxLabelWidth: [220, 100, 160, 280]},
+    Visualizer: {style: ["wave", "bars", "dots"], length: [84, 48, 120, 160],
+        sensitivity: [50, 25, 75, 100], hideIdle: toggles, hideNoMedia: [false, true],
+        idleAfter: [2000, 1000, 3000, 5000], framerate: [24, 15, 30, 60]},
+    ControlCenter: {showVolume: [false, true]},
+    Cpu: Object.assign({}, meterOptions, {graphGrid: toggles}),
+    Memory: Object.assign({}, meterOptions, {updateInterval: [5000, 1000, 2000, 10000], graphGrid: toggles}),
+    Gpu: Object.assign({}, meterOptions, {gpuIndex: [0, 1, 2, 3]}),
+    Disk: Object.assign({}, meterOptions, {drive: drives}),
+    Performance: Object.assign({}, meterOptions, {
+        cpu: toggles, memory: toggles, gpu: [false, true], vram: [false, true],
+        disk: [false, true], drive: drives, gpuIndex: [0, 1, 2, 3],
+        cpuMode: meterModes, memoryMode: meterModes, gpuMode: meterModes,
+        vramMode: meterModes, diskMode: meterModes,
+        cpuColor: [""].concat(colors), memoryColor: [""].concat(colors),
+        gpuColor: [""].concat(colors), gpu1Color: [""].concat(colors),
+        vramColor: [""].concat(colors), diskColor: [""].concat(colors)
+    }),
+    Systray: {iconsPerRow: [5, 4, 6, 8], showBattery: [false, true]},
+    Volume: {scrollStep: [2, 1, 5, 10], invertWheel: [false, true], showValue: [false, true]},
+    VolumeBrightness: {volumeStep: [2, 1, 5, 10], brightnessStep: [5, 2, 10, 15], invertWheel: [false, true], showValues: [false, true], iconSize: [15, 18, 20, 22]},
+    Network: {hideIfEthernet: [false, true], signalInterval: [1000, 2000, 5000]},
+    BrutTheme: {iconSize: [15, 18, 20, 22]},
+    BrutClock: {format: ["HH:mm", "HH:mm:ss", "h:mm AP"], dateFormat: ["dddd, MMM d", "yyyy-MM-dd", "ddd, d MMM yyyy"],
+        orientation: ["vertical", "horizontal", "auto"], clickAction: ["popup", "dashboard"],
+        showAnalog: toggles, showCalendar: toggles, showPopupWeather: toggles, units: ["metric", "imperial"]},
+    Divider: {dividerStyle: ["line", "dots", "dash", "pill", "spacer"], length: [16, 10, 20, 28], thickness: [2, 1, 3, 4], opacity: [65, 35, 85, 100]},
+    Notifications: {hideEmpty: [false, true], iconSize: [15, 18, 20, 22]},
+    Clipboard: {maxItems: [50, 25, 100, 200], openMode: ["popup", "workspace"], showCount: toggles, autoCapture: toggles, iconSize: [15, 18, 20, 22]},
+    ClipboardPlus: {maxItems: [50, 25, 100, 200], showCount: toggles, showLabel: [false, true], autoCapture: toggles, iconSize: [15, 18, 20, 22]},
+    Notes: {showCount: toggles, iconSize: [15, 18, 20, 22]},
+    Tasks: {showCount: toggles, iconSize: [15, 18, 20, 22]},
+    Weather: {units: ["metric", "imperial"], showIcon: toggles, showTemp: toggles, showCondition: [false, true], hours: [5, 3, 6, 8]},
+    WallpaperChooser: {showLabel: [false, true], iconSize: [15, 18, 20, 22]},
+    Pomodoro: {focusMinutes: [25, 15, 20, 30, 45, 50, 60], shortBreakMinutes: [5, 3, 10, 15],
+        longBreakMinutes: [15, 10, 20, 30], showMode: [false, true], notifyOnFinish: toggles, iconSize: [15, 18, 20, 22]},
+    NetworkTraffic: {updateInterval: [1500, 1000, 2000, 5000], unitBits: [false, true],
+        hideWhenIdle: [false, true], showUpload: toggles, consistentWidth: [false, true],
+        minWidth: [148, 120, 168, 196], iconSize: [15, 18, 20, 22]},
+    Privacy: {hideWhenIdle: toggles, showMic: toggles, showCamera: toggles, showLocation: toggles,
+        updateInterval: [2500, 1500, 5000], iconSize: [15, 18, 20, 22]},
+    PowerPlan: {showLabel: toggles, iconSize: [15, 18, 20, 22]},
+    RecycleBin: {showCount: toggles, showSize: [false, true], hideWhenEmpty: [false, true], iconSize: [15, 18, 20, 22]},
+    Dashboard: {showLabel: [false, true], hoverOpen: toggles, iconSize: [15, 18, 20, 22]},
+    Launcher: {showLabel: [false, true], iconSize: [15, 18, 20, 22]},
+    Taskbar: {iconSize: [16, 20, 24, 28, 32], onlyThisScreen: [false, true], grouping: toggles,
+        showCount: toggles, showIndicator: toggles, middleClick: ["launch", "close", "none"],
+        launcherEnabled: toggles, launcherPosition: ["start", "center", "end"],
+        everythingSearch: toggles, everythingBackend: ["auto", "everything", "disk"],
+        preview: toggles, showProcessStats: toggles, previewWidth: [240, 200, 280, 320],
+        previewDelay: [300, 150, 400, 600], peek: toggles}
+}
+
+var labels = {
+    PowerMenu: "Power menu", WindowsDesktops: "Workspaces", ActiveWindow: "Active window",
+    Media: "Media player", Visualizer: "Audio visualizer", ControlCenter: "Control center",
+    Cpu: "CPU", Memory: "Memory", Gpu: "GPU", Disk: "Storage", Performance: "System monitor",
+    Systray: "System tray", Volume: "Volume", VolumeBrightness: "Volume + Brightness", Network: "Network",
+    BrutTheme: "Theme picker", BrutClock: "Clock", Divider: "Divider", Notifications: "Notifications", Clipboard: "Clipboard", ClipboardPlus: "Clipboard+",
+    Notes: "Notes", Tasks: "Tasks", Weather: "Weather", WallpaperChooser: "Wallpaper chooser",
+    Pomodoro: "Pomodoro timer", NetworkTraffic: "Network traffic", Privacy: "Privacy indicator", PowerPlan: "Power plan",
+    RecycleBin: "Recycle Bin", Dashboard: "Dashboard", Launcher: "App Launcher", Taskbar: "Taskbar"
+}
+var widgetMeta = {
+    PowerMenu: {icon: "\ue7e8", tone: "yellow", desc: "Shutdown, restart, sleep and lock actions"},
+    WindowsDesktops: {icon: "\ue7f4", tone: "face", desc: "Switch and rename virtual desktops"},
+    ActiveWindow: {icon: "\ue737", tone: "face", desc: "Focused window title and quick window actions"},
+    Media: {icon: "\ue8d6", tone: "pink", desc: "Now playing info, artwork and playback controls"},
+    Visualizer: {icon: "\ue995", tone: "face", desc: "Live audio spectrum — click to open Now Playing"},
+    ControlCenter: {icon: "\ue9e9", tone: "accent", desc: "Quick toggles, volume, brightness and media"},
+    Cpu: {icon: "\ue950", tone: "green", desc: "Processor usage meter and history"},
+    Memory: {icon: "\ue964", tone: "purple", desc: "RAM usage meter and breakdown"},
+    Gpu: {icon: "\ue7f4", tone: "face", desc: "Graphics utilization and memory"},
+    Disk: {icon: "\ueda2", tone: "face", desc: "Drive space usage meter"},
+    Performance: {icon: "\ue9d9", tone: "green", desc: "Multi-GPU CPU, RAM, VRAM, disk monitor & processes"},
+    Systray: {icon: "\ue70e", tone: "tray", desc: "System tray icons and optional battery status"},
+    Volume: {icon: "\ue767", tone: "face", desc: "Master volume, app mixer and output switcher"},
+    VolumeBrightness: {icon: "\ue706", tone: "yellow", desc: "Combined speaker volume & display brightness with custom scroll steps"},
+    Network: {icon: "\ue701", tone: "face", desc: "Wi-Fi and Ethernet status and switcher"},
+    BrutTheme: {icon: "\ue790", tone: "slab", desc: "Palette switcher and Shell Settings shortcut"},
+    BrutClock: {icon: "\ue823", tone: "accent", desc: "Time display with analog clock, weather and calendar"},
+    Divider: {icon: "\ue949", tone: "inset", desc: "Clean line, dotted, dashed, pill or blank visual separator"},
+    Notifications: {icon: "\uea8f", tone: "coral", desc: "Notification badge and history"},
+    Clipboard: {icon: "\ue77f", tone: "sky", desc: "Categorized clipboard history (text, images, colors, links, code, files)"},
+    ClipboardPlus: {icon: "\uf0e3", tone: "sky", desc: "Full-screen Clipboard+, sticky notes canvas, pinned items & ToDo workspace"},
+    Notes: {icon: "\ue70b", tone: "yellow", desc: "Quick sticky notes saved locally across bars"},
+    Tasks: {icon: "\ue73a", tone: "teal", desc: "To-do checklist with priorities and due dates"},
+    Weather: {icon: "\ue753", tone: "sky", desc: "Live temperature, hourly forecast and city search"},
+    WallpaperChooser: {icon: "\ue91b", tone: "teal", desc: "Visual wallpaper gallery, search and monitor switcher"},
+    Pomodoro: {icon: "\ue916", tone: "coral", desc: "Focus timer, breaks and stopwatch synced with desktop"},
+    NetworkTraffic: {icon: "\ueda3", tone: "sky", desc: "Live download/upload speeds, sparklines and session totals"},
+    Privacy: {icon: "\ue72e", tone: "coral", desc: "Live Microphone, Camera and Location usage indicator"},
+    PowerPlan: {icon: "\ue945", tone: "yellow", desc: "Switch Windows power plans and Win11 power modes"},
+    RecycleBin: {icon: "\ue74d", tone: "orange", desc: "Recycle Bin item count, size, open and safe empty"},
+    Dashboard: {icon: "\ue8a9", tone: "accent", desc: "Slide-down Overview, Media, Performance & Weather hub"},
+    Launcher: {icon: "\ue721", tone: "yellow", desc: "App launcher with Everything file search, calculator & commands"},
+    Taskbar: {icon: "\ue8a1", tone: "accent", desc: "Pinned apps, launcher button, running windows & process previews"}
+}
+var optionMeta = {
+    iconSize: {label: "Icon size", unit: "px"},
+    squareSize: {label: "Tile size", unit: "px"},
+    scrollSwitching: {label: "Scroll to switch desktops"},
+    maxLength: {label: "Max title length", unit: "chars"},
+    monitorExclusive: {label: "Only windows on this display"},
+    hideEmpty: {label: "Hide when empty"},
+    hidePaused: {label: "Hide when paused"},
+    showThumbnail: {label: "Show album art"},
+    showTitle: {label: "Show track title"},
+    showArtist: {label: "Show artist name"},
+    showProgress: {label: "Show progress line"},
+    controls: {label: "Playback buttons", choices: {play: "Play", all: "All", none: "None"}},
+    verticalTitle: {label: "Rotate title on vertical bar"},
+    maxLabelWidth: {label: "Max label width", unit: "px"},
+    style: {label: "Visualizer style", choices: {wave: "Wave", bars: "Bars", dots: "Dots"}},
+    length: {label: "Visualizer length", unit: "px"},
+    sensitivity: {label: "Sensitivity", unit: "%"},
+    hideIdle: {label: "Hide when nothing is playing"},
+    hideNoMedia: {label: "Require active media playback"},
+    idleAfter: {label: "Idle hide delay", unit: "ms"},
+    framerate: {label: "Frame rate", unit: "fps"},
+    showVolume: {label: "Show volume percentage"},
+    display: {label: "Display style"},
+    updateInterval: {label: "Refresh interval", unit: "ms"},
+    graphGrid: {label: "Show graph grid"},
+    gpuIndex: {label: "GPU index"},
+    drive: {label: "Drive letter"},
+    iconsPerRow: {label: "Icons per row"},
+    showBattery: {label: "Show battery indicator"},
+    scrollStep: {label: "Scroll volume step", unit: "%"},
+    showValue: {label: "Show volume percentage on bar"},
+    volumeStep: {label: "Volume scroll step", unit: "%"},
+    brightnessStep: {label: "Brightness scroll step", unit: "%"},
+    showValues: {label: "Show percentage values on bar"},
+    invertWheel: {label: "Invert scroll wheel"},
+    orientation: {label: "Popup orientation", choices: {vertical: "Vertical (Stacked)", horizontal: "Horizontal (Wide)", auto: "Auto (match bar)"}},
+    showEmpty: {label: "Show placeholder when no window is active"},
+    emptyText: {label: "Placeholder text"},
+    emptyIcon: {label: "Placeholder icon"},
+    dividerStyle: {label: "Divider style", choices: {line: "Line", dots: "Dots", dash: "Dashed", pill: "Pill", spacer: "Spacer"}},
+    thickness: {label: "Line thickness", unit: "px"},
+    opacity: {label: "Opacity", unit: "%"},
+    hideIfEthernet: {label: "Hide on wired Ethernet"},
+    signalInterval: {label: "Signal refresh", unit: "ms"},
+    units: {label: "Weather units", choices: {metric: "Metric (°C)", imperial: "Imperial (°F)"}},
+    clickAction: {label: "On left click", choices: {popup: "Clock popup", dashboard: "Open Dashboard"}},
+    showAnalog: {label: "Show analog clock face in popup"},
+    showCalendar: {label: "Show month calendar in popup"},
+    showPopupWeather: {label: "Show weather card in popup"},
+    onlyThisScreen: {label: "Only apps on this display"},
+    grouping: {label: "Group app windows"},
+    showIndicator: {label: "Show active app indicator"},
+    middleClick: {label: "Middle-click action", choices: {launch: "Launch new instance", close: "Close window", none: "Do nothing"}},
+    launcherEnabled: {label: "Show App Launcher button on dock"},
+    launcherPosition: {label: "Launcher button position", choices: {start: "Start (Left / Top)", center: "Center", end: "End (Right / Bottom)"}},
+    everythingSearch: {label: "Enable Everything file search in Launcher"},
+    everythingBackend: {label: "File search engine", choices: {auto: "Auto (Everything + Disk)", everything: "Everything only", disk: "Windows Disk"}},
+    preview: {label: "Show live window previews"},
+    showProcessStats: {label: "Show CPU, RAM, GPU & process count on preview"},
+    previewWidth: {label: "Preview card width", unit: "px"},
+    previewDelay: {label: "Preview hover delay", unit: "ms"},
+    peek: {label: "Aero peek on preview hover"},
+    hoverOpen: {label: "Open dashboard on hover"},
+    maxItems: {label: "History limit", unit: "items"},
+    openMode: {label: "Left-click action", choices: {popup: "Compact popup", workspace: "Clipboard+ workspace"}},
+    showCount: {label: "Show item count on bar"},
+    autoCapture: {label: "Auto-capture Windows clipboard"},
+    showIcon: {label: "Show weather icon"},
+    showTemp: {label: "Show temperature"},
+    showCondition: {label: "Show condition text"},
+    hours: {label: "Forecast hours", unit: "hrs"},
+    consistentWidth: {label: "Use consistent fixed width"},
+    minWidth: {label: "Fixed width", unit: "px"},
+    showMic: {label: "Watch microphone access"},
+    showCamera: {label: "Watch camera access"},
+    showLocation: {label: "Watch location access"},
+    showLabel: {label: "Show text label"},
+    focusMinutes: {label: "Focus length", unit: "min"},
+    shortBreakMinutes: {label: "Short break", unit: "min"},
+    longBreakMinutes: {label: "Long break", unit: "min"},
+    showMode: {label: "Show mode tag on bar"},
+    notifyOnFinish: {label: "Notify when session finishes"},
+    unitBits: {label: "Display in bits/sec (Mbps)"},
+    hideWhenIdle: {label: "Hide when traffic is idle"},
+    showUpload: {label: "Show upload speed on bar"},
+    showSize: {label: "Show total size on bar"},
+    hideWhenEmpty: {label: "Hide when Recycle Bin is empty"}
+}
+function label(name) { return labels[name] ?? name }
+function meta(name) { return widgetMeta[name] ?? {icon: "\ueca5", tone: "face", desc: ""} }
+function optionLabel(key) { return optionMeta[key]?.label ?? key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, c => c.toUpperCase()) }
+function formatOptionValue(key, value) {
+    const info = optionMeta[key]
+    if (info?.choices && info.choices[value] !== undefined) return info.choices[value]
+    if (info?.unit === "ms" && typeof value === "number") return (value >= 1000 && value % 1000 === 0) ? (value / 1000) + " s" : value + " ms"
+    if (info?.unit && typeof value === "number") return value + " " + info.unit
+    if (typeof value === "boolean") return value ? "On" : "Off"
+    return String(value)
+}
+function edgePaddingRows(edge) {
+    if (edge === "left") return [
+        {key: "padStart", caption: "Top padding · px", max: maxEndPad, kind: "end"},
+        {key: "padEnd", caption: "Bottom padding · px", max: maxEndPad, kind: "end"},
+        {key: "padOuter", caption: "Left padding (outer) · px", max: maxCrossPad, kind: "cross"},
+        {key: "padInner", caption: "Right padding (inner) · px", max: maxCrossPad, kind: "cross"}
+    ]
+    if (edge === "right") return [
+        {key: "padStart", caption: "Top padding · px", max: maxEndPad, kind: "end"},
+        {key: "padEnd", caption: "Bottom padding · px", max: maxEndPad, kind: "end"},
+        {key: "padInner", caption: "Left padding (inner) · px", max: maxCrossPad, kind: "cross"},
+        {key: "padOuter", caption: "Right padding (outer) · px", max: maxCrossPad, kind: "cross"}
+    ]
+    if (edge === "bottom") return [
+        {key: "padInner", caption: "Top padding (inner) · px", max: maxCrossPad, kind: "cross"},
+        {key: "padOuter", caption: "Bottom padding (outer) · px", max: maxCrossPad, kind: "cross"},
+        {key: "padStart", caption: "Left padding · px", max: maxEndPad, kind: "end"},
+        {key: "padEnd", caption: "Right padding · px", max: maxEndPad, kind: "end"}
+    ]
+    return [
+        {key: "padOuter", caption: "Top padding (outer) · px", max: maxCrossPad, kind: "cross"},
+        {key: "padInner", caption: "Bottom padding (inner) · px", max: maxCrossPad, kind: "cross"},
+        {key: "padStart", caption: "Left padding · px", max: maxEndPad, kind: "end"},
+        {key: "padEnd", caption: "Right padding · px", max: maxEndPad, kind: "end"}
+    ]
+}
+function gridSettings(state) {
+    const g = state?.desktopGrid
+    return {
+        enabled: !!g?.enabled,
+        size: Math.max(minGridSize, Math.min(maxGridSize, Math.round(g?.size ?? defaultGridSize))),
+        autoShow: g?.autoShow !== false
+    }
+}
+
+function stepGridSize(current, delta) {
+    const val = Math.max(minGridSize, Math.min(maxGridSize, Math.round(current ?? defaultGridSize)))
+    if (delta > 0) {
+        const next = gridPresets.find(p => p > val)
+        return next ?? maxGridSize
+    }
+    for (let i = gridPresets.length - 1; i >= 0; --i) {
+        if (gridPresets[i] < val) return gridPresets[i]
+    }
+    return minGridSize
+}
+
+function safeInsets(state, screenName, primaryName) {
+    const insets = { top: 0, bottom: 0, left: 0, right: 0 }
+    if (!state) return insets
+    const list = surfaces(state)
+    for (const b of list) {
+        const applies = b.screen === "**"
+            || b.screen === screenName
+            || (b.screen === "primary" && (!primaryName || screenName === primaryName))
+        if (!applies) continue
+        const d = depth(b)
+        if (d > (insets[b.edge] ?? 0)) insets[b.edge] = d
+    }
+    return insets
+}
+
+function selectedGpus(perf) {
+    if (Array.isArray(perf?.gpus) && perf.gpus.length) {
+        const clean = perf.gpus.filter((n, i, a) => Number.isInteger(n) && n >= 0 && n <= 3 && a.indexOf(n) === i)
+        if (clean.length) return clean
+    }
+    const idx = Number.isInteger(perf?.gpuIndex) ? perf.gpuIndex : 0
+    return [Math.max(0, Math.min(3, idx))]
+}
+
+function selectedDrives(perf) {
+    if (Array.isArray(perf?.drives) && perf.drives.length) {
+        const clean = perf.drives
+            .map(d => String(d || "").trim().toUpperCase().replace(/:$/, ""))
+            .filter((d, i, a) => /^[A-Z]$/.test(d) && a.indexOf(d) === i)
+        if (clean.length) return clean
+    }
+    const single = String(perf?.drive || "C").trim().toUpperCase().replace(/:$/, "")
+    return [/^[A-Z]$/.test(single) ? single : "C"]
+}
+
+function dashboardPerfSettings(state) {
+    const d = state?.dashboardPerf ?? {}
+    const drivesList = Array.isArray(d.drives)
+        ? d.drives.map(x => String(x || "").trim().toUpperCase().replace(/:$/, "")).filter((x, i, a) => /^[A-Z]$/.test(x) && a.indexOf(x) === i)
+        : []
+    return {
+        cpu: d.cpu !== false,
+        memory: d.memory !== false,
+        gpu: d.gpu !== false,
+        storage: d.storage !== false,
+        network: d.network !== false,
+        drives: drivesList
+    }
+}
+
+function matugenSettings(state) {
+    const m = state?.matugen ?? {}
+    return {
+        enabled: !!m.enabled,
+        mode: matugenModes.includes(m.mode) ? m.mode : "dark",
+        scheme: matugenSchemes.some(s => s.id === m.scheme) ? m.scheme : "scheme-tonal-spot",
+        monitor: typeof m.monitor === "string" && m.monitor.trim() !== "" ? m.monitor : "primary",
+        autoSwitch: m.autoSwitch !== false
+    }
+}
+
+function defaultWallpaperProfile() {
+    return {
+        enabled: false,
+        folder: "",
+        interval: 15,
+        transition: "random",
+        randomPool: allTransitionIds.slice(),
+        duration: 800,
+        differentImagePerMonitor: false,
+        differentTransitionPerMonitor: false
+    }
+}
+
+function normalizeWallpaperProfile(raw, fallback) {
+    const base = fallback ?? defaultWallpaperProfile()
+    const src = raw ?? {}
+    const pool = Array.isArray(src.randomPool)
+        ? src.randomPool.filter((id, i, a) => allTransitionIds.includes(id) && a.indexOf(id) === i)
+        : (base.randomPool ?? allTransitionIds).slice()
+    const validTr = wallpaperTransitionChoices.some(t => t.id === src.transition)
+    return {
+        enabled: src.enabled !== undefined ? !!src.enabled : !!base.enabled,
+        folder: typeof src.folder === "string" ? src.folder : (base.folder ?? ""),
+        interval: Number.isInteger(src.interval) ? Math.max(1, Math.min(1440, src.interval)) : (base.interval ?? 15),
+        transition: validTr ? src.transition : (base.transition ?? "random"),
+        randomPool: pool,
+        duration: Number.isInteger(src.duration) ? Math.max(0, Math.min(3000, src.duration)) : (base.duration ?? 800),
+        differentImagePerMonitor: src.differentImagePerMonitor !== undefined ? !!src.differentImagePerMonitor : !!base.differentImagePerMonitor,
+        differentTransitionPerMonitor: src.differentTransitionPerMonitor !== undefined ? !!src.differentTransitionPerMonitor : !!base.differentTransitionPerMonitor
+    }
+}
+
+function wallpaperSettings(state) {
+    const w = state?.wallpaper ?? {}
+    const shared = normalizeWallpaperProfile(w.shared, defaultWallpaperProfile())
+    const monitors = {}
+    if (w.monitors && typeof w.monitors === "object") {
+        for (const name of Object.keys(w.monitors)) {
+            const entry = w.monitors[name] ?? {}
+            monitors[name] = Object.assign({ custom: !!entry.custom }, normalizeWallpaperProfile(entry, shared))
+        }
+    }
+    return { shared: shared, monitors: monitors }
+}
+
+function monitorWallpaper(state, screenName) {
+    const cfg = wallpaperSettings(state)
+    const entry = cfg.monitors[screenName]
+    if (entry?.custom) return entry
+    return Object.assign({ custom: false }, cfg.shared)
+}
+
+function pickTransition(profile, randVal) {
+    if (!profile) return ""
+    if (profile.transition !== "random") return profile.transition ?? ""
+    const pool = Array.isArray(profile.randomPool) && profile.randomPool.length
+        ? profile.randomPool.filter(id => allTransitionIds.includes(id))
+        : allTransitionIds
+    if (!pool.length) return ""
+    const r = typeof randVal === "number" ? randVal : Math.random()
+    return pool[Math.floor(Math.max(0, Math.min(0.999999, r)) * pool.length)]
+}
+
+function backdropSettings(state) {
+    const b = state?.backdrop ?? {}
+    const mode = backdropModeIds.includes(b.mode) ? b.mode : "none"
+    const blur = b.blur !== undefined ? !!b.blur : mode !== "none"
+    const defBar = mode === "none" ? 100 : mode === "acrylic" ? 76 : mode === "mica" ? 86 : mode === "mica_alt" ? 82 : 80
+    const defPop = mode === "none" ? 100 : mode === "acrylic" ? 82 : 90
+    const defSet = mode === "none" ? 100 : mode === "acrylic" ? 86 : 90
+    return {
+        mode: mode,
+        blur: blur,
+        barOpacity: Number.isInteger(b.barOpacity) ? Math.max(25, Math.min(100, b.barOpacity)) : defBar,
+        popupOpacity: Number.isInteger(b.popupOpacity) ? Math.max(35, Math.min(100, b.popupOpacity)) : defPop,
+        settingsOpacity: Number.isInteger(b.settingsOpacity) ? Math.max(45, Math.min(100, b.settingsOpacity)) : defSet
+    }
+}
+
+var clipboardTabZones = [
+    { id: "search", name: "Search Bar", icon: "\ue721" },
+    { id: "history", name: "Clipboard History", icon: "\ue77f" },
+    { id: "pinned", name: "Pinned Items", icon: "\ue718" },
+    { id: "todo", name: "ToDo Input", icon: "\ue73a" },
+    { id: "notes", name: "Sticky Notes", icon: "\ue70b" }
+]
+var clipboardTabZoneIds = clipboardTabZones.map(z => z.id)
+
+function normalizeTabOrder(list) {
+    const out = []
+    if (Array.isArray(list)) {
+        for (const id of list) {
+            if (clipboardTabZoneIds.includes(id) && !out.includes(id)) out.push(id)
+        }
+    }
+    for (const id of clipboardTabZoneIds) {
+        if (!out.includes(id)) out.push(id)
+    }
+    return out
+}
+
+function clipboardSettings(state) {
+    const c = state?.clipboard ?? {}
+    const backdrop = backdropModeIds.includes(c.backdrop) ? c.backdrop : "blur"
+    return {
+        maxItems: Number.isInteger(c.maxItems) ? Math.max(10, Math.min(500, c.maxItems)) : 100,
+        maxAgeDays: Number.isInteger(c.maxAgeDays) ? Math.max(0, Math.min(365, c.maxAgeDays)) : 0,
+        maxTextKb: Number.isInteger(c.maxTextKb) ? Math.max(16, Math.min(4096, c.maxTextKb)) : 256,
+        maxImageMb: Number.isInteger(c.maxImageMb) ? Math.max(1, Math.min(50, c.maxImageMb)) : 10,
+        autoCapture: c.autoCapture !== false,
+        backdrop: backdrop,
+        scrimOpacity: Number.isInteger(c.scrimOpacity) ? Math.max(0, Math.min(95, c.scrimOpacity)) : 56,
+        panelOpacity: Number.isInteger(c.panelOpacity) ? Math.max(50, Math.min(100, c.panelOpacity)) : 92,
+        coverBars: c.coverBars !== false,
+        maxWidth: Number.isInteger(c.maxWidth) ? Math.max(0, Math.min(3840, c.maxWidth)) : 0,
+        maxHeight: Number.isInteger(c.maxHeight) ? Math.max(0, Math.min(2160, c.maxHeight)) : 0,
+        clickOutsideToClose: c.clickOutsideToClose !== false,
+        tabOrder: normalizeTabOrder(c.tabOrder)
+    }
+}
+
+function osdSettings(state) {
+    const o = state?.osd ?? {}
+    return {
+        enabled: o.enabled !== false,
+        screen: typeof o.screen === "string" && o.screen.trim() !== "" ? o.screen : "cursor",
+        position: osdPositionIds.includes(o.position) ? o.position : "bottom-center",
+        style: osdStyleIds.includes(o.style) ? o.style : "pill",
+        duration: Number.isInteger(o.duration) ? Math.max(600, Math.min(8000, o.duration)) : 1800,
+        offset: Number.isInteger(o.offset) ? Math.max(8, Math.min(180, o.offset)) : 48,
+        showPercent: o.showPercent !== false,
+        showBar: o.showBar !== false,
+        sound: !!o.sound,
+        soundStyle: osdSoundStyleIds.includes(o.soundStyle) ? o.soundStyle : "pop",
+        volume: o.volume !== false,
+        brightness: o.brightness !== false,
+        media: o.media !== false,
+        dnd: o.dnd !== false,
+        capslock: o.capslock !== false,
+        numlock: o.numlock !== false,
+        scrolllock: o.scrolllock !== false,
+        insertKey: o.insertKey !== false,
+        hideWindowsOsd: !!o.hideWindowsOsd
+    }
+}
+
+function notificationSettings(state) {
+    const n = state?.notifications ?? {}
+    const backdrop = backdropModeIds.includes(n.backdrop) ? n.backdrop : "none"
+    return {
+        enabled: n.enabled !== false,
+        screen: typeof n.screen === "string" && n.screen.trim() !== "" ? n.screen : "primary",
+        position: notificationPositionIds.includes(n.position) ? n.position : "top-right",
+        maxVisible: Number.isInteger(n.maxVisible) ? Math.max(1, Math.min(8, n.maxVisible)) : 4,
+        width: Number.isInteger(n.width) ? Math.max(260, Math.min(480, n.width)) : 356,
+        timeout: Number.isInteger(n.timeout) ? Math.max(0, Math.min(30000, n.timeout)) : 5000,
+        offset: Number.isInteger(n.offset) ? Math.max(8, Math.min(120, n.offset)) : 20,
+        spacing: Number.isInteger(n.spacing) ? Math.max(4, Math.min(28, n.spacing)) : 10,
+        connectedStack: n.connectedStack !== false,
+        backdrop: backdrop,
+        opacity: Number.isInteger(n.opacity) ? Math.max(50, Math.min(100, n.opacity)) : 94,
+        respectDnd: n.respectDnd !== false,
+        pauseOnHover: n.pauseOnHover !== false,
+        showProgress: n.showProgress !== false,
+        connectToFrame: n.connectToFrame !== false,
+        hideOnFullscreen: n.hideOnFullscreen !== false,
+        hideWindowsToasts: !!n.hideWindowsToasts,
+        clickAction: (n.clickAction === "openCenter" || n.clickAction === "openApp") ? n.clickAction : "dismiss",
+        sound: notificationSoundIds.includes(n.sound) ? n.sound : "none"
+    }
+}
+
+// ==================== BAR RIGHT-CLICK MENU MODEL ====================
+var barMenuActions = [
+    { id: "launcher", label: "App Launcher", glyph: "\ue721", group: "Quick panels", desc: "Open the App & Everything file launcher" },
+    { id: "dashboard", label: "Dashboard", glyph: "\ue8a9", group: "Quick panels", desc: "Slide down the Overview, Media, Perf & Weather hub" },
+    { id: "controlCenter", label: "Control Center", glyph: "\ue9e9", group: "Quick panels", desc: "Quick toggles, audio, brightness, weather & media" },
+    { id: "wallpapers", label: "Wallpaper Chooser", glyph: "\ue91b", group: "Quick panels", desc: "Open the visual wallpaper gallery for this display" },
+    { id: "nextWallpaper", label: "Next Wallpaper", glyph: "\ue895", group: "Quick panels", desc: "Cycle to the next wallpaper immediately" },
+    { id: "clipboardPlus", label: "Clipboard+ Workspace", glyph: "\uf0e3", group: "Quick panels", desc: "Open full-screen Clipboard+, sticky notes & ToDo" },
+    { id: "notes", label: "Quick Notes", glyph: "\ue70b", group: "Quick panels", desc: "Toggle the quick sticky notes overlay" },
+    { id: "tasks", label: "Quick Tasks", glyph: "\ue73a", group: "Quick panels", desc: "Toggle the quick checklist overlay" },
+    { id: "volume", label: "Volume Overlay", glyph: "\ue767", group: "Quick panels", desc: "Open compact volume slider & device switcher" },
+    { id: "brightness", label: "Brightness Overlay", glyph: "\ue706", group: "Quick panels", desc: "Open compact display brightness slider" },
+    { id: "volumeBrightness", label: "Volume + Brightness", glyph: "\ue995", group: "Quick panels", desc: "Open combined volume & brightness sliders" },
+    { id: "addDesktopWidget", label: "Add Desktop Widget", glyph: "\ue70f", group: "Desktop", desc: "Create a new desktop clock, gallery, collage or note" },
+    { id: "toggleGrid", label: "Desktop Alignment Grid", glyph: "\uf0e2", group: "Desktop", desc: "Show or hide the desktop snap grid overlay" },
+    { id: "toggleAutoHide", label: "Toggle Bar Auto Hide", glyph: "\ue77a", group: "This bar", desc: "Toggle auto-hide on the bar you right-clicked" },
+    { id: "taskManager", label: "Task Manager", glyph: "\uf120", group: "This bar", desc: "Launch Windows Task Manager" },
+    { id: "settings", label: "Shell Settings", glyph: "\ue713", group: "Yasbrutalist", desc: "Open Yasbrutalist Shell Settings" },
+    { id: "barMenuSettings", label: "Customize Bar Menu", glyph: "\ue700", group: "Yasbrutalist", desc: "Jump directly to the Bar Menu settings page" },
+    { id: "diagnostics", label: "System Diagnostics", glyph: "\ue9d9", group: "Yasbrutalist", desc: "Inspect tools, storage paths and runtime health" },
+    { id: "onboarding", label: "Welcome & Changelog", glyph: "\ue897", group: "Yasbrutalist", desc: "Open the first-run guide and release notes" },
+    { id: "openConfigFolder", label: "Open Config Folder", glyph: "\ue8b7", group: "Yasbrutalist", desc: "Open the active YASB config directory in Explorer" },
+    { id: "togglePalette", label: "Switch Light / Dark", glyph: "\ue790", group: "Yasbrutalist", desc: "Toggle between Paper (Light) and Night (Dark) palettes" },
+    { id: "reloadYasb", label: "Reload YASB", glyph: "\ue72c", group: "Yasbrutalist", desc: "Reload bars and configuration cleanly" },
+    { id: "exitYasb", label: "Exit YASB", glyph: "\ue8bb", group: "Yasbrutalist", desc: "Close YASB completely" }
+]
+var barMenuActionIds = barMenuActions.map(a => a.id)
+
+var barMenuIcons = [
+    "\ue756", "\ue8b7", "\ue774", "\ue713", "\ue768", "\ue7e8",
+    "\ue943", "\ue737", "\ue721", "\ue8d6", "\ue722", "\ue790",
+    "\ue734", "\ueb51", "\ue718", "\ue71b", "\ue90f", "\ue823",
+    "\ue767", "\ue7f4", "\uea18", "\ue945", "\ue77f", "\ue70b"
+]
+
+var barMenuTemplates = [
+    { label: "Windows Terminal", glyph: "\ue756", kind: "command", command: "wt.exe" },
+    { label: "File Explorer", glyph: "\ue8b7", kind: "command", command: "explorer.exe" },
+    { label: "Display Settings", glyph: "\ue7f4", kind: "url", url: "ms-settings:display" },
+    { label: "Sound Settings", glyph: "\ue767", kind: "url", url: "ms-settings:sound" },
+    { label: "Windows Settings", glyph: "\ue713", kind: "url", url: "ms-settings:" },
+    { label: "Calculator", glyph: "\ue8ef", kind: "command", command: "calc.exe" }
+]
+
+function barMenuActionMeta(actionId) {
+    return barMenuActions.find(a => a.id === actionId) ?? null
+}
+
+function defaultBarMenuItems() {
+    return [
+        { id: "hdr-quick", type: "header", label: "Quick panels", enabled: true },
+        { id: "act-launcher", type: "builtin", action: "launcher", enabled: true },
+        { id: "act-dashboard", type: "builtin", action: "dashboard", enabled: true },
+        { id: "act-controlCenter", type: "builtin", action: "controlCenter", enabled: true },
+        { id: "act-wallpapers", type: "builtin", action: "wallpapers", enabled: true },
+        { id: "act-nextWallpaper", type: "builtin", action: "nextWallpaper", enabled: true },
+        { id: "act-clipboardPlus", type: "builtin", action: "clipboardPlus", enabled: true },
+        { id: "act-notes", type: "builtin", action: "notes", enabled: true },
+        { id: "act-tasks", type: "builtin", action: "tasks", enabled: true },
+        { id: "hdr-desktop", type: "header", label: "Desktop", enabled: true },
+        { id: "act-addDesktopWidget", type: "builtin", action: "addDesktopWidget", enabled: true },
+        { id: "act-toggleGrid", type: "builtin", action: "toggleGrid", enabled: true },
+        { id: "hdr-bar", type: "header", label: "This bar", enabled: true },
+        { id: "act-toggleAutoHide", type: "builtin", action: "toggleAutoHide", enabled: true },
+        { id: "act-taskManager", type: "builtin", action: "taskManager", enabled: true },
+        { id: "hdr-yasb", type: "header", label: "Yasbrutalist", enabled: true },
+        { id: "act-settings", type: "builtin", action: "settings", enabled: true },
+        { id: "act-diagnostics", type: "builtin", action: "diagnostics", enabled: true },
+        { id: "act-onboarding", type: "builtin", action: "onboarding", enabled: true },
+        { id: "act-reloadYasb", type: "builtin", action: "reloadYasb", enabled: true },
+        { id: "act-exitYasb", type: "builtin", action: "exitYasb", enabled: true }
+    ]
+}
+
+function normalizeBarMenuItem(raw, fallbackId) {
+    if (!raw || typeof raw !== "object") return null
+    const id = typeof raw.id === "string" && raw.id.trim() !== "" ? raw.id.trim() : fallbackId
+    const enabled = raw.enabled !== false
+    const t = raw.type
+    if (t === "header") {
+        return { id: id, type: "header", label: String(raw.label ?? "Section").trim() || "Section", enabled: enabled }
+    }
+    if (t === "separator") {
+        return { id: id, type: "separator", enabled: enabled }
+    }
+    if (t === "builtin") {
+        if (!barMenuActionIds.includes(raw.action)) return null
+        const out = { id: id, type: "builtin", action: raw.action, enabled: enabled }
+        if (typeof raw.label === "string" && raw.label.trim() !== "") out.label = raw.label.trim()
+        if (typeof raw.glyph === "string" && raw.glyph !== "") out.glyph = raw.glyph
+        return out
+    }
+    if (t === "custom") {
+        const kind = ["command", "url", "shell"].includes(raw.kind) ? raw.kind : "command"
+        const out = {
+            id: id,
+            type: "custom",
+            label: String(raw.label ?? "Custom action").trim() || "Custom action",
+            glyph: typeof raw.glyph === "string" && raw.glyph !== "" ? raw.glyph : "\ue756",
+            kind: kind,
+            enabled: enabled
+        }
+        if (kind === "command") out.command = String(raw.command ?? "")
+        else if (kind === "url") out.url = String(raw.url ?? "")
+        else out.action = barMenuActionIds.includes(raw.action) ? raw.action : "launcher"
+        return out
+    }
+    return null
+}
+
+function barMenuSettings(state) {
+    const bm = state?.barMenu ?? {}
+    let items
+    if (Array.isArray(bm.items)) {
+        items = bm.items.map((it, i) => normalizeBarMenuItem(it, "bm-" + (i + 1))).filter(Boolean)
+    } else {
+        items = defaultBarMenuItems()
+    }
+    return {
+        width: Number.isInteger(bm.width) ? Math.max(200, Math.min(360, bm.width)) : 248,
+        maxHeight: Number.isInteger(bm.maxHeight) ? Math.max(240, Math.min(720, bm.maxHeight)) : 480,
+        showHeaders: bm.showHeaders !== false,
+        showIcons: bm.showIcons !== false,
+        items: items
+    }
+}
+
+function newBarMenuEntry(existing, entryType, seed) {
+    const list = Array.isArray(existing) ? existing : []
+    let n = 1
+    const prefix = entryType === "header" ? "hdr-custom-" : entryType === "separator" ? "sep-" : entryType === "builtin" ? "act-" : "custom-"
+    while (list.some(it => it.id === prefix + n)) ++n
+    const id = prefix + n
+    if (entryType === "header") return { id: id, type: "header", label: seed?.label || "Custom section", enabled: true }
+    if (entryType === "separator") return { id: id, type: "separator", enabled: true }
+    if (entryType === "builtin") {
+        const act = barMenuActionIds.includes(seed?.action) ? seed.action : "launcher"
+        return { id: id, type: "builtin", action: act, enabled: true }
+    }
+    const kind = ["command", "url", "shell"].includes(seed?.kind) ? seed.kind : "command"
+    const entry = {
+        id: id,
+        type: "custom",
+        label: seed?.label || "Custom shortcut",
+        glyph: seed?.glyph || "\ue756",
+        kind: kind,
+        enabled: true
+    }
+    if (kind === "command") entry.command = seed?.command ?? "wt.exe"
+    else if (kind === "url") entry.url = seed?.url ?? "ms-settings:"
+    else entry.action = barMenuActionIds.includes(seed?.action) ? seed.action : "launcher"
+    return entry
+}
+
+// ==================== WINDHAWK WINDOWS 11 TASKBAR STYLER ====================
+var windhawkPresets = [
+    { id: "floating", name: "Brutalist Floating Dock", desc: "Centered auto-width island with ink outline, optional hard slab shadow & bold active tiles" },
+    { id: "pill", name: "Brutalist Pill Dock", desc: "Rounded capsule dock centered above the bottom edge with vivid accent indicators" },
+    { id: "strip", name: "Brutalist Full Strip", desc: "Full-width bottom bar matching Yasbrutalist Connected & Frame bars with a crisp top ink edge" },
+    { id: "acrylic", name: "Brutalist Acrylic Glass", desc: "Frosted Win11 Acrylic floating dock tinted to your theme with hard neo-brutalist outlines" }
+]
+var windhawkPresetIds = windhawkPresets.map(p => p.id)
+
+function windhawkSettings(state) {
+    const d = state?.dock ?? {}
+    const w = d.windhawk ?? {}
+    const preset = windhawkPresetIds.includes(w.preset) ? w.preset : "floating"
+    const defRadius = preset === "pill" ? 20 : preset === "strip" ? 0 : 12
+    const defMargin = preset === "strip" ? 0 : 6
+    return {
+        taskbarMode: d.taskbarMode === "windhawk" ? "windhawk" : "dock",
+        preset: preset,
+        colorMode: ["active", "paper", "night"].includes(w.colorMode) ? w.colorMode : "active",
+        radius: Number.isInteger(w.radius) ? Math.max(0, Math.min(24, w.radius)) : defRadius,
+        borderWidth: Number.isInteger(w.borderWidth) ? Math.max(1, Math.min(4, w.borderWidth)) : 2,
+        hardShadow: w.hardShadow !== false,
+        height: Number.isInteger(w.height) ? Math.max(40, Math.min(60, w.height)) : 48,
+        bottomMargin: Number.isInteger(w.bottomMargin) ? Math.max(0, Math.min(20, w.bottomMargin)) : defMargin,
+        hideTray: w.hideTray !== false,
+        hideExtras: w.hideExtras !== false
+    }
+}
+
+function toXamlHex(col, fallback) {
+    const s = String(col ?? "").trim()
+    if (/^#[0-9a-fA-F]{8}$/.test(s)) return s.toUpperCase()
+    if (/^#[0-9a-fA-F]{6}$/.test(s)) return "#FF" + s.slice(1).toUpperCase()
+    return fallback || "#FFF7F4EE"
+}
+
+function buildWindhawkConfig(opts, activePalette) {
+    const cfg = opts || {}
+    const preset = windhawkPresetIds.includes(cfg.preset) ? cfg.preset : "floating"
+    const colorMode = ["active", "paper", "night"].includes(cfg.colorMode) ? cfg.colorMode : "active"
+    const paperPal = { paper: "#F7F4EE", face: "#FFFFFF", ink: "#141210", accent: "#6F88FF", yellow: "#FFD23F" }
+    const nightPal = { paper: "#18171C", face: "#23212A", ink: "#0B0A0D", accent: "#8DA4FF", yellow: "#F6C945" }
+    const pal = colorMode === "paper" ? paperPal : colorMode === "night" ? nightPal : (activePalette || paperPal)
+
+    const bgHex = toXamlHex(pal.paper, "#FFF7F4EE")
+    const faceHex = toXamlHex(pal.face, "#FFFFFFFF")
+    const inkHex = toXamlHex(pal.ink, "#FF141210")
+    const accentHex = toXamlHex(pal.accent, "#FF6F88FF")
+    const yellowHex = toXamlHex(pal.yellow, "#FFFFD23F")
+
+    const isStrip = preset === "strip"
+    const isAcrylic = preset === "acrylic"
+    const radius = Number.isInteger(cfg.radius) ? Math.max(0, Math.min(24, cfg.radius)) : (preset === "pill" ? 20 : isStrip ? 0 : 12)
+    const btnRadius = Math.max(0, Math.min(14, radius > 4 ? radius - 4 : radius))
+    const bw = Number.isInteger(cfg.borderWidth) ? Math.max(1, Math.min(4, cfg.borderWidth)) : 2
+    const hardShadow = cfg.hardShadow !== false
+    const height = Number.isInteger(cfg.height) ? Math.max(40, Math.min(60, cfg.height)) : 48
+    const bottomMargin = isStrip ? 0 : (Number.isInteger(cfg.bottomMargin) ? Math.max(0, Math.min(20, cfg.bottomMargin)) : 6)
+    const hideTray = cfg.hideTray !== false
+    const hideExtras = cfg.hideExtras !== false
+
+    const frameBorder = isStrip
+        ? ("0," + bw + ",0,0")
+        : (hardShadow ? (bw + "," + bw + "," + (bw + 3) + "," + (bw + 3)) : String(bw))
+
+    const rootBgStyle = isAcrylic
+        ? ("Background:=<AcrylicBrush TintColor=\"" + bgHex + "\" TintOpacity=\"0.74\" FallbackColor=\"" + bgHex + "\" />")
+        : ("Background:=<SolidColorBrush Color=\"$BrutBg\" />")
+
+    const constants = [
+        "BrutBg=" + bgHex,
+        "BrutFace=" + faceHex,
+        "BrutInk=" + inkHex,
+        "BrutAccent=" + accentHex,
+        "BrutYellow=" + yellowHex
+    ]
+
+    const rules = []
+    if (!isStrip) {
+        rules.push({
+            target: "Taskbar.TaskbarFrame#TaskbarFrame",
+            styles: [
+                "HorizontalAlignment=Center",
+                "Width=Auto",
+                "Height=" + height,
+                "Margin=0,0,0," + bottomMargin
+            ]
+        })
+    } else {
+        rules.push({
+            target: "Taskbar.TaskbarFrame#TaskbarFrame",
+            styles: [
+                "Height=" + height
+            ]
+        })
+    }
+
+    rules.push({
+        target: "Taskbar.TaskbarFrame > Grid#RootGrid",
+        styles: [
+            rootBgStyle,
+            "BorderBrush:=<SolidColorBrush Color=\"$BrutInk\" />",
+            "BorderThickness=" + frameBorder,
+            "CornerRadius=" + radius,
+            isStrip ? "Padding=8,2,8,2" : "Padding=6,2,6,2"
+        ]
+    })
+
+    rules.push({
+        target: "Taskbar.TaskbarFrame > Grid#RootGrid > Taskbar.TaskbarBackground > Grid > Rectangle#BackgroundFill",
+        styles: [
+            isStrip ? "Fill:=<SolidColorBrush Color=\"$BrutBg\" />" : "Fill=Transparent"
+        ]
+    })
+
+    rules.push({
+        target: "Rectangle#BackgroundStroke",
+        styles: ["Visibility=Collapsed"]
+    })
+
+    rules.push({
+        target: "Taskbar.ExperienceToggleButton#LaunchListButton > Taskbar.TaskListButtonPanel > Border#BackgroundElement",
+        styles: [
+            "CornerRadius=" + btnRadius,
+            "Background:=<SolidColorBrush Color=\"$BrutYellow\" />",
+            "BorderBrush:=<SolidColorBrush Color=\"$BrutInk\" />",
+            "BorderThickness=" + bw,
+            "Margin=2,4,4,4"
+        ]
+    })
+
+    rules.push({
+        target: "Taskbar.TaskListLabeledButtonPanel@RunningIndicatorStates > Border#BackgroundElement",
+        styles: [
+            "CornerRadius=" + btnRadius,
+            "BorderBrush:=<SolidColorBrush Color=\"$BrutInk\" />",
+            "BorderThickness@Active=" + bw,
+            "BorderThickness@PointerOver=" + bw,
+            "BorderThickness@Inactive=0",
+            "Background@Active:=<SolidColorBrush Color=\"$BrutFace\" />",
+            "Background@PointerOver:=<SolidColorBrush Color=\"$BrutYellow\" />",
+            "Background@Inactive=Transparent",
+            "Margin=2,4,2,4"
+        ]
+    })
+
+    rules.push({
+        target: "Taskbar.TaskListLabeledButtonPanel@RunningIndicatorStates > Rectangle#RunningIndicator",
+        styles: [
+            "Fill:=<SolidColorBrush Color=\"$BrutAccent\" />",
+            "Height=4",
+            "RadiusX=2",
+            "RadiusY=2",
+            "Width@Active=20",
+            "Width@Inactive=10",
+            "Margin=0,0,0,2"
+        ]
+    })
+
+    if (hideTray) {
+        rules.push({
+            target: "SystemTray.SystemTrayFrame",
+            styles: ["Visibility=Collapsed"]
+        })
+    } else {
+        rules.push({
+            target: "SystemTray.SystemTrayFrame > Grid",
+            styles: [
+                "Background:=<SolidColorBrush Color=\"$BrutFace\" />",
+                "BorderBrush:=<SolidColorBrush Color=\"$BrutInk\" />",
+                "BorderThickness=" + bw,
+                "CornerRadius=" + btnRadius,
+                "Margin=4,4,6,4",
+                "Padding=6,0,6,0"
+            ]
+        })
+    }
+
+    if (hideExtras) {
+        rules.push({
+            target: "Taskbar.AugmentedEntryPointButton#AugmentedEntryPointButton",
+            styles: ["Visibility=Collapsed"]
+        })
+        rules.push({
+            target: "Taskbar.SearchBoxButton",
+            styles: ["Visibility=Collapsed"]
+        })
+    }
+
+    const out = { theme: "" }
+    for (let i = 0; i < constants.length; ++i) {
+        out["styleConstants[" + i + "]"] = constants[i]
+    }
+    for (let i = 0; i < rules.length; ++i) {
+        out["controlStyles[" + i + "].target"] = rules[i].target
+        for (let j = 0; j < rules[i].styles.length; ++j) {
+            out["controlStyles[" + i + "].styles[" + j + "]"] = rules[i].styles[j]
+        }
+    }
+    return out
+}
+
+function buildWindhawkJson(opts, activePalette) {
+    return JSON.stringify(buildWindhawkConfig(opts, activePalette), null, 2)
+}
+
+function defaultHotzoneList() {
+    return []
+}
+
+function hotzonePreset(name) {
+    if (name === "corners") {
+        return [
+            { id: "hz-tl", enabled: true, popup: "dashboard", edge: "top-left", align: "center", screen: "**", length: 32, thickness: 28, delay: 120, closeDelay: 280 },
+            { id: "hz-tr", enabled: true, popup: "controlCenter", edge: "top-right", align: "center", screen: "**", length: 32, thickness: 28, delay: 120, closeDelay: 280 },
+            { id: "hz-bl", enabled: true, popup: "clipboardPlus", edge: "bottom-left", align: "center", screen: "**", length: 32, thickness: 28, delay: 160, closeDelay: 280 },
+            { id: "hz-br", enabled: true, popup: "notes", edge: "bottom-right", align: "center", screen: "**", length: 32, thickness: 28, delay: 140, closeDelay: 280 }
+        ]
+    }
+    if (name === "minimal") {
+        return [
+            { id: "hz-dash", enabled: true, popup: "dashboard", edge: "top", align: "center", screen: "**", length: 340, thickness: 6, delay: 120, closeDelay: 280 },
+            { id: "hz-vol", enabled: true, popup: "volume", edge: "right", align: "center", screen: "**", length: 180, thickness: 6, delay: 120, closeDelay: 260 }
+        ]
+    }
+    return [
+        { id: "hz-dash", enabled: true, popup: "dashboard", edge: "top", align: "center", screen: "**", length: 340, thickness: 6, delay: 120, closeDelay: 280 },
+        { id: "hz-vol", enabled: true, popup: "volume", edge: "right", align: "center", screen: "**", length: 180, thickness: 6, delay: 120, closeDelay: 260 },
+        { id: "hz-bri", enabled: true, popup: "brightness", edge: "left", align: "center", screen: "primary", length: 160, thickness: 6, delay: 120, closeDelay: 260 },
+        { id: "hz-cc", enabled: true, popup: "controlCenter", edge: "top-right", align: "center", screen: "**", length: 28, thickness: 28, delay: 140, closeDelay: 280 },
+        { id: "hz-notes", enabled: false, popup: "notes", edge: "bottom-right", align: "center", screen: "**", length: 28, thickness: 28, delay: 140, closeDelay: 280 }
+    ]
+}
+
+function newFreeHotzone(existing, popup) {
+    const list = Array.isArray(existing) ? existing : []
+    let n = 1
+    while (list.some(z => z.id === "hz-" + n)) ++n
+    const cleanPopup = popup && hotzonePopupIds.includes(popup) ? popup : ""
+    return {
+        id: "hz-" + n,
+        enabled: cleanPopup !== "",
+        popup: cleanPopup,
+        edge: "free",
+        align: "center",
+        screen: "**",
+        fx: 0.35,
+        fy: 0.0,
+        fw: 0.30,
+        fh: 0.05,
+        length: 180,
+        thickness: 12,
+        delay: 120,
+        closeDelay: 280
+    }
+}
+
+function newHotzone(existing, popup, forcedEdge, forcedAlign) {
+    const list = Array.isArray(existing) ? existing : []
+    let n = 1
+    while (list.some(z => z.id === "hz-" + n)) ++n
+    let chosenEdge = forcedEdge && hotzoneLocations.includes(forcedEdge) ? forcedEdge : ""
+    let chosenAlign = forcedAlign && hotzoneAligns.includes(forcedAlign) ? forcedAlign : "center"
+    if (chosenEdge === "free") return newFreeHotzone(existing, popup)
+    if (!chosenEdge) {
+        outer: for (const e of ["top", "right", "bottom", "left", "top-right", "top-left", "bottom-right", "bottom-left"]) {
+            const aligns = isCorner(e) ? ["center"] : ["center", "end", "start"]
+            for (const a of aligns) {
+                if (!list.some(z => z.edge === e && (isCorner(e) || z.align === a))) {
+                    chosenEdge = e
+                    chosenAlign = a
+                    break outer
+                }
+            }
+        }
+        if (!chosenEdge) chosenEdge = "right"
+    }
+    const corner = isCorner(chosenEdge)
+    const cleanPopup = popup === "" ? "" : (hotzonePopupIds.includes(popup) ? popup : "")
+    return {
+        id: "hz-" + n,
+        enabled: cleanPopup !== "",
+        popup: cleanPopup,
+        edge: chosenEdge,
+        align: corner ? "center" : chosenAlign,
+        screen: "**",
+        length: corner ? 28 : (chosenEdge === "top" && cleanPopup === "dashboard" ? 340 : 180),
+        thickness: corner ? 28 : 6,
+        delay: 120,
+        closeDelay: 280
+    }
+}
+
+function normalizeHotzone(raw, fallbackId) {
+    const z = raw ?? {}
+    const edge = hotzoneLocations.includes(z.edge) ? z.edge : "right"
+    const corner = isCorner(edge)
+    const free = isFree(edge)
+    const minLen = corner ? 16 : 40
+    const maxLen = corner ? 96 : 640
+    const popup = hotzonePopupIds.includes(z.popup) ? z.popup : ""
+    const base = {
+        id: typeof z.id === "string" && z.id.trim() !== "" ? z.id.trim() : fallbackId,
+        enabled: popup !== "" && z.enabled !== false,
+        popup: popup,
+        edge: edge,
+        align: (corner || free) ? "center" : (hotzoneAligns.includes(z.align) ? z.align : "center"),
+        screen: typeof z.screen === "string" && z.screen.trim() !== "" ? z.screen : "**",
+        length: Number.isInteger(z.length) ? Math.max(minLen, Math.min(maxLen, z.length)) : (corner ? 28 : 180),
+        thickness: Number.isInteger(z.thickness) ? Math.max(4, Math.min(96, z.thickness)) : (corner ? 28 : 6),
+        delay: Number.isInteger(z.delay) ? Math.max(0, Math.min(1500, z.delay)) : 120,
+        closeDelay: Number.isInteger(z.closeDelay) ? Math.max(80, Math.min(1500, z.closeDelay)) : 280
+    }
+    if (free) {
+        const fw = typeof z.fw === "number" ? Math.max(0.01, Math.min(1.0, z.fw)) : 0.30
+        const fh = typeof z.fh === "number" ? Math.max(0.01, Math.min(1.0, z.fh)) : 0.05
+        const fx = typeof z.fx === "number" ? Math.max(0.0, Math.min(1.0 - fw, z.fx)) : 0.35
+        const fy = typeof z.fy === "number" ? Math.max(0.0, Math.min(1.0 - fh, z.fy)) : 0.0
+        base.fx = Math.round(fx * 1000) / 1000
+        base.fy = Math.round(fy * 1000) / 1000
+        base.fw = Math.round(fw * 1000) / 1000
+        base.fh = Math.round(fh * 1000) / 1000
+    }
+    return base
+}
+
+function hotzoneSettings(state) {
+    const h = state?.hotzones
+    if (!h) return { enabled: false, zones: [] }
+    const rawZones = Array.isArray(h.zones) ? h.zones : []
+    return {
+        enabled: !!h.enabled,
+        zones: rawZones.map((z, i) => normalizeHotzone(z, "hz-" + (i + 1)))
+    }
+}
+
+function popupStyle(state) {
+    return popupStyleIds.includes(state?.popupStyle) ? state.popupStyle : "floating"
+}
+
+var hotkeyScreens = [
+    { id: "cursor", name: "Cursor display" },
+    { id: "active", name: "Active window" },
+    { id: "primary", name: "Primary display" }
+]
+var hotkeyScreenIds = ["cursor", "active", "primary"]
+
+function normalizeHotkey(combo) {
+    if (typeof combo !== "string") return ""
+    const map = {
+        control: "ctrl", meta: "win", super: "win", windows: "win",
+        return: "enter", escape: "esc", delete: "del",
+        "\\": "backslash", "/": "slash", "-": "minus", "=": "equal",
+        "`": "grave", "[": "bracketleft", "]": "bracketright",
+        ";": "semicolon", "'": "apostrophe", ",": "comma", ".": "period"
+    }
+    const parts = combo.split("+").map(p => p.trim().toLowerCase()).filter(Boolean).map(p => map[p] ?? p)
+    return parts.join("+")
+}
+
+function hotkeySettings(state) {
+    const raw = state?.hotkeys
+    const enabled = raw && typeof raw === "object" && typeof raw.enabled === "boolean" ? raw.enabled : false
+    const screen = raw && typeof raw === "object" && hotkeyScreenIds.includes(raw.screen) ? raw.screen : "cursor"
+    const srcItems = raw && typeof raw === "object" && raw.items && typeof raw.items === "object" ? raw.items : null
+    const items = {}
+    for (const action of hotkeyActions) {
+        if (srcItems && srcItems[action.id] && typeof srcItems[action.id] === "object") {
+            const entry = srcItems[action.id]
+            items[action.id] = {
+                enabled: !!entry.enabled,
+                keys: typeof entry.keys === "string" ? entry.keys.trim() : ""
+            }
+        } else if (raw && typeof raw[action.id] === "string") {
+            const k = raw[action.id].trim()
+            items[action.id] = { enabled: k !== "", keys: k }
+        } else {
+            items[action.id] = { enabled: false, keys: "" }
+        }
+    }
+    return { enabled: enabled, screen: screen, items: items }
+}
+function widgetId(name) { return name === "SpeakerWave" ? "Visualizer" : name }
+function upgrade(state) {
+    for (const bar of state.bars) {
+        for (const slot of slots) bar[slot] = bar[slot].map(widgetId)
+        for (const map of [bar.paint, bar.settings]) {
+            if (!map?.SpeakerWave) continue
+            map.Visualizer = map.SpeakerWave
+            delete map.SpeakerWave
+        }
+    }
+    return state
+}
+
+// Group members stay in native slots so each keeps its own settings and pointer actions.
+function groupOf(bar, name) {
+    return bar?.groups?.find(g => g.includes(name))
+}
+function detach(bar, name) {
+    if (!bar.groups) return
+    bar.groups = bar.groups.map(g => g.filter(n => n !== name)).filter(g => g.length > 1)
+    if (!bar.groups.length) delete bar.groups
+}
+function combine(bar, first, next) {
+    const slot = slots.find(s => bar[s].includes(first))
+    if (!slot || first === next || !options[next]) return
+    detach(bar, next)
+    for (const s of slots) bar[s] = bar[s].filter(n => n !== next)
+    const group = groupOf(bar, first) ?? [first]
+    if (group.length === 1) bar.groups = (bar.groups ?? []).concat([group])
+    bar[slot].splice(bar[slot].indexOf(group[group.length - 1]) + 1, 0, next)
+    group.push(next)
+}
+function newBar(id, edge) {
+    return {id: id, edge: edge, screen: "**", style: "island", thickness: 48, gap: 6,
+        reserve: true, left: ["PowerMenu"], center: ["BrutClock"], right: ["Volume"], settings: {}}
+}
+
+function defaults() {
+    const bar = newBar("yasb-bar", "top")
+    bar.left = ["PowerMenu", "WindowsDesktops", "ActiveWindow"]
+    bar.center = ["Media", "Cpu", "Memory"]
+    bar.right = ["Systray", "Volume", "Network", "BrutTheme", "BrutClock", "Notifications"]
+    return {bars: [bar], desktop: [], dock: {enabled: false, edge: "bottom", screen: "**",
+        thickness: 56, autoHide: "never", settings: {Taskbar: {iconSize: 24, onlyThisScreen: true}}}}
+}
+
+function copy(value) { return JSON.parse(JSON.stringify(value)) }
+
+function placed(bar) { return bar.left.concat(bar.center, bar.right) }
+
+// Display names can change without breaking YASB IDs or per-widget settings.
+function title(bar) { return bar.title?.trim() || bar.id }
+
+function resolvedColor(palette, name, fallback) {
+    if (/^#[0-9a-f]{6}$/i.test(name)) return name
+    if (name === "frame") return palette.frame ?? palette.paper
+    if (colors.includes(name)) return palette[name]
+    if (fallback === "frame") return palette.frame ?? palette.paper
+    return palette[fallback]
+}
+
+var quickTiles = ["Wi-Fi", "Bluetooth", "Microphone", "Do not disturb", "Palette", "Screenshot", "Network", "Display"]
+function tileOrder(state) { return state.quickTiles ?? quickTiles.slice(0, 6) }
+
+var tileSizes = ["Compact", "Standard", "Wide"]
+function tileSize(state, name) { return state?.tileSizes?.[name] ?? "Standard" }
+function tileSpan(state, name) { return [1, 2, 4][tileSizes.indexOf(tileSize(state, name))] ?? 2 }
+var speeds = ["Normal", "Fast", "Slow", "Off"]
+function speed(value) { return ({ Off: 0, Fast: 0.65, Normal: 1, Slow: 1.65 })[value] ?? 1 }
+
+function desktopFormat(tile) {
+    return tile.kind === "Date" ? tile.dateFormat || dateFormats[0] : tile.format || options.BrutClock.format[0]
+}
+function desktopCaption(tile) {
+    if (tile.kind === "Weather") return tile.captionFormat ?? ""
+    if (tile.kind === "Gallery" || tile.kind === "Collage") return tile.caption ?? ""
+    return tile.captionFormat ?? (tile.kind === "Clock" ? "ddd, d MMM" : tile.kind === "Date" ? "dddd" : "'Note'")
+}
+function tileBaseWidth(kind) {
+    return kind === "Collage" ? 344 : 276
+}
+function tileBaseHeight(kind) {
+    return kind === "Collage" ? 256 : kind === "Gallery" ? 236 : kind === "Note" ? 184 : kind === "Pomodoro" ? 172 : kind === "Weather" ? 156 : 132
+}
+
+function sameField(a, b) {
+    if (a === b) return true
+    if (a === undefined || b === undefined || a === null || b === null) return false
+    if (typeof a === "object" && typeof b === "object") return JSON.stringify(a) === JSON.stringify(b)
+    return false
+}
+
+// Merge a pending desktop edit with the latest file, retaining moves, other
+// widgets and bar edits. Never silently overwrite the same edited field.
+function mergeWidget(base, latest, index, spec) {
+    if (index < 0) {
+        latest.desktop.push(spec)
+        return ""
+    }
+    const before = base.desktop[index]
+    const current = latest.desktop[index]
+    if (!before || !current || base.desktop.length !== latest.desktop.length || before.kind !== current.kind)
+        return "The desktop widget list changed. Reopen this widget to edit it."
+    const fields = Object.keys(Object.assign({}, before, current, spec ?? {}))
+    if (!spec) {
+        if (fields.some(k => !sameField(before[k], current[k]))) return "This widget changed. Reopen it before removing it."
+        latest.desktop.splice(index, 1)
+        return ""
+    }
+    for (const key of fields) {
+        if (sameField(before[key], spec[key])) continue
+        if (!sameField(before[key], current[key]) && !sameField(current[key], spec[key]))
+            return "This widget’s " + key + " changed. Reopen it before saving."
+        if (spec[key] === undefined) delete current[key]
+        else current[key] = copy(spec[key])
+    }
+    return ""
+}
+
+function editTile(tile, x, y, size, width, height, grid) {
+    tile.size = Math.max(75, Math.min(150, Math.round(size)))
+    const scale = tile.size / 100
+    const maxX = Math.max(0, width - Math.round(tileBaseWidth(tile.kind) * scale))
+    const maxY = Math.max(0, height - Math.round(tileBaseHeight(tile.kind) * scale))
+    let nx = Math.max(0, Math.min(Math.round(x), maxX))
+    let ny = Math.max(0, Math.min(Math.round(y), maxY))
+    if (grid?.enabled) {
+        const step = Math.max(minGridSize, Math.min(maxGridSize, Math.round(grid.size ?? defaultGridSize)))
+        nx = Math.max(0, Math.min(Math.round(nx / step) * step, maxX))
+        ny = Math.max(0, Math.min(Math.round(ny / step) * step, maxY))
+    }
+    tile.x = nx
+    tile.y = ny
+}
+
+function addBar(state) {
+    let n = 1
+    while (state.bars.some(b => b.id === "bar-" + n)) ++n
+    state.bars.push(newBar("bar-" + n, edges.find(e => !state.bars.some(b => b.edge === e)
+        && !(state.dock.enabled && state.dock.edge === e)) || "top"))
+}
+
+function move(bar, source, index, target, position) {
+    const name = bar[source][index]
+    const current = groupOf(bar, name)
+    if (source === target && current?.includes(bar[target][position])) {
+        const start = bar[source].indexOf(current[0])
+        current.splice(index - start, 1)
+        current.splice(position - start, 0, name)
+        bar[source].splice(start, current.length, ...current)
+        return
+    }
+    bar[source].splice(index, 1)
+    detach(bar, name)
+    const neighbor = groupOf(bar, bar[target][position])
+    if (neighbor && neighbor.includes(bar[target][position - 1]))
+        position = position < index ? bar[target].indexOf(neighbor[0])
+            : bar[target].indexOf(neighbor[neighbor.length - 1]) + 1
+    bar[target].splice(position, 0, name)
+}
+
+function newTile(kind) {
+    if (kind === "Weather") {
+        return {kind: "Weather", screen: "primary", x: 80, y: 100, size: 100, fill: "sky", units: "metric"}
+    }
+    if (kind === "Pomodoro") {
+        return {kind: "Pomodoro", screen: "primary", x: 80, y: 100, size: 100, fill: "coral"}
+    }
+    if (kind === "Gallery") {
+        return {kind: "Gallery", screen: "primary", x: 80, y: 100, size: 100, fill: "paper", foreground: "text",
+            imagePath: "", images: [], folder: "", fit: "cover", interval: 0, random: false, transition: "fade", caption: ""}
+    }
+    if (kind === "Collage") {
+        return {kind: "Collage", screen: "primary", x: 80, y: 100, size: 100, fill: "yellow", foreground: "onFill",
+            preset: "grid-2x2", images: [], folder: "", gap: 6, interval: 0, random: false, transition: "fade",
+            scrapbookCount: 4, scrapbookScale: 52, scrapbookTilt: 4, scrapbookFrame: 6, scrapbookTape: true, caption: "Memories"}
+    }
+    return {kind: kind, screen: "primary", x: 80, y: 100, size: 100,
+        fill: kind === "Note" ? "yellow" : "accent", text: "Remember", format: "HH:mm"}
+}
+
+function validate(state, screens) {
+    if (!speeds.includes(state.animation ?? "Normal")) return "Choose an animation speed."
+    if (state.desktopGrid !== undefined) {
+        const gs = state.desktopGrid.size ?? defaultGridSize
+        if (!Number.isInteger(gs) || gs < minGridSize || gs > maxGridSize)
+            return "Desktop grid size must be between " + minGridSize + " and " + maxGridSize + " px."
+    }
+    if (state.matugen !== undefined) {
+        if (state.matugen.mode !== undefined && !matugenModes.includes(state.matugen.mode))
+            return "Choose a valid Matugen mode."
+        if (state.matugen.scheme !== undefined && !matugenSchemes.some(s => s.id === state.matugen.scheme))
+            return "Choose a valid Matugen color scheme."
+    }
+    if (state.wallpaper !== undefined) {
+        const checkProfile = (p, labelName) => {
+            if (!p) return ""
+            if (p.interval !== undefined && (!Number.isInteger(p.interval) || p.interval < 1 || p.interval > 1440))
+                return "Wallpaper interval for " + labelName + " must be between 1 and 1440 minutes."
+            if (p.duration !== undefined && (!Number.isInteger(p.duration) || p.duration < 0 || p.duration > 3000))
+                return "Transition duration for " + labelName + " must be between 0 and 3000 ms."
+            if (p.transition !== undefined && !wallpaperTransitionChoices.some(t => t.id === p.transition))
+                return "Choose a valid wallpaper transition for " + labelName + "."
+            if (p.transition === "random" && Array.isArray(p.randomPool) && !p.randomPool.some(id => allTransitionIds.includes(id)))
+                return "Select at least one transition in the random pool for " + labelName + "."
+            return ""
+        }
+        const sharedErr = checkProfile(state.wallpaper.shared, "shared wallpapers")
+        if (sharedErr) return sharedErr
+        if (state.wallpaper.monitors) {
+            for (const name of Object.keys(state.wallpaper.monitors)) {
+                const m = state.wallpaper.monitors[name]
+                if (m?.custom) {
+                    const err = checkProfile(m, name)
+                    if (err) return err
+                }
+            }
+        }
+    }
+    if (state.backdrop !== undefined) {
+        if (state.backdrop.mode !== undefined && !backdropModeIds.includes(state.backdrop.mode))
+            return "Choose a valid backdrop style."
+        const checkOp = (val, min, labelName) => {
+            if (val !== undefined && (!Number.isInteger(val) || val < min || val > 100))
+                return labelName + " must be between " + min + " and 100%."
+            return ""
+        }
+        const opErr = checkOp(state.backdrop.barOpacity, 25, "Bar opacity")
+            || checkOp(state.backdrop.popupOpacity, 35, "Popup opacity")
+            || checkOp(state.backdrop.settingsOpacity, 45, "Settings opacity")
+        if (opErr) return opErr
+    }
+    if (state.hotzones !== undefined && Array.isArray(state.hotzones.zones)) {
+        for (const z of state.hotzones.zones) {
+            if (z.popup && !hotzonePopupIds.includes(z.popup)) return "Choose a valid hotzone popup."
+            if (!hotzoneLocations.includes(z.edge)) return "Choose a valid hotzone screen edge, corner or free area."
+            if (!isCorner(z.edge) && !isFree(z.edge) && !hotzoneAligns.includes(z.align)) return "Choose a valid hotzone alignment."
+            if (isFree(z.edge)) {
+                if (typeof z.fw === "number" && (z.fw < 0.01 || z.fw > 1.0)) return "Free hotzone width must be between 1% and 100%."
+                if (typeof z.fh === "number" && (z.fh < 0.01 || z.fh > 1.0)) return "Free hotzone height must be between 1% and 100%."
+            } else {
+                const minL = isCorner(z.edge) ? 16 : 40
+                const maxL = isCorner(z.edge) ? 96 : 640
+                if (z.length !== undefined && (!Number.isInteger(z.length) || z.length < minL || z.length > maxL))
+                    return "Hotzone size must be between " + minL + " and " + maxL + " px."
+                if (z.thickness !== undefined && (!Number.isInteger(z.thickness) || z.thickness < 4 || z.thickness > 96))
+                    return "Hotzone thickness must be between 4 and 96 px."
+            }
+            if (z.delay !== undefined && (!Number.isInteger(z.delay) || z.delay < 0 || z.delay > 1500))
+                return "Hotzone hover delay must be between 0 and 1500 ms."
+            if (z.closeDelay !== undefined && (!Number.isInteger(z.closeDelay) || z.closeDelay < 80 || z.closeDelay > 1500))
+                return "Hotzone close delay must be between 80 and 1500 ms."
+        }
+    }
+    if (state.osd !== undefined) {
+        const o = state.osd
+        if (o.position !== undefined && !osdPositionIds.includes(o.position)) return "Choose a valid OSD position."
+        if (o.style !== undefined && !osdStyleIds.includes(o.style)) return "Choose a valid OSD style."
+        if (o.duration !== undefined && (!Number.isInteger(o.duration) || o.duration < 600 || o.duration > 8000))
+            return "OSD duration must be between 600 and 8000 ms."
+    }
+    if (state.notifications !== undefined) {
+        const n = state.notifications
+        if (n.position !== undefined && !notificationPositionIds.includes(n.position)) return "Choose a valid notification toast position."
+        if (n.sound !== undefined && !notificationSoundIds.includes(n.sound)) return "Choose a valid notification sound."
+        if (n.maxVisible !== undefined && (!Number.isInteger(n.maxVisible) || n.maxVisible < 1 || n.maxVisible > 8))
+            return "Max visible toasts must be between 1 and 8."
+        if (n.width !== undefined && (!Number.isInteger(n.width) || n.width < 260 || n.width > 480))
+            return "Notification toast width must be between 260 and 480 px."
+    }
+    if (state.clipboard !== undefined) {
+        const c = state.clipboard
+        if (c.backdrop !== undefined && !backdropModeIds.includes(c.backdrop))
+            return "Choose a valid Clipboard+ backdrop style."
+        if (c.maxItems !== undefined && (!Number.isInteger(c.maxItems) || c.maxItems < 10 || c.maxItems > 500))
+            return "Clipboard max items must be between 10 and 500."
+        if (c.maxAgeDays !== undefined && (!Number.isInteger(c.maxAgeDays) || c.maxAgeDays < 0 || c.maxAgeDays > 365))
+            return "Clipboard retention days must be between 0 and 365."
+        if (c.maxTextKb !== undefined && (!Number.isInteger(c.maxTextKb) || c.maxTextKb < 16 || c.maxTextKb > 4096))
+            return "Clipboard max text size must be between 16 and 4096 KB."
+        if (c.maxImageMb !== undefined && (!Number.isInteger(c.maxImageMb) || c.maxImageMb < 1 || c.maxImageMb > 50))
+            return "Clipboard max image size must be between 1 and 50 MB."
+        if (c.maxWidth !== undefined && (!Number.isInteger(c.maxWidth) || c.maxWidth < 0 || c.maxWidth > 3840))
+            return "Clipboard+ max width must be 0 (full) or up to 3840 px."
+        if (c.maxHeight !== undefined && (!Number.isInteger(c.maxHeight) || c.maxHeight < 0 || c.maxHeight > 2160))
+            return "Clipboard+ max height must be 0 (full) or up to 2160 px."
+    }
+    if (state.popupStyle !== undefined && !popupStyleIds.includes(state.popupStyle))
+        return "Choose a valid popup style."
+    if (state.barMenu !== undefined) {
+        const bm = state.barMenu
+        if (bm.width !== undefined && (!Number.isInteger(bm.width) || bm.width < 200 || bm.width > 360))
+            return "Bar menu width must be between 200 and 360 px."
+        if (bm.maxHeight !== undefined && (!Number.isInteger(bm.maxHeight) || bm.maxHeight < 240 || bm.maxHeight > 720))
+            return "Bar menu max height must be between 240 and 720 px."
+        if (bm.items !== undefined && !Array.isArray(bm.items))
+            return "Bar menu items must be a list."
+        for (const it of (bm.items ?? [])) {
+            if (!["builtin", "header", "separator", "custom"].includes(it.type))
+                return "Choose a valid bar menu entry type."
+            if (it.type === "builtin" && !barMenuActionIds.includes(it.action))
+                return "Choose a valid built-in bar menu action."
+            if (it.type === "custom" && !["command", "url", "shell"].includes(it.kind))
+                return "Choose a valid custom bar menu action kind."
+        }
+    }
+    if (state.hotkeys !== undefined) {
+        const hk = hotkeySettings(state)
+        const seen = {}
+        for (const action of hotkeyActions) {
+            const entry = hk.items[action.id]
+            if (!entry || !entry.enabled || !entry.keys) continue
+            const norm = entry.keys.toLowerCase()
+            if (seen[norm]) return "Duplicate hotkey \"" + entry.keys + "\" assigned to " + seen[norm] + " and " + action.name + "."
+            seen[norm] = action.name
+        }
+    }
+    const order = tileOrder(state)
+    if (order.some((n,i) => !quickTiles.includes(n) || order.indexOf(n) !== i || !tileSizes.includes(tileSize(state,n))))
+        return "Choose distinct control center tiles and valid sizes."
+    if (!state.bars.length) return "Keep at least one bar."
+    if (screens && !state.bars.some(b => ["**", "primary"].concat(screens).includes(b.screen)))
+        return "Keep a bar on a connected display."
+    const list = state.bars.slice()
+    if (state.dock.enabled) list.push(state.dock)
+    for (const bar of list) {
+        if (bar !== state.dock) {
+            if (!Number.isInteger(bar.thickness) || bar.thickness < minThickness || bar.thickness > maxThickness)
+                return "Bar thickness must be between " + minThickness + " and " + maxThickness + " px."
+            if ((bar.frameRadius ?? 0) < 0 || bar.frameRadius > maxFrameRadius)
+                return "Frame radius must be between 0 and " + maxFrameRadius + " px."
+            if (bar.widgetGap !== undefined && (!Number.isInteger(bar.widgetGap) || bar.widgetGap < 0 || bar.widgetGap > maxWidgetGap))
+                return "Widget spacing must be between 0 and " + maxWidgetGap + " px."
+            for (const key of ["padStart", "padEnd"]) {
+                if (bar[key] !== undefined && (!Number.isInteger(bar[key]) || bar[key] < 0 || bar[key] > maxEndPad))
+                    return "Bar end padding must be between 0 and " + maxEndPad + " px."
+            }
+            for (const key of ["padOuter", "padInner"]) {
+                if (bar[key] !== undefined && (!Number.isInteger(bar[key]) || bar[key] < 0 || bar[key] > maxCrossPad))
+                    return "Bar side padding must be between 0 and " + maxCrossPad + " px."
+            }
+            if (state.bars.some(b => b !== bar && title(b).toLowerCase() === title(bar).toLowerCase()))
+                return "Choose a unique name for each bar."
+            const names = placed(bar)
+            const members = []
+            for (const group of bar.groups ?? []) {
+                const contiguous = slots.some(s => {
+                    const start = bar[s].indexOf(group[0])
+                    return start >= 0 && group.every((n, i) => bar[s][start + i] === n)
+                })
+                if (!contiguous || group.length < 2 || group.some(n => members.includes(n)))
+                    return "Keep grouped widgets together on " + title(bar) + "."
+                members.push(...group)
+            }
+            const perf = bar.settings.Performance ?? {}
+            if (perf.gpus !== undefined && (!Array.isArray(perf.gpus) || !perf.gpus.length
+                || perf.gpus.some((g, i, a) => !Number.isInteger(g) || g < 0 || g > 3 || a.indexOf(g) !== i)))
+                return "Choose valid GPU indices (0-3) on " + title(bar) + "."
+            if (names.includes("Performance") && !(perf.cpu ?? true) && !(perf.memory ?? true)
+                && !perf.gpu && !perf.vram && !perf.disk)
+                return "Select at least one system monitor meter on " + title(bar) + "."
+            if (!names.length) return "Add a widget to " + bar.id + "."
+            if (names.some((n,i) => !options[n] || names.indexOf(n) !== i))
+                return "Choose distinct widgets for " + bar.id + "."
+        }
+        for (const other of list) {
+            if (other === bar) continue
+            const resolve = s => s === "primary" && screens ? screens[0] : s
+            const same = bar.screen === other.screen
+            const overlap = same || [bar.screen, other.screen].includes("**")
+                || resolve(bar.screen) === resolve(other.screen)
+            if (!overlap) continue
+            if (bar.edge === other.edge) return "The " + bar.edge + " edge is already in use on this display."
+            if (bar.style === "frame" && !same)
+                return "Use the same display target for all edges of a frame."
+        }
+    }
+    return ""
+}
+
+// Array order is the corner priority. A frame has one leader per display target.
+function frameLeader(state, bar) {
+    return state.bars.find(b => b.screen === bar.screen && b.style === "frame")
+}
+
+function setBarStyle(state, bar, style) {
+    const leader = frameLeader(state, bar)
+    if (style === "frame" && leader && leader !== bar) {
+        bar.joinFrame = leader.joinFrame ?? true
+        if (bar.joinFrame) {
+            if (leader.frameColor !== undefined) bar.frameColor = leader.frameColor
+            else delete bar.frameColor
+            bar.frameRadius = leader.frameRadius ?? 0
+        }
+    }
+    bar.style = style
+    if (leader === bar && style !== "frame") transferFrame(leader, frameLeader(state, bar))
+}
+
+function transferFrame(first, leader) {
+    if (!first || !leader || first === leader) return
+    leader.joinFrame = first.joinFrame ?? true
+    if (leader.joinFrame) {
+        if (first.frameColor !== undefined) leader.frameColor = first.frameColor
+        else delete leader.frameColor
+        leader.frameRadius = first.frameRadius ?? 0
+    }
+}
+
+function moveBar(state, index, delta) {
+    const next = index + delta
+    if (next < 0 || next >= state.bars.length) return index
+    const bar = state.bars[index]
+    const first = frameLeader(state, bar)
+    state.bars.splice(index, 1)
+    state.bars.splice(next, 0, bar)
+    transferFrame(first, frameLeader(state, bar))
+    return next
+}
+
+function sideEdges(edge) {
+    return edge === "left" || edge === "right" ? ["top", "bottom"] : ["left", "right"]
+}
+
+function depth(bar) {
+    return bar.thickness + (bar.style === "frame" || bar.style === "border" ? 0 : (bar.gap ?? 0) + (bar.frame ? 8 : 0))
+}
+
+// A common native margin covers every instance of a mirrored bar. When an
+// earlier bar targets only one display, the layout applies the rest locally.
+function clearance(list, bar, side, display, primary) {
+    const term = selector => selector === "primary" ? primary : selector
+    for (const prior of list) {
+        if (prior.id === bar.id) break
+        if (prior.edge !== side) continue
+        if (prior.screen !== "**" && prior.screen !== bar.screen &&
+            (!display || term(prior.screen) !== display)) continue
+        return depth(prior)
+    }
+    return 0
+}
+
+function extraTrim(list, bar, side, display, primary) {
+    if (!bar) return 0
+    const offset = clearance(list, bar, side, display, primary)
+    return Math.max(0, offset - (bar.trim?.[side] ?? 0))
+}
+
+// Fill only unoccupied edges. Several frame bars share one perimeter.
+function surfaces(state, legacy) {
+    const list = state.bars.map(bar => Object.assign({}, bar))
+    if (state.dock.enabled) list.push(Object.assign({}, state.dock, {
+        id: "dock", style: "island", gap: state.dock.gap ?? 6, reserve: state.dock.autoHide === "never",
+        left: [], center: ["Taskbar"], right: []
+    }))
+    for (const bar of state.bars.filter(b => b.style === "frame")) {
+        for (const edge of edges) {
+            let surface = list.find(b => b.screen === bar.screen && b.edge === edge)
+            if (!surface) {
+                surface = {id: bar.id + "-" + edge, edge: edge, screen: bar.screen,
+                    style: "border", thickness: 8, reserve: bar.reserve, left: [], center: [], right: []}
+                list.push(surface)
+            }
+            if (!legacy && (!surface.frame || surface.id === bar.id)) {
+                const first = frameLeader(state, bar)
+                const joined = first.joinFrame !== false
+                const paint = joined ? first : bar
+                surface.frame = {color: paint.frameColor ?? "frame", radius: paint.frameRadius ?? 0, joined}
+            }
+        }
+    }
+    for (const bar of list) {
+        bar.trim = {}
+        for (const side of sideEdges(bar.edge)) bar.trim[side] = clearance(list, bar, side)
+        if (!bar.frame) continue
+        const edgeInfo = edge => {
+            const neighbor = list.find(b => b.screen === bar.screen && b.edge === edge)
+            if (!neighbor?.frame) return {width: 0, radius: 0, color: bar.frame.color}
+            const owner = list.indexOf(bar) < list.indexOf(neighbor) ? bar : neighbor
+            const band = neighbor.style === "frame" ? neighbor.thickness : 8
+            // The earlier window owns the whole corner, including any frame
+            // paint beneath a floating island. Offsets are local to the host.
+            return { width: band - bar.trim[edge], covered: depth(neighbor) - band,
+                capColor: neighbor.frame.color,
+                radius: Math.min(maxFrameRadius, owner.frame.radius), color: owner.frame.color }
+        }
+        const vertical = ["left", "right"].includes(bar.edge)
+        bar.frame.start = edgeInfo(vertical ? "top" : "left")
+        bar.frame.end = edgeInfo(vertical ? "bottom" : "right")
+    }
+    return list
+}
+
+function hasActiveHotkeys(state) {
+    const hk = hotkeySettings(state)
+    if (!hk.enabled) return false
+    return hotkeyActions.some(a => hk.items[a.id]?.enabled && hk.items[a.id]?.keys)
+}
+
+var prefix = "# Yasbrutalist v1 "
+function render(state, legacy) {
+    const lines = [prefix + JSON.stringify(state), "update_check: true", "theme: neobrutal", "bars:"]
+    const isNoHotkeys = legacy === "noHotkeys"
+    const isLegacyLayout = !!legacy && !isNoHotkeys
+    const bCfg = backdropSettings(state)
+    const useBackdrop = !isLegacyLayout && (bCfg.blur || bCfg.mode !== "none")
+    // Always mount the zero-size BrutHotkeys host on the first real bar so newly registered
+    // global shortcuts bind immediately without needing a bar reload.
+    const injectHotkeys = !isLegacyLayout && !isNoHotkeys
+    let injectedHotkeys = false
+    for (const b of surfaces(state, legacy === true)) {
+        const gap = b.frame || b.style === "frame" ? 0 : b.gap
+        const thickness = isLegacyLayout ? b.thickness + (b.frame && (legacy === "inset" || b.style !== "frame") ? b.gap ?? 0 : 0)
+            : b.frame ? depth(b) : b.thickness
+        const reserve = b.reserve && (!b.autoHide || b.autoHide === "never")
+        lines.push("  " + b.id + ":", "    layout: neobrutal", "    screens: " + JSON.stringify([b.screen]),
+            "    edge: " + b.edge, "    thickness: " + thickness, "    reserve_space: " + reserve,
+            "    backdrop: " + (useBackdrop ? "true" : "false"), "    always_on_top: true", "    hide_on_fullscreen: true")
+        if (b.id === "dock") lines.push("    length: " + (b.frame ? '"100%"' : "auto"), "    align: center")
+        if (b.id === "dock" || b.autoHide) lines.push("    auto_hide: " + b.autoHide)
+        const margins = []
+        for (const e of edges) {
+            if (e !== b.edge && !sideEdges(b.edge).includes(e)) continue
+            const amount = gap + (isLegacyLayout ? 0 : b.trim[e] ?? 0)
+            if (amount) margins.push("      " + e + ": " + amount)
+        }
+        if (margins.length) lines.push("    margin:", ...margins)
+        lines.push("    widgets:")
+        const addHost = injectHotkeys && !injectedHotkeys && b.style !== "border" && b.id !== "dock"
+        if (addHost) injectedHotkeys = true
+        for (const slot of slots) {
+            const items = addHost && slot === "left" ? ["BrutHotkeys"].concat(b[slot]) : b[slot]
+            lines.push("      " + slot + ": " + JSON.stringify(items))
+        }
+    }
+    return lines.join("\n") + "\n"
+}
+
+function normalize(raw) {
+    return raw.replace(/\r\n/g, "\n").trim()
+}
+
+function parse(raw) {
+    const source = normalize(raw)
+    if (!source.startsWith(prefix)) return null
+    try {
+        const state = JSON.parse(source.split("\n")[0].slice(prefix.length))
+        // Earlier releases shortened the dock, used outer margins inside frames, or omitted BrutHotkeys injection.
+        return [false, "noHotkeys", "unordered", true, "inset"].some(format => {
+            if (format === "noHotkeys") {
+                return render(state, "noHotkeys").trim() === source
+            }
+            return render(state, format).trim() === source
+        }) ? upgrade(state) : null
+    } catch (_) { return null }
+}
+
+// Parse GitHub FUNDING.yml into clickable sponsorship links for the About page.
+function parseFundingYaml(raw) {
+    if (!raw || typeof raw !== "string") return []
+    const stripComment = line => {
+        let inSingle = false, inDouble = false
+        for (let i = 0; i < line.length; ++i) {
+            const ch = line[i]
+            if (ch === "'" && !inDouble) inSingle = !inSingle
+            else if (ch === '"' && !inSingle) inDouble = !inDouble
+            else if (ch === "#" && !inSingle && !inDouble) {
+                if (i === 0 || /\s/.test(line[i - 1])) return line.slice(0, i)
+            }
+        }
+        return line
+    }
+    const cleanVal = s => {
+        let v = String(s || "").trim()
+        if ((v.startsWith("'") && v.endsWith("'")) || (v.startsWith('"') && v.endsWith('"')))
+            v = v.slice(1, -1).trim()
+        return v
+    }
+    const parsed = {}
+    let activeKey = ""
+    for (const rawLine of raw.replace(/\r\n/g, "\n").split("\n")) {
+        const line = stripComment(rawLine)
+        if (!line.trim()) continue
+        const listMatch = line.match(/^\s*-\s+(.+)$/)
+        if (listMatch && activeKey) {
+            const v = cleanVal(listMatch[1])
+            if (v) parsed[activeKey].push(v)
+            continue
+        }
+        const kvMatch = line.match(/^\s*([a-zA-Z0-9_]+)\s*:\s*(.*)$/)
+        if (!kvMatch) { activeKey = ""; continue }
+        const key = kvMatch[1].toLowerCase()
+        const rest = kvMatch[2].trim()
+        if (!parsed[key]) parsed[key] = []
+        activeKey = key
+        if (!rest) continue
+        if (rest.startsWith("[") && rest.endsWith("]")) {
+            const inner = rest.slice(1, -1)
+            for (const part of inner.split(",")) {
+                const v = cleanVal(part)
+                if (v) parsed[key].push(v)
+            }
+            activeKey = ""
+        } else {
+            const v = cleanVal(rest)
+            if (v) parsed[key].push(v)
+        }
+    }
+
+    const platformMeta = {
+        ko_fi:            { label: "Ko-fi",           icon: "\ueb51", tone: "coral",  build: u => "https://ko-fi.com/" + u },
+        github:           { label: "GitHub Sponsors", icon: "\ueb51", tone: "pink",   build: u => "https://github.com/sponsors/" + u },
+        patreon:          { label: "Patreon",         icon: "\ueb51", tone: "orange", build: u => "https://www.patreon.com/" + u },
+        open_collective:  { label: "Open Collective", icon: "\ue716", tone: "sky",    build: u => "https://opencollective.com/" + u },
+        liberapay:        { label: "Liberapay",       icon: "\ueb51", tone: "yellow", build: u => "https://liberapay.com/" + u },
+        tidelift:         { label: "Tidelift",        icon: "\ue8f1", tone: "purple", build: u => "https://tidelift.com/subscription/pkg/" + u },
+        community_bridge: { label: "LFX Mentorship",  icon: "\ue716", tone: "teal",   build: u => "https://funding.communitybridge.org/projects/" + u },
+        issuehunt:        { label: "IssueHunt",       icon: "\ue716", tone: "green",  build: u => "https://issuehunt.io/r/" + u },
+        otechie:          { label: "Otechie",         icon: "\ue716", tone: "sky",    build: u => "https://otechie.com/" + u }
+    }
+    const order = ["ko_fi", "github", "patreon", "open_collective", "liberapay", "tidelift", "community_bridge", "issuehunt", "otechie", "custom"]
+    const links = []
+    for (const key of order) {
+        const vals = parsed[key]
+        if (!vals || !vals.length) continue
+        for (const rawVal of vals) {
+            if (key === "custom") {
+                const url = /^https?:\/\//i.test(rawVal) ? rawVal : ("https://" + rawVal.replace(/^\/+/, ""))
+                const host = url.replace(/^https?:\/\//i, "").split("/")[0].toLowerCase()
+                let label = host.replace(/^www\./, "")
+                let icon = "\ue8c7"
+                let tone = "sky"
+                if (host.includes("paypal")) { label = "PayPal"; icon = "\ue8c7"; tone = "sky" }
+                else if (host.includes("buymeacoffee")) { label = "Buy Me a Coffee"; icon = "\ueb51"; tone = "yellow" }
+                else if (host.includes("saweria")) { label = "Saweria"; icon = "\ueb51"; tone = "orange" }
+                else if (host.includes("trakteer")) { label = "Trakteer"; icon = "\ueb51"; tone = "coral" }
+                else if (host.includes("ko-fi")) { label = "Ko-fi"; icon = "\ueb51"; tone = "coral" }
+                links.push({
+                    platform: "custom",
+                    label: label,
+                    handle: rawVal.replace(/^https?:\/\//i, ""),
+                    url: url,
+                    icon: icon,
+                    tone: tone
+                })
+            } else if (platformMeta[key]) {
+                const meta = platformMeta[key]
+                const clean = rawVal.replace(/^@/, "")
+                const url = /^https?:\/\//i.test(clean) ? clean : meta.build(clean)
+                links.push({
+                    platform: key,
+                    label: meta.label,
+                    handle: clean,
+                    url: url,
+                    icon: meta.icon,
+                    tone: meta.tone
+                })
+            }
+        }
+    }
+    return links
+}

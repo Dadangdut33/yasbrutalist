@@ -1,0 +1,152 @@
+name: Release Yasbrutalist
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag override (e.g. v1.0.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Test, Package & Publish Release
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Determine release version from tag
+        id: version
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event.inputs.tag }}" -ne "") { "${{ github.event.inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $ver = $tag -replace '^v', ''
+          $isPrerelease = if ($ver -match '-') { 'true' } else { 'false' }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Release tag: $tag (version: $ver, prerelease: $isPrerelease)"
+
+      - name: Run model & CLI tests
+        shell: pwsh
+        run: |
+          node tests/model.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest tests/test_cli.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Stamp release version into build workspace
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.version.outputs.version }}"
+          $today = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
+
+          # Update manifest.json for the packaged shell so in-shell update checker compares accurately
+          $manifest = Get-Content -LiteralPath manifest.json -Raw | ConvertFrom-Json
+          $manifest.shellVersion = $ver
+          $manifest.released = $today
+          $manifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath manifest.json -Encoding UTF8
+
+          # Sync pyproject.toml version for wheel/sdist build (PEP 440 compatible)
+          $pepVer = $ver -replace '-alpha\.?', 'a' -replace '-beta\.?', 'b' -replace '-rc\.?', 'rc'
+          $py = Get-Content -LiteralPath pyproject.toml -Raw
+          $py = [regex]::Replace($py, '(?m)^version\s*=\s*"[^"]+"', "version = `"$pepVer`"")
+          Set-Content -LiteralPath pyproject.toml -Value $py -Encoding UTF8
+
+      - name: Package YASB shell bundle (yasbrutalist.zip)
+        shell: pwsh
+        run: |
+          .\Update-Shell.ps1 -Package
+          if (-not (Test-Path -LiteralPath dist\yasbrutalist.zip)) {
+            Write-Error "dist\yasbrutalist.zip was not generated."
+            exit 1
+          }
+          Copy-Item -LiteralPath dist\yasbrutalist.zip -Destination "dist\yasbrutalist-${{ steps.version.outputs.tag }}.zip" -Force
+
+      - name: Build Python wheel and sdist for uvx/pipx
+        shell: pwsh
+        run: |
+          uv build --out-dir dist\py
+          Copy-Item -Path dist\py\* -Destination dist\ -Force
+
+      - name: Generate SHA256 checksums
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -LiteralPath dist -File | Where-Object {
+            $_.Name -like '*.zip' -or $_.Name -like '*.whl' -or $_.Name -like '*.tar.gz'
+          } | Sort-Object Name
+          $lines = foreach ($f in $files) {
+            $hash = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($f.Name)"
+          }
+          Set-Content -LiteralPath dist\SHA256SUMS.txt -Value $lines -Encoding UTF8
+          Get-Content -LiteralPath dist\SHA256SUMS.txt
+
+      - name: Prepare release notes
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.version.outputs.tag }}"
+          $body = @(
+            "## Yasbrutalist $tag"
+            ""
+            "### Install or Update"
+            ""
+            "- **In-app updater:** Open **Shell Settings → Updates** and click **Install update**."
+            "- **With uvx:** ``uvx --from git+https://github.com/${{ github.repository }}.git@$tag yasbrutalist update``"
+            "- **With pipx:** ``pipx run --spec git+https://github.com/${{ github.repository }}.git@$tag yasbrutalist update``"
+            "- **Manual ZIP:** Download ``yasbrutalist.zip`` below and extract into ``%USERPROFILE%\.config\yasb`` (preserving your ``config.yaml``)."
+            ""
+          )
+          if (Test-Path -LiteralPath changelog.json) {
+            try {
+              $cl = Get-Content -LiteralPath changelog.json -Raw | ConvertFrom-Json
+              if ($cl.releases -and $cl.releases.Count -gt 0) {
+                $latest = $cl.releases[0]
+                if ($latest.title) { $body += "### $($latest.title)"; $body += "" }
+                foreach ($grp in $latest.highlights) {
+                  if ($grp.category) { $body += "#### $($grp.category)" }
+                  foreach ($item in $grp.items) { $body += "- $item" }
+                  $body += ""
+                }
+              }
+            } catch {}
+          }
+          Set-Content -LiteralPath dist\RELEASE_NOTES.md -Value $body -Encoding UTF8
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Yasbrutalist ${{ steps.version.outputs.tag }}
+          body_path: dist/RELEASE_NOTES.md
+          generate_release_notes: true
+          prerelease: ${{ steps.version.outputs.prerelease }}
+          files: |
+            dist/yasbrutalist.zip
+            dist/yasbrutalist-*.zip
+            dist/*.whl
+            dist/*.tar.gz
+            dist/SHA256SUMS.txt

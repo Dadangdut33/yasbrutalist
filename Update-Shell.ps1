@@ -1,0 +1,113 @@
+# Run from an extracted release or checkout. Never mirror or delete a live folder.
+[CmdletBinding(SupportsShouldProcess, DefaultParameterSetName='Sync')]
+param(
+    [Parameter(ParameterSetName='Sync')][string]$Destination,
+    [Parameter(ParameterSetName='Sync')][switch]$Reload,
+    [Parameter(ParameterSetName='Package', Mandatory)][switch]$Package
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$source = $PSScriptRoot
+$version = (Get-Content -LiteralPath (Join-Path $source 'manifest.json') -Raw | ConvertFrom-Json).shellVersion
+$components = @('widgets','layouts','themes','manifest.json','changelog.json','.github/FUNDING.yml')
+
+if ($Package) {
+    $out = Join-Path $source 'dist'
+    $archive = Join-Path $out 'yasbrutalist.zip'
+    if ($PSCmdlet.ShouldProcess($archive, "Package Yasbrutalist $version")) {
+        $defaults = Join-Path $source 'config.yaml'
+        $original = Get-Content -LiteralPath $defaults -Raw
+        # Only distribute the checked-in starter config. Personal notes can live in the header.
+        $generated = & node -e "const fs=require('fs'),vm=require('vm'),m=vm.createContext({});vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),m);process.stdout.write(m.render(m.defaults()))" (Join-Path $source 'widgets/BrutShell/Model.js')
+        if ($LASTEXITCODE -ne 0 -or ($generated -join "`n").Trim() -cne $original.Replace("`r","").Trim()) {
+            throw 'Packaging needs Node and an unchanged starter config.yaml.'
+        }
+        New-Item -ItemType Directory -Path $out -Force | Out-Null
+        $stage = Join-Path ([IO.Path]::GetTempPath()) ('yb-pkg-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $stage -Force | Out-Null
+        try {
+            foreach ($item in ($components + @('README.md','Update-Shell.ps1','config.yaml'))) {
+                $srcPath = Join-Path $source $item
+                if (!(Test-Path -LiteralPath $srcPath)) { continue }
+                $dstPath = Join-Path $stage $item
+                New-Item -ItemType Directory -Path (Split-Path -Parent $dstPath) -Force | Out-Null
+                Copy-Item -LiteralPath $srcPath -Destination $dstPath -Recurse -Force
+            }
+            $stageItems = @(Get-ChildItem -LiteralPath $stage -Force | ForEach-Object { $_.FullName })
+            Compress-Archive -LiteralPath $stageItems -DestinationPath $archive -Force
+        } finally {
+            Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        Write-Output "Packaged v$version at $archive"
+    }
+    return
+}
+
+if (!$Destination -or $Reload) {
+    $live = (& yasbc -c | Select-Object -Last 1)
+    if ($LASTEXITCODE -ne 0 -or !$live) { throw 'Cannot locate the YASB config. Use -Destination.' }
+    $live = [IO.Path]::GetFullPath($live.Trim())
+    if (!$Destination) { $Destination = $live }
+}
+$target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination).TrimEnd('\')
+if ($target -eq $source -or $target.StartsWith("$source\", [StringComparison]::OrdinalIgnoreCase) -or
+    $source.StartsWith("$target\", [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Use separate source and destination directories.'
+}
+if ($Reload -and $target -ne $live) { throw '-Reload requires the active YASB directory.' }
+$config = Join-Path $target 'config.yaml'
+$installed = Test-Path -LiteralPath $config
+if ($installed -and !(Select-String -LiteralPath $config -Pattern '^# Yasbrutalist v1 ' -Quiet)) {
+    throw 'This is not a Yasbrutalist config. Choose a clean destination or restore the managed config.'
+}
+
+$files = foreach ($component in $components) {
+    Get-ChildItem -LiteralPath (Join-Path $source $component) -Recurse -File -Force
+}
+if (!$installed) { $files = @($files) + (Get-Item -LiteralPath (Join-Path $source 'config.yaml')) }
+$changes = @(foreach ($file in $files) {
+    $relative = $file.FullName.Substring($source.Length + 1)
+    $dest = Join-Path $target $relative
+    $exists = Test-Path -LiteralPath $dest -PathType Leaf
+    $hash = (Get-FileHash -LiteralPath $file.FullName).Hash
+    if (!$exists -or (Get-FileHash -LiteralPath $dest).Hash -ne $hash) {
+        [pscustomobject]@{ From=$file.FullName; To=$dest; Relative=$relative; Exists=$exists; Hash=$hash }
+    }
+})
+if (!$changes.Count) { Write-Output "Already current (v$version)."; return }
+$changes | ForEach-Object { Write-Output $_.Relative }
+if (!$PSCmdlet.ShouldProcess($target, "Sync $($changes.Count) files for v$version")) { return }
+
+$backup = Join-Path $env:LOCALAPPDATA ("Yasbrutalist\backups\" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+if ($changes.Exists -contains $true) {
+    Write-Output "Backup at $backup"
+    foreach ($change in $changes) {
+        if (!$change.Exists) { continue }
+        $copy = Join-Path $backup $change.Relative
+        New-Item -ItemType Directory -Path (Split-Path -Parent $copy) -Force | Out-Null
+        Copy-Item -LiteralPath $change.To -Destination $copy
+    }
+}
+$orderedChanges = $changes | Sort-Object @{ Expression = {
+    $r = $_.Relative.Replace('\', '/').ToLowerInvariant()
+    if ($r.StartsWith('widgets/brutskin/')) { 0 }
+    elseif ($r.StartsWith('widgets/brutkit/')) { 1 }
+    elseif ($r.StartsWith('widgets/brutshell/')) { 2 }
+    elseif ($r.StartsWith('themes/')) { 3 }
+    elseif ($r.StartsWith('widgets/')) { 4 }
+    elseif ($r.StartsWith('layouts/')) { 5 }
+    else { 6 }
+}}, Relative
+foreach ($change in $orderedChanges) {
+    New-Item -ItemType Directory -Path (Split-Path -Parent $change.To) -Force | Out-Null
+    [IO.File]::Copy($change.From, $change.To, $change.Exists)
+    if ((Get-FileHash -LiteralPath $change.To).Hash -ne $change.Hash) { throw "Copy failed for $($change.Relative)" }
+}
+$srcKind = if (Test-Path -LiteralPath (Join-Path $source '.git')) { 'Local checkout (Update-Shell.ps1)' } else { 'Release ZIP (Update-Shell.ps1)' }
+$installMeta = @{ source = $srcKind; version = $version; installedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') }
+Set-Content -LiteralPath (Join-Path $target '.yasbrutalist-install.json') -Value (ConvertTo-Json -InputObject $installMeta -Compress) -Encoding UTF8
+Write-Output "Installed v$version at $target"
+if ($Reload -and (Get-Process -Name yasb -ErrorAction SilentlyContinue)) {
+    & yasbc reload
+    if ($LASTEXITCODE -ne 0) { throw 'Files copied. YASB reload failed.' }
+}

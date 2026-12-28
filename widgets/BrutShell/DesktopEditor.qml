@@ -1,0 +1,753 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Dialogs
+import Yasb
+import "../BrutSkin"
+import "../BrutKit"
+import "Model.js" as Model
+
+Window {
+    id: edit
+    required property var theme
+    required property int widgetIndex
+    required property var display
+    required property string baseline
+    required property var draft
+    readonly property Look kit: Look { theme: edit.theme; strongFont.family: "Segoe UI"; titleFont.family: "Segoe UI" }
+    readonly property bool adding: widgetIndex < 0
+    property string problem: ""
+    property bool pinned: false
+    property bool opening: true
+    property bool pickingFiles: false
+    title: adding ? "Add desktop widget" : "Edit " + draft.kind.toLowerCase()
+    flags: Qt.Tool | Qt.WindowTitleHint | Qt.WindowCloseButtonHint | Qt.WindowStaysOnTopHint
+    transientParent: null
+    screen: display
+    width: 432
+    height: Math.min(body.height + 92, Math.min(620, Math.max(360, display.height - 96)))
+    color: kit.paper
+    Component.onCompleted: {
+        const right = draft.x + Model.tileBaseWidth(draft.kind) * draft.size / 100 + 14
+        const left = right + width < display.width ? right : draft.x - width - 14
+        x = display.virtualX + Math.max(12, Math.min(left, display.width - width - 12))
+        y = display.virtualY + Math.max(48, Math.min(draft.y, display.height - height - 24))
+        openGuard.restart()
+    }
+    Timer {
+        id: openGuard
+        interval: 160
+        onTriggered: edit.opening = false
+    }
+    // Close automatically when clicking outside unless pinned or browsing files.
+    onActiveChanged: {
+        if (active) {
+            opening = false
+            return
+        }
+        if (!opening && !pinned && !pickingFiles && visible && !confirmModal.active) {
+            Qt.callLater(() => {
+                if (edit.visible && !edit.active && !edit.opening && !edit.pinned && !edit.pickingFiles && !confirmModal.active)
+                    edit.close()
+            })
+        }
+    }
+    onClosing: {
+        if (Shell.desktopEditor === edit) Shell.desktopEditor = null
+        destroy()
+    }
+    Shortcut {
+        sequence: "Escape"
+        onActivated: {
+            if (confirmModal.active) confirmModal.dismiss()
+            else edit.close()
+        }
+    }
+
+    WeatherForecast {
+        id: editorWeather
+        locationId: "weather"
+        units: edit.draft.units === "imperial" ? "imperial" : "metric"
+        hideDecimal: true
+    }
+
+    function cleanPath(urlObj) {
+        let s = String(urlObj || "")
+        if (s.startsWith("file:///")) s = decodeURIComponent(s.slice(8))
+        return s.replace(/\//g, "\\")
+    }
+
+    function addPhotos(urls) {
+        const cur = Array.isArray(draft.images) ? draft.images.slice() : (draft.imagePath ? [draft.imagePath] : [])
+        for (const u of urls) {
+            const p = cleanPath(u)
+            if (p && !cur.includes(p)) cur.push(p)
+        }
+        const next = Object.assign({}, draft, { images: cur, imagePath: cur[0] ?? "" })
+        problem = ""
+        draft = next
+    }
+
+    function removePhoto(idx) {
+        const cur = Array.isArray(draft.images) ? draft.images.slice() : []
+        cur.splice(idx, 1)
+        problem = ""
+        draft = Object.assign({}, draft, { images: cur, imagePath: cur[0] ?? "" })
+    }
+
+    function movePhoto(idx, delta) {
+        const cur = Array.isArray(draft.images) ? draft.images.slice() : []
+        const dst = idx + delta
+        if (dst < 0 || dst >= cur.length) return
+        const item = cur.splice(idx, 1)[0]
+        cur.splice(dst, 0, item)
+        problem = ""
+        draft = Object.assign({}, draft, { images: cur, imagePath: cur[0] ?? "" })
+    }
+
+    FileDialog {
+        id: photoPicker
+        title: "Choose photo(s) for " + edit.draft.kind
+        fileMode: FileDialog.OpenFiles
+        nameFilters: ["Image files (*.png *.jpg *.jpeg *.webp *.bmp *.gif)", "All files (*)"]
+        onAccepted: {
+            edit.pickingFiles = false
+            edit.addPhotos(selectedFiles)
+            edit.raise()
+            edit.requestActivate()
+        }
+        onRejected: {
+            edit.pickingFiles = false
+            edit.raise()
+            edit.requestActivate()
+        }
+    }
+
+    FolderDialog {
+        id: mediaFolderPicker
+        title: "Choose image folder for " + edit.draft.kind
+        onAccepted: {
+            edit.pickingFiles = false
+            edit.update("folder", edit.cleanPath(selectedFolder))
+            edit.raise()
+            edit.requestActivate()
+        }
+        onRejected: {
+            edit.pickingFiles = false
+            edit.raise()
+            edit.requestActivate()
+        }
+    }
+
+    function update(key, value) {
+        problem = ""
+        draft = Object.assign({}, draft, { [key]: value })
+    }
+    function commit(remove) {
+        if (remove) {
+            confirmModal.ask(
+                "Remove desktop widget?",
+                "Remove this " + draft.kind.toLowerCase() + " widget from your desktop?",
+                "Remove",
+                () => performCommit(true)
+            )
+            return
+        }
+        performCommit(false)
+    }
+    function performCommit(remove) {
+        const target = Qt.application.screens.find(s => s.name === draft.screen) ?? Qt.application.screens[0]
+        const next = Model.copy(draft)
+        if (!next.clickThrough) delete next.clickThrough
+        if (adding || next.size !== Model.parse(baseline)?.desktop[widgetIndex]?.size)
+            Model.editTile(next, next.x, next.y, next.size, target.width, target.height,
+                Shell.gridEnabled ? { enabled: true, size: Shell.gridSize } : null)
+        problem = Shell.saveWidget(widgetIndex, remove ? null : next, baseline)
+        if (!problem) close()
+    }
+    component Tool: Raised { look: edit.kit }
+    component Caption: Text { font: edit.kit.strongFont; color: edit.kit.text }
+    component PaintRow: Row {
+        id: paint
+        required property string key
+        required property string label
+        required property string fallback
+        spacing: 8
+        readonly property string value: edit.draft[key] ?? fallback
+        Caption { width: 82; text: paint.label; anchors.verticalCenter: parent.verticalCenter }
+        Repeater {
+            model: ["accent", "pink", "yellow", "green", "purple", paint.fallback]
+            delegate: AbstractButton {
+                id: swatch
+                required property string modelData
+                width: 20; height: 30
+                Accessible.name: paint.label + " " + modelData
+                onClicked: edit.update(paint.key, modelData)
+                background: Rectangle {
+                    radius: 5
+                    color: Model.resolvedColor(Skin.current, swatch.modelData, paint.fallback)
+                    border.color: edit.kit.ink
+                    border.width: swatch.activeFocus || swatch.hovered || paint.value === swatch.modelData ? 3 : 1
+                }
+            }
+        }
+        BrutField {
+            width: 96; look: edit.kit
+            Accessible.name: paint.label + " hex"
+            leftPadding: 10; rightPadding: 8
+            text: String(Model.resolvedColor(Skin.current, paint.value, paint.fallback))
+            validator: RegularExpressionValidator { regularExpression: /#[0-9a-fA-F]{6}/ }
+            onTextEdited: if (acceptableInput) edit.update(paint.key, text)
+            onEditingFinished: text = Qt.binding(() => String(Model.resolvedColor(Skin.current, paint.value, paint.fallback)))
+        }
+    }
+    Flickable {
+        id: editorScroll
+        anchors { top: parent.top; left: parent.left; right: parent.right; bottom: footerBar.top }
+        contentWidth: width
+        contentHeight: body.height + 28
+        interactive: contentHeight > height + 1
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        ScrollBar.vertical: BrutScrollBar { look: edit.kit }
+        SmoothWheel { flickable: editorScroll; step: 92 }
+        Column {
+            id: body
+            x: 20; y: 16; width: 382; spacing: 14
+            Row {
+                width: parent.width; spacing: 8
+                Text {
+                    width: parent.width - 96
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: edit.adding ? "Add desktop widget" : "Edit " + edit.draft.kind.toLowerCase()
+                    font: edit.kit.titleFont
+                    color: edit.kit.text
+                }
+                Tool {
+                    objectName: "desktop-pin"
+                    width: 88
+                    height: 30
+                    glyph: "\ue718"
+                    label: edit.pinned ? "Pinned" : "Pin"
+                    fill: edit.pinned ? edit.kit.yellow : edit.kit.face
+                    Accessible.name: edit.pinned ? "Unpin popup" : "Keep popup open when clicking outside"
+                    onClicked: edit.pinned = !edit.pinned
+                }
+            }
+            Flow {
+                objectName: "editor-kind-picker"
+                visible: edit.adding
+                width: parent.width
+                spacing: 7
+                Repeater {
+                    model: Model.desktopKinds
+                    delegate: Tool {
+                        required property string modelData
+                        objectName: "editor-kind-" + modelData
+                        label: modelData; height: 30
+                        fill: edit.draft.kind === modelData ? edit.kit.yellow : edit.kit.face
+                        onClicked: {
+                            if (edit.draft.kind === modelData) return
+                            const base = Model.newTile(modelData)
+                            edit.draft = Object.assign({}, base, {
+                                screen: edit.draft.screen,
+                                x: edit.draft.x,
+                                y: edit.draft.y,
+                                size: edit.draft.size,
+                                clickThrough: edit.draft.clickThrough
+                            })
+                        }
+                    }
+                }
+            }
+            TileFace {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spec: Object.assign({}, edit.draft, {size: 82})
+                width: Math.round(Model.tileBaseWidth(edit.draft.kind) * 0.82)
+                height: Math.round(Model.tileBaseHeight(edit.draft.kind) * 0.82)
+            }
+            BrutField {
+                visible: edit.draft.kind === "Note"
+                look: edit.kit; width: parent.width
+                maximumLength: 120; Accessible.name: "Note text"
+                text: edit.draft.text ?? ""
+                onTextEdited: edit.update("text", text)
+            }
+
+            // Gallery & Collage Book photo manager
+            Column {
+                visible: edit.draft.kind === "Gallery" || edit.draft.kind === "Collage"
+                width: parent.width; spacing: 10
+
+                // Collage Book 6-Preset Selector
+                Column {
+                    visible: edit.draft.kind === "Collage"
+                    width: parent.width; spacing: 6
+                    Caption { text: "Collage Book preset" }
+                    Grid {
+                        width: parent.width; columns: 3; columnSpacing: 8; rowSpacing: 8
+                        Repeater {
+                            model: Model.collagePresets
+                            delegate: Tool {
+                                required property var modelData
+                                objectName: "collage-preset-" + modelData.id
+                                width: Math.floor((parent.width - 16) / 3)
+                                height: 34
+                                label: modelData.name
+                                fill: (edit.draft.preset || "grid-2x2") === modelData.id ? edit.kit.yellow : edit.kit.face
+                                onClicked: edit.update("preset", modelData.id)
+                            }
+                        }
+                    }
+                    Row {
+                        visible: (edit.draft.preset || "grid-2x2") !== "scrapbook"
+                        width: parent.width; spacing: 10
+                        Caption { width: 104; text: "Gap · " + (edit.draft.gap ?? 6) + " px"; anchors.verticalCenter: parent.verticalCenter }
+                        BrutSlider {
+                            width: parent.width - 114; anchors.verticalCenter: parent.verticalCenter
+                            look: edit.kit; from: 0; to: 16; stepSize: 1
+                            value: edit.draft.gap ?? 6
+                            onMoved: edit.update("gap", Math.round(value))
+                        }
+                    }
+
+                    // Rich Scrapbook customization options (card count, size, tilt angle, frame thickness & tape)
+                    Rectangle {
+                        objectName: "scrapbook-options"
+                        visible: (edit.draft.preset || "grid-2x2") === "scrapbook"
+                        width: parent.width
+                        height: scrapCol.implicitHeight + 20
+                        radius: 10
+                        color: edit.kit.inset; border.width: 2; border.color: edit.kit.ink
+                        Column {
+                            id: scrapCol
+                            x: 12; y: 10; width: parent.width - 24; spacing: 8
+                            Caption { text: "Scrapbook style" }
+                            Row {
+                                width: parent.width; spacing: 6
+                                Text { width: 92; text: "Polaroids"; font: edit.kit.smallFont; color: edit.kit.secondary; anchors.verticalCenter: parent.verticalCenter }
+                                Repeater {
+                                    model: [3, 4, 5, 6]
+                                    delegate: Tool {
+                                        required property int modelData
+                                        objectName: "scrapbook-count-" + modelData
+                                        label: String(modelData); width: 42; height: 26
+                                        fill: (edit.draft.scrapbookCount ?? 4) === modelData ? edit.kit.yellow : edit.kit.face
+                                        onClicked: edit.update("scrapbookCount", modelData)
+                                    }
+                                }
+                            }
+                            Row {
+                                width: parent.width; spacing: 8
+                                Text { width: 108; text: "Card size · " + (edit.draft.scrapbookScale ?? 52) + "%"; font: edit.kit.smallFont; color: edit.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                                BrutSlider {
+                                    objectName: "scrapbook-scale"
+                                    width: parent.width - 116; anchors.verticalCenter: parent.verticalCenter
+                                    look: edit.kit; from: 38; to: 72; stepSize: 2
+                                    value: edit.draft.scrapbookScale ?? 52
+                                    onMoved: edit.update("scrapbookScale", Math.round(value))
+                                }
+                            }
+                            Row {
+                                width: parent.width; spacing: 8
+                                Text { width: 108; text: "Tilt angle · " + (edit.draft.scrapbookTilt ?? 4) + "°"; font: edit.kit.smallFont; color: edit.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                                BrutSlider {
+                                    objectName: "scrapbook-tilt"
+                                    width: parent.width - 116; anchors.verticalCenter: parent.verticalCenter
+                                    look: edit.kit; from: 0; to: 12; stepSize: 1
+                                    value: edit.draft.scrapbookTilt ?? 4
+                                    onMoved: edit.update("scrapbookTilt", Math.round(value))
+                                }
+                            }
+                            Row {
+                                width: parent.width; spacing: 8
+                                Text { width: 108; text: "Frame · " + (edit.draft.scrapbookFrame ?? 6) + " px"; font: edit.kit.smallFont; color: edit.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                                BrutSlider {
+                                    objectName: "scrapbook-frame"
+                                    width: parent.width - 116; anchors.verticalCenter: parent.verticalCenter
+                                    look: edit.kit; from: 2; to: 14; stepSize: 1
+                                    value: edit.draft.scrapbookFrame ?? 6
+                                    onMoved: edit.update("scrapbookFrame", Math.round(value))
+                                }
+                            }
+                            Row {
+                                width: parent.width; spacing: 10
+                                Text { width: parent.width - 60; text: "Show masking tape strips"; font: edit.kit.smallFont; color: edit.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                                BrutSwitch {
+                                    objectName: "scrapbook-tape"
+                                    look: edit.kit; anchors.verticalCenter: parent.verticalCenter
+                                    checked: edit.draft.scrapbookTape !== false
+                                    onClicked: edit.update("scrapbookTape", !checked)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Gallery fit option
+                Row {
+                    visible: edit.draft.kind === "Gallery"
+                    width: parent.width; spacing: 8
+                    Caption { width: 84; text: "Image fit"; anchors.verticalCenter: parent.verticalCenter }
+                    Tool {
+                        label: "Cover (Fill)"; height: 30
+                        fill: (edit.draft.fit || "cover") === "cover" ? edit.kit.yellow : edit.kit.face
+                        onClicked: edit.update("fit", "cover")
+                    }
+                    Tool {
+                        label: "Contain (Fit)"; height: 30
+                        fill: edit.draft.fit === "contain" ? edit.kit.yellow : edit.kit.face
+                        onClicked: edit.update("fit", "contain")
+                    }
+                }
+
+                // Folder path scanner + auto-change + random shuffle + transition (shared by BOTH Gallery & Collage!)
+                Column {
+                    width: parent.width; spacing: 8
+                    Caption { text: "Image folder (optional)" }
+                    Row {
+                        width: parent.width; spacing: 8
+                        BrutField {
+                            objectName: "desktop-media-folder"
+                            look: edit.kit
+                            width: parent.width - 96
+                            placeholderText: "Paste folder path or browse…"
+                            text: edit.draft.folder ?? ""
+                            onTextEdited: edit.update("folder", text)
+                        }
+                        Tool {
+                            objectName: "desktop-media-browse-folder"
+                            width: 88; height: 34; label: "Browse"; fill: edit.kit.sky
+                            onClicked: {
+                                edit.pickingFiles = true
+                                mediaFolderPicker.open()
+                            }
+                        }
+                    }
+                    Row {
+                        width: parent.width; spacing: 6
+                        Caption { width: 84; text: "Auto change"; anchors.verticalCenter: parent.verticalCenter }
+                        Repeater {
+                            model: [{ v: 0, l: "Off" }, { v: 5, l: "5s" }, { v: 15, l: "15s" }, { v: 30, l: "30s" }, { v: 60, l: "60s" }]
+                            delegate: Tool {
+                                required property var modelData
+                                objectName: "desktop-media-interval-" + modelData.v
+                                label: modelData.l; height: 28
+                                fill: (edit.draft.interval ?? 0) === modelData.v ? edit.kit.yellow : edit.kit.face
+                                onClicked: edit.update("interval", modelData.v)
+                            }
+                        }
+                    }
+                    Row {
+                        width: parent.width; spacing: 8
+                        Caption { width: parent.width - 60; text: "Random order"; anchors.verticalCenter: parent.verticalCenter }
+                        BrutSwitch {
+                            objectName: "desktop-media-random"
+                            look: edit.kit; anchors.verticalCenter: parent.verticalCenter
+                            checked: !!edit.draft.random
+                            onClicked: edit.update("random", !checked)
+                        }
+                    }
+                    Row {
+                        width: parent.width; spacing: 6
+                        Caption { width: 84; text: "Transition"; anchors.verticalCenter: parent.verticalCenter }
+                        Repeater {
+                            model: Model.mediaTransitions
+                            delegate: Tool {
+                                required property var modelData
+                                objectName: "desktop-media-tr-" + modelData.id
+                                label: modelData.name; height: 28
+                                fill: (edit.draft.transition || "fade") === modelData.id ? edit.kit.yellow : edit.kit.face
+                                onClicked: edit.update("transition", modelData.id)
+                            }
+                        }
+                    }
+                }
+
+                // Add / Manage Photos
+                Row {
+                    width: parent.width; spacing: 8
+                    Tool {
+                        objectName: "editor-add-photos"
+                        glyph: "\ue91b"; label: "+ Add photo(s)"; height: 34; fill: edit.kit.green
+                        onClicked: {
+                            edit.pickingFiles = true
+                            photoPicker.open()
+                        }
+                    }
+                    Tool {
+                        visible: (edit.draft.images ?? []).length > 0
+                        label: "Clear photos"; height: 34; fill: edit.kit.coral
+                        onClicked: {
+                            edit.draft = Object.assign({}, edit.draft, { images: [], imagePath: "" })
+                        }
+                    }
+                }
+
+                // Thumbnail list with reorder & delete
+                Flow {
+                    visible: (edit.draft.images ?? []).length > 0
+                    width: parent.width; spacing: 8
+                    Repeater {
+                        model: edit.draft.images ?? []
+                        delegate: Rectangle {
+                            id: thumbCard
+                            required property string modelData
+                            required property int index
+                            width: 88; height: 76; radius: 8
+                            color: edit.kit.inset; border.width: 2; border.color: edit.kit.ink
+                            clip: true
+                            Image {
+                                anchors { top: parent.top; left: parent.left; right: parent.right; bottom: thumbControls.top; margins: 3 }
+                                source: {
+                                    const s = String(thumbCard.modelData).replace(/\\/g, "/")
+                                    return s.startsWith("file:///") ? s : ("file:///" + s)
+                                }
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                            }
+                            Row {
+                                id: thumbControls
+                                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 2 }
+                                height: 20; spacing: 2
+                                AbstractButton {
+                                    width: 26; height: 18; enabled: thumbCard.index > 0
+                                    onClicked: edit.movePhoto(thumbCard.index, -1)
+                                    background: Rectangle { radius: 4; color: parent.hovered ? edit.kit.yellow : edit.kit.paper; border.width: 1; border.color: edit.kit.ink }
+                                    contentItem: Text { text: "←"; font.pixelSize: 10; font.bold: true; color: edit.kit.text; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                }
+                                AbstractButton {
+                                    width: 26; height: 18; enabled: thumbCard.index < (edit.draft.images ?? []).length - 1
+                                    onClicked: edit.movePhoto(thumbCard.index, 1)
+                                    background: Rectangle { radius: 4; color: parent.hovered ? edit.kit.yellow : edit.kit.paper; border.width: 1; border.color: edit.kit.ink }
+                                    contentItem: Text { text: "→"; font.pixelSize: 10; font.bold: true; color: edit.kit.text; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                }
+                                AbstractButton {
+                                    width: 26; height: 18
+                                    onClicked: edit.removePhoto(thumbCard.index)
+                                    background: Rectangle { radius: 4; color: edit.kit.coral; border.width: 1; border.color: edit.kit.ink }
+                                    contentItem: Text { text: "×"; font.pixelSize: 11; font.bold: true; color: edit.kit.onFill; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Caption { text: edit.draft.kind === "Collage" ? "Book title / caption" : "Photo caption (optional)" }
+                BrutField {
+                    objectName: "desktop-media-caption"
+                    look: edit.kit; width: parent.width
+                    maximumLength: 64
+                    placeholderText: edit.draft.kind === "Collage" ? "e.g. Summer Trip, Favorites" : "Optional label below photo"
+                    text: edit.draft.caption ?? ""
+                    onTextEdited: edit.update("caption", text)
+                }
+            }
+            Column {
+                visible: edit.draft.kind === "Weather"
+                width: parent.width; spacing: 8
+                Caption { text: "Temperature units" }
+                Row {
+                    spacing: 10
+                    Repeater {
+                        model: [{ id: "metric", label: "Metric (°C)" }, { id: "imperial", label: "Imperial (°F)" }]
+                        delegate: Tool {
+                            required property var modelData
+                            width: 177
+                            label: modelData.label
+                            fill: (edit.draft.units ?? "metric") === modelData.id ? edit.kit.accent : edit.kit.face
+                            onClicked: edit.update("units", modelData.id)
+                        }
+                    }
+                }
+                Caption {
+                    text: "City" + (editorWeather.hasLocation && editorWeather.location.name ? " · " + editorWeather.location.name : "")
+                }
+                BrutField {
+                    id: weatherCityField
+                    objectName: "desktop-weather-city"
+                    look: edit.kit; width: parent.width
+                    placeholderText: "Search city (shared across Weather widgets)…"
+                    Accessible.name: "Weather city"
+                    onTextChanged: editorWeather.search(text)
+                }
+                Text {
+                    visible: text !== ""
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    text: editorWeather.searching ? "Searching…" : editorWeather.searchError
+                    font: edit.kit.smallFont
+                    color: edit.kit.secondary
+                }
+                Repeater {
+                    model: editorWeather.searchResults.slice(0, 3)
+                    delegate: Tool {
+                        required property var modelData
+                        width: parent.width - 3
+                        label: modelData.country ? modelData.name + ", " + modelData.country : modelData.name
+                        onClicked: {
+                            editorWeather.setLocation(modelData)
+                            weatherCityField.text = ""
+                        }
+                    }
+                }
+            }
+            Row {
+                visible: edit.draft.kind === "Clock" || edit.draft.kind === "Date"
+                spacing: 12
+                Repeater {
+                    model: edit.draft.kind === "Date" ? Model.dateFormats : Model.options.BrutClock.format
+                    delegate: Tool {
+                        required property string modelData
+                        label: modelData; width: 113
+                        fill: Model.desktopFormat(edit.draft) === modelData ? edit.kit.accent : edit.kit.face
+                        onClicked: edit.update(edit.draft.kind === "Date" ? "dateFormat" : "format", modelData)
+                    }
+                }
+            }
+            Column {
+                visible: edit.draft.kind === "Clock" || edit.draft.kind === "Date"
+                width: parent.width; spacing: 6
+                Caption { text: edit.draft.kind === "Clock" ? "Time format" : "Date format" }
+                BrutField {
+                    objectName: "desktop-format"
+                    look: edit.kit; width: parent.width
+                    Accessible.name: "Custom format"
+                    maximumLength: 96
+                    text: edit.draft.kind === "Date" ? edit.draft.dateFormat ?? Model.dateFormats[0] : edit.draft.format ?? "HH:mm"
+                    onTextEdited: edit.update(edit.draft.kind === "Date" ? "dateFormat" : "format", text)
+                }
+                Caption { text: "Use HH:mm:ss, h:mm AP or ddd, d MMM yyyy"; color: edit.kit.secondary }
+            }
+            Caption {
+                visible: edit.draft.kind !== "Gallery" && edit.draft.kind !== "Collage"
+                text: edit.draft.kind === "Weather" ? "Custom header (optional)" : "Header format"
+            }
+            BrutField {
+                visible: edit.draft.kind !== "Gallery" && edit.draft.kind !== "Collage"
+                objectName: "desktop-caption"
+                look: edit.kit; width: parent.width
+                Accessible.name: "Header format"
+                maximumLength: 96
+                placeholderText: edit.draft.kind === "Weather" ? "Leave empty to show city name" : "Leave empty to hide the header"
+                text: Model.desktopCaption(edit.draft)
+                onTextEdited: edit.update("captionFormat", text)
+            }
+            PaintRow { label: "Background"; key: "fill"; fallback: "paper" }
+            PaintRow { label: "Text"; key: "foreground"; fallback: "onFill" }
+            Row {
+                spacing: 12
+                Caption { text: "Size"; width: 74; anchors.verticalCenter: parent.verticalCenter }
+                BrutSlider {
+                    look: edit.kit; width: 220; from: 75; to: 150; stepSize: 1
+                    value: edit.draft.size; Accessible.name: "Size"
+                    onMoved: edit.update("size", Math.round(value))
+                }
+                Caption { text: edit.draft.size + "%"; anchors.verticalCenter: parent.verticalCenter }
+            }
+            Rectangle {
+                width: parent.width
+                height: lockCol.implicitHeight + 20
+                radius: 10
+                color: edit.kit.inset
+                border.width: 2
+                border.color: edit.kit.ink
+                Column {
+                    id: lockCol
+                    x: 12; y: 10; width: parent.width - 24; spacing: 8
+                    Row {
+                        width: parent.width; spacing: 10
+                        Column {
+                            width: parent.width - 56; spacing: 2
+                            Caption { text: "Click-through (not clickable)" }
+                            Text {
+                                width: parent.width
+                                text: "Passes clicks to the desktop. Unlock later in Shell Settings → Desktop widgets."
+                                font: edit.kit.smallFont
+                                color: edit.kit.secondary
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                        BrutSwitch {
+                            objectName: "desktop-click-through"
+                            look: edit.kit
+                            anchors.verticalCenter: parent.verticalCenter
+                            activeFocusOnTab: true
+                            Accessible.name: "Click-through"
+                            checked: !!edit.draft.clickThrough
+                            Keys.onSpacePressed: clicked()
+                            onClicked: edit.update("clickThrough", !checked)
+                        }
+                    }
+                    Row {
+                        width: parent.width; spacing: 10
+                        Caption {
+                            width: parent.width - 56
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Desktop snap grid (" + Shell.gridSize + " px)"
+                        }
+                        BrutSwitch {
+                            objectName: "desktop-grid-quick"
+                            look: edit.kit
+                            anchors.verticalCenter: parent.verticalCenter
+                            activeFocusOnTab: true
+                            Accessible.name: "Desktop snap grid"
+                            checked: Shell.gridEnabled
+                            Keys.onSpacePressed: clicked()
+                            onClicked: {
+                                edit.problem = Shell.saveGrid(!Shell.gridEnabled, Shell.gridSize)
+                                if (!edit.problem) edit.baseline = Shell.source
+                            }
+                        }
+                    }
+                }
+            }
+            Flow {
+                width: parent.width; spacing: 9
+                Repeater {
+                    model: ["primary", "**"].concat(Qt.application.screens.map(s => s.name).filter(Boolean))
+                    delegate: Tool {
+                        required property string modelData
+                        width: Math.min(172, implicitWidth)
+                        label: modelData === "**" ? "All displays" : modelData === "primary" ? "Primary" : modelData
+                        fill: edit.draft.screen === modelData ? edit.kit.accent : edit.kit.face
+                        onClicked: edit.update("screen", modelData)
+                    }
+                }
+            }
+            Caption {
+                visible: !!edit.problem; width: parent.width; wrapMode: Text.Wrap
+                color: edit.theme.colors.critical; text: edit.problem
+            }
+        }
+    }
+    Rectangle {
+        id: footerBar
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        height: 58
+        color: edit.kit.inset
+        Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 2; color: edit.kit.ink }
+        Row {
+            anchors.centerIn: parent
+            spacing: 12
+            Tool {
+                objectName: "remove-widget"
+                visible: !edit.adding
+                label: "Remove"
+                width: 118; height: 34; fill: edit.kit.coral
+                onClicked: edit.commit(true)
+            }
+            Tool { label: "Cancel"; width: 96; height: 34; onClicked: edit.close() }
+            Tool {
+                objectName: "save-widget"
+                label: edit.adding ? "Add" : "Save"; width: 118; height: 34; fill: edit.kit.green
+                onClicked: edit.commit(false)
+            }
+        }
+    }
+    ConfirmDialog {
+        id: confirmModal
+        objectName: "desktop-confirm"
+        look: edit.kit
+    }
+}

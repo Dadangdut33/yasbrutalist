@@ -1,0 +1,1153 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls.Basic
+import Yasb.Themes
+import "../BrutKit"
+import "../BrutSkin"
+import "."
+import "Model.js" as Model
+
+Window {
+    id: win
+    required property Theme theme
+    required property string initialBar
+    readonly property Look kit: Look {
+        theme: win.theme
+        strongFont.family: "Segoe UI"
+        strongFont.pixelSize: 14
+        strongFont.weight: 600
+        titleFont.family: "Segoe UI"
+        titleFont.pixelSize: 18
+        smallFont.family: "Segoe UI"
+        smallFont.pixelSize: 12
+    }
+    // Keep the draft independent of runtime updates from other bars.
+    required property string baseline
+    readonly property var saved: Model.parse(baseline)
+    property var draft: Model.copy(saved ?? Model.defaults())
+    property int selected: Math.max(0, draft.bars.findIndex(b => b.id === initialBar))
+    property int page: initialBar === "dock" ? 3 : 0
+    property string openWidget: ""
+    readonly property var bar: draft.bars[selected] ?? draft.bars[0]
+    readonly property var leader: Model.frameLeader(draft, bar) ?? bar
+    readonly property var frameSettings: leader.joinFrame === false ? bar : leader
+    function selectBar(index) {
+        selected = index
+        openWidget = ""
+        scroll.contentY = 0
+    }
+    function moveSelected(delta) {
+        const index = Model.moveBar(draft, selected, delta)
+        refresh()
+        selectBar(index)
+    }
+    function barLabel(b, i) {
+        return (i + 1) + "   " + Model.title(b) + "  ·  " + friendly(b.edge)
+    }
+    readonly property var monitors: ["**", "primary"].concat(Qt.application.screens.map(s => s.name).filter(Boolean))
+    readonly property bool vertical: ["left", "right"].includes(bar.edge)
+    readonly property var pages: ["Bars", "Bar widgets", "Desktop widgets", "Dock", "Appearance", "Updates", "Control center", "Wallpapers", "Hotzones", "Hotkeys", "Clipboard", "OSD & Toasts", "Diagnostics", "About", "Bar menu"]
+    readonly property var details: ["Position, style & frame", "Modules, order & colors", "Monitors, clocks & galleries",
+        "Taskbar, launcher & Windhawk", "Themes, backdrop & motion", "Version, CLI & releases", "Quick settings & tiles", "Folders, effects & timers", "Edge, corner & free zones", "Global shortcuts", "Limits, blur & Clip+", "Custom OSD & notifications", "Health, tools & paths", "Version, credits & support", "Right-click actions & custom items"]
+    readonly property var icons: ["\ue7f4","\ueca5","\ue8a9","\ue8a1","\ue790","\ue895","\ue9e9","\ue91b","\ue740","\ue765","\ue77f","\uea8f","\ue9d9","\ue946","\ue700"]
+    readonly property var accents: [kit.yellow,kit.pink,kit.green,kit.accent,kit.purple,kit.coral,kit.accent,kit.teal,kit.orange,kit.sky,kit.teal,kit.coral,kit.sky,kit.pink,kit.orange]
+    property bool grouping: false
+    property string primaryWidget: "Media"
+    property string secondaryWidget: "Visualizer"
+    property bool forceClose: false
+    readonly property bool hasChanges: !!saved && Model.normalize(Model.render(draft)) !== Model.normalize(Model.render(saved))
+    function launchDesktop(index, kind) {
+        const name = draft.desktop[index]?.screen
+        const screen = Qt.application.screens.find(s => s.name === name) ?? Qt.application.screens[0]
+        Shell.editWidget(index, screen, kind)
+    }
+    property string message: ""
+    property string savedNotice: ""
+    readonly property string fileError: !baseline ? "Cannot read config.yaml. Check the file and folder permissions."
+        : !saved ? "Settings cannot read this layout. Check the header and bars in config.yaml or restore config.yaml.bak." : ""
+
+    Timer {
+        id: savedNoticeTimer
+        interval: 4000
+        onTriggered: win.savedNotice = ""
+    }
+
+    function askConfirm(title, body, confirmLabel, callback) {
+        confirmModal.ask(title, body, confirmLabel, callback)
+    }
+
+    function toggleMaximized() {
+        if (visibility === Window.Maximized) showNormal()
+        else showMaximized()
+    }
+
+    function requestClose() {
+        if (confirmModal.active) {
+            confirmModal.dismiss()
+            return
+        }
+        if (hasChanges) {
+            askConfirm(
+                "Discard unsaved changes?",
+                "You have unsaved changes in Shell Settings. Discard them and close?",
+                "Discard & close",
+                () => {
+                    win.forceClose = true
+                    win.close()
+                }
+            )
+            return
+        }
+        forceClose = true
+        close()
+    }
+
+    function requestDiscard() {
+        if (!hasChanges) return
+        askConfirm(
+            "Discard changes?",
+            "Revert all unsaved edits in Shell Settings back to your saved configuration?",
+            "Discard changes",
+            () => {
+                win.draft = Model.copy(win.saved ?? Model.defaults())
+                win.selected = Math.min(win.selected, Math.max(0, win.draft.bars.length - 1))
+                win.message = ""
+            }
+        )
+    }
+
+    function requestApply() {
+        if (!saved || !hasChanges) return
+        askConfirm(
+            "Apply shell changes?",
+            "Save your updated layout to config.yaml (with an automatic backup) and reload YASB?",
+            "Apply changes",
+            () => {
+                win.message = Shell.save(win.draft, win.baseline)
+                if (!win.message) {
+                    win.baseline = Shell.source
+                    win.draft = Model.copy(win.saved ?? win.draft)
+                    win.savedNotice = "Saved! Your changes are applied and config.yaml.bak was updated."
+                    savedNoticeTimer.restart()
+                }
+            }
+        )
+    }
+
+    title: "Yasbrutalist   /   Shell Settings"
+    flags: Qt.Window | Qt.FramelessWindowHint
+    color: "transparent"
+    width: Math.max(minimumWidth, Math.min(1140, Screen.width - 48))
+    height: Math.min(840, Screen.height - 80)
+    minimumWidth: 960
+    minimumHeight: 590
+    transientParent: null
+    Component.onCompleted: Qt.callLater(() => Shell.applyWindowBackdrop(win.title))
+    onClosing: closeEvent => {
+        if (!forceClose && hasChanges) {
+            closeEvent.accepted = false
+            requestClose()
+            return
+        }
+        destroy()
+    }
+    onPageChanged: scroll.contentY = 0
+    Shortcut {
+        sequence: "Escape"
+        enabled: confirmModal.active
+        onActivated: confirmModal.dismiss()
+    }
+
+    function refresh() {
+        draft = Model.copy(draft)
+        message = ""
+        savedNotice = ""
+    }
+    function reloadFile() {
+        Shell.refreshSource()
+        if (!Shell.state) {
+            message = "Cannot load config.yaml. Check the file or restore config.yaml.bak."
+            return
+        }
+        const current = bar.id
+        baseline = Shell.source
+        draft = Model.copy(saved)
+        selected = Math.max(0, draft.bars.findIndex(b => b.id === current))
+        openWidget = ""
+        message = ""
+    }
+    function setValue(obj, key, value) {
+        obj[key] = value
+        refresh()
+    }
+    function pretty(value) {
+        if (value === "**") return "All displays"
+        if (value === "primary") return "Primary"
+        if (typeof value === "boolean") return value ? "On" : "Off"
+        return String(value)
+    }
+
+    function friendly(key) {
+        return key.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./, c => c.toUpperCase())
+    }
+    component Group: Rectangle {
+        id: groupBox
+        default property alias childrenHere: inner.data
+        property string heading: ""
+        width: parent.width
+        implicitHeight: inner.implicitHeight + 36
+        color: win.kit.face
+        border.color: win.kit.ink
+        border.width: 2
+        radius: 14
+        Column {
+            id: inner
+            x: 20; y: 16
+            width: parent.width - 40
+            spacing: 14
+            Heading { visible: text !== ""; text: groupBox.heading }
+        }
+    }
+    component ButtonChip: Raised {
+        look: win.kit
+    }
+    component Heading: Text {
+        color: win.kit.text
+        font: win.kit.titleFont
+    }
+    component Hint: Text {
+        color: win.kit.secondary
+        font: win.kit.strongFont
+        wrapMode: Text.WordWrap
+    }
+    component Choice: ComboBox {
+        id: choice
+        required property var value
+        signal picked(var entry)
+        property bool widgetNames: false
+        width: 156
+        height: 36
+        leftPadding: 14
+        rightPadding: 32
+        currentIndex: model.indexOf(value)
+        font: win.kit.strongFont
+        onActivated: index => picked(model[index])
+        background: Rectangle {
+            Behavior on color { ColorAnimation { duration: Motion.ms(100) } }
+            color: choice.hovered ? win.kit.highlight : win.kit.face
+            radius: 7
+            border.width: choice.activeFocus ? 3 : 2
+            border.color: win.kit.ink
+        }
+        contentItem: Text {
+            horizontalAlignment: Text.AlignHCenter
+            text: choice.widgetNames ? Model.label(choice.value) : win.pretty(choice.value)
+            color: win.kit.text
+            font: choice.font
+            elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
+        }
+        indicator: Text {
+            x: choice.width - 24
+            anchors.verticalCenter: parent.verticalCenter
+            text: "▾"
+            color: win.kit.text
+        }
+        delegate: ItemDelegate {
+            required property var modelData
+            width: choice.width - 8
+            height: 32
+            leftPadding: 12; rightPadding: 12
+            contentItem: Text {
+                text: choice.widgetNames ? Model.label(parent.modelData) : win.pretty(parent.modelData)
+                color: win.kit.text
+                font: choice.font
+                elide: Text.ElideRight
+                verticalAlignment: Text.AlignVCenter
+            }
+            background: Rectangle {
+                radius: 5
+                color: parent.hovered || parent.highlighted ? win.kit.highlight : win.kit.face
+            }
+        }
+        popup: Popup {
+            y: choice.height + 4
+            width: choice.width
+            height: Math.min(228, listView.contentHeight + 10)
+            padding: 4
+            contentItem: ListView {
+                id: listView
+                clip: true
+                implicitHeight: contentHeight
+                model: choice.popup.visible ? choice.delegateModel : null
+                currentIndex: choice.highlightedIndex
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: BrutScrollBar { look: win.kit }
+                SmoothWheel { flickable: listView; step: 84 }
+            }
+            background: Rectangle {
+                radius: 8
+                color: win.kit.face
+                border.width: 2
+                border.color: win.kit.ink
+            }
+        }
+    }
+    component Option: Row {
+        id: opt
+        required property var target
+        required property string keyName
+        required property string caption
+        required property var values
+        spacing: 12
+        width: parent.width
+        readonly property bool isSwitch: typeof values[0] === "boolean"
+        height: 36
+        Hint { width: opt.width - (opt.isSwitch ? 62 : 260); text: opt.caption; anchors.verticalCenter: parent.verticalCenter }
+        BrutSwitch {
+            visible: opt.isSwitch
+            objectName: "toggle-" + opt.keyName
+            look: win.kit
+            activeFocusOnTab: true
+            Accessible.name: opt.caption
+            anchors.verticalCenter: parent.verticalCenter
+            checked: opt.isSwitch && (opt.target?.[opt.keyName] ?? opt.values[0])
+            Keys.onSpacePressed: clicked()
+            onClicked: win.setValue(opt.target, opt.keyName, !checked)
+        }
+        Choice {
+            visible: !opt.isSwitch
+            width: 248
+            model: opt.values
+            value: opt.target?.[opt.keyName] ?? opt.values[0]
+            onPicked: entry => win.setValue(opt.target, opt.keyName, entry)
+        }
+    }
+    component Measurement: Row {
+        id: measure
+        required property var target
+        required property string keyName
+        required property string caption
+        property int min: 0
+        property int max: 32
+        property int fallback: 0
+        readonly property int current: target[keyName] ?? fallback
+        height: 34
+        width: parent.width
+        spacing: 12
+        Hint { width: 224; text: measure.caption; anchors.verticalCenter: parent.verticalCenter }
+        BrutSlider {
+            width: measure.width - 312
+            objectName: "slider-" + measure.keyName
+            anchors.verticalCenter: parent.verticalCenter
+            look: win.kit
+            activeFocusOnTab: true
+            Accessible.name: measure.caption
+            from: measure.min
+            to: measure.max
+            stepSize: 1
+            value: measure.current
+            onMoved: win.setValue(measure.target, measure.keyName, Math.round(value))
+        }
+        BrutField {
+            id: number
+            objectName: "input-" + measure.keyName
+            width: 64
+            horizontalAlignment: TextInput.AlignHCenter
+            leftPadding: 6; rightPadding: 6
+            look: win.kit
+            Accessible.name: measure.caption
+            text: String(measure.current)
+            validator: IntValidator { bottom: measure.min; top: measure.max }
+            onTextEdited: if (acceptableInput) measure.target[measure.keyName] = Number(text)
+            onEditingFinished: {
+                if (acceptableInput) win.setValue(measure.target, measure.keyName, Number(text))
+                text = Qt.binding(() => String(measure.current))
+            }
+            onActiveFocusChanged: if (!activeFocus && !acceptableInput)
+                text = Qt.binding(() => String(measure.current))
+        }
+    }
+    component Paint: Column {
+        id: paint
+        required property var target
+        required property string keyName
+        required property string caption
+        property string fallback: "paper"
+        property bool allowDefault: false
+        readonly property string rawValue: target[keyName] ?? ""
+        readonly property string chosen: rawValue || (allowDefault ? "" : fallback)
+        spacing: 8
+        width: parent.width
+
+        function applyColor(val) {
+            if (!val && allowDefault) {
+                delete target[keyName]
+                win.refresh()
+                return
+            }
+            win.setValue(target, keyName, val)
+        }
+
+        Row {
+            width: parent.width
+            spacing: 10
+            Hint { width: parent.width - 260; text: paint.caption; anchors.verticalCenter: parent.verticalCenter }
+            Choice {
+                objectName: "choice-" + paint.keyName
+                width: 112
+                model: (paint.allowDefault ? ["Auto"] : []).concat(Model.colors, paint.fallback === "onFill" ? ["onFill"] : [])
+                value: paint.chosen === "" ? "Auto" : (paint.chosen.startsWith("#") ? "Custom" : paint.chosen)
+                onPicked: entry => paint.applyColor(entry === "Auto" || entry === "Default" ? "" : entry)
+            }
+            BrutField {
+                objectName: "hex-" + paint.keyName
+                width: 96
+                look: win.kit
+                placeholderText: paint.allowDefault ? "Auto" : "#RRGGBB"
+                Accessible.name: paint.caption + " hex"
+                text: paint.chosen ? String(Model.resolvedColor(Skin.current, paint.chosen, paint.fallback)) : ""
+                validator: RegularExpressionValidator { regularExpression: /#[0-9a-fA-F]{6}/ }
+                onTextEdited: if (acceptableInput) paint.applyColor(text)
+                onActiveFocusChanged: if (!activeFocus && !acceptableInput)
+                    text = Qt.binding(() => paint.chosen ? String(Model.resolvedColor(Skin.current, paint.chosen, paint.fallback)) : "")
+            }
+            Rectangle {
+                width: 34; height: 34; radius: 7
+                color: Model.resolvedColor(Skin.current, paint.chosen, paint.fallback)
+                border.color: win.kit.ink
+                border.width: 2
+            }
+        }
+        Flow {
+            width: parent.width
+            spacing: 6
+            ButtonChip {
+                objectName: "swatch-" + paint.keyName + "-auto"
+                visible: paint.allowDefault
+                height: 26; width: 64
+                label: "Auto"
+                fill: paint.chosen === "" ? win.kit.yellow : win.kit.paper
+                onClicked: paint.applyColor("")
+            }
+            Repeater {
+                model: Model.colors
+                delegate: AbstractButton {
+                    id: sw
+                    required property string modelData
+                    objectName: "swatch-" + paint.keyName + "-" + modelData
+                    width: 26; height: 26
+                    Accessible.name: paint.caption + " " + modelData
+                    ToolTip.visible: hovered
+                    ToolTip.text: modelData
+                    ToolTip.delay: 250
+                    onClicked: paint.applyColor(modelData)
+                    background: Rectangle {
+                        radius: 6
+                        color: Model.resolvedColor(Skin.current, sw.modelData, paint.fallback)
+                        border.color: win.kit.ink
+                        border.width: paint.chosen === sw.modelData ? 3 : sw.hovered ? 2 : 1
+                    }
+                }
+            }
+        }
+    }
+    component WidgetColors: Column {
+        id: colors
+        required property var owner
+        required property string widget
+        readonly property var custom: owner.paint?.[widget] ?? {}
+        spacing: 10
+        width: parent.width
+        function update(key, value) {
+            if (!owner.paint) owner.paint = {}
+            owner.paint[widget] = Object.assign({}, custom, { [key]: value })
+            win.refresh()
+        }
+        Repeater {
+            model: ["foreground", "background"]
+            delegate: Row {
+                id: tone
+                required property string modelData
+                readonly property string chosen: colors.custom[modelData] ?? ""
+                spacing: 10
+                Hint { text: win.friendly(tone.modelData); width: 96; anchors.verticalCenter: parent.verticalCenter }
+                Choice {
+                    objectName: "paint-" + colors.widget + "-" + tone.modelData
+                    width: 116
+                    model: ["Default"].concat(Model.colors)
+                    value: tone.chosen.startsWith("#") ? "Custom" : tone.chosen || "Default"
+                    onPicked: entry => colors.update(tone.modelData, entry === "Default" ? "" : entry)
+                }
+                BrutField {
+                    width: 98
+                    look: win.kit
+                    placeholderText: "#RRGGBB"
+                    Accessible.name: tone.modelData + " hex"
+                    text: tone.chosen ? String(Model.resolvedColor(Skin.current, tone.chosen, "face")) : ""
+                    validator: RegularExpressionValidator { regularExpression: /#[0-9a-fA-F]{6}/ }
+                    onTextEdited: if (acceptableInput) colors.update(tone.modelData, text)
+                    onEditingFinished: if (!acceptableInput) text = Qt.binding(() => tone.chosen
+                        ? String(Model.resolvedColor(Skin.current, tone.chosen, "face")) : "")
+                }
+                Rectangle {
+                    width: 30; height: 30; radius: 8
+                    color: Model.resolvedColor(Skin.current, tone.chosen, tone.modelData === "foreground" ? "text" : "face")
+                    border.width: 2; border.color: win.kit.ink
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+        }
+    }
+    component Preferences: Column {
+        id: prefs
+        required property string widget
+        required property var owner
+        width: parent.width
+        spacing: 12
+        readonly property var keys: Object.keys(Model.options[prefs.widget] ?? {})
+        readonly property var boolKeys: keys.filter(k => typeof Model.options[prefs.widget][k][0] === "boolean")
+        readonly property var otherKeys: keys.filter(k => typeof Model.options[prefs.widget][k][0] !== "boolean")
+        function change(key, value) {
+            const settings = prefs.owner.settings
+            if (!settings[prefs.widget]) settings[prefs.widget] = {}
+            win.setValue(settings[prefs.widget], key, value)
+        }
+        Repeater {
+            model: prefs.boolKeys
+            delegate: Row {
+                id: boolOpt
+                required property string modelData
+                width: parent.width; height: 34; spacing: 12
+                Hint { width: parent.width - 62; text: Model.optionLabel(boolOpt.modelData); anchors.verticalCenter: parent.verticalCenter }
+                BrutSwitch {
+                    objectName: "setting-" + prefs.widget + "-" + boolOpt.modelData
+                    look: win.kit
+                    anchors.verticalCenter: parent.verticalCenter
+                    activeFocusOnTab: true
+                    Accessible.name: Model.optionLabel(boolOpt.modelData)
+                    checked: prefs.owner.settings[prefs.widget]?.[boolOpt.modelData] ?? Model.options[prefs.widget][boolOpt.modelData][0]
+                    Keys.onSpacePressed: clicked()
+                    onClicked: prefs.change(boolOpt.modelData, !checked)
+                }
+            }
+        }
+        Flow {
+            visible: prefs.otherKeys.length > 0
+            width: parent.width
+            spacing: 14
+            Repeater {
+                model: prefs.otherKeys
+                delegate: Column {
+                    id: setting
+                    required property string modelData
+                    readonly property var vals: Model.options[prefs.widget][setting.modelData]
+                    readonly property var cur: prefs.owner.settings[prefs.widget]?.[setting.modelData] ?? vals[0]
+                    spacing: 6
+                    Hint { text: Model.optionLabel(setting.modelData); font: win.kit.smallFont }
+                    Row {
+                        visible: setting.vals.length <= 4
+                        spacing: 8
+                        Repeater {
+                            model: setting.vals
+                            delegate: ButtonChip {
+                                required property var modelData
+                                height: 32
+                                label: Model.formatOptionValue(setting.modelData, modelData)
+                                fill: setting.cur === modelData ? win.kit.yellow : win.kit.paper
+                                onClicked: prefs.change(setting.modelData, modelData)
+                            }
+                        }
+                    }
+                    Choice {
+                        visible: setting.vals.length > 4
+                        objectName: "setting-" + prefs.widget + "-" + setting.modelData
+                        width: 170
+                        model: setting.vals
+                        value: setting.cur
+                        onPicked: entry => prefs.change(setting.modelData, entry)
+                    }
+                }
+            }
+        }
+    }
+
+    // Frameless neo-brutalist outer shell with custom window decoration & resize handles
+    Rectangle {
+        id: windowFrame
+        anchors.fill: parent
+        readonly property bool isMax: win.visibility === Window.Maximized
+        radius: isMax ? 0 : 14
+        color: Qt.alpha(win.kit.paper, Skin.settingsOpacity)
+        border.width: isMax ? 0 : 3
+        border.color: win.kit.ink
+        clip: true
+
+        // Custom neo-brutalist titlebar
+        Rectangle {
+            id: titleBar
+            objectName: "custom-titlebar"
+            anchors { top: parent.top; left: parent.left; right: parent.right }
+            height: 46
+            color: Qt.alpha(win.kit.inset, Math.min(1, Skin.settingsOpacity + 0.06))
+
+            // Drag & double-click maximize region
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton
+                onPressed: win.startSystemMove()
+                onDoubleClicked: win.toggleMaximized()
+            }
+
+            Row {
+                x: 16; anchors.verticalCenter: parent.verticalCenter
+                spacing: 10
+                Rectangle {
+                    width: 26; height: 26; radius: 7
+                    color: win.kit.slab; border.width: 2; border.color: win.kit.ink
+                    Text { anchors.centerIn: parent; text: "Y"; font.pixelSize: 16; font.weight: Font.Black; color: win.kit.onFill }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "YASBRUTALIST"
+                    font.family: "Segoe UI"; font.pixelSize: 13; font.weight: Font.Black; font.letterSpacing: 1
+                    color: win.kit.text
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "/"
+                    font: win.kit.strongFont; color: win.kit.secondary
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: win.pages[win.page]
+                    font: win.kit.strongFont; color: win.kit.secondary
+                }
+                Rectangle {
+                    objectName: "unsaved-pill"
+                    visible: win.hasChanges
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: unsavedText.implicitWidth + 14; height: 22; radius: 6
+                    color: win.kit.yellow; border.width: 2; border.color: win.kit.ink
+                    Text {
+                        id: unsavedText
+                        anchors.centerIn: parent
+                        text: "Unsaved changes"
+                        font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black
+                        color: win.kit.onFill
+                    }
+                }
+            }
+
+            Row {
+                anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                spacing: 8
+
+                ButtonChip {
+                    objectName: "win-minimize"
+                    width: 32; height: 28
+                    glyph: "\ue921"
+                    Accessible.name: "Minimize"
+                    onClicked: win.showMinimized()
+                }
+                ButtonChip {
+                    objectName: "win-maximize"
+                    width: 32; height: 28
+                    glyph: win.visibility === Window.Maximized ? "\ue923" : "\ue922"
+                    Accessible.name: win.visibility === Window.Maximized ? "Restore" : "Maximize"
+                    onClicked: win.toggleMaximized()
+                }
+                ButtonChip {
+                    objectName: "win-close"
+                    width: 32; height: 28
+                    glyph: "\ue8bb"
+                    fill: win.kit.coral
+                    Accessible.name: "Close Shell Settings"
+                    onClicked: win.requestClose()
+                }
+            }
+
+            Rectangle {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: 2
+                color: win.kit.ink
+            }
+        }
+
+    Rectangle {
+        id: rail
+        width: 256
+        anchors { top: titleBar.bottom; bottom: footer.top; left: parent.left }
+        color: Qt.alpha(win.kit.inset, Math.min(1, Skin.settingsOpacity + 0.04))
+        Rectangle { anchors.right: parent.right; width: 2; height: parent.height; color: win.kit.ink }
+        BrutField {
+            id: search
+            x: 18; y: 16; width: 218
+            look: win.kit
+            placeholderText: "Search settings"
+            selectByMouse: true
+            onAccepted: if (nav.matches.length) win.page = nav.matches[0]
+        }
+        Shortcut { sequence: "Ctrl+F"; onActivated: search.forceActiveFocus() }
+        Flickable {
+            id: nav
+            x: 14; y: 66; width: parent.width - 20; height: parent.height - y - 10
+            contentHeight: links.height + 6
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            ScrollBar.vertical: BrutScrollBar { look: win.kit }
+            SmoothWheel { flickable: nav; step: 92 }
+            readonly property var terms: [
+                "display screen radius frame join priority order hide gap islands thickness rename padding margin spacing border outline line auto color",
+                Object.values(Model.labels).join(" ") + " widget group combine " + " " + Object.values(Model.options).map(o => Object.keys(o).join(" ")).join(" "),
+                "edit position clock date weather note gallery collage book photos grid snap scale auto show click through lock monitor display",
+                "dock taskbar auto hide windows taskbar hide restore preview thumbnail process stats cpu ram gpu launcher everything search size border outline windhawk styler mod json",
+                "theme paper night bauhaus cyber sunset mono gruvbox nord rose pine tokyo night matugen wallpaper colors monitor scheme animation motion speed backdrop blur mica acrylic opacity popup connected",
+                "github pipx uvx cli backup zip manual",
+                "sound bluetooth wifi brightness weather palette chooser",
+                "wallpaper auto change folder monitor interval transition random circle diamond split zoom hyperspeed sweep drops dive transform",
+                "hotzone mouse hover edge corner dashboard volume brightness control center notes tasks clipboard plus launcher",
+                "hotkey shortcut keybind global keyboard clipboard plus dashboard launcher wallpaper chooser record",
+                "clipboard history max items retention days size blur backdrop acrylic mica opacity cover bars click outside close emoji chooser",
+                "osd on screen display notification toast popup volume brightness media dnd sound timeout position monitor preview test fullscreen games",
+                "diagnostics health doctor dependencies install missing matugen uvx pipx python git fonts storage paths config log crash hotkeys monitors",
+                "about support me donate funding kofi ko-fi paypal sponsor author credits attribution github version",
+                "bar menu right click context menu custom entry command url shortcut header divider order"
+            ]
+            readonly property var matches: [0,1,14,2,7,8,9,10,11,3,6,4,12,5,13].filter(i => (win.pages[i]+" "+win.details[i]+" "+terms[i])
+                .toLowerCase().replace(/\s/g,"").includes(search.text.toLowerCase().replace(/\s/g,"")))
+            Column {
+                id: links
+                spacing: 8
+                Hint { text: "No matching settings"; visible: !nav.matches.length }
+                Repeater {
+                    model: nav.matches
+                    delegate: AbstractButton {
+                        id: link
+                        required property int modelData
+                        objectName: "nav-page-" + modelData
+                        readonly property bool current: win.page === modelData
+                        width: 224; height: 62
+                        scale: down ? 0.965 : 1
+                        Behavior on scale { NumberAnimation { duration: Motion.ms(90) } }
+                        Accessible.name: win.pages[modelData]
+                        onClicked: win.page = modelData
+                        background: Rectangle {
+                            color: link.current ? win.kit.ink : "transparent"
+                            x: 3; y: 3; radius: 11
+                        }
+                        contentItem: Rectangle {
+                            radius: 11
+                            Behavior on color { ColorAnimation { duration: Motion.ms(130) } }
+                            color: link.current ? win.accents[link.modelData] : link.hovered ? win.kit.highlight : win.kit.face
+                            border.color: win.kit.ink
+                            border.width: link.current || link.activeFocus ? 2 : 0
+                            Rectangle {
+                                x: 10; anchors.verticalCenter: parent.verticalCenter
+                                width: 34; height: 34; radius: 9
+                                color: link.current ? win.kit.face : win.accents[link.modelData]
+                                border.width: 1; border.color: win.kit.ink
+                                Text {
+                                    anchors.centerIn: parent
+                                    font.family: win.kit.iconFont.family
+                                    font.pixelSize: 17; text: win.icons[link.modelData]
+                                    color: link.current ? win.kit.text : win.kit.onFill
+                                }
+                            }
+                            Column {
+                                x: 54; width: parent.width - 62; anchors.verticalCenter: parent.verticalCenter
+                                Text { width: parent.width; elide: Text.ElideRight; text: win.pages[link.modelData]; font: win.kit.strongFont; color: link.current ? win.kit.onFill : win.kit.text }
+                                Text { width: parent.width; elide: Text.ElideRight; text: win.details[link.modelData]; font: win.kit.smallFont; color: link.current ? win.kit.onFill : win.kit.secondary }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Item {
+        id: heading
+        anchors { left: rail.right; right: parent.right; top: titleBar.bottom; margins: 22 }
+        height: 42
+        Text {
+            text: win.pages[win.page]
+            color: win.kit.text
+            font.pixelSize: 30; font.weight: Font.Black
+        }
+        Row {
+            visible: win.page < 2
+            anchors.right: parent.right
+            spacing: 12
+            Choice {
+                width: 208
+                Accessible.name: "Selected bar"
+                model: win.draft.bars.map((b,i) => win.barLabel(b,i))
+                value: win.barLabel(win.bar, win.selected)
+                onActivated: index => win.selectBar(index)
+            }
+            ButtonChip {
+                objectName: "add-bar"
+                label: "+ Add bar"; height: 36; fill: win.kit.green
+                onClicked: {
+                    Model.addBar(win.draft)
+                    win.refresh()
+                    win.selected = win.draft.bars.length - 1
+                    win.page = 0
+                    scroll.contentY = 0
+                }
+            }
+            ButtonChip {
+                objectName: "remove-bar"
+                enabled: win.draft.bars.length > 1
+                label: "Remove"; height: 36; fill: win.kit.coral
+                onClicked: {
+                    const index = win.selected
+                    const removed = win.draft.bars[index]
+                    win.askConfirm(
+                        "Remove bar?",
+                        "Remove \"" + Model.title(removed) + "\" (" + win.friendly(removed.edge) + ") and its widget configuration?",
+                        "Remove bar",
+                        () => {
+                            win.selected = 0
+                            const first = Model.frameLeader(win.draft, removed)
+                            win.draft.bars.splice(index, 1)
+                            Model.transferFrame(first, Model.frameLeader(win.draft, removed))
+                            win.refresh()
+                        }
+                    )
+                }
+            }
+        }
+    }
+    Flickable {
+        id: scroll
+        objectName: "settings-scroll"
+        anchors { top: heading.bottom; left: rail.right; right: parent.right; bottom: footer.top; margins: 20 }
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        flickDeceleration: 3000
+        maximumFlickVelocity: 4500
+        pixelAligned: true
+        contentWidth: width
+        contentHeight: body.height + 16
+        ScrollBar.vertical: BrutScrollBar { id: mainScrollBar; look: win.kit }
+        SmoothWheel { flickable: scroll; step: 124 }
+        Loader {
+            id: body
+            x: 6
+            width: scroll.width - 24
+            onLoaded: pageIn.restart()
+            NumberAnimation {
+                id: pageIn
+                target: body; property: "opacity"
+                from: 0.35; to: 1; duration: Motion.ms(140)
+                easing.type: Easing.OutCubic
+            }
+            sourceComponent: [bars, widgets, desktop, dock, palettePage, updatesPage, quickPage, wallpapersPage, hotzonesPage, hotkeysPage, clipboardPage, osdNotificationsPage, diagnosticsPage, aboutPage, barMenuPage][win.page]
+        }
+    }
+
+    Component {
+        id: bars
+        BarsPage {
+            win: win
+            kit: win.kit
+        }
+    }
+
+    Component {
+        id: quickPage
+        Column {
+            spacing: 16
+            Group {
+                heading: "Quick settings"
+                Hint { width: parent.width; text: "Drag the grip or use the arrows to reorder. Click a size to cycle through compact, standard and wide tiles." }
+                Flow {
+                    id: tileGrid
+                    width: parent.width
+                    spacing: 12
+                    property int target: -1
+                    function hit(x, y) {
+                        for (let i = 0; i < arrangement.count; i++) {
+                            const t = arrangement.itemAt(i)
+                            if (x >= t.x && x <= t.x + t.width && y >= t.y && y <= t.y + t.height) return i
+                        }
+                        return -1
+                    }
+                    Repeater {
+                        id: arrangement
+                        model: Model.tileOrder(win.draft)
+                        delegate: Rectangle {
+                            id: entry
+                            required property int index
+                            required property string modelData
+                            readonly property int span: Model.tileSpan(win.draft, modelData)
+                            width: Math.floor((tileGrid.width + 12) * span / 4) - 12
+                            height: 96; radius: 10
+                            color: tileGrid.target === index ? win.kit.highlight : win.kit.inset
+                            border.width: 2; border.color: win.kit.ink
+                            Behavior on color { ColorAnimation { duration: Motion.ms(100) } }
+                            function moveTo(target) {
+                                if (target < 0 || index === target) return
+                                const order = Model.tileOrder(win.draft).slice()
+                                order.splice(index, 1)
+                                order.splice(target, 0, modelData)
+                                win.setValue(win.draft, "quickTiles", order)
+                            }
+                            Row {
+                                x: 10; y: 10; spacing: 8
+                                Text {
+                                    text: "⠿"; color: win.kit.text; font.pixelSize: 18
+                                    width: 16; anchors.verticalCenter: parent.verticalCenter
+                                }
+                                Text {
+                                    width: entry.width - 44; text: entry.modelData
+                                    elide: Text.ElideRight; font: win.kit.strongFont; color: win.kit.text
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+                            MouseArea {
+                                x: 0; y: 0; width: parent.width; height: 42
+                                objectName: "grip-" + entry.modelData
+                                cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                preventStealing: true
+                                onPositionChanged: mouse => {
+                                    if (!pressed) return
+                                    const point = mapToItem(tileGrid, mouse.x, mouse.y)
+                                    tileGrid.target = tileGrid.hit(point.x, point.y)
+                                }
+                                onCanceled: tileGrid.target = -1
+                                onReleased: {
+                                    const target = tileGrid.target
+                                    tileGrid.target = -1
+                                    entry.moveTo(target)
+                                }
+                            }
+                            Row {
+                                x: 9; y: 49; spacing: entry.span === 1 && entry.width < 158 ? 4 : 6
+                                ButtonChip {
+                                    objectName: "size-" + entry.modelData
+                                    width: entry.span === 1 ? 28 : 102
+                                    label: entry.span === 1 ? "S" : Model.tileSize(win.draft, entry.modelData)
+                                    Accessible.name: entry.modelData + " size " + Model.tileSize(win.draft, entry.modelData)
+                                    fill: win.kit.accent
+                                    onClicked: {
+                                        const sizes = Model.tileSizes
+                                        const i = sizes.indexOf(Model.tileSize(win.draft, entry.modelData))
+                                        const next = Object.assign({}, win.draft.tileSizes ?? {}, { [entry.modelData]: sizes[(i+1)%3] })
+                                        win.setValue(win.draft, "tileSizes", next)
+                                    }
+                                }
+                                Repeater {
+                                    model: [-1, 1, 0]
+                                    delegate: ButtonChip {
+                                        required property int modelData
+                                        width: entry.span === 1 && entry.width < 158 ? 25 : 30
+                                        label: modelData < 0 ? "←" : modelData > 0 ? "→" : "×"
+                                        Accessible.name: modelData < 0 ? "Move earlier" : modelData > 0 ? "Move later" : "Remove"
+                                        enabled: entry.index + modelData >= 0 && entry.index + modelData < Model.tileOrder(win.draft).length
+                                        onClicked: {
+                                            if (modelData) entry.moveTo(entry.index + modelData)
+                                            else win.askConfirm(
+                                                "Remove quick tile?",
+                                                "Remove \"" + entry.modelData + "\" from the Control Center grid?",
+                                                "Remove tile",
+                                                () => win.setValue(win.draft, "quickTiles", Model.tileOrder(win.draft).filter(t => t !== entry.modelData))
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Flow {
+                    width: parent.width; spacing: 12
+                    Repeater {
+                        model: Model.quickTiles.filter(t => !Model.tileOrder(win.draft).includes(t))
+                        delegate: ButtonChip {
+                            required property string modelData
+                            label: "+ " + modelData
+                            objectName: "quick-add-" + modelData
+                            fill: win.kit.green
+                            onClicked: win.setValue(win.draft, "quickTiles", Model.tileOrder(win.draft).concat(modelData))
+                        }
+                    }
+                }
+            }
+            Group {
+                heading: "Open the panel"
+                Hint { width: parent.width; text: "Right-click a bar gap and choose Control Center, or add Control center to any bar for one-click access." }
+                ButtonChip { label: "Arrange bar widgets"; fill: win.kit.accent; onClicked: win.page = 1 }
+            }
+        }
+    }
+
+    Component {
+        id: widgets
+        WidgetsPage {
+            win: win
+            kit: win.kit
+        }
+    }
+
+    Component {
+        id: desktop
+        DesktopPage {
+            win: win
+            kit: win.kit
+        }
+    }
+
+    Component {
+        id: dock
+        DockPage {
+            win: win
+            kit: win.kit
+        }
+    }
+
+    Component {
+        id: wallpapersPage
+        WallpapersPage {
+            win: win
+            kit: win.kit
+        }
+    }
+
+    Component {
+        id: hotzonesPage
+        HotzonesPage {
+            win: win
+            kit: win.kit
+        }
+    }
+
+    Component {
+        id: hotkeysPage
+        HotkeysPage {
+            win: win
+            kit: win.kit
+        }
+    }
+
+    Component {
+        id: clipboardPage
+        ClipboardPage {
+            win: win
+            kit: win.kit
+        }
+    }
+
+    Component {
+        id: osdNotificationsPage
+        OsdNotificationsPage {
+            win: win
+            kit: win.kit
+        }
+    }
+
+    Component {
+        id: diagnosticsPage
+        DiagnosticsPage {
+            win: win
+            kit: win.kit
+        }
+    }
+
+    Component {
+        id: aboutPage
+        AboutPage {
+            win: win
+            kit: win.kit
+        }
+    }
+
+    Component {
+        id: barMenuPage
+        BarMenuPage {
+            win: win
+            kit: win.kit
+        }
+    }
+
+    Component { id: updatesPage; Updates { width: parent.width; look: win.kit } }
+    Component {
+        id: palettePage
+        AppearancePage {
+            win: win
+            kit: win.kit
+        }
+    }
+
+    Rectangle {
+        id: footer
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        height: 70
+        color: Qt.alpha(win.kit.inset, Math.min(1, Skin.settingsOpacity + 0.06))
+        Rectangle { width: parent.width; height: 2; color: win.kit.ink }
+        Hint {
+            x: 22
+            width: parent.width - actions.width - 60
+            anchors.verticalCenter: parent.verticalCenter
+            text: win.message || win.fileError || win.savedNotice
+                || (win.hasChanges ? "You have unsaved changes. Apply writes a backup and keeps this window open."
+                    : (win.page === 2 ? "Desktop widgets save independently. No pending shell changes." : "All changes saved."))
+            color: win.message || win.fileError ? win.theme.colors.critical
+                : win.savedNotice ? win.theme.colors.success : win.kit.secondary
+        }
+        Row {
+            id: actions
+            anchors { right: parent.right; rightMargin: 24; verticalCenter: parent.verticalCenter }
+            spacing: 14
+            ButtonChip {
+                visible: !!win.fileError || !!win.message
+                label: "Discard & reload"
+                onClicked: win.reloadFile()
+            }
+            ButtonChip {
+                objectName: "cancel-changes"
+                label: "Cancel"
+                height: 38
+                enabled: win.hasChanges
+                opacity: enabled ? 1 : 0.45
+                onClicked: win.requestDiscard()
+            }
+            ButtonChip {
+                label: "Apply changes"
+                objectName: "apply"
+                height: 38
+                fill: win.kit.green
+                enabled: !!win.saved && win.hasChanges
+                opacity: enabled ? 1 : 0.45
+                onClicked: {
+                    forceActiveFocus()
+                    win.requestApply()
+                }
+            }
+        }
+    }
+
+    // Native 8-edge resize handles for the frameless window
+    Item {
+        anchors.fill: parent
+        visible: !windowFrame.isMax
+        z: 40
+        MouseArea { anchors { top: parent.top; left: parent.left; right: parent.right; leftMargin: 8; rightMargin: 8 } height: 4; cursorShape: Qt.SizeVerCursor; onPressed: win.startSystemResize(Qt.TopEdge) }
+        MouseArea { anchors { bottom: parent.bottom; left: parent.left; right: parent.right; leftMargin: 8; rightMargin: 8 } height: 6; cursorShape: Qt.SizeVerCursor; onPressed: win.startSystemResize(Qt.BottomEdge) }
+        MouseArea { anchors { left: parent.left; top: parent.top; bottom: parent.bottom; topMargin: 8; bottomMargin: 8 } width: 6; cursorShape: Qt.SizeHorCursor; onPressed: win.startSystemResize(Qt.LeftEdge) }
+        MouseArea { anchors { right: parent.right; top: parent.top; bottom: parent.bottom; topMargin: 8; bottomMargin: 8 } width: 6; cursorShape: Qt.SizeHorCursor; onPressed: win.startSystemResize(Qt.RightEdge) }
+        MouseArea { anchors { top: parent.top; left: parent.left } width: 10; height: 10; cursorShape: Qt.SizeFDiagCursor; onPressed: win.startSystemResize(Qt.TopEdge | Qt.LeftEdge) }
+        MouseArea { anchors { top: parent.top; right: parent.right } width: 10; height: 10; cursorShape: Qt.SizeBDiagCursor; onPressed: win.startSystemResize(Qt.TopEdge | Qt.RightEdge) }
+        MouseArea { anchors { bottom: parent.bottom; left: parent.left } width: 10; height: 10; cursorShape: Qt.SizeBDiagCursor; onPressed: win.startSystemResize(Qt.BottomEdge | Qt.LeftEdge) }
+        MouseArea { anchors { bottom: parent.bottom; right: parent.right } width: 10; height: 10; cursorShape: Qt.SizeFDiagCursor; onPressed: win.startSystemResize(Qt.BottomEdge | Qt.RightEdge) }
+    }
+
+    ConfirmDialog {
+        id: confirmModal
+        objectName: "settings-confirm"
+        look: win.kit
+    }
+    } // end windowFrame
+}

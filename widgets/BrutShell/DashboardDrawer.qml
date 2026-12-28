@@ -1,0 +1,1315 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import Yasb
+import "../BrutKit"
+import "../BrutSkin"
+import "../Notes"
+import "../Tasks"
+import "../Clipboard"
+import "Model.js" as Model
+
+// Neo-brutalist Top-Section Hover / Hotzone Dashboard drawer:
+// Drops down smoothly from the top edge (or assigned hotzone corner/edge) with 4 live tabs:
+// Overview (Clock, Calendar, Weather, Meters, Now Playing, Quick Launchers),
+// Media (Artwork, Progress, Controls, Volume & Devices),
+// Performance (CPU, RAM, GPU, Storage, Network sparklines),
+// Weather (Current, Hourly Forecast & City Search).
+Window {
+    id: dash
+
+    required property var theme
+    property var display: Qt.application.screens[0]
+    property string edge: "top"
+    property string align: "center"
+    property bool pinned: false
+    property bool opening: false
+    property int currentTab: 0
+    property real reveal: 0
+    property rect triggerRect: Qt.rect(0, 0, 0, 0)
+    property int closeDelay: 280
+    property int outsideCount: 0
+    property date now: new Date()
+    property bool citySearchOpen: false
+    property bool perfCustomizeOpen: false
+    property var netDownHist: []
+    property var netUpHist: []
+
+    readonly property var perfCfg: Model.dashboardPerfSettings(Shell.editor ? Shell.editor.draft : Shell.state)
+    readonly property var allDrives: perfLoader.item?.disk?.drives ?? []
+    readonly property var shownDrives: {
+        const list = allDrives ?? []
+        if (!perfCfg.drives || perfCfg.drives.length === 0) return list
+        return list.filter(d => perfCfg.drives.includes(String(d.letter || "").toUpperCase()))
+    }
+    readonly property var corePerfCards: {
+        const out = []
+        if (perfCfg.cpu) out.push({
+            title: "CPU", value: cpuPct + "%",
+            sub: Math.round((perfLoader.item?.cpu?.data?.freq?.current ?? 0) / 100) / 10 + " GHz · " + (perfLoader.item?.cpu?.data?.cores?.total ?? 0) + " threads",
+            pct: cpuPct, tone: kit.green
+        })
+        if (perfCfg.memory) out.push({
+            title: "Memory", value: memPct + "%",
+            sub: fmtGb(perfLoader.item?.mem?.data?.virtual?.used) + " / " + fmtGb(perfLoader.item?.mem?.data?.virtual?.total),
+            pct: memPct, tone: kit.purple
+        })
+        if (perfCfg.gpu) out.push({
+            title: "GPU", value: gpuPct + "%",
+            sub: (perfLoader.item?.gpu?.data?.name || "Primary GPU") + ((perfLoader.item?.gpu?.data?.temp ?? 0) > 0 ? (" · " + Math.round(perfLoader.item.gpu.data.temp) + "°C") : ""),
+            pct: gpuPct, tone: kit.orange
+        })
+        return out
+    }
+
+    function updatePerfCfg(patch) {
+        const next = Object.assign({}, perfCfg, patch)
+        Shell.saveDashboardPerf(next)
+    }
+
+    function toggleDashDrive(letter) {
+        const ltr = String(letter || "").toUpperCase()
+        if (!ltr) return
+        const allLetters = (allDrives ?? []).map(d => String(d.letter || "").toUpperCase()).filter(Boolean)
+        let cur = (perfCfg.drives && perfCfg.drives.length > 0) ? perfCfg.drives.slice() : allLetters.slice()
+        const idx = cur.indexOf(ltr)
+        if (idx >= 0) {
+            if (cur.length <= 1) return
+            cur.splice(idx, 1)
+        } else {
+            cur.push(ltr)
+        }
+        // If every detected drive is enabled again, store [] (all drives)
+        if (allLetters.length > 0 && allLetters.every(a => cur.includes(a))) cur = []
+        updatePerfCfg({ drives: cur })
+    }
+
+    readonly property bool connected: Skin.popupConnected
+    readonly property Look kit: Look {
+        theme: dash.theme
+        strongFont.family: "Segoe UI"
+        titleFont.family: "Segoe UI"
+        smallFont.family: "Segoe UI"
+        smallFont.pixelSize: 12
+    }
+    readonly property var insets: Model.safeInsets(Shell.state, display?.name ?? "", Qt.application.screens[0]?.name ?? "")
+    readonly property int cardWidth: Math.min(724, Math.max(540, (display?.width ?? 1280) - insets.left - insets.right - 36))
+    readonly property int cardHeight: Math.min(Math.max(360, bodyCol.implicitHeight + 34),
+        Math.max(360, (display?.height ?? 800) - insets.top - insets.bottom - (connected ? 20 : 56)))
+    readonly property int shadowSize: connected ? 0 : kit.shadow
+    readonly property bool hovered: bodyHover.hovered
+    readonly property string cursorScript: decodeURIComponent(Qt.resolvedUrl("cursor_watch.ps1").toString().replace("file:///", ""))
+    readonly property string effectiveEdge: {
+        if (edge === "top-left" || edge === "top-right") return "top"
+        if (edge === "bottom-left" || edge === "bottom-right") return "bottom"
+        return edge || "top"
+    }
+    readonly property string effectiveAlign: {
+        if (edge === "top-left" || edge === "bottom-left") return "start"
+        if (edge === "top-right" || edge === "bottom-right") return "end"
+        return align || "center"
+    }
+
+    readonly property var tabItems: [
+        { id: "overview", icon: "\ue8a9", label: "Overview" },
+        { id: "media", icon: "\ue8d6", label: "Media" },
+        { id: "perf", icon: "\ue9d9", label: "Performance" },
+        { id: "weather", icon: "\ue753", label: "Weather" }
+    ]
+
+    title: "Yasbrutalist · Dashboard"
+    objectName: "top-dashboard-drawer"
+    screen: display ?? Qt.application.screens[0]
+    transientParent: null
+    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
+        | (pinned ? 0 : Qt.WindowDoesNotAcceptFocus)
+    color: "transparent"
+    width: cardWidth + shadowSize + 2
+    height: cardHeight + shadowSize + 2
+    visible: false
+
+    function weatherIcon(condition) {
+        const files = {
+            sunnyDay: "sunny-day", clearNight: "clear-night",
+            cloudyDay: "cloudy-day", cloudyNight: "cloudy-night",
+            foggyDay: "foggy", foggyNight: "foggy",
+            drizzleDay: "drizzle", drizzleNight: "drizzle",
+            rainyDay: "rainy-day", rainyNight: "rainy-night",
+            snowyDay: "snowy", snowyNight: "snowy",
+            thunderstormDay: "thunderstorm", thunderstormNight: "thunderstorm"
+        }
+        return Qt.resolvedUrl("../BrutClock/icons/" + (files[condition] ?? "sunny-day") + ".svg")
+    }
+
+    function fmtTime(sec) {
+        const s = Math.max(0, Math.floor(sec || 0))
+        return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")
+    }
+
+    function fmtRate(bps) {
+        let v = Math.max(0, bps || 0)
+        const units = ["B/s", "KB/s", "MB/s", "GB/s"]
+        let u = 0
+        while (v >= 1024 && u < units.length - 1) { v /= 1024; ++u }
+        return (u > 0 && v < 10 ? v.toFixed(1) : Math.round(v)) + " " + units[u]
+    }
+
+    function fmtGb(bytes) {
+        return ((bytes || 0) / 1073741824).toFixed(1) + " GB"
+    }
+
+    function monthCells(dt) {
+        const y = dt.getFullYear()
+        const m = dt.getMonth()
+        const first = new Date(y, m, 1).getDay()
+        const total = new Date(y, m + 1, 0).getDate()
+        const cells = []
+        for (let i = 0; i < first; ++i) cells.push({ day: 0, today: false })
+        for (let d = 1; d <= total; ++d) cells.push({ day: d, today: d === dt.getDate() })
+        return cells
+    }
+
+    function place() {
+        const scr = display ?? Qt.application.screens[0]
+        if (!scr) return
+        const pad = connected ? 0 : 12
+        const minX = scr.virtualX + insets.left + pad
+        const maxX = Math.max(minX, scr.virtualX + scr.width - width - insets.right - pad)
+        const minY = scr.virtualY + insets.top + pad
+        const maxY = Math.max(minY, scr.virtualY + scr.height - height - insets.bottom - pad)
+        let tx = Math.round((minX + maxX) / 2)
+        let ty = minY
+        if (effectiveEdge === "bottom") {
+            ty = maxY
+            tx = effectiveAlign === "start" ? minX : effectiveAlign === "end" ? maxX : Math.round((minX + maxX) / 2)
+        } else if (effectiveEdge === "left") {
+            tx = minX
+            ty = effectiveAlign === "start" ? minY : effectiveAlign === "end" ? maxY : Math.round((minY + maxY) / 2)
+        } else if (effectiveEdge === "right") {
+            tx = maxX
+            ty = effectiveAlign === "start" ? minY : effectiveAlign === "end" ? maxY : Math.round((minY + maxY) / 2)
+        } else {
+            ty = minY
+            tx = effectiveAlign === "start" ? minX : effectiveAlign === "end" ? maxX : Math.round((minX + maxX) / 2)
+        }
+        x = Math.max(scr.virtualX, Math.min(tx, scr.virtualX + scr.width - width))
+        y = Math.max(scr.virtualY, Math.min(ty, scr.virtualY + scr.height - height))
+    }
+
+    function openDashboard(targetScreen, newEdge, newAlign, shouldPin, trigRect, customCloseDelay) {
+        closeTimer.stop()
+        graceTimer.stop()
+        outsideCount = 0
+        if (targetScreen) display = targetScreen
+        edge = newEdge || "top"
+        align = newAlign || "center"
+        triggerRect = trigRect ?? Qt.rect(0, 0, 0, 0)
+        closeDelay = customCloseDelay ?? 280
+        now = new Date()
+        refreshMediaArt(true)
+        probePlayingSession()
+        if (visible && !shouldPin) {
+            if (!pinned) startCursorWatch()
+            return
+        }
+        if (visible && shouldPin && !pinned) {
+            pinned = true
+            stopCursorWatch()
+            requestActivate()
+            return
+        }
+        pinned = !!shouldPin
+        opening = true
+        place()
+        show()
+        raise()
+        if (pinned) requestActivate()
+        else {
+            startCursorWatch()
+            graceTimer.restart()
+        }
+        revealAnim.restart()
+        openGuard.restart()
+    }
+
+    function pinForInput() {
+        if (!pinned) {
+            pinned = true
+            stopCursorWatch()
+            closeTimer.stop()
+            graceTimer.stop()
+            requestActivate()
+        }
+    }
+
+    function closeDashboard() {
+        closeTimer.stop()
+        graceTimer.stop()
+        stopCursorWatch()
+        hide()
+        reveal = 0
+        pinned = false
+        citySearchOpen = false
+    }
+
+    function maybeRelease() {
+        if (!pinned && visible && !hovered && !Shell.hotzoneHovered)
+            closeTimer.restart()
+    }
+
+    function pointInRect(px, py, r, pad) {
+        if (!r || r.width <= 0 || r.height <= 0) return false
+        return px >= r.x - pad && px <= r.x + r.width + pad
+            && py >= r.y - pad && py <= r.y + r.height + pad
+    }
+
+    function handleCursorPoint(line) {
+        if (!visible || pinned) { stopCursorWatch(); return }
+        const parts = String(line || "").trim().split(/\s+/)
+        if (parts.length < 2) return
+        const px = Number(parts[0])
+        const py = Number(parts[1])
+        if (Number.isNaN(px) || Number.isNaN(py)) return
+        const overDrawer = pointInRect(px, py, Qt.rect(dash.x, dash.y, dash.width, dash.height), 18)
+        const overTrig = pointInRect(px, py, dash.triggerRect, 14)
+        // Also cover the narrow corridor between trigger and drawer so crossing the gap never drops it!
+        let overBridge = false
+        if (dash.triggerRect.width > 0 && dash.triggerRect.height > 0) {
+            const bx1 = Math.min(dash.x, dash.triggerRect.x) - 10
+            const by1 = Math.min(dash.y, dash.triggerRect.y) - 10
+            const bx2 = Math.max(dash.x + dash.width, dash.triggerRect.x + dash.triggerRect.width) + 10
+            const by2 = Math.max(dash.y + dash.height, dash.triggerRect.y + dash.triggerRect.height) + 10
+            // Restrict bridge to whichever axis connects trigger to drawer
+            if (effectiveEdge === "top" || effectiveEdge === "bottom")
+                overBridge = px >= Math.min(dash.x, dash.triggerRect.x) && px <= Math.max(dash.x + dash.width, dash.triggerRect.x + dash.triggerRect.width) && py >= by1 && py <= by2
+            else
+                overBridge = py >= Math.min(dash.y, dash.triggerRect.y) && py <= Math.max(dash.y + dash.height, dash.triggerRect.y + dash.triggerRect.height) && px >= bx1 && px <= bx2
+        }
+        if (overDrawer || overTrig || overBridge) {
+            outsideCount = 0
+            closeTimer.stop()
+        } else {
+            outsideCount += 1
+            if (outsideCount >= 3) {
+                Shell.clearAllHotzoneHovers()
+                closeDashboard()
+            }
+        }
+    }
+
+    function startCursorWatch() {
+        if (cursorWatch.running) return
+        cursorWatch.command = [
+            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", cursorScript
+        ]
+        if (typeof cursorWatch.run === "function") cursorWatch.run()
+        else if (typeof cursorWatch.start === "function") cursorWatch.start()
+    }
+
+    function stopCursorWatch() {
+        if (cursorWatch.running && typeof cursorWatch.kill === "function")
+            cursorWatch.kill()
+    }
+
+    Process {
+        id: cursorWatch
+        format: "lines"
+        timeout: 0
+        onReceived: line => dash.handleCursorPoint(line)
+    }
+
+    onCardHeightChanged: if (visible) place()
+    onCardWidthChanged: if (visible) place()
+    onActiveChanged: {
+        if (!active && pinned && visible && !opening) {
+            Qt.callLater(() => {
+                if (dash.visible && dash.pinned && !dash.active && !dash.opening)
+                    dash.closeDashboard()
+            })
+        }
+    }
+    Component.onDestruction: stopCursorWatch()
+
+    Connections {
+        target: Shell
+        function onHotzoneHoveredChanged() {
+            if (!Shell.hotzoneHovered) dash.maybeRelease()
+            else closeTimer.stop()
+        }
+    }
+
+    Timer { id: openGuard; interval: 220; onTriggered: dash.opening = false }
+    Timer {
+        id: graceTimer
+        interval: 950
+        onTriggered: {
+            if (!dash.pinned && dash.visible && !dash.hovered && !Shell.hotzoneHovered)
+                dash.closeDashboard()
+        }
+    }
+    Timer {
+        id: closeTimer
+        interval: Math.max(100, dash.closeDelay)
+        onTriggered: {
+            if (!dash.pinned && !dash.hovered && !Shell.hotzoneHovered)
+                dash.closeDashboard()
+        }
+    }
+    Timer {
+        interval: 1000
+        repeat: true
+        running: dash.visible
+        onTriggered: {
+            dash.now = new Date()
+            if (perfLoader.item) {
+                const nd = perfLoader.item.net?.data
+                dash.netDownHist = dash.netDownHist.concat([nd?.downloadRate ?? 0]).slice(-36)
+                dash.netUpHist = dash.netUpHist.concat([nd?.uploadRate ?? 0]).slice(-36)
+            }
+        }
+    }
+
+    NumberAnimation {
+        id: revealAnim
+        target: dash; property: "reveal"
+        from: 0; to: 1; duration: Motion.ms(165); easing.type: Easing.OutCubic
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        enabled: dash.visible
+        onActivated: dash.closeDashboard()
+    }
+
+    // Services (monitors only stay active while dashboard is open to keep idle CPU at 0%)
+    AudioOutput { id: audio }
+    NowPlaying {
+        id: player
+        positionInterval: dash.visible ? 1000 : 0
+        onTitleChanged: dash.refreshMediaArt(false)
+        onArtistChanged: dash.refreshMediaArt(false)
+        onAppIdChanged: dash.refreshMediaArt(false)
+    }
+    readonly property bool hasMedia: player.available && !!(player.title || player.artist || player.playing)
+    property bool mediaArtRefreshing: false
+    property string lastMediaArtKey: ""
+    property int mediaProbeRem: 0
+    property int mediaProbeSteps: 0
+    function refreshMediaArt(force) {
+        const key = (player.title || "") + "|" + (player.artist || "") + "|" + (player.appId || "") + "|" + (player.thumbnail || "")
+        if (!force && key === lastMediaArtKey) return
+        lastMediaArtKey = key
+        mediaArtRefreshing = true
+        dashArtTimer.restart()
+    }
+    function probePlayingSession() {
+        if (typeof player.switchSession !== "function") return
+        const count = player.sessionCount ?? 0
+        if (count <= 1 || (player.playing && (player.title || player.artist))) return
+        mediaProbeRem = Math.min(count - 1, 6)
+        mediaProbeSteps = 0
+        dashSessionProbe.restart()
+    }
+    Timer { id: dashArtTimer; interval: 20; repeat: false; onTriggered: dash.mediaArtRefreshing = false }
+    Timer {
+        id: dashSessionProbe
+        interval: 70
+        repeat: false
+        onTriggered: {
+            if (typeof player.switchSession !== "function") return
+            if (player.playing && (player.title || player.artist)) {
+                dash.mediaProbeRem = 0; dash.mediaProbeSteps = 0; return
+            }
+            if (dash.mediaProbeRem > 0) {
+                dash.mediaProbeRem -= 1; dash.mediaProbeSteps += 1
+                player.switchSession(1); dashSessionProbe.restart()
+            } else if (dash.mediaProbeSteps > 0) {
+                const back = -dash.mediaProbeSteps; dash.mediaProbeSteps = 0
+                if (player.title || player.artist) player.switchSession(back)
+            }
+        }
+    }
+    WeatherForecast { id: weather; locationId: "weather"; units: "metric"; hideDecimal: true }
+    Loader {
+        id: perfLoader
+        active: dash.visible
+        sourceComponent: QtObject {
+            property CpuMonitor cpu: CpuMonitor { updateInterval: 2000 }
+            property MemoryMonitor mem: MemoryMonitor { updateInterval: 2000 }
+            property GpuMonitor gpu: GpuMonitor { gpuIndex: 0; updateInterval: 2000 }
+            property DiskMonitor disk: DiskMonitor {}
+            property NetworkTrafficMonitor net: NetworkTrafficMonitor { updateInterval: 1500 }
+        }
+    }
+    readonly property real cpuPct: Math.round(perfLoader.item?.cpu?.data?.percent?.total ?? 0)
+    readonly property real memPct: Math.round(perfLoader.item?.mem?.data?.virtual?.percent ?? 0)
+    readonly property real gpuPct: Math.round(perfLoader.item?.gpu?.data?.utilization ?? 0)
+    readonly property real diskPct: Math.round(perfLoader.item?.disk?.drives?.[0]?.percent ?? 0)
+
+    component StatCard: Rectangle {
+        id: sc
+        property string heading: ""
+        property string accentText: ""
+        property string subText: ""
+        property color tone: dash.kit.face
+        radius: 11
+        color: sc.tone
+        border.width: 2; border.color: dash.kit.ink
+    }
+
+    Item {
+        id: frame
+        width: dash.cardWidth + dash.shadowSize
+        height: dash.cardHeight + dash.shadowSize
+        opacity: dash.reveal
+        transform: Translate {
+            x: dash.effectiveEdge === "left" ? -(1 - dash.reveal) * 18
+                : dash.effectiveEdge === "right" ? (1 - dash.reveal) * 18 : 0
+            y: dash.effectiveEdge === "bottom" ? (1 - dash.reveal) * 18 : -(1 - dash.reveal) * 18
+        }
+
+        HoverHandler {
+            id: bodyHover
+            onHoveredChanged: {
+                if (hovered) { closeTimer.stop(); graceTimer.stop(); dash.outsideCount = 0 }
+                else dash.maybeRelease()
+            }
+        }
+
+        // Offset neo-brutalist slab shadow (floating mode)
+        Rectangle {
+            visible: !dash.connected
+            x: dash.kit.shadow; y: dash.kit.shadow
+            width: dash.cardWidth; height: dash.cardHeight
+            radius: 16
+            color: dash.kit.slab
+            border.width: 2; border.color: dash.kit.ink
+        }
+
+        // Main dashboard container
+        Rectangle {
+            width: dash.cardWidth; height: dash.cardHeight
+            topLeftRadius: dash.connected && (dash.effectiveEdge === "top" || dash.effectiveEdge === "left") ? 0 : 16
+            topRightRadius: dash.connected && (dash.effectiveEdge === "top" || dash.effectiveEdge === "right") ? 0 : 16
+            bottomLeftRadius: dash.connected && (dash.effectiveEdge === "bottom" || dash.effectiveEdge === "left") ? 0 : 16
+            bottomRightRadius: dash.connected && (dash.effectiveEdge === "bottom" || dash.effectiveEdge === "right") ? 0 : 16
+            color: Qt.alpha(dash.kit.paper, Skin.popupOpacity)
+            border.width: 2; border.color: dash.kit.ink
+
+            Column {
+                id: bodyCol
+                x: 16; y: 14
+                width: parent.width - 32
+                spacing: 14
+
+                // ==================== TOP HEADER + TAB BAR ====================
+                Item {
+                    width: parent.width; height: 42
+
+                    // Segmented Tab Strip
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: tabRow.implicitWidth + 8
+                        height: 40; radius: 10
+                        color: dash.kit.inset
+                        border.width: 2; border.color: dash.kit.ink
+                        Row {
+                            id: tabRow
+                            anchors.centerIn: parent
+                            spacing: 4
+                            Repeater {
+                                model: dash.tabItems
+                                delegate: AbstractButton {
+                                    id: tBtn
+                                    required property var modelData
+                                    required property int index
+                                    readonly property bool active: dash.currentTab === index
+                                    objectName: "dash-tab-" + modelData.id
+                                    height: 32
+                                    width: tInner.implicitWidth + 20
+                                    Accessible.name: modelData.label
+                                    onClicked: { dash.pinForInput(); dash.currentTab = index }
+                                    background: Rectangle {
+                                        radius: 7
+                                        color: tBtn.active ? dash.kit.yellow : tBtn.hovered ? dash.kit.highlight : "transparent"
+                                        border.width: tBtn.active ? 2 : 0; border.color: dash.kit.ink
+                                    }
+                                    contentItem: Item {
+                                        anchors.fill: parent
+                                        Row {
+                                            id: tInner
+                                            anchors.centerIn: parent; spacing: 6
+                                            Text {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: tBtn.modelData.icon
+                                                font.family: dash.kit.iconFont.family; font.pixelSize: 13
+                                                color: tBtn.active ? dash.kit.onFill : dash.kit.text
+                                            }
+                                            Text {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: tBtn.modelData.label
+                                                font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
+                                                color: tBtn.active ? dash.kit.onFill : dash.kit.text
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Right action buttons
+                    Row {
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        spacing: 6
+                        Raised {
+                            objectName: "dash-open-clipplus"
+                            look: dash.kit; height: 32
+                            glyph: "\uf0e3"; label: "Clip+"
+                            fill: dash.kit.sky
+                            onClicked: { dash.closeDashboard(); Shell.openClipboardPlus(dash.display?.name ?? "") }
+                        }
+                        Raised {
+                            objectName: "dash-pin"
+                            look: dash.kit; width: 32; height: 32
+                            glyph: "\ue718"
+                            fill: dash.pinned ? dash.kit.yellow : dash.kit.face
+                            Accessible.name: dash.pinned ? "Unpin dashboard" : "Pin dashboard"
+                            onClicked: {
+                                dash.pinned = !dash.pinned
+                                if (dash.pinned) { dash.stopCursorWatch(); dash.requestActivate() }
+                                else dash.startCursorWatch()
+                            }
+                        }
+                        Raised {
+                            objectName: "dash-settings"
+                            look: dash.kit; width: 32; height: 32
+                            glyph: "\ue713"
+                            Accessible.name: "Shell Settings"
+                            onClicked: { dash.closeDashboard(); Shell.openSettingsPage(0) }
+                        }
+                        Raised {
+                            objectName: "dash-close"
+                            look: dash.kit; width: 32; height: 32
+                            glyph: "\ue8bb"
+                            fill: dash.kit.coral
+                            Accessible.name: "Close dashboard"
+                            onClicked: dash.closeDashboard()
+                        }
+                    }
+                }
+
+                // ==================== TAB 0: OVERVIEW ====================
+                Row {
+                    visible: dash.currentTab === 0
+                    objectName: "dash-page-overview"
+                    width: parent.width
+                    spacing: 12
+
+                    // Left Column: Clock + Calendar + Quick Launchers
+                    Column {
+                        width: Math.floor((parent.width - 12) * 0.44)
+                        spacing: 10
+
+                        // Clock & Date hero card
+                        Rectangle {
+                            width: parent.width; height: 96; radius: 12
+                            color: dash.kit.accent
+                            border.width: 2; border.color: dash.kit.ink
+                            Column {
+                                anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
+                                spacing: 2
+                                Text {
+                                    text: Qt.formatTime(dash.now, "HH:mm")
+                                    font.family: "Segoe UI"; font.pixelSize: 38; font.weight: Font.Black
+                                    color: dash.kit.onFill
+                                }
+                                Text {
+                                    text: Qt.formatDate(dash.now, "dddd, d MMMM yyyy")
+                                    font: dash.kit.strongFont
+                                    color: dash.kit.onFill; opacity: 0.9
+                                }
+                            }
+                        }
+
+                        // Compact Month Calendar card
+                        Rectangle {
+                            width: parent.width; height: calCol.implicitHeight + 20; radius: 12
+                            color: dash.kit.face
+                            border.width: 2; border.color: dash.kit.ink
+                            Column {
+                                id: calCol
+                                x: 12; y: 10; width: parent.width - 24; spacing: 6
+                                Row {
+                                    width: parent.width
+                                    Repeater {
+                                        model: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
+                                        delegate: Text {
+                                            required property string modelData
+                                            width: calCol.width / 7
+                                            horizontalAlignment: Text.AlignHCenter
+                                            text: modelData
+                                            font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black
+                                            color: dash.kit.secondary
+                                        }
+                                    }
+                                }
+                                Grid {
+                                    width: parent.width; columns: 7; rowSpacing: 2
+                                    Repeater {
+                                        model: dash.monthCells(dash.now)
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            width: calCol.width / 7; height: 22; radius: 6
+                                            color: modelData.today ? dash.kit.yellow : "transparent"
+                                            border.width: modelData.today ? 2 : 0; border.color: dash.kit.ink
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: modelData.day > 0 ? String(modelData.day) : ""
+                                                font.family: "Segoe UI"; font.pixelSize: 11
+                                                font.weight: modelData.today ? Font.Black : Font.DemiBold
+                                                color: modelData.today ? dash.kit.onFill : dash.kit.text
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Quick launch buttons
+                        Row {
+                            width: parent.width; spacing: 6
+                            Raised {
+                                look: dash.kit; width: (parent.width - 12) / 3; height: 32
+                                glyph: "\ue91b"; label: "Walls"; fill: dash.kit.teal
+                                onClicked: { dash.closeDashboard(); Shell.openWallpaperPicker(dash.display?.name ?? "") }
+                            }
+                            Raised {
+                                look: dash.kit; width: (parent.width - 12) / 3; height: 32
+                                glyph: "\ue70b"; label: "Notes"; fill: dash.kit.yellow
+                                onClicked: { dash.closeDashboard(); Shell.openQuickOverlay("notes", dash.display, "right", "center", true) }
+                            }
+                            Raised {
+                                look: dash.kit; width: (parent.width - 12) / 3; height: 32
+                                glyph: "\ue73a"; label: "Tasks"; fill: dash.kit.green
+                                onClicked: { dash.closeDashboard(); Shell.openQuickOverlay("tasks", dash.display, "right", "center", true) }
+                            }
+                        }
+                    }
+
+                    // Right Column: Weather summary + System Meters + Now Playing
+                    Column {
+                        width: Math.floor((parent.width - 12) * 0.56)
+                        spacing: 10
+
+                        // Weather summary card
+                        Rectangle {
+                            width: parent.width; height: 84; radius: 12
+                            color: dash.kit.sky
+                            border.width: 2; border.color: dash.kit.ink
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { dash.pinForInput(); dash.currentTab = 3 } }
+                            Row {
+                                anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+                                spacing: 12
+                                Image {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 48; height: 48; sourceSize: Qt.size(96, 96)
+                                    source: dash.weatherIcon(weather.condition)
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: weather.ready ? (weather.values.temp ?? "--") : "--"
+                                    font.family: "Segoe UI"; font.pixelSize: 32; font.weight: Font.Black
+                                    color: dash.kit.onFill
+                                }
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter; width: 170; spacing: 2
+                                    Text {
+                                        width: parent.width; elide: Text.ElideRight
+                                        text: weather.hasLocation ? (weather.location.name || "Weather") : "Set location"
+                                        font: dash.kit.strongFont; color: dash.kit.onFill
+                                    }
+                                    Text {
+                                        width: parent.width; elide: Text.ElideRight
+                                        text: weather.ready ? ((weather.values.condition_text ?? "") + " · H " + (weather.values.max_temp ?? "") + " L " + (weather.values.min_temp ?? "")) : "Click for forecast"
+                                        font: dash.kit.smallFont; color: dash.kit.onFill; opacity: 0.9
+                                    }
+                                }
+                            }
+                        }
+
+                        // System Meters card (CPU, RAM, GPU, Disk)
+                        Rectangle {
+                            width: parent.width; height: 112; radius: 12
+                            color: dash.kit.face
+                            border.width: 2; border.color: dash.kit.ink
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { dash.pinForInput(); dash.currentTab = 2 } }
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 14
+                                Repeater {
+                                    model: [
+                                        { label: "CPU", val: dash.cpuPct, col: dash.kit.green },
+                                        { label: "RAM", val: dash.memPct, col: dash.kit.purple },
+                                        { label: "GPU", val: dash.gpuPct, col: dash.kit.orange },
+                                        { label: "DISK", val: dash.diskPct, col: dash.kit.teal }
+                                    ]
+                                    delegate: Column {
+                                        id: ringItem
+                                        required property var modelData
+                                        width: 74; spacing: 6
+                                        Item {
+                                            width: 60; height: 60
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            Canvas {
+                                                id: ringCanvas
+                                                anchors.fill: parent
+                                                property real pct: Math.max(0, Math.min(100, ringItem.modelData.val))
+                                                property color arcCol: ringItem.modelData.col
+                                                property color trackCol: dash.kit.inset
+                                                property color inkCol: dash.kit.ink
+                                                onPctChanged: requestPaint()
+                                                onArcColChanged: requestPaint()
+                                                onTrackColChanged: requestPaint()
+                                                onInkColChanged: requestPaint()
+                                                Component.onCompleted: requestPaint()
+                                                onPaint: {
+                                                    const ctx = getContext("2d")
+                                                    ctx.clearRect(0, 0, width, height)
+                                                    const cx = width / 2, cy = height / 2, r = 23
+                                                    const start = -Math.PI / 2
+                                                    // Outer ink border ring
+                                                    ctx.beginPath()
+                                                    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+                                                    ctx.lineWidth = 10
+                                                    ctx.strokeStyle = inkCol
+                                                    ctx.stroke()
+                                                    // Track ring
+                                                    ctx.beginPath()
+                                                    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+                                                    ctx.lineWidth = 6.5
+                                                    ctx.strokeStyle = trackCol
+                                                    ctx.stroke()
+                                                    // Progress arc
+                                                    if (pct > 0) {
+                                                        ctx.beginPath()
+                                                        ctx.arc(cx, cy, r, start, start + Math.PI * 2 * (pct / 100))
+                                                        ctx.lineWidth = 6.5
+                                                        ctx.lineCap = "round"
+                                                        ctx.strokeStyle = arcCol
+                                                        ctx.stroke()
+                                                    }
+                                                }
+                                            }
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: Math.round(ringItem.modelData.val) + "%"
+                                                font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
+                                                color: dash.kit.text
+                                            }
+                                        }
+                                        Text {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            text: ringItem.modelData.label
+                                            font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Black
+                                            color: dash.kit.secondary
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Now Playing mini-card
+                        Rectangle {
+                            id: dashMiniMedia
+                            readonly property color cardBg: dash.hasMedia ? (Skin.isDark ? dash.kit.face : dash.kit.pink) : dash.kit.inset
+                            readonly property color cardFg: dash.hasMedia ? (Skin.isDark ? dash.kit.text : dash.kit.onFill) : dash.kit.text
+                            readonly property color cardSub: dash.hasMedia ? (Skin.isDark ? dash.kit.secondary : dash.kit.onFill) : dash.kit.secondary
+                            width: parent.width; height: 84; radius: 12
+                            color: cardBg
+                            border.width: 2; border.color: dash.kit.ink
+                            WheelHandler {
+                                onWheel: event => {
+                                    const delta = event.angleDelta.y || event.angleDelta.x
+                                    if (delta !== 0 && typeof player.switchSession === "function")
+                                        player.switchSession(delta > 0 ? -1 : 1)
+                                }
+                            }
+                            Row {
+                                anchors { fill: parent; margins: 12 }
+                                spacing: 10
+                                Rectangle {
+                                    width: 58; height: 58; radius: 8
+                                    color: dash.kit.paper; border.width: 2; border.color: dash.kit.ink; clip: true
+                                    Image {
+                                        anchors.fill: parent
+                                        cache: false
+                                        asynchronous: true
+                                        source: dash.hasMedia && !dash.mediaArtRefreshing ? player.thumbnail : ""
+                                        fillMode: Image.PreserveAspectCrop
+                                        Text {
+                                            visible: parent.status !== Image.Ready; anchors.centerIn: parent
+                                            text: "\ue8d6"; font.family: dash.kit.iconFont.family; font.pixelSize: 22; color: dash.kit.text
+                                        }
+                                    }
+                                }
+                                Column {
+                                    width: parent.width - 196; anchors.verticalCenter: parent.verticalCenter; spacing: 2
+                                    Text {
+                                        width: parent.width; elide: Text.ElideRight
+                                        text: dash.hasMedia ? (player.title || player.appName) : "Nothing playing"
+                                        textFormat: Text.PlainText
+                                        font: dash.kit.strongFont; color: dashMiniMedia.cardFg
+                                    }
+                                    Text {
+                                        width: parent.width; elide: Text.ElideRight
+                                        text: dash.hasMedia ? (player.artist || player.appName) : "Open a media player to control playback here"
+                                        textFormat: Text.PlainText
+                                        font: dash.kit.smallFont; color: dashMiniMedia.cardSub
+                                    }
+                                }
+                                Row {
+                                    visible: dash.hasMedia
+                                    anchors.verticalCenter: parent.verticalCenter; spacing: 6
+                                    Raised { look: dash.kit; width: 34; height: 34; glyph: "\uf8ac"; enabled: player.canPrevious; onClicked: player.previous() }
+                                    Raised { look: dash.kit; width: 38; height: 34; glyph: player.playing ? "\uf8ae" : "\uf5b0"; fill: dash.kit.yellow; enabled: player.canPlayPause; onClicked: player.playPause() }
+                                    Raised { look: dash.kit; width: 34; height: 34; glyph: "\uf8ad"; enabled: player.canNext; onClicked: player.next() }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ==================== TAB 1: MEDIA ====================
+                Column {
+                    visible: dash.currentTab === 1
+                    objectName: "dash-page-media"
+                    width: parent.width
+                    spacing: 12
+
+                    Rectangle {
+                        id: dashBigMedia
+                        readonly property color cardBg: dash.hasMedia ? (Skin.isDark ? dash.kit.face : dash.kit.pink) : dash.kit.inset
+                        readonly property color cardFg: dash.hasMedia ? (Skin.isDark ? dash.kit.text : dash.kit.onFill) : dash.kit.text
+                        readonly property color cardSub: dash.hasMedia ? (Skin.isDark ? dash.kit.secondary : dash.kit.onFill) : dash.kit.secondary
+                        width: parent.width; height: 156; radius: 12
+                        color: cardBg
+                        border.width: 2; border.color: dash.kit.ink
+                        WheelHandler {
+                            onWheel: event => {
+                                const delta = event.angleDelta.y || event.angleDelta.x
+                                if (delta !== 0 && typeof player.switchSession === "function")
+                                    player.switchSession(delta > 0 ? -1 : 1)
+                            }
+                        }
+                        Row {
+                            anchors { fill: parent; margins: 16 }
+                            spacing: 16
+                            Rectangle {
+                                width: 120; height: 120; radius: 10
+                                color: dash.kit.paper; border.width: 2; border.color: dash.kit.ink; clip: true
+                                Image {
+                                    anchors.fill: parent
+                                    cache: false
+                                    asynchronous: true
+                                    source: dash.hasMedia && !dash.mediaArtRefreshing ? player.thumbnail : ""
+                                    fillMode: Image.PreserveAspectCrop
+                                    Text {
+                                        visible: parent.status !== Image.Ready; anchors.centerIn: parent
+                                        text: "\ue8d6"; font.family: dash.kit.iconFont.family; font.pixelSize: 34; color: dash.kit.text
+                                    }
+                                }
+                            }
+                            Column {
+                                width: parent.width - 140; anchors.verticalCenter: parent.verticalCenter; spacing: 7
+                                Text {
+                                    width: parent.width; elide: Text.ElideRight
+                                    text: dash.hasMedia ? (player.title || player.appName) : "No active media session"
+                                    textFormat: Text.PlainText
+                                    font.family: "Segoe UI"; font.pixelSize: 18; font.weight: Font.Black
+                                    color: dashBigMedia.cardFg
+                                }
+                                Text {
+                                    width: parent.width; elide: Text.ElideRight
+                                    text: dash.hasMedia ? ((player.artist || "Unknown artist") + (player.appName ? ("  ·  " + player.appName) : "")) : "Play music or video to see artwork and controls"
+                                    textFormat: Text.PlainText
+                                    font: dash.kit.strongFont
+                                    color: dashBigMedia.cardSub
+                                }
+                                // Progress bar
+                                Column {
+                                    visible: dash.hasMedia && player.duration > 0
+                                    width: parent.width; spacing: 3
+                                    Rectangle {
+                                        width: parent.width; height: 8; radius: 4
+                                        color: dash.kit.paper; border.width: 2; border.color: dash.kit.ink
+                                        Rectangle {
+                                            height: parent.height - 4; y: 2; x: 2; radius: 2
+                                            width: Math.max(0, (parent.width - 4) * Math.min(1, Math.max(0, player.position || 0) / Math.max(1, player.duration || 1)))
+                                            color: dash.kit.yellow
+                                        }
+                                    }
+                                    Item {
+                                        width: parent.width; height: 14
+                                        Text { text: dash.fmtTime(player.position); font: dash.kit.smallFont; color: dashBigMedia.cardSub }
+                                        Text { anchors.right: parent.right; text: dash.fmtTime(player.duration); font: dash.kit.smallFont; color: dashBigMedia.cardSub }
+                                    }
+                                }
+                                Row {
+                                    visible: dash.hasMedia; spacing: 8
+                                    Raised { look: dash.kit; width: 40; height: 34; glyph: "\uf8ac"; enabled: player.canPrevious; onClicked: player.previous() }
+                                    Raised { look: dash.kit; height: 34; glyph: player.playing ? "\uf8ae" : "\uf5b0"; label: player.playing ? "Pause" : "Play"; fill: dash.kit.yellow; enabled: player.canPlayPause; onClicked: player.playPause() }
+                                    Raised { look: dash.kit; width: 40; height: 34; glyph: "\uf8ad"; enabled: player.canNext; onClicked: player.next() }
+                                    Raised {
+                                        visible: (player.sessionCount ?? 0) > 1
+                                        look: dash.kit; height: 34; glyph: "\ue8ab"; label: "Source"
+                                        onClicked: if (typeof player.switchSession === "function") player.switchSession(1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Audio Volume + Quick Output Device Switcher
+                    Rectangle {
+                        width: parent.width; height: volBox.implicitHeight + 24; radius: 12
+                        color: dash.kit.face; border.width: 2; border.color: dash.kit.ink
+                        Column {
+                            id: volBox
+                            x: 14; y: 12; width: parent.width - 28; spacing: 10
+                            Row {
+                                width: parent.width; spacing: 10
+                                Raised { look: dash.kit; width: 38; height: 32; glyph: audio.muted ? "\ue74f" : "\ue767"; onClicked: audio.toggleMute() }
+                                BrutSlider {
+                                    width: parent.width - 104; anchors.verticalCenter: parent.verticalCenter
+                                    look: dash.kit; from: 0; to: 100; stepSize: 1; value: audio.volume
+                                    onMoved: audio.setVolume(Math.round(value))
+                                }
+                                Text {
+                                    width: 46; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight
+                                    text: audio.volume + "%"; font: dash.kit.strongFont; color: dash.kit.text
+                                }
+                            }
+                            Flow {
+                                width: parent.width; spacing: 8
+                                Repeater {
+                                    model: audio.devices.slice(0, 6)
+                                    delegate: Raised {
+                                        required property var modelData
+                                        look: dash.kit; height: 28
+                                        label: (modelData.current ? "✓ " : "") + (modelData.name ?? "")
+                                        fill: modelData.current ? dash.kit.green : dash.kit.paper
+                                        onClicked: audio.setDevice(modelData.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ==================== TAB 2: PERFORMANCE ====================
+                Column {
+                    visible: dash.currentTab === 2
+                    objectName: "dash-page-perf"
+                    width: parent.width
+                    spacing: 12
+
+                    // Customize toggle header
+                    Item {
+                        width: parent.width; height: 28
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "System performance & storage"
+                            font: dash.kit.strongFont; color: dash.kit.secondary
+                        }
+                        Raised {
+                            objectName: "dash-perf-customize"
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            look: dash.kit; height: 28
+                            glyph: dash.perfCustomizeOpen ? "\ue73e" : "\ue70f"
+                            label: dash.perfCustomizeOpen ? "Done" : "Customize"
+                            fill: dash.perfCustomizeOpen ? dash.kit.yellow : dash.kit.face
+                            onClicked: { dash.pinForInput(); dash.perfCustomizeOpen = !dash.perfCustomizeOpen }
+                        }
+                    }
+
+                    // Collapsible inline metric & drive visibility chooser
+                    Rectangle {
+                        objectName: "dash-perf-picker"
+                        visible: dash.perfCustomizeOpen
+                        width: parent.width
+                        height: perfPickCol.implicitHeight + 18
+                        radius: 11
+                        color: dash.kit.inset
+                        border.width: 2; border.color: dash.kit.ink
+
+                        Column {
+                            id: perfPickCol
+                            x: 12; y: 9; width: parent.width - 24; spacing: 8
+
+                            Row {
+                                width: parent.width; spacing: 6
+                                Text { text: "Metrics:"; font: dash.kit.smallFont; color: dash.kit.secondary; anchors.verticalCenter: parent.verticalCenter }
+                                Repeater {
+                                    model: [
+                                        { k: "cpu", label: "CPU" },
+                                        { k: "memory", label: "Memory" },
+                                        { k: "gpu", label: "GPU" },
+                                        { k: "storage", label: "Storage" },
+                                        { k: "network", label: "Network" }
+                                    ]
+                                    delegate: Raised {
+                                        required property var modelData
+                                        objectName: "dash-perf-toggle-" + modelData.k
+                                        look: dash.kit; height: 26
+                                        label: (dash.perfCfg[modelData.k] ? "✓ " : "") + modelData.label
+                                        fill: dash.perfCfg[modelData.k] ? dash.kit.yellow : dash.kit.face
+                                        onClicked: {
+                                            const p = {}
+                                            p[modelData.k] = !dash.perfCfg[modelData.k]
+                                            dash.updatePerfCfg(p)
+                                        }
+                                    }
+                                }
+                            }
+
+                            Flow {
+                                visible: dash.perfCfg.storage && dash.allDrives.length > 0
+                                width: parent.width; spacing: 6
+                                Text { text: "Drives:"; font: dash.kit.smallFont; color: dash.kit.secondary; height: 26; verticalAlignment: Text.AlignVCenter }
+                                Repeater {
+                                    model: dash.allDrives
+                                    delegate: Raised {
+                                        required property var modelData
+                                        readonly property string ltr: String(modelData.letter || "").toUpperCase()
+                                        readonly property bool on: dash.perfCfg.drives.length === 0 || dash.perfCfg.drives.includes(ltr)
+                                        objectName: "dash-drive-toggle-" + ltr
+                                        look: dash.kit; height: 26
+                                        label: (on ? "✓ " : "") + ltr + ":"
+                                        fill: on ? dash.kit.teal : dash.kit.face
+                                        onClicked: dash.toggleDashDrive(ltr)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Core CPU / Memory / GPU cards
+                    Grid {
+                        visible: dash.corePerfCards.length > 0
+                        width: parent.width
+                        columns: dash.corePerfCards.length === 1 ? 1 : (dash.corePerfCards.length === 3 ? 3 : 2)
+                        columnSpacing: 10; rowSpacing: 10
+                        Repeater {
+                            model: dash.corePerfCards
+                            delegate: Rectangle {
+                                required property var modelData
+                                readonly property int cols: dash.corePerfCards.length === 1 ? 1 : (dash.corePerfCards.length === 3 ? 3 : 2)
+                                width: Math.floor((parent.width - 10 * (cols - 1)) / cols); height: 88; radius: 12
+                                color: dash.kit.face; border.width: 2; border.color: dash.kit.ink
+                                Column {
+                                    anchors { fill: parent; margins: 11 }
+                                    spacing: 5
+                                    Item {
+                                        width: parent.width; height: 22
+                                        Text { text: modelData.title; font: dash.kit.strongFont; color: dash.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                                        Text { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: modelData.value; font.family: "Segoe UI"; font.pixelSize: 17; font.weight: Font.Black; color: dash.kit.text }
+                                    }
+                                    Rectangle {
+                                        width: parent.width; height: 11; radius: 5
+                                        color: dash.kit.inset; border.width: 2; border.color: dash.kit.ink
+                                        Rectangle {
+                                            x: 2; y: 2; height: parent.height - 4; radius: 3
+                                            width: Math.max(4, Math.round((parent.width - 4) * Math.min(100, modelData.pct) / 100))
+                                            color: modelData.tone
+                                        }
+                                    }
+                                    Text { width: parent.width; elide: Text.ElideRight; text: modelData.sub; font: dash.kit.smallFont; color: dash.kit.secondary }
+                                }
+                            }
+                        }
+                    }
+
+                    // Multi-drive Storage section (shows ALL selected Windows drives, not just C:!)
+                    Rectangle {
+                        objectName: "dash-storage-card"
+                        visible: dash.perfCfg.storage && dash.shownDrives.length > 0
+                        width: parent.width
+                        height: driveGrid.implicitHeight + 36
+                        radius: 12
+                        color: dash.kit.face
+                        border.width: 2; border.color: dash.kit.ink
+
+                        Column {
+                            x: 12; y: 10; width: parent.width - 24; spacing: 8
+                            Text {
+                                text: "STORAGE  ·  " + dash.shownDrives.length + (dash.shownDrives.length === 1 ? " DRIVE" : " DRIVES")
+                                font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black; font.letterSpacing: 0.6
+                                color: dash.kit.secondary
+                            }
+                            Grid {
+                                id: driveGrid
+                                width: parent.width
+                                columns: dash.shownDrives.length === 1 ? 1 : 2
+                                columnSpacing: 10; rowSpacing: 8
+                                Repeater {
+                                    model: dash.shownDrives
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        readonly property int cols: dash.shownDrives.length === 1 ? 1 : 2
+                                        readonly property real pct: Math.round(modelData.percent ?? 0)
+                                        readonly property string sizeInfo: (modelData.total ?? 0) > 0
+                                            ? (dash.fmtGb(modelData.used) + " / " + dash.fmtGb(modelData.total))
+                                            : (modelData.label || "Local volume")
+                                        width: Math.floor((parent.width - 10 * (cols - 1)) / cols)
+                                        height: 54; radius: 9
+                                        color: dash.kit.inset; border.width: 1.5; border.color: dash.kit.ink
+
+                                        Column {
+                                            anchors { fill: parent; margins: 8 }
+                                            spacing: 5
+                                            Item {
+                                                width: parent.width; height: 18
+                                                Text {
+                                                    text: (modelData.letter ?? "C") + ":  " + parent.parent.parent.sizeInfo
+                                                    width: parent.width - 42; elide: Text.ElideRight
+                                                    font: dash.kit.smallFont; color: dash.kit.text
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                }
+                                                Text {
+                                                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                                    text: parent.parent.parent.pct + "%"
+                                                    font.family: "Cascadia Mono"; font.pixelSize: 12; font.weight: Font.Black
+                                                    color: dash.kit.text
+                                                }
+                                            }
+                                            Rectangle {
+                                                width: parent.width; height: 9; radius: 4
+                                                color: dash.kit.paper; border.width: 1.5; border.color: dash.kit.ink
+                                                Rectangle {
+                                                    x: 1; y: 1; height: parent.height - 2; radius: 2.5
+                                                    width: Math.max(4, Math.round((parent.width - 2) * Math.min(100, parent.parent.parent.pct) / 100))
+                                                    color: parent.parent.parent.pct >= 88 ? dash.kit.coral : dash.kit.teal
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Network Traffic summary strip
+                    Rectangle {
+                        visible: dash.perfCfg.network
+                        width: parent.width; height: 64; radius: 12
+                        color: dash.kit.inset; border.width: 2; border.color: dash.kit.ink
+                        Row {
+                            anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+                            spacing: 22
+                            Column {
+                                Text { text: "DOWNLOAD"; font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black; color: dash.kit.secondary }
+                                Text { text: "↓  " + dash.fmtRate(perfLoader.item?.net?.data?.downloadRate); font: dash.kit.strongFont; color: dash.kit.text }
+                            }
+                            Column {
+                                Text { text: "UPLOAD"; font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black; color: dash.kit.secondary }
+                                Text { text: "↑  " + dash.fmtRate(perfLoader.item?.net?.data?.uploadRate); font: dash.kit.strongFont; color: dash.kit.text }
+                            }
+                            Column {
+                                Text { text: "ADAPTER"; font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black; color: dash.kit.secondary }
+                                Text { width: 170; elide: Text.ElideRight; text: perfLoader.item?.net?.data?.profileName || perfLoader.item?.net?.data?.adapterName || "Network"; font: dash.kit.strongFont; color: dash.kit.text }
+                            }
+                        }
+                        Raised {
+                            anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                            look: dash.kit; height: 32; label: "Task Manager"; fill: dash.kit.yellow
+                            onClicked: Qt.openUrlExternally("taskmgr")
+                        }
+                    }
+                }
+
+                // ==================== TAB 3: WEATHER ====================
+                Column {
+                    visible: dash.currentTab === 3
+                    objectName: "dash-page-weather"
+                    width: parent.width
+                    spacing: 12
+
+                    Rectangle {
+                        width: parent.width; height: wHero.implicitHeight + 24; radius: 12
+                        color: dash.kit.sky; border.width: 2; border.color: dash.kit.ink
+                        Column {
+                            id: wHero
+                            x: 16; y: 12; width: parent.width - 32; spacing: 10
+                            Item {
+                                width: parent.width; height: 64
+                                Row {
+                                    anchors.verticalCenter: parent.verticalCenter; spacing: 14
+                                    Image { width: 58; height: 58; sourceSize: Qt.size(116, 116); source: dash.weatherIcon(weather.condition); anchors.verticalCenter: parent.verticalCenter }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: weather.ready ? (weather.values.temp ?? "--") : "--"
+                                        font.family: "Segoe UI"; font.pixelSize: 40; font.weight: Font.Black; color: dash.kit.onFill
+                                    }
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter; spacing: 2
+                                        Text { text: weather.hasLocation ? (weather.location.name + (weather.location.country ? ", " + weather.location.country : "")) : "Choose a city"; font: dash.kit.titleFont; color: dash.kit.onFill }
+                                        Text {
+                                            text: weather.ready ? ((weather.values.condition_text ?? "") + "  ·  Humidity " + (weather.values.humidity ?? "-") + "  ·  Wind " + (weather.values.wind ?? "-")) : "Search below to configure location"
+                                            font: dash.kit.smallFont; color: dash.kit.onFill; opacity: 0.9
+                                        }
+                                    }
+                                }
+                                Raised {
+                                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                    look: dash.kit; height: 30; label: dash.citySearchOpen ? "Done" : "Change city"
+                                    fill: dash.kit.paper
+                                    onClicked: { dash.pinForInput(); dash.citySearchOpen = !dash.citySearchOpen; if (dash.citySearchOpen) dashCityField.forceActiveFocus() }
+                                }
+                            }
+                            Column {
+                                visible: dash.citySearchOpen; width: parent.width; spacing: 6
+                                BrutField {
+                                    id: dashCityField; width: parent.width; look: dash.kit
+                                    placeholderText: "Search city name…"
+                                    onTextChanged: weather.search(text)
+                                }
+                                Repeater {
+                                    model: weather.searchResults.slice(0, 4)
+                                    delegate: Raised {
+                                        required property var modelData
+                                        look: dash.kit; width: parent.width - 3; height: 28
+                                        label: modelData.country ? modelData.name + ", " + modelData.country : modelData.name
+                                        onClicked: { weather.setLocation(modelData); dash.citySearchOpen = false; dashCityField.text = "" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Row {
+                        width: parent.width; spacing: 8
+                        Repeater {
+                            model: (weather.upcoming ?? []).slice(0, 5)
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: Math.floor((parent.width - 32) / 5); height: 108; radius: 11
+                                color: modelData.now ? dash.kit.yellow : dash.kit.face
+                                border.width: 2; border.color: dash.kit.ink
+                                Column {
+                                    anchors.centerIn: parent; spacing: 6
+                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.timeText ?? ""; font: dash.kit.smallFont; color: modelData.now ? dash.kit.onFill : dash.kit.secondary }
+                                    Image { anchors.horizontalCenter: parent.horizontalCenter; width: 34; height: 34; sourceSize: Qt.size(68, 68); source: dash.weatherIcon(modelData.condition) }
+                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.temperatureText ?? "--"; font: dash.kit.strongFont; color: modelData.now ? dash.kit.onFill : dash.kit.text }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,36 @@
+{
+  "current": "1.0",
+  "releases": [
+    {
+      "version": "1.0",
+      "tag": "Development",
+      "date": "2026-12-30",
+      "title": "Bar Right-Click Menu Customizer, Windhawk Win11 Taskbar Styler, Weather Temp Curve & Collapsible Forecast, Multi-Drive Perf, Clipboard+ Tab Flow & Toast Fixes",
+      "highlights": [
+        {
+          "category": "Bar Right-Click Menu & Windhawk Windows 11 Taskbar Styler",
+          "items": [
+            "Added a dedicated Bar menu settings page with a live neo-brutalist menu preview, width/max-height sliders, header and icon toggles, visibility switches, ordering, custom label/icon overrides, section headers, dividers, 1-click starter templates, and custom command/app, URL/ms-settings, and shell action entries.",
+            "Added a Taskbar & Dock Mode selector and Windhawk Windows 11 Taskbar Styler studio in Dock settings so users can keep the native Windows 11 taskbar styled to match Yasbrutalist (Floating Dock, Pill Dock, Full Strip, or Acrylic Glass presets with live preview, active-theme/Paper/Night colors, hard slab shadow, tray/extras toggles, install steps, and 1-click copyable Mod Settings JSON)."
+          ]
+        },
+        {
+          "category": "Weather, Dashboard, System Monitor & Clock Polish",
+          "items": [
+            "Upgraded Weather with a draggable/scrubbable hourly temperature curve graph on the Today tab and collapsible per-day forecast accordions on the Detailed Forecast tab.",
+            "Added metric selection (CPU, Memory, GPU, Storage, Network) and multi-drive selection in both Dashboard Performance and System Monitor (showing all selected drives instead of only C:), and removed the monitor tag from the Dashboard Overview header.",
+            "Fixed Clock popup gap blur artifact, removed the seconds badge and unused World Clocks strip, and fixed dark/Matugen Bar Widgets chip contrast in Shell Settings."
+          ]
+        },
+        {
+          "category": "OSD, Notification Toasts, Clipboard+ & Hotzones",
+          "items": [
+            "Replaced OSD and notification sound clips with clean freedesktop/plasma audio assets, added crossed-out off icons for Caps/Num/Scroll Lock and Insert OSDs, fixed toast DWM backdrop blur/acrylic/mica queuing and notification audio playback, and added an Open app button to notification toasts.",
+            "Excluded pinned items from Clipboard+ bottom history (with compact history-style sidebar pinned cards) and added configurable Keyboard Tab Navigation Flow across Clipboard+ zones.",
+            "Added a combined Volume + Brightness hotzone/hotkey drawer, live X-to-Y click-drag free hotzone drawing with auto-orientation, and 1% minimum bounds for free hotzone positioning and sizing."
+          ]
+        }
+      ]
+    }
+  ]
+}

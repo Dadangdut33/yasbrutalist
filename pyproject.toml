@@ -1,0 +1,51 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "yasbrutalist"
+version = "1.0"
+description = "Modular neo-brutalist Windows shell installer, updater and backup manager for YASB 3"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/Dadangdut33/yasbrutalist"
+Repository = "https://github.com/Dadangdut33/yasbrutalist"
+Releases = "https://github.com/Dadangdut33/yasbrutalist/releases"
+
+[project.scripts]
+yasbrutalist = "yasbrutalist.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["yasbrutalist"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"layouts" = "yasbrutalist/shell/layouts"
+"themes" = "yasbrutalist/shell/themes"
+"widgets" = "yasbrutalist/shell/widgets"
+"config.yaml" = "yasbrutalist/shell/config.yaml"
+"manifest.json" = "yasbrutalist/shell/manifest.json"
+"changelog.json" = "yasbrutalist/shell/changelog.json"
+".github/FUNDING.yml" = "yasbrutalist/shell/.github/FUNDING.yml"
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/yasbrutalist",
+  "/layouts",
+  "/themes",
+  "/widgets",
+  "/config.yaml",
+  "/manifest.json",
+  "/changelog.json",
+  "/.github/FUNDING.yml",
+  "/README.md",
+  "/Update-Shell.ps1",
+  "/pyproject.toml",
+]
+exclude = [
+  "/reference",
+  "/dist",
+  "/tests",
+]
