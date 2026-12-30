@@ -10,6 +10,7 @@
         {
           "category": "Hotkeys, Shortcuts & Button Alignment",
           "items": [
+            "Restored Take Screenshot under This bar in the right-click menu. It captures only the selected bar.",
             "Added Custom App & Command Shortcuts in Settings -> Hotkeys to bind global keybinds to any app, script, URL, or ms-settings: URI.",
             "Added Block Default Windows Shortcuts (Win+W, Win+C, Win+N, Win+A, Win+V, Win+S, Win+G, Win+Tab, Win+K, Alt+Space, plus custom combos) via a low-level WH_KEYBOARD_LL keyboard hook with Start-menu suppression.",
             "Fixed off-center / top-left clipped icons on Qt Quick Controls AbstractButtons across Bar Menu Studio, Appearance, Dock, OSD, Clipboard+, and Control Center."

@@ -2,6 +2,8 @@
 [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName='Sync')]
 param(
     [Parameter(ParameterSetName='Sync')][string]$Destination,
+    [Parameter(ParameterSetName='Sync')][switch]$IncludeConfig,
+    [Parameter(ParameterSetName='Sync')][switch]$Force,
     [Parameter(ParameterSetName='Sync')][switch]$Reload,
     [Parameter(ParameterSetName='Package', Mandatory)][switch]$Package
 )
@@ -64,18 +66,39 @@ if ($installed -and !(Select-String -LiteralPath $config -Pattern '^# Yasbrutali
 $files = foreach ($component in $components) {
     Get-ChildItem -LiteralPath (Join-Path $source $component) -Recurse -File -Force
 }
-if (!$installed) { $files = @($files) + (Get-Item -LiteralPath (Join-Path $source 'config.yaml')) }
+if (!$installed -or $IncludeConfig) { $files = @($files) + (Get-Item -LiteralPath (Join-Path $source 'config.yaml')) }
+function Get-ShellFileHash([string]$Path) {
+    # Windows PowerShell 5.1's Get-FileHash uses ForEach-Object internally,
+    # which skips path resolution under -WhatIf. Only suppress it for this read.
+    $WhatIfPreference = $false
+    $ConfirmPreference = 'None'
+    (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+}
+$newCount = 0
+$modifiedCount = 0
 $changes = @(foreach ($file in $files) {
     $relative = $file.FullName.Substring($source.Length + 1)
     $dest = Join-Path $target $relative
     $exists = Test-Path -LiteralPath $dest -PathType Leaf
-    $hash = (Get-FileHash -LiteralPath $file.FullName).Hash
-    if (!$exists -or (Get-FileHash -LiteralPath $dest).Hash -ne $hash) {
-        [pscustomobject]@{ From=$file.FullName; To=$dest; Relative=$relative; Exists=$exists; Hash=$hash }
+    $hash = Get-ShellFileHash $file.FullName
+    if (!$exists) {
+        $newCount++
+        $status = 'new'
+    } elseif ((Get-ShellFileHash $dest) -ne $hash) {
+        $modifiedCount++
+        $status = 'modified'
+    } else {
+        if (!$Force) { continue }
+        $status = 'forced'
     }
+    [pscustomobject]@{ From=$file.FullName; To=$dest; Relative=$relative; Exists=$exists; Hash=$hash; Status=$status }
 })
-if (!$changes.Count) { Write-Output "Already current (v$version)."; return }
-$changes | ForEach-Object { Write-Output $_.Relative }
+$matched = $files.Count - $newCount - $modifiedCount
+Write-Output "Target: $target"
+Write-Output "SHA-256 check: $($files.Count) files, $matched identical, $modifiedCount modified, $newCount new."
+if ($installed -and !$IncludeConfig) { Write-Output 'Skipped config.yaml to preserve your settings.' }
+if (!$changes.Count) { return }
+foreach ($change in $changes) { Write-Output "  [$($change.Status)] $($change.Relative)" }
 if (!$PSCmdlet.ShouldProcess($target, "Sync $($changes.Count) files for v$version")) { return }
 
 $backup = Join-Path $env:LOCALAPPDATA ("Yasbrutalist\backups\" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
@@ -87,6 +110,11 @@ if ($changes.Exists -contains $true) {
         New-Item -ItemType Directory -Path (Split-Path -Parent $copy) -Force | Out-Null
         Copy-Item -LiteralPath $change.To -Destination $copy
     }
+}
+$metadata = Join-Path $target '.yasbrutalist-install.json'
+if (Test-Path -LiteralPath $metadata -PathType Leaf) {
+    New-Item -ItemType Directory -Path $backup -Force | Out-Null
+    Copy-Item -LiteralPath $metadata -Destination $backup
 }
 $orderedChanges = $changes | Sort-Object @{ Expression = {
     $r = $_.Relative.Replace('\', '/').ToLowerInvariant()
@@ -101,11 +129,11 @@ $orderedChanges = $changes | Sort-Object @{ Expression = {
 foreach ($change in $orderedChanges) {
     New-Item -ItemType Directory -Path (Split-Path -Parent $change.To) -Force | Out-Null
     [IO.File]::Copy($change.From, $change.To, $change.Exists)
-    if ((Get-FileHash -LiteralPath $change.To).Hash -ne $change.Hash) { throw "Copy failed for $($change.Relative)" }
+    if ((Get-ShellFileHash $change.To) -ne $change.Hash) { throw "Copy failed for $($change.Relative)" }
 }
 $srcKind = if (Test-Path -LiteralPath (Join-Path $source '.git')) { 'Local checkout (Update-Shell.ps1)' } else { 'Release ZIP (Update-Shell.ps1)' }
 $installMeta = @{ source = $srcKind; version = $version; installedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') }
-Set-Content -LiteralPath (Join-Path $target '.yasbrutalist-install.json') -Value (ConvertTo-Json -InputObject $installMeta -Compress) -Encoding UTF8
+Set-Content -LiteralPath $metadata -Value (ConvertTo-Json -InputObject $installMeta -Compress) -Encoding UTF8
 Write-Output "Installed v$version at $target"
 if ($Reload -and (Get-Process -Name yasb -ErrorAction SilentlyContinue)) {
     & yasbc reload

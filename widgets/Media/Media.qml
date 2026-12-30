@@ -352,7 +352,8 @@ Item {
                 objectName: "media-bar-thumb"
                 anchors.fill: parent
                 cache: false
-                asynchronous: true
+                // Keep YASB media art on the GUI thread to avoid a Qt image lock / Python GIL deadlock.
+                asynchronous: false
                 source: media.settings.showThumbnail && !media.artRefreshing ? media.coverSource : ""
                 sourceSize: Qt.size(48, 48)
                 fillMode: Image.PreserveAspectCrop
@@ -607,7 +608,8 @@ Item {
 
                                 anchors.fill: parent
                                 cache: false
-                                asynchronous: true
+                                // Keep YASB media art on the GUI thread to avoid a Qt image lock / Python GIL deadlock.
+                                asynchronous: false
                                 source: !media.artRefreshing ? media.coverSource : ""
                                 sourceSize: Qt.size(width * 2, height * 2)
                                 fillMode: Image.PreserveAspectCrop

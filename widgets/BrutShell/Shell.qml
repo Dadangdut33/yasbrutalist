@@ -954,6 +954,9 @@ QtObject {
         case "toggleAutoHide":
             if (barObj?.context) barObj.context.autoHide = !barObj.context.autoHide
             break
+        case "takeScreenshot":
+            if (barObj?.context) barObj.context.screenshot()
+            break
         case "taskManager":
             runCustomCommand("taskmgr")
             break

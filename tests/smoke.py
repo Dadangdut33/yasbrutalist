@@ -152,6 +152,8 @@ QtObject {
     property string screenName: ""
     property string edge: "top"
     property var widgets: ({})
+    property int screenshots: 0
+    function screenshot() { screenshots++ }
 }
 """)
 engine.addImportPath(str(base))
@@ -1810,6 +1812,7 @@ for panel in [bar, bar2]:
                 assert item.implicitHeight() > 82 and item.implicitWidth() < 32
             bar_thumb = item.findChild(QObject, "media-bar-thumb")
             assert bar_thumb is not None and bar_thumb.property("cache") is False, "Media bar thumbnail must disable Qt cache"
+            assert bar_thumb.property("asynchronous") is False, "Python media provider must stay on the UI thread"
             source = item.findChild(QObject, "media-source")
             source.setProperty("playing", False)
             assert item.implicitHeight() > 0
@@ -2258,6 +2261,7 @@ assert find_in(popup, "cc-tab-audio") is None, "Control Center must remain singl
 # Verify Control Center Now Playing card uses non-cached artwork and hides cleanly on empty stale session
 cc_media_thumb = find_in(popup, "cc-media-thumb")
 assert cc_media_thumb is not None and cc_media_thumb.property("cache") is False
+assert cc_media_thumb.property("asynchronous") is False
 cc_media_src = center.findChild(QObject, "cc-media-source")
 assert cc_media_src is not None
 cc_media_card = find_in(popup, "cc-media-card")
@@ -2329,10 +2333,14 @@ assert bm_inner is not None
 assert evaluate(bm_inner, "count").toInt() >= 15
 bm_texts = [evaluate(bm_inner, f"itemAt({i}).text").toString() for i in range(evaluate(bm_inner, "count").toInt())]
 assert "Windows Terminal" in bm_texts, bm_texts
+assert bm_texts.count("Take Screenshot") == 1, bm_texts
 if os.environ.get("SHELL_PREVIEWS"):
     bmenu.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "bar-context-menu.png"))
+evaluate(bm_inner, f"itemAt({bm_texts.index('Take Screenshot')}).triggered()")
 bmenu.close()
 QTest.qWait(60)
+assert context.property("screenshots") == 1
+assert context2.property("screenshots") == 0
 
 # Verify fullscreen toast suppression + Open App button activation
 host2.clearAllToasts()

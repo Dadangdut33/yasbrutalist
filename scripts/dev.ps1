@@ -1,0 +1,41 @@
+# Run .\scripts\dev.ps1 status, sync, kill, restart, or deploy from the checkout.
+[CmdletBinding(SupportsShouldProcess)]
+param(
+    [Parameter(Position = 0)]
+    [ValidateSet('status', 'kill', 'restart', 'sync', 'deploy')]
+    [string]$Action = 'status',
+    [switch]$Hard,
+    [switch]$IncludeConfig,
+    [switch]$Force,
+    [string]$Destination
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+if ($Destination -and $Action -notin 'status','sync') {
+    throw 'Use -Destination with status or sync. Deploy always targets the active YASB directory.'
+}
+switch ($Action) {
+    'kill' { & "$PSScriptRoot\kill-bar.ps1" }
+    'restart' { & "$PSScriptRoot\restart-bar.ps1" -Hard:$Hard }
+    'status' {
+        . "$PSScriptRoot\bar-health.ps1"
+        $bars = @(Get-YasbSessionProcess)
+        if (!$bars.Count) { Write-Output 'YASB stopped.' }
+        foreach ($bar in $bars) {
+            $probe = [Yasbrutalist.BarProbe]::new($bar.Id)
+            $health = if (!$probe.Visible) { 'no visible bars' }
+                elseif ($probe.Responding) { 'responding' } else { 'waiting for UI response' }
+            Write-Output "YASB PID $($bar.Id), $($probe.Visible) visible bar windows, $health."
+        }
+        & "$PSScriptRoot\sync-dev.ps1" -Destination $Destination -IncludeConfig:$IncludeConfig -WhatIf
+    }
+    'sync' {
+        & "$PSScriptRoot\sync-dev.ps1" -Destination $Destination -IncludeConfig:$IncludeConfig -Force:$Force
+    }
+    'deploy' {
+        if (!$PSCmdlet.ShouldProcess('Live YASB', 'Sync and restart')) { return }
+        & "$PSScriptRoot\sync-dev.ps1" -IncludeConfig:$IncludeConfig -Force:$Force -Confirm:$false
+        & "$PSScriptRoot\restart-bar.ps1" -Hard:$Hard -Confirm:$false
+    }
+}

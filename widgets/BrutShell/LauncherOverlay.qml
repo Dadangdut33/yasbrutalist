@@ -530,7 +530,7 @@ Window {
                                                 source: resRow.icon
                                                 sourceSize: Qt.size(48, 48)
                                                 fillMode: Image.PreserveAspectFit
-                                                asynchronous: true
+                                                asynchronous: !resRow.icon.startsWith("image://")
                                             }
                                             Text {
                                                 anchors.centerIn: parent

@@ -610,6 +610,8 @@ assert.equal(defMenu.showHeaders, true)
 assert.equal(defMenu.showIcons, true)
 assert.ok(defMenu.items.length >= 15)
 assert.ok(defMenu.items.some(it => it.type === "builtin" && it.action === "launcher"))
+assert.equal(defMenu.items.filter(it => it.enabled && it.action === "takeScreenshot").length, 1)
+assert.equal(m.barMenuActionMeta("takeScreenshot").label, "Take Screenshot")
 const customCmd = m.newBarMenuEntry(defMenu.items, "custom", { label: "Terminal", glyph: "\ue756", kind: "command", command: "wt.exe" })
 assert.equal(customCmd.type, "custom")
 assert.equal(customCmd.kind, "command")
@@ -630,6 +632,7 @@ rich.barMenu = {
 }
 assert.equal(m.validate(rich), "")
 const badMenu = m.copy(rich)
+assert.ok(m.barMenuSettings(m.parse(m.render(rich))).items.some(it => it.action === "takeScreenshot"))
 badMenu.barMenu.width = 120
 assert.ok(m.validate(badMenu).includes("width"))
 const badItem = m.copy(rich)

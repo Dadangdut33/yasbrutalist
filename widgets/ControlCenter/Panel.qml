@@ -862,7 +862,8 @@ BackdropPopup {
                             objectName: "cc-media-thumb"
                             anchors.fill: parent
                             cache: false
-                            asynchronous: true
+                            // Keep YASB media art on the GUI thread to avoid a Qt image lock / Python GIL deadlock.
+                            asynchronous: false
                             source: panel.hasMedia && !panel.mediaArtRefreshing ? player.thumbnail : ""
                             fillMode: Image.PreserveAspectCrop
                             Text {
