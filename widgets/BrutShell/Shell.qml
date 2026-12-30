@@ -158,7 +158,7 @@ QtObject {
                 if (o) try { o.hide() } catch (_) {}
             }
         }
-        for (const w of [editor, desktopEditor, quickDrawer, dashboardDrawer, launcherOverlay, wallpaperPicker, clipboardPlus, onboarding, osdOverlay, toastStack, center]) {
+        for (const w of [editor, desktopEditor, quickDrawer, dashboardDrawer, launcherOverlay, wallpaperPicker, clipboardPlus, adminWindow, onboarding, osdOverlay, toastStack, center]) {
             if (!w) continue
             try {
                 if (typeof w.hideAll === "function") w.hideAll()
@@ -430,6 +430,77 @@ QtObject {
     property string _activeHotkeySig: ""
 
     property int clipboardOwner: 0
+    property string adminKeys: ""
+    readonly property int adminKeyCount: adminKeys ? adminKeys.split(",").filter(Boolean).length : 0
+    property bool ignoreAdminPrompts: false
+    property var dismissedAdminPids: ({})
+    readonly property bool hasAdminPromptOverrides: ignoreAdminPrompts || Object.keys(dismissedAdminPids).length > 0
+    property bool adminPromptOpen: false
+    property Window adminWindow: null
+    function dismissAdminPid(pid) {
+        const id = Number(pid || 0)
+        if (!id) return
+        const next = Object.assign({}, dismissedAdminPids)
+        next[String(id)] = true
+        dismissedAdminPids = next
+    }
+    function resumeAdminPrompts() {
+        ignoreAdminPrompts = false
+        dismissedAdminPids = ({})
+    }
+    function hotkeyLabel(actionId) {
+        const id = String(actionId ?? "")
+        if (id.startsWith("custom:")) {
+            const cid = id.slice("custom:".length)
+            const entry = Model.hotkeySettings(shell.state).custom.find(c => c.id === cid)
+            return entry?.name || "Custom shortcut"
+        }
+        return Model.hotkeyActions.find(a => a.id === id)?.name || "Shell shortcut"
+    }
+    function formatAdminShortcutCode(rawCode) {
+        const code = parseInt(String(rawCode ?? "").trim(), 10)
+        if (!Number.isFinite(code) || code <= 0) return ""
+        const mods = code >> 16
+        const vk = code & 0xFFFF
+        const parts = []
+        if (mods & 8) parts.push("Win")
+        if (mods & 2) parts.push("Ctrl")
+        if (mods & 1) parts.push("Alt")
+        if (mods & 4) parts.push("Shift")
+        const special = {
+            8: "Backspace", 9: "Tab", 13: "Enter", 27: "Esc", 32: "Space",
+            33: "PageUp", 34: "PageDown", 35: "End", 36: "Home",
+            37: "Left", 38: "Up", 39: "Right", 40: "Down", 45: "Insert", 46: "Delete",
+            186: ";", 187: "=", 188: ",", 189: "-", 190: ".", 191: "/",
+            192: "`", 219: "[", 220: "\\", 221: "]", 222: "'"
+        }
+        let key = special[vk] || ""
+        if (!key && ((vk >= 65 && vk <= 90) || (vk >= 48 && vk <= 57))) key = String.fromCharCode(vk)
+        else if (!key && vk >= 0x70 && vk <= 0x87) key = "F" + (vk - 0x70 + 1)
+        if (!key) return ""
+        parts.push(key)
+        return parts.join("+")
+    }
+    function offerShortcutHelper(action, display, adminPid, adminApp) {
+        if (ignoreAdminPrompts || adminPromptOpen || adminWindow || clipboardAdmin || !clipboardOwner
+            || !adminKeys || clipboardHelperBusy || shuttingDown) return
+        const pidNum = Number(adminPid || 0)
+        if (pidNum > 0 && dismissedAdminPids[String(pidNum)]) return
+        const isWindowPrompt = action === "*"
+        const shortcut = isWindowPrompt ? "" : hotkeyFor(action)
+        if (!isWindowPrompt && !shortcut) return
+        const comp = Qt.createComponent(Qt.resolvedUrl("ShortcutAdminWindow.qml"))
+        if (comp.status !== Component.Ready) { console.error(comp.errorString()); return }
+        adminWindow = comp.createObject(null, {
+            theme: activeTheme,
+            display: display ?? Qt.application.screens[0],
+            shortcut: shortcut,
+            actionName: isWindowPrompt ? (String(adminApp || "").trim() || "Administrator app") : hotkeyLabel(action),
+            adminPid: pidNum,
+            adminApp: String(adminApp || "").trim()
+        })
+        if (adminWindow) adminWindow.present()
+    }
     property bool clipboardAdmin: false
     property string clipboardHelperState: "idle"
     readonly property bool clipboardHelperBusy: clipboardHelper.running ||
@@ -438,8 +509,8 @@ QtObject {
         switch (clipboardHelperState) {
         case "cancelled": return "Windows approval was cancelled. The helper is off."
         case "failed": return "Windows could not launch the helper. Check that Windows PowerShell can run win_v_admin.ps1."
-        case "startFailed": return "Windows approved the request, but the Win+V listener did not start."
-        case "unconfirmed": return "The shortcut service did not confirm that the helper is active. Check your Win+V binding and try again."
+        case "startFailed": return "Windows approved the request, but the shortcut listener did not start."
+        case "unconfirmed": return "The shortcut service did not confirm that the helper is active. Check your bindings and try again."
         case "stopFailed": return "The helper is still active. Try stopping it again."
         default: return ""
         }
@@ -482,11 +553,12 @@ QtObject {
     }
 
     function setClipboardHelper(start) {
-        if (!clipboardOwner || clipboardHelperBusy || shuttingDown || start === clipboardAdmin) return
+        if (!clipboardOwner || !adminKeys || clipboardHelperBusy || shuttingDown || start === clipboardAdmin) return
         clipboardHelperState = start ? "requesting" : "stopping"
         clipboardHelper.command = [
             "powershell.exe", "-NoProfile", "-NonInteractive", "-File",
             shell.configDir + "/widgets/BrutShell/win_v_admin.ps1",
+            "-Keys", adminKeys,
             "-OwnerId", String(clipboardOwner), "-Mode", start ? "Start" : "Stop"
         ]
         clipboardHelper.run()
@@ -495,6 +567,7 @@ QtObject {
     function resetClipboardHelper() {
         clipboardCheck.stop()
         clipboardOwner = 0
+        adminKeys = ""
         clipboardAdmin = false
         clipboardHelperState = "idle"
     }
@@ -511,7 +584,11 @@ QtObject {
             if (!text.startsWith("{")) return
             try {
                 const msg = JSON.parse(text)
-                if (msg.ready) shell.clipboardOwner = Number(msg.clipboardOwner || 0)
+                if (msg.ready) {
+                    shell.clipboardOwner = Number(msg.clipboardOwner || 0)
+                    if (!shell.clipboardOwner) shell.adminKeys = ""
+                }
+                if (msg.adminKeys && /^[0-9]{1,7}(,[0-9]{1,7})*$/.test(msg.adminKeys)) shell.adminKeys = msg.adminKeys
                 if (typeof msg.clipboardAdmin === "boolean" && shell.clipboardOwner) {
                     clipboardCheck.stop()
                     shell.clipboardAdmin = msg.clipboardAdmin
@@ -519,20 +596,21 @@ QtObject {
                 }
                 if (msg.ready && !msg.hookActive && (msg.blocked || msg.hooked))
                     console.warn("Windows shortcut interception unavailable", msg.hookError)
-                if (msg.action) {
-                    let targetName = Qt.application.screens[0]?.name ?? ""
+                if (msg.action || msg.needsAdmin) {
+                    let display = Qt.application.screens[0]
                     if (msg.hasPt) {
                         const scrs = Qt.application.screens
                         for (let i = 0; i < scrs.length; ++i) {
                             const s = scrs[i]
                             if (msg.x >= s.virtualX && msg.x < s.virtualX + s.width
                                 && msg.y >= s.virtualY && msg.y < s.virtualY + s.height) {
-                                targetName = s.name
+                                display = s
                                 break
                             }
                         }
                     }
-                    shell.triggerAction(msg.action, targetName)
+                    if (msg.needsAdmin) shell.offerShortcutHelper(msg.needsAdmin, display, msg.adminPid, msg.adminApp)
+                    else shell.triggerAction(msg.action, display?.name ?? "")
                 }
             } catch (_) {}
         }
@@ -547,10 +625,11 @@ QtObject {
     onHotkeySpecChanged: syncHotkeys()
     onBlockedHotkeySpecChanged: syncHotkeys()
     onHotkeyScreenChanged: syncHotkeys()
+    onIgnoreAdminPromptsChanged: syncHotkeys()
 
     function syncHotkeys() {
         if (shuttingDown) return
-        const sig = hotkeySpec + "|" + blockedHotkeySpec + "|" + hotkeyScreen
+        const sig = hotkeySpec + "|" + blockedHotkeySpec + "|" + hotkeyScreen + "|" + (ignoreAdminPrompts ? "1" : "0")
         const hasAny = hotkeySpec !== "" || blockedHotkeySpec !== ""
         if (sig === _activeHotkeySig && (!hasAny || hotkeyDaemon.running)) return
         _activeHotkeySig = sig
@@ -562,10 +641,12 @@ QtObject {
 
     function startHotkeyDaemon() {
         if (shuttingDown || (!hotkeySpec && !blockedHotkeySpec)) return
-        hotkeyDaemon.command = [
+        const args = [
             "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", hotkeyScript, "-Spec", hotkeySpec, "-BlockSpec", blockedHotkeySpec, "-ScreenMode", hotkeyScreen || "cursor"
         ]
+        if (ignoreAdminPrompts) args.push("-IgnoreAdminPrompts")
+        hotkeyDaemon.command = args
         if (typeof hotkeyDaemon.run === "function") hotkeyDaemon.run()
         else if (typeof hotkeyDaemon.start === "function") hotkeyDaemon.start()
     }

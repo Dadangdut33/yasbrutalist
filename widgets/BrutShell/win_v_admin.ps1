@@ -1,7 +1,8 @@
-# Optional, session-only Win+V support for foreground apps running as administrator.
-# Never reads shell configuration, clipboard data, or commands. The only outgoing
-# action is a signal to the normal user's existing Clipboard+ shortcut handler.
+# Optional session helper for configured shortcuts in administrator apps.
+# Only numeric shortcut codes cross the elevation boundary. Each code can
+# signal one existing action in the normal user process.
 param([Parameter(Mandatory)][ValidateRange(1,2147483647)][int]$OwnerId,
+      [ValidatePattern('^[0-9]{1,7}(,[0-9]{1,7})*$')][string]$Keys,
       [ValidateSet('Start','Stop','Listen')][string]$Mode = 'Start')
 $ErrorActionPreference = 'Stop'
 $channel = "Local\Yasbrutalist.WinV.$OwnerId"
@@ -10,6 +11,7 @@ if ($Mode -eq 'Stop') {
     try { $stop.Set() | Out-Null } finally { $stop.Dispose() }
     exit 0
 }
+if (!$Keys) { throw 'Missing shortcut codes.' }
 if ($Mode -eq 'Start') {
     $active = [Threading.EventWaitHandle]::OpenExisting("$channel.Active")
     try {
@@ -18,7 +20,7 @@ if ($Mode -eq 'Start') {
         # Keep the Win32 error code even on localized Windows installations.
         $start = New-Object Diagnostics.ProcessStartInfo
         $start.FileName = $exe
-        $start.Arguments = '-NoProfile -NonInteractive -File "' + $PSCommandPath + '" -OwnerId ' + $OwnerId + ' -Mode Listen'
+        $start.Arguments = '-NoProfile -NonInteractive -File "' + $PSCommandPath + '" -OwnerId ' + $OwnerId + ' -Mode Listen -Keys ' + $Keys
         $start.UseShellExecute = $true
         $start.Verb = 'runas'
         $start.WindowStyle = 'Hidden'
@@ -37,21 +39,23 @@ if ($Mode -eq 'Start') {
             if ($active.WaitOne(100)) { exit 0 }
             if ($helper.HasExited) { break }
         }
-        throw 'Win+V helper could not start.'
+        throw 'Shortcut helper could not start.'
     } finally { $active.Dispose() }
 }
 
 Add-Type -TypeDefinition @'
 using System;
 using System.Diagnostics;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 
 public static class ElevatedClipboardShortcut {
     delegate IntPtr Hook(int code, IntPtr msg, IntPtr data);
     static readonly Hook callback = Intercept;
-    static EventWaitHandle pressed;
-    static bool held;
+    static readonly Dictionary<int, EventWaitHandle> bindings = new Dictionary<int, EventWaitHandle>();
+    static readonly HashSet<int> triggerKeys = new HashSet<int>();
+    static readonly HashSet<int> held = new HashSet<int>();
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out int pid);
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint rights, bool inherit, int pid);
@@ -87,18 +91,22 @@ public static class ElevatedClipboardShortcut {
 
     static bool Down(int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; }
     static IntPtr Intercept(int code, IntPtr msg, IntPtr data) {
-        if (code == 0 && Marshal.ReadInt32(data) == 0x56) { // Only V
+        if (code == 0 && triggerKeys.Contains(Marshal.ReadInt32(data))) {
+            int vk = Marshal.ReadInt32(data);
             bool up = (Marshal.ReadInt32(data,8) & 0x80) != 0;
-            if (held) {
-                if (up) held = false;
+            if (held.Contains(vk)) {
+                if (up) held.Remove(vk);
                 return (IntPtr)1;
             }
-            if (!up && !Down(0x56) && (Down(0x5B) || Down(0x5C)) &&
-                !Down(0x10) && !Down(0x11) && !Down(0x12) && ForegroundElevated()) {
-                held = true;
-                // Mask the Start menu on Win release after consuming V.
-                keybd_event(0xFF, 0, 0, UIntPtr.Zero);
-                keybd_event(0xFF, 0, 2, UIntPtr.Zero);
+            int mods = (Down(0x12) ? 1 : 0) | (Down(0x11) ? 2 : 0) | (Down(0x10) ? 4 : 0)
+                     | (Down(0x5B) || Down(0x5C) ? 8 : 0);
+            EventWaitHandle pressed;
+            if (!up && !Down(vk) && bindings.TryGetValue((mods << 16) | vk, out pressed) && ForegroundElevated()) {
+                held.Add(vk);
+                if ((mods & 8) != 0) {
+                    keybd_event(0xFF, 0, 0, UIntPtr.Zero);
+                    keybd_event(0xFF, 0, 2, UIntPtr.Zero);
+                }
                 pressed.Set();
                 return (IntPtr)1;
             }
@@ -106,18 +114,24 @@ public static class ElevatedClipboardShortcut {
         return CallNextHookEx(IntPtr.Zero, code, msg, data);
     }
 
-    public static void Listen(int ownerId, string name) {
+    public static void Listen(int ownerId, string name, string keys) {
         using (var owner = Process.GetProcessById(ownerId))
         using (var active = EventWaitHandle.OpenExisting(name+".Active"))
-        using (var stop = EventWaitHandle.OpenExisting(name+".Stop"))
-        using (pressed = EventWaitHandle.OpenExisting(name+".Pressed")) {
+        using (var stop = EventWaitHandle.OpenExisting(name+".Stop")) {
             if (owner.HasExited || active.WaitOne(0)) return;
+            foreach (string item in keys.Split(',')) {
+                int key = int.Parse(item), vk = key & 65535;
+                if ((key >> 16) < 1 || (key >> 16) > 15 || vk < 8 || vk > 254)
+                    throw new ArgumentException("Invalid shortcut code");
+                bindings.Add(key, EventWaitHandle.OpenExisting(name+".Pressed."+key));
+                triggerKeys.Add(vk);
+            }
             stop.Reset();
             UIntPtr timer = SetTimer(IntPtr.Zero, UIntPtr.Zero, 400, IntPtr.Zero);
             if (timer == UIntPtr.Zero) return;
             IntPtr hook = SetWindowsHookExW(13, callback, GetModuleHandleW(null), 0);
             try {
-                if (hook == IntPtr.Zero) throw new InvalidOperationException("Could not register Win+V");
+                if (hook == IntPtr.Zero) throw new InvalidOperationException("Could not register shortcuts");
                 active.Set();
                 Msg msg;
                 while (GetMessageW(out msg,IntPtr.Zero,0,0)>0) {
@@ -126,10 +140,11 @@ public static class ElevatedClipboardShortcut {
             } finally {
                 if (hook!=IntPtr.Zero) UnhookWindowsHookEx(hook);
                 active.Reset();
+                foreach (var signal in bindings.Values) signal.Dispose();
                 KillTimer(IntPtr.Zero,timer);
             }
         }
     }
 }
 '@
-[ElevatedClipboardShortcut]::Listen($OwnerId, $channel)
+[ElevatedClipboardShortcut]::Listen($OwnerId, $channel, $Keys)

@@ -49,34 +49,97 @@ Assert-ShortcutEvent 0x20 $true $true
 Assert-ShortcutEvent 0x20 $false $true
 Assert-ShortcutEvent 0xA4 $false $false
 
-# Verify the non-elevated end of the handshake without a UAC prompt. The
-# listener should be unavailable for user commands, even with the same key.
+# Verify the non-elevated end of the handshake without a UAC prompt. Only
+# numeric chord codes cross the boundary; action names stay in this process.
 $flags = [Reflection.BindingFlags]'NonPublic, Static'
 $startChannel = [YbHotkeyDaemon].GetMethod('StartClipboardChannel', $flags)
-$null = [YbHotkeyDaemon]::Configure(@('custom:example=win+v'), @('win+v'))
-if ($startChannel.Invoke($null, $null) -ne 0) { throw 'Custom command enabled the elevated helper' }
-$null = [YbHotkeyDaemon]::Configure(@('clipboardPlus=win+v'), @('win+v'))
-if ($startChannel.Invoke($null, $null) -ne $PID) { throw 'Clipboard+ did not create a channel' }
+$adminKeysField = [YbHotkeyDaemon].GetField('_adminKeys', $flags)
+$null = [YbHotkeyDaemon]::Configure(@('clipboardPlus=f12'), @('f12'))
+if ($startChannel.Invoke($null, $null) -ne 0) { throw 'Unmodified shortcut enabled the elevated helper' }
+
+$null = [YbHotkeyDaemon]::Configure(@('clipboardPlus=win+v', 'custom:example=ctrl+shift+e'), @('win+v', 'ctrl+shift+e'))
+if ($startChannel.Invoke($null, $null) -ne $PID) { throw 'Modified hooked shortcuts did not create a channel' }
+$adminMap = $adminKeysField.GetValue($null)
+if ($adminMap.Count -ne 2) { throw "Expected 2 admin shortcut codes, got $($adminMap.Count)" }
+$winVCode = (8 -shl 16) -bor 0x56
+$customCode = (6 -shl 16) -bor 0x45
+if ($adminMap[$winVCode] -ne 'clipboardPlus' -or $adminMap[$customCode] -ne 'custom:example') {
+    throw 'Unexpected numeric chord mapping in _adminKeys'
+}
 $queue = [YbHotkeyDaemon].GetField('_pending', $flags).GetValue($null)
 $active = [Threading.EventWaitHandle]::OpenExisting("Local\Yasbrutalist.WinV.$PID.Active")
-$press = [Threading.EventWaitHandle]::OpenExisting("Local\Yasbrutalist.WinV.$PID.Pressed")
+$pressWinV = [Threading.EventWaitHandle]::OpenExisting("Local\Yasbrutalist.WinV.$PID.Pressed.$winVCode")
+$pressCustom = [Threading.EventWaitHandle]::OpenExisting("Local\Yasbrutalist.WinV.$PID.Pressed.$customCode")
 try {
     $active.Set() | Out-Null
-    $press.Set() | Out-Null
-    [string]$request = ''
-    if (!$queue.TryTake([ref]$request, 1500) -or $request -ne 'clipboardPlus') {
-        throw 'Win+V did not reach the Clipboard+ action queue'
+    foreach ($pair in @(@($pressWinV, 'clipboardPlus'), @($pressCustom, 'custom:example'))) {
+        $pair[0].Set() | Out-Null
+        [string]$request = ''
+        if (!$queue.TryTake([ref]$request, 1500) -or $request -ne $pair[1]) {
+            throw "Shortcut code did not reach action queue for $($pair[1])"
+        }
+        if ($queue.TryTake([ref]$request, 100)) { throw "Duplicate event for $($pair[1])" }
     }
-    if ($queue.TryTake([ref]$request, 100)) { throw 'Duplicate Win+V event' }
 } finally {
     $active.Reset() | Out-Null
-    $press.Dispose()
+    $pressWinV.Dispose()
+    $pressCustom.Dispose()
     $active.Dispose()
 }
 
-$overlay = Get-Content -LiteralPath (Join-Path $widgets 'ClipboardPlus\ClipboardPlusOverlay.qml') -Raw
-if ($overlay -notmatch '(?m)^\s*title: "([^"]+)"' -or ![YbBackdropDaemon]::IsShellOverlay($Matches[1])) {
-    throw 'Clipboard+ would be treated as a fullscreen application'
+$escapeJson = [YbHotkeyDaemon].GetMethod('EscapeJson', $flags)
+$escaped = $escapeJson.Invoke($null, @("Game `"A`"\B`n`t"))
+if ($escaped -ne 'Game \"A\"\\B\n\t') { throw "Unexpected JSON escape: $escaped" }
+
+$isUserApp = [YbHotkeyDaemon].GetMethod('IsUserAppWindow', $flags)
+$outArgs = [object[]]@([IntPtr]::Zero, 0, '')
+if ($isUserApp.Invoke($null, $outArgs)) { throw 'Null window accepted as user app' }
+
+# Verify out-of-context foreground, switch-end, and restore hooks register and unhook cleanly.
+$winEventDelegate = [YbHotkeyDaemon].GetNestedType('WinEventProc')
+$noop = [Delegate]::CreateDelegate($winEventDelegate, [YbHotkeyDaemon].GetMethod('OnForegroundEvent', $flags))
+foreach ($range in @(@(3, 3), @(21, 23))) {
+    $hookHandle = [YbHotkeyDaemon]::SetWinEventHook($range[0], $range[1], [IntPtr]::Zero, $noop, 0, 0, 2)
+    if ($hookHandle -eq [IntPtr]::Zero) { throw "SetWinEventHook($($range[0])..$($range[1])) failed" }
+    if (![YbHotkeyDaemon]::UnhookWinEvent($hookHandle)) { throw "UnhookWinEvent($($range[0])..$($range[1])) failed" }
+}
+
+# Verify -IgnoreAdminPrompts skips scheduling foreground elevation checks entirely.
+$ignoreField = [YbHotkeyDaemon].GetField('_ignoreAdminPrompts', $flags)
+$fgTimerField = [YbHotkeyDaemon].GetField('_fgTimer', $flags)
+$scheduleFg = [YbHotkeyDaemon].GetMethod('ScheduleForegroundCheck', $flags)
+$ignoreField.SetValue($null, $true)
+try {
+    $scheduleFg.Invoke($null, @([IntPtr]12345))
+    if ($null -ne $fgTimerField.GetValue($null)) { throw 'ScheduleForegroundCheck created timer while ignored' }
+} finally {
+    $ignoreField.SetValue($null, $false)
+}
+$daemonSrc = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $widgets 'BrutShell\hotkey_daemon.ps1')
+if ($daemonSrc -notmatch '\[switch\]\$IgnoreAdminPrompts' -or $daemonSrc -notmatch 'if \(!_ignoreAdminPrompts\)') {
+    throw 'hotkey_daemon.ps1 missing -IgnoreAdminPrompts hook guard'
+}
+
+$null = [YbHotkeyDaemon]::Configure(@(), @())
+if ($adminKeysField.GetValue($null).Count -ne 0) { throw 'Configure did not clear _adminKeys' }
+
+$helperPath = Join-Path $widgets 'BrutShell\win_v_admin.ps1'
+foreach ($bad in @('bad', '0', '99999999')) {
+    $rejected = $false
+    try {
+        & powershell.exe -NoProfile -NonInteractive -File $helperPath -OwnerId $PID -Keys $bad -Mode Start *> $null
+        $rejected = $LASTEXITCODE -ne 0
+    } catch {
+        $rejected = $true
+    }
+    if (-not $rejected) { throw "win_v_admin.ps1 accepted invalid -Keys '$bad'" }
+}
+
+foreach ($rel in @('ClipboardPlus\ClipboardPlusOverlay.qml', 'BrutShell\ShortcutAdminWindow.qml')) {
+    $overlay = Get-Content -LiteralPath (Join-Path $widgets $rel) -Raw
+    if ($overlay -notmatch '(?m)^\s*title: "([^"]+)"' -or ![YbBackdropDaemon]::IsShellOverlay($Matches[1])) {
+        throw "$rel would be treated as a fullscreen application"
+    }
 }
 if ([YbBackdropDaemon]::IsShellOverlay('Fullscreen game')) { throw 'Ordinary app excluded' }
 Write-Output 'Shortcut and fullscreen overlay tests passed'

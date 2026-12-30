@@ -195,6 +195,7 @@ Window {
     }
 
     function closeWorkspace() {
+        for (let i = 0; i < stickyNotes.count; ++i) stickyNotes.itemAt(i)?.flushText()
         backdropRetry.stop()
         previewEntry = null
         settingsOpen = false
@@ -903,12 +904,32 @@ Window {
                     }
                 }
 
-                // Freeform Draggable & Resizable Sticky Notes
+                // A new array is published on every save. Keep editors keyed by
+                // note ID so edits and recency sorting never recreate a TextArea.
+                ListModel {
+                    id: canvasNotes
+                    function sync() {
+                        const ids = NotesStore.notes.map(note => note.uid)
+                        for (let i = count - 1; i >= 0; --i)
+                            if (!ids.includes(get(i).noteId)) remove(i)
+                        const existing = new Set()
+                        for (let i = 0; i < count; ++i) existing.add(get(i).noteId)
+                        for (let i = ids.length - 1; i >= 0; --i)
+                            if (!existing.has(ids[i])) insert(0, {noteId: ids[i]})
+                    }
+                    Component.onCompleted: sync()
+                }
+                Connections {
+                    target: NotesStore
+                    function onNotesChanged() { canvasNotes.sync() }
+                }
                 Repeater {
-                    model: NotesStore.notes
+                    id: stickyNotes
+                    model: canvasNotes
                     delegate: Item {
                         id: sticky
-                        required property var modelData
+                        required property string noteId
+                        readonly property var modelData: NotesStore.find(noteId) ?? {}
                         required property int index
                         property bool editingTitle: false
                         readonly property color headTone: Model.resolvedColor(Skin.current, modelData.tone, "yellow")
@@ -926,6 +947,12 @@ Window {
                         function bringToFront() {
                             workspace.topZ += 1
                             sticky.z = workspace.topZ
+                        }
+
+                        function flushText() {
+                            saveDebounce.stop()
+                            if (modelData.uid && noteBody.text !== modelData.text)
+                                NotesStore.updateNote(noteId, {text: noteBody.text})
                         }
 
                         // Neo-brutalist hard shadow
@@ -1111,9 +1138,11 @@ Window {
 
                                 TextArea {
                                     id: noteBody
+                                    objectName: "cp-note-body-" + sticky.index
                                     width: parent.width
                                     height: Math.max(parent.height, implicitHeight)
-                                    text: sticky.modelData.text
+                                    readonly property string savedText: sticky.modelData.text ?? ""
+                                    text: savedText
                                     wrapMode: TextArea.Wrap
                                     selectByMouse: true
                                     font.family: "Cascadia Mono"
@@ -1130,7 +1159,7 @@ Window {
                                     Timer {
                                         id: saveDebounce
                                         interval: 350
-                                        onTriggered: NotesStore.updateNote(sticky.modelData.uid, { text: noteBody.text })
+                                        onTriggered: sticky.flushText()
                                     }
                                 }
                             }

@@ -858,35 +858,52 @@ Column {
             radius: 10; color: page.kit.inset; border.width: 2; border.color: page.kit.ink
             Column {
                 id: adminInfo
-                x: 12; width: parent.width - adminButton.width - 38
+                x: 12; width: parent.width - adminActions.width - 38
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 4
                 Text {
-                    text: "Win+V in apps running as administrator"
+                    text: "Shortcuts in apps running as administrator"
                     width: parent.width; wrapMode: Text.WordWrap
                     font: page.kit.strongFont; color: page.kit.text
                 }
                 Text {
                     width: parent.width; wrapMode: Text.WordWrap
                     font: page.kit.smallFont; color: page.kit.secondary
-                    text: Shell.clipboardHelperError || (!Shell.clipboardOwner
-                        ? "Assign Win+V to Clipboard+, block Windows Clipboard below, then apply changes."
+                    text: Shell.clipboardHelperError || (!Shell.clipboardOwner || !Shell.adminKeys
+                        ? "Assign a blocked or intercepted shortcut (for example Win+V for Clipboard+), then apply changes."
                         : Shell.clipboardAdmin
-                        ? "Active until you stop it, restart YASB or change shortcuts. Only Win+V uses this helper."
-                        : "Use Clipboard+ in games and apps that run as administrator. Review the permission before Windows asks.")
+                        ? "Active until you stop it, restart YASB or change shortcuts. Handling " + Shell.adminKeyCount + (Shell.adminKeyCount === 1 ? " intercepted shortcut." : " intercepted shortcuts.")
+                        : Shell.ignoreAdminPrompts
+                        ? "Automatic prompts are paused for this session. Resume them or start the helper manually."
+                        : Shell.hasAdminPromptOverrides
+                        ? "Dismissed for one or more admin apps this session. Resume prompts or start the helper manually."
+                        : "Use blocked or intercepted shortcuts in games and apps running as administrator. Automatic prompts appear when needed.")
                 }
             }
-            Raised {
-                id: adminButton
-                objectName: "hk-admin-clipboard"
+            Row {
+                id: adminActions
                 anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
-                look: page.kit; height: 32; width: 158
-                enabled: !!Shell.clipboardOwner && !Shell.clipboardHelperBusy
-                label: Shell.clipboardHelperBusy ? "Please wait…" : Shell.clipboardAdmin ? "Stop helper" : "Start for session"
-                fill: !enabled ? page.kit.paper : Shell.clipboardAdmin ? page.kit.green : page.kit.yellow
-                onClicked: {
-                    if (Shell.clipboardAdmin) Shell.setClipboardHelper(false)
-                    else adminPrompt.open()
+                spacing: 8
+                Raised {
+                    objectName: "hk-admin-resume"
+                    visible: Shell.hasAdminPromptOverrides && !Shell.clipboardAdmin
+                    look: page.kit; height: 32; width: 132
+                    label: "Resume prompts"
+                    fill: page.kit.paper
+                    Accessible.name: "Resume automatic administrator shortcut prompts"
+                    onClicked: Shell.resumeAdminPrompts()
+                }
+                Raised {
+                    id: adminButton
+                    objectName: "hk-admin-clipboard"
+                    look: page.kit; height: 32; width: 158
+                    enabled: !!Shell.clipboardOwner && !!Shell.adminKeys && !Shell.clipboardHelperBusy
+                    label: Shell.clipboardHelperBusy ? "Please wait…" : Shell.clipboardAdmin ? "Stop helper" : "Start for session"
+                    fill: !enabled ? page.kit.paper : Shell.clipboardAdmin ? page.kit.green : page.kit.yellow
+                    onClicked: {
+                        if (Shell.clipboardAdmin) Shell.setClipboardHelper(false)
+                        else adminPrompt.open()
+                    }
                 }
             }
             ClipboardAdminPrompt {

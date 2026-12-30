@@ -470,6 +470,9 @@ QtObject {
     property QtObject clipboardPlus: Shell.clipboardPlus
     property QtObject shortcutService: Shell.hotkeyDaemon
     property QtObject adminLauncher: Shell.clipboardHelper
+    property QtObject adminWindow: Shell.adminWindow
+    property bool adminPromptOpen: Shell.adminPromptOpen
+    property bool ignoreAdminPrompts: Shell.ignoreAdminPrompts
     property string hotkeySpec: Shell.hotkeySpec
     property string blockSpec: Shell.blockedHotkeySpec
     property var launchArgs: Shell.customCmdRunner.command
@@ -1226,16 +1229,19 @@ def admin_screen(title, name=None):
         editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"admin-{name}.png"))
 
 evaluate(host, """shortcutService.received('{"ready":true,"clipboardOwner":123}')""")
+evaluate(host, """shortcutService.received('{"adminKeys":"524374"}')""")
 scroll_to("hk-admin-clipboard")
 hit("hk-admin-clipboard")
 admin_screen("Use Win+V in administrator apps?", "review")
+assert host.property("adminPromptOpen"), "adminPromptOpen must be true while Settings prompt is open"
 QTest.keyClick(editor, Qt.Key_Escape)
 QTest.qWait(60)
+assert not host.property("adminPromptOpen"), "adminPromptOpen must reset after Settings prompt closes"
 assert evaluate(host, "adminLauncher.command").toString() == ""
 hit("hk-admin-clipboard")
 admin_screen("Use Win+V in administrator apps?")
 hit("admin-continue")
-assert evaluate(host, "adminLauncher.command.slice(-3).join(' ')").toString() == "123 -Mode Start"
+assert evaluate(host, "adminLauncher.command.slice(-6).join(' ')").toString() == "-Keys 524374 -OwnerId 123 -Mode Start"
 admin_screen("Waiting for Windows")
 evaluate(host, "adminLauncher.received('cancelled')")
 evaluate(host, "adminLauncher.finished(1223)")
@@ -1256,8 +1262,9 @@ hit("hk-admin-clipboard")
 assert evaluate(host, "adminLauncher.command.slice(-1)[0]").toString() == "Stop"
 evaluate(host, """shortcutService.received('{"clipboardAdmin":false}')""")
 evaluate(host, "adminLauncher.finished(0)")
+evaluate(host, """shortcutService.received('{"adminKeys":"524374,65568"}')""")
 hit("hk-admin-clipboard")
-admin_screen("Use Win+V in administrator apps?")
+admin_screen("Use shell shortcuts in administrator apps?")
 evaluate(host, "shortcutService.finished(0)")
 admin_screen("Shortcut settings changed")
 hit("admin-dismiss")
@@ -1656,6 +1663,70 @@ hk_launch = hk_widget.findChild(QObject, "hk-launcher")
 assert hk_clip and hk_clip.property("keys") == "alt+shift+x", hk_clip.property("keys") if hk_clip else None
 assert hk_dash and hk_dash.property("keys") == "alt+shift+d", hk_dash.property("keys") if hk_dash else None
 assert hk_launch and hk_launch.property("keys") == "alt+space", hk_launch.property("keys") if hk_launch else None
+# Automatic floating admin shortcut prompt triggered by daemon needsAdmin message
+def hit_in(name, win):
+    item = lookup(name, win)
+    assert item and item.isVisible(), name
+    point = item.mapToScene(QPoint(round(item.width() / 2), round(item.height() / 2)))
+    QTest.mouseClick(win, Qt.LeftButton, Qt.NoModifier, QPoint(round(point.x()), round(point.y())))
+    QTest.qWait(50)
+
+# Foreground elevated-window detection (works even when UIPI blocks key polling)
+evaluate(host, """shortcutService.received('{"ready":true,"clipboardOwner":456}')""")
+evaluate(host, """shortcutService.received('{"adminKeys":"524374"}')""")
+evaluate(host, """shortcutService.received('{"needsAdmin":"*","adminPid":30752,"adminApp":"Wuthering Waves","hasPt":true,"x":10,"y":10}')""")
+QTest.qWait(120)
+auto_win = host.property("adminWindow")
+assert auto_win is not None and auto_win.isVisible(), "Auto admin window prompt did not appear"
+assert auto_win.objectName() == "shortcut-admin-window"
+assert lookup("admin-heading", auto_win).property("text") == "Wuthering Waves is running as administrator", lookup("admin-heading", auto_win).property("text")
+scr_geom = app.primaryScreen().geometry()
+assert auto_win.x() >= scr_geom.left() and auto_win.x() + auto_win.width() <= scr_geom.right()
+if os.environ.get("SHELL_PREVIEWS"):
+    auto_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "admin-auto-window.png"))
+hit_in("admin-dismiss", auto_win)
+QTest.qWait(80)
+assert host.property("adminWindow") is None
+assert not host.property("ignoreAdminPrompts")
+# Same app PID stays dismissed for this session; a different elevated app still prompts
+evaluate(host, """shortcutService.received('{"needsAdmin":"*","adminPid":30752,"adminApp":"Wuthering Waves","hasPt":true,"x":10,"y":10}')""")
+QTest.qWait(80)
+assert host.property("adminWindow") is None, "Dismissed admin PID must not re-prompt immediately"
+evaluate(host, """shortcutService.received('{"needsAdmin":"*","adminPid":9999,"adminApp":"Terminal","hasPt":true,"x":10,"y":10}')""")
+QTest.qWait(120)
+auto_win = host.property("adminWindow")
+assert auto_win is not None and auto_win.isVisible()
+assert lookup("admin-heading", auto_win).property("text") == "Terminal is running as administrator"
+hit_in("admin-ignore", auto_win)
+QTest.qWait(140)
+assert host.property("adminWindow") is None
+assert host.property("ignoreAdminPrompts")
+assert "-IgnoreAdminPrompts" in list(evaluate(host, "shortcutService.command").toVariant()), evaluate(host, "shortcutService.command").toVariant()
+evaluate(host, """shortcutService.received('{"needsAdmin":"*","adminPid":12345,"adminApp":"Other","hasPt":true,"x":10,"y":10}')""")
+QTest.qWait(80)
+assert host.property("adminWindow") is None, "Ignored session prompt must not reopen"
+editor.setProperty("page", 9)
+QTest.qWait(100)
+scroll_to("hk-admin-resume")
+assert lookup("hk-admin-resume").isVisible()
+hit("hk-admin-resume")
+QTest.qWait(140)
+assert not host.property("ignoreAdminPrompts")
+assert "-IgnoreAdminPrompts" not in list(evaluate(host, "shortcutService.command").toVariant()), evaluate(host, "shortcutService.command").toVariant()
+# After Resume prompts, dismissed PIDs and action-specific HookCallback fallback both work again
+evaluate(host, """shortcutService.received('{"adminKeys":"524374,65568"}')""")
+evaluate(host, """shortcutService.received('{"needsAdmin":"clipboardPlus","hasPt":true,"x":10,"y":10}')""")
+QTest.qWait(120)
+auto_win = host.property("adminWindow")
+assert auto_win is not None and auto_win.isVisible()
+assert lookup("admin-heading", auto_win).property("text") == "Use Alt+Shift+X in administrator apps?", lookup("admin-heading", auto_win).property("text")
+if os.environ.get("SHELL_PREVIEWS"):
+    auto_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "admin-auto.png"))
+hit_in("admin-dismiss", auto_win)
+QTest.qWait(80)
+evaluate(host, "shortcutService.finished(0)")
+editor.setProperty("page", 0)
+QTest.qWait(60)
 evaluate(editor, "draft.desktop[0].x = 77")
 evaluate(editor, "draft.bars[1].settings.PowerMenu.iconSize = 20")
 editor.refresh()
@@ -2360,12 +2431,26 @@ QTest.mouseRelease(cp_win, Qt.LeftButton, Qt.NoModifier, QPoint(mid_pt.x() + 90,
 QTest.qWait(60)
 note_item = find_obj_in(cp_win, "cp-note-0")
 assert note_item is not None and note_item.x() > start_x + 40, (start_x, note_item.x() if note_item else None)
+# Debounced saves must preserve the editor, caret, and next keystroke.
+body = lookup("cp-note-body-0", cp_win)
+body.forceActiveFocus()
+body.setProperty("cursorPosition", 2)
+for position, key in enumerate((Qt.Key_A, Qt.Key_B), 3):
+    QTest.keyClick(cp_win, key)
+    QTest.qWait(480)
+    assert lookup("cp-note-body-0", cp_win) == body and body.hasActiveFocus()
+    assert body.property("cursorPosition") == position
+    assert body.property("savedText") == body.property("text")
 # Switch category filter inside Clipboard+ Workspace
 cp_win.setProperty("category", "code")
 QTest.qWait(40)
 assert evaluate(cp_win, "filteredEntries.length").toInt() >= 1
 cp_win.setProperty("category", "all")
 # Item 2: Verify clickOutsideToClose dismisses & cleanly destroys Clipboard+ (fresh HWND on every open!)
+body.forceActiveFocus()
+QTest.keyClick(cp_win, Qt.Key_C)
+closing_text = body.property("text")
+assert closing_text != body.property("savedText")
 QTest.mouseClick(cp_win, Qt.LeftButton, Qt.NoModifier, QPoint(cp_win.width() - 22, 160))
 QTest.qWait(90)
 assert host2.property("clipboardPlus") is None, "Clipboard+ must destroy its HWND on close so 2nd open never inherits stale DWM state"
@@ -2375,6 +2460,7 @@ QTest.qWait(360)
 cp_win2 = next((w for w in app.topLevelWindows() if w.objectName() == "clipboard-plus-overlay" and w.isVisible()), None)
 assert cp_win2 is not None and cp_win2.property("reveal") > 0.5, f"2nd Clipboard+ open must succeed cleanly, got reveal={cp_win2.property('reveal') if cp_win2 else None}"
 assert cp_win2.property("backdropActive"), "Mica/blur backdrop must be active when selected"
+assert lookup("cp-note-body-0", cp_win2).property("text") == closing_text
 cp_win2.closeWorkspace()
 QTest.qWait(90)
 assert host2.property("clipboardPlus") is None

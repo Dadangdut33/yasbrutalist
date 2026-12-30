@@ -99,35 +99,22 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 
 Start with **Windows 11** and [YASB 3](https://github.com/amnweb/yasb/releases).
 
-After you have installed YASB 3, you can install Yasbrutalist in one of three ways: **uvx**, **pipx**, or **manual ZIP**.
+Choose one method below. The examples use **v0.1.0**. Replace it with the tag from the [latest release](https://github.com/Dadangdut33/yasbrutalist/releases/latest) or [any other release](https://github.com/Dadangdut33/yasbrutalist/releases).
 
-[**Latest stable release**](https://github.com/Dadangdut33/yasbrutalist/releases/latest)
+### Install with uvx
 
-### Install with uvx or pipx
-
-These commands use Git and either [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/). Choose **one** way to set `$tag`, then run the install command in the same PowerShell window.
-
-**Latest stable version**
+Run the installer once with [uv](https://docs.astral.sh/uv/) and Git.
 
 ```powershell
-$tag = (Invoke-RestMethod 'https://api.github.com/repos/Dadangdut33/yasbrutalist/releases/latest').tag_name
+uvx --from "git+https://github.com/Dadangdut33/yasbrutalist.git@v0.1.0" yasbrutalist install --reload
 ```
 
-**Specific version** — Copy the exact tag from [All versions](https://github.com/Dadangdut33/yasbrutalist/releases), including the leading `v`.
+### Install with pipx
+
+Run the installer once with [pipx](https://pipx.pypa.io/) and Git.
 
 ```powershell
-$tag = Read-Host 'Release tag (vX.Y.Z)'
-```
-
-**First install** — The installer asks before replacing an existing shell and backs it up under `%LOCALAPPDATA%\Yasbrutalist\backups`. Choose one of these methods.
-
-```powershell
-# Run once with uvx
-uvx --from "git+https://github.com/Dadangdut33/yasbrutalist.git@$tag" yasbrutalist install --reload
-
-# Or keep the CLI installed with pipx
-pipx install "git+https://github.com/Dadangdut33/yasbrutalist.git@$tag"
-yasbrutalist install --reload
+pipx run --spec "git+https://github.com/Dadangdut33/yasbrutalist.git@v0.1.0" yasbrutalist install --reload
 ```
 
 ### Manual ZIP install
@@ -150,10 +137,10 @@ We also provide a PowerShell helper script to update the shell and reload YASB. 
 
 For the latest stable version, open **Shell Settings → Updates → Stable releases**, check GitHub, review the changes and install. Choose **Reload YASB now** when ready.
 
-To switch to a particular tag, set `$tag` above and run the following command. This also works when moving from a development build labeled `1.0` to a `0.x` release. The updater backs up replaced files and keeps `config.yaml`.
+To switch versions with **uvx** or **pipx**, use the same install command above with the desired tag and replace `install` with `update`. The updater backs up replaced files and keeps `config.yaml`.
 
 ```powershell
-uvx --from "git+https://github.com/Dadangdut33/yasbrutalist.git@$tag" yasbrutalist update --reload
+uvx --from "git+https://github.com/Dadangdut33/yasbrutalist.git@v0.1.0" yasbrutalist update --reload
 ```
 
 ## Uninstall
@@ -227,9 +214,8 @@ The helper updates the shell manifest, Python package and changelog together. It
 Preview the GitHub release body in `dist/RELEASE_NOTES.md` with `python scripts/release.py notes`. Run the tests above, commit your changes and push the release commit. Then tag that commit.
 
 ```powershell
-$tag = "v$(.\scripts\dev.ps1 version)"
-git tag -a $tag -m "Yasbrutalist $tag"
-git push origin $tag
+git tag -a v0.1.0 -m "Yasbrutalist v0.1.0"
+git push origin v0.1.0
 ```
 
 The [release workflow](.github/workflows/release.yml) checks the tag against the manifest, runs the tests, and generates installation instructions and a changelog for that exact version. It publishes the ZIPs, wheel, source distribution and checksums to GitHub Releases.
