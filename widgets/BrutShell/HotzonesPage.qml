@@ -386,10 +386,14 @@ Column {
                         const rw = Math.abs(x1 - x0)
                         const rh = Math.abs(y1 - y0)
                         if (rw < 6 && rh < 6) return
-                        const nfx = Math.round(Math.max(0, Math.min(0.99, rx / Math.max(1, screenMap.width))) * 100) / 100
-                        const nfy = Math.round(Math.max(0, Math.min(0.99, ry / Math.max(1, screenMap.height))) * 100) / 100
-                        const nfw = Math.round(Math.max(0.01, Math.min(1 - nfx, rw / Math.max(1, screenMap.width))) * 100) / 100
-                        const nfh = Math.round(Math.max(0.01, Math.min(1 - nfy, rh / Math.max(1, screenMap.height))) * 100) / 100
+                        let nfx = Math.round(Math.max(0, Math.min(0.99, rx / Math.max(1, screenMap.width))) * 100) / 100
+                        let nfy = Math.round(Math.max(0, Math.min(0.99, ry / Math.max(1, screenMap.height))) * 100) / 100
+                        let nfw = Math.round(Math.max(0.01, Math.min(1 - nfx, rw / Math.max(1, screenMap.width))) * 100) / 100
+                        let nfh = Math.round(Math.max(0.01, Math.min(1 - nfy, rh / Math.max(1, screenMap.height))) * 100) / 100
+                        if (nfx <= 0.02) nfx = 0
+                        if (nfy <= 0.02) nfy = 0
+                        if (nfx + nfw >= 0.975) nfx = Math.round(Math.max(0, 1 - nfw) * 100) / 100
+                        if (nfy + nfh >= 0.975) nfy = Math.round(Math.max(0, 1 - nfh) * 100) / 100
                         if (page.currentZone && Model.isFree(page.currentZone.edge)) {
                             page.patchZone(page.selectedIndex, { fx: nfx, fy: nfy, fw: nfw, fh: nfh })
                         } else {
@@ -452,13 +456,18 @@ Column {
                         readonly property real curFw: interacting ? liveFw : (modelData.fw ?? 0.30)
                         readonly property real curFh: interacting ? liveFh : (modelData.fh ?? 0.08)
 
+                        readonly property int visW: Math.max(14, Math.round(curFw * screenMap.width))
+                        readonly property int visH: Math.max(14, Math.round(curFh * screenMap.height))
+
                         objectName: "hz-free-box-" + index
                         visible: isFree
                         z: isSel ? 20 : 12
-                        x: Math.round(curFx * screenMap.width)
-                        y: Math.round(curFy * screenMap.height)
-                        width: Math.max(18, Math.round(curFw * screenMap.width))
-                        height: Math.max(18, Math.round(curFh * screenMap.height))
+                        // Clamp visual x/y with visW/visH so slim 1%-3% edge strips sit flush inside the map
+                        // without clipping or forcing an artificial right/bottom margin on the real display.
+                        x: Math.max(0, Math.min(screenMap.width - visW, Math.round(curFx * screenMap.width)))
+                        y: Math.max(0, Math.min(screenMap.height - visH, Math.round(curFy * screenMap.height)))
+                        width: visW
+                        height: visH
                         radius: 6
                         color: live
                             ? Qt.alpha(Model.resolvedColor(Skin.current, pMeta?.tone, "accent"), 0.88)
@@ -530,10 +539,20 @@ Column {
                                     nfx = cxNorm - nfw / 2
                                     nfy = cyNorm >= 0.5 ? (1 - nfh) : 0
                                 }
-                                freeBox.liveFw = Math.round(Math.max(0.01, Math.min(1, nfw)) * 100) / 100
-                                freeBox.liveFh = Math.round(Math.max(0.01, Math.min(1, nfh)) * 100) / 100
-                                freeBox.liveFx = Math.round(Math.max(0, Math.min(1 - freeBox.liveFw, nfx)) * 100) / 100
-                                freeBox.liveFy = Math.round(Math.max(0, Math.min(1 - freeBox.liveFh, nfy)) * 100) / 100
+                                const cleanFw = Math.round(Math.max(0.01, Math.min(1, nfw)) * 100) / 100
+                                const cleanFh = Math.round(Math.max(0.01, Math.min(1, nfh)) * 100) / 100
+                                const visFracX = Math.max(cleanFw, 14 / Math.max(1, screenMap.width))
+                                const visFracY = Math.max(cleanFh, 14 / Math.max(1, screenMap.height))
+                                let snappedFx = Math.max(0, Math.min(1 - cleanFw, nfx))
+                                let snappedFy = Math.max(0, Math.min(1 - cleanFh, nfy))
+                                if (snappedFx <= 0.02) snappedFx = 0
+                                else if (snappedFx + visFracX >= 0.985 || snappedFx + cleanFw >= 0.98) snappedFx = Math.max(0, 1 - cleanFw)
+                                if (snappedFy <= 0.02) snappedFy = 0
+                                else if (snappedFy + visFracY >= 0.985 || snappedFy + cleanFh >= 0.98) snappedFy = Math.max(0, 1 - cleanFh)
+                                freeBox.liveFw = cleanFw
+                                freeBox.liveFh = cleanFh
+                                freeBox.liveFx = Math.round(snappedFx * 100) / 100
+                                freeBox.liveFy = Math.round(snappedFy * 100) / 100
                                 freeBox.publishLive()
                             }
                             onReleased: {
@@ -608,8 +627,12 @@ Column {
                                 onPositionChanged: mouse => {
                                     if (!pressed || !freeBox.interacting) return
                                     const cur = mapToItem(screenMap, mouse.x, mouse.y)
-                                    freeBox.liveFw = Math.round(Math.max(0.01, Math.min(1 - freeBox.liveFx, startFw + (cur.x - startPt.x) / Math.max(1, screenMap.width))) * 100) / 100
-                                    freeBox.liveFh = Math.round(Math.max(0.01, Math.min(1 - freeBox.liveFy, startFh + (cur.y - startPt.y) / Math.max(1, screenMap.height))) * 100) / 100
+                                    let nfw = Math.max(0.01, Math.min(1 - freeBox.liveFx, startFw + (cur.x - startPt.x) / Math.max(1, screenMap.width)))
+                                    let nfh = Math.max(0.01, Math.min(1 - freeBox.liveFy, startFh + (cur.y - startPt.y) / Math.max(1, screenMap.height)))
+                                    if (freeBox.liveFx + nfw >= 0.98) nfw = 1 - freeBox.liveFx
+                                    if (freeBox.liveFy + nfh >= 0.98) nfh = 1 - freeBox.liveFy
+                                    freeBox.liveFw = Math.round(nfw * 100) / 100
+                                    freeBox.liveFh = Math.round(nfh * 100) / 100
                                     freeBox.publishLive()
                                 }
                                 onReleased: {

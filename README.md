@@ -1,15 +1,110 @@
+<div align="center">
+
 # Yasbrutalist
 
-A modular Windows shell for YASB 3.0, based on amnweb's Neobrutal config. The starter layout is the original three-island top bar on every display. Desktop widgets and the dock start disabled.
+**A modular neo-brutalist desktop shell for [YASB 3](https://github.com/amnweb/yasb) on Windows 11.**
 
-## Try it
+Hard ink outlines, offset slab shadows, multi-bar layouts, interactive desktop widgets, Control Center, Dashboard, Clipboard+, custom OSD & notification toasts, wallpapers, Matugen palettes, and an integrated settings app.
 
-### Install with `uvx` or `pipx` (recommended)
+[![YASB 3](https://img.shields.io/badge/YASB-3.0-FFD24A?style=for-the-badge&labelColor=15110E)](https://docs.yasb.dev/preview/configuration)
+[![Windows 11](https://img.shields.io/badge/Windows-11-8FBBFF?style=for-the-badge&labelColor=15110E)](#install)
+[![Release](https://img.shields.io/github/v/release/Dadangdut33/yasbrutalist?style=for-the-badge&color=B4EA9F&labelColor=15110E)](https://github.com/Dadangdut33/yasbrutalist/releases)
+[![Ko-fi](https://img.shields.io/badge/Support-Ko--fi-FF9D8C?style=for-the-badge&labelColor=15110E)](https://ko-fi.com/dadangdut33)
 
-The CLI installs or updates Yasbrutalist in your active YASB config directory (`yasbc -c`), checks GitHub releases, backs up any previous shell in config before replacing it, and supports rollback:
+<br />
+
+<img src="assets/screenshots/settings-paper.png" alt="Yasbrutalist Shell Settings — Paper theme" width="88%" />
+
+</div>
+
+---
+
+## Showcase
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/dashboard.png" alt="Dashboard Overview" /><br />
+      <sub><b>Dashboard</b> — Overview, Media, Performance & Weather</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/dashboard-perf.png" alt="Dashboard Multi-Drive Performance" /><br />
+      <sub><b>Performance</b> — Customizable metrics & multi-drive storage</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/clipboard-plus.png" alt="Clipboard+ Workspace" /><br />
+      <sub><b>Clipboard+</b> — Categorized history, pinned sidebar, ToDo, sticky notes & emoji picker</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/launcher.png" alt="App & Everything Launcher" /><br />
+      <sub><b>Launcher</b> — Apps, Everything files (<code>/</code>), windows (<code>w</code>), settings (<code>@</code>), calc (<code>=</code>)</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/bar-menu-studio.png" alt="Bar Menu Studio" /><br />
+      <sub><b>Bar Menu Studio</b> — Live clickable builder with custom commands & URLs</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/windhawk-styler.png" alt="Windhawk Windows 11 Taskbar Styler" /><br />
+      <sub><b>Dock & Windhawk Styler</b> — Built-in dock or native Win11 taskbar theme generator</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="assets/screenshots/control-center.png" alt="Control Center" width="31%" />
+  <img src="assets/screenshots/weather.png" alt="Weather Hourly Graph" width="31%" />
+  <img src="assets/screenshots/toasts.png" alt="Notification Toasts" width="31%" />
+</p>
+
+<details>
+<summary><b>More previews</b> — Dark Bar Widgets & Collapsible 7-Day Weather</summary>
+<br />
+<table>
+  <tr>
+    <td width="62%" align="center">
+      <img src="assets/screenshots/settings-night.png" alt="Bar Widgets in Night theme" /><br />
+      <sub><b>Bar Widgets</b> — Drag-and-drop sections, grouping & per-bar colors</sub>
+    </td>
+    <td width="38%" align="center">
+      <img src="assets/screenshots/weather-detailed.png" alt="Detailed Weather Forecast" /><br />
+      <sub><b>Detailed Forecast</b> — Atmospheric grid & collapsible 7-day breakdown</sub>
+    </td>
+  </tr>
+</table>
+</details>
+
+---
+
+## What's Inside
+
+| Area | Highlights |
+| --- | --- |
+| **Bars & Frames** | Multiple bars on any edge (`top`, `bottom`, `left`, `right`), multi-monitor targeting (`**`, `primary`, or per display), corner priority ordering, **Island / Separated / Connected / Frame** styles with joined inward corners, 24–128 px thickness, custom spacing, padding & border colors. |
+| **30+ Modular Widgets** | Per-bar independent settings & colors: **Workspaces**, **Active Window**, **Media**, **Audio Visualizer** (wave/bars/dots, groupable with Media), **System Monitor** (CPU, RAM, multi-GPU, VRAM, multi-drive + live Processes tab), **Weather** (draggable hourly temp curve + collapsible 7-day forecast), **Clock**, **Volume + Brightness**, **Privacy Indicator**, **Network Traffic**, **Pomodoro**, **Power Plan**, **Recycle Bin**, **Clipboard / Clipboard+**, **Notes**, **Tasks**, **Wallpaper Chooser**, **Control Center**, **Dashboard**, **Launcher**, **Divider**. |
+| **Bar Menu Studio** | Live 2-column customizer for the bar right-click menu — toggle built-ins, reorder, rename labels/icons, add section headers/dividers, or add custom commands, apps, URLs and `ms-settings:` shortcuts. |
+| **Dock or Windhawk** | Use the built-in neo-brutalist **Dock** (launcher button, Everything search, per-icon magnification, live DWM window previews with `CPU · RAM · GPU` stats, optional native taskbar hiding) — **or** keep Windows 11's native taskbar and copy our generated **Windhawk Windows 11 Taskbar Styler** JSON (`Floating`, `Pill`, `Full Strip`, `Acrylic`, optional Tray/Widgets/Search). |
+| **Desktop Widgets** | Direct on-desktop drag, resize, right-click edit, click-through lock, and auto-showing snap grid (`1×1` to `160 px`) for **Clock**, **Date**, **Note**, **Weather**, **Pomodoro**, **Gallery**, and **Collage Book** (6 layouts including Scrapbook Polaroids, folder slideshows & transitions). |
+| **Control Center & Dashboard** | Single-view **Control Center** with Power drawer, inline tile reordering/resizing (`S/M/W`), audio device switching, palette chooser, weather & media. Slide-down **Dashboard** with Overview, Media, customizable multi-drive Performance, and Weather tabs. |
+| **Clipboard+** | Full-screen workspace with categorized history (images, colors, links, code, files, text), compact sidebar pinned cards, ToDo list, freeform sticky-notes canvas, searchable **Emoji Chooser**, DWM blur/acrylic/mica backdrop, and configurable keyboard `Tab` flow. |
+| **OSD & Notification Toasts** | Custom **OSD** (Pill, Card, Vertical Bar) for Volume, Brightness, Media, DND, and Caps/Num/Scroll Lock & Insert (with off-state icons), per-event audio feedback toggles, and connected animated **Notification Toasts** with DWM backdrop, fullscreen game suppression, and an **Open** app button. |
+| **Themes, Wallpapers & Triggers** | 15 built-in palettes (Paper, Night, Catppuccin, Nord, Gruvbox, Tokyo Night, Rosé Pine, Bauhaus, Cyber & more), live **Matugen** wallpaper theming, automated per-monitor wallpaper rotation with transitions, **Hotzones** (edge/corner/free drag), **Global Hotkeys** (`Alt+Space`, `Win+\`, instant apply), and **Diagnostics**. |
+
+---
+
+## Install
+
+Requires **Windows 11** and **[YASB 3.0](https://docs.yasb.dev/preview/configuration)** installed.
+
+### Recommended: `uvx` or `pipx`
+
+Automatically locates your active YASB config (`yasbc -c`), backs up any existing shell to `%LOCALAPPDATA%\Yasbrutalist\backups`, and installs Yasbrutalist:
 
 ```powershell
-# One-off run with uvx (backs up any existing shell and replaces it)
+# One-off run with uvx
 uvx --from git+https://github.com/Dadangdut33/yasbrutalist yasbrutalist install --replace --reload
 
 # Or install the CLI permanently with pipx
@@ -17,98 +112,69 @@ pipx install git+https://github.com/Dadangdut33/yasbrutalist
 yasbrutalist install --replace --reload
 ```
 
-Common CLI commands:
+### CLI Commands
 
 ```powershell
-yasbrutalist check               # Compare installed shell, package files, and latest GitHub release
+yasbrutalist check               # Compare installed shell, package & latest GitHub release
 yasbrutalist update --reload     # Sync shell updates while preserving your config.yaml
-yasbrutalist status              # Inspect active YASB config folder and backups
+yasbrutalist status              # Show active YASB directory and saved backups
 yasbrutalist backup              # Snapshot the current YASB config folder
-yasbrutalist backups             # List saved backups under %LOCALAPPDATA%\Yasbrutalist\backups
-yasbrutalist restore --latest    # Restore the most recent backup
+yasbrutalist restore --latest    # Roll back to the most recent backup
 ```
 
-### Manual setup
+### Manual ZIP Install
 
-1. Back up your current YASB config folder, normally `%USERPROFILE%\.config\yasb`. Keep the backup outside that folder.
-2. Exit YASB. Put `config.yaml`, `manifest.json`, `layouts`, `themes` and `widgets` from this project in a clean config folder and start YASB.
-3. Click the palette icon and choose **Shell Settings**, or right-click a bar gap for the grouped context menu (**Quick panels**, **Desktop**, **This bar**, **Yasbrutalist**).
-4. **Shell Settings** opens in a frameless neo-brutalist window with a custom draggable titlebar, scrollable capped dropdowns, and window controls. Pressing **Escape** dismisses confirmation dialogs or hotkey recording without closing Settings. **Apply changes** and **Cancel** enable only when edits are pending; saving keeps Shell Settings open with confirmation, and discarding or closing with unsaved changes prompts first. First-time users are greeted by an interactive **Welcome & Changelog** onboarding guide. Palette changes take effect immediately.
-
-Each new Settings window reads the current file. If another window or program changes `config.yaml` during editing, Apply leaves both versions alone. Choose **Discard & reload** to drop the unsaved draft and load the disk version. If the header or generated bars were edited by hand, check the backup before restoring it.
-
-To roll back the last settings change, exit YASB, restore `config.yaml.bak` as `config.yaml` and start YASB. To uninstall, restore the original folder. The Windows taskbar stays untouched unless you explicitly opt in under **Dock → Hide original Windows taskbar** (which automatically restores it on disable or exit).
-
-## Update an existing installation
-
-1. Open **Shell Settings → Updates** to inspect your installed version, install source (`uvx`, `pipx`, `In-app updater`, `Release ZIP`, or `Local checkout`), and backup count, or open **Welcome & Changelog**.
-2. Click **Check for updates** to query GitHub releases and branch status, or use the **In-app updater** card to download and sync shell files directly inside Yasbrutalist (preserving `config.yaml`, creating a backup under `%LOCALAPPDATA%\Yasbrutalist\backups`, and offering one-click **Reload YASB** or **Rollback last backup**).
-3. For offline ZIP updates, download `yasbrutalist.zip` from [GitHub Releases](https://github.com/Dadangdut33/yasbrutalist/releases), extract it **outside** the active YASB folder, and run:
+1. Back up your current `%USERPROFILE%\.config\yasb` folder somewhere outside it.
+2. Download `yasbrutalist.zip` from [GitHub Releases](https://github.com/Dadangdut33/yasbrutalist/releases) and extract it **outside** `.config\yasb`.
+3. For a fresh install, copy the extracted shell files into `%USERPROFILE%\.config\yasb` and start YASB.
+4. To update an existing Yasbrutalist install while keeping your `config.yaml`:
 
 ```powershell
 .\Update-Shell.ps1 -WhatIf
 .\Update-Shell.ps1 -Reload
 ```
 
-The helper gets the live folder from `yasbc -c`. It synchronizes changed files in `widgets`, `layouts`, `themes` and the manifest. It saves replaced files under `%LOCALAPPDATA%\Yasbrutalist\backups`, leaves unrelated files alone and only copies the starter config when there is no config. It refuses to replace a different shell. Old frame layouts adopt the integrated frame thickness on the next **Apply changes**. For a partial rollback copy the printed backup folder's contents over the installation and reload YASB. Restore the full previous folder to also remove newly added widgets.
+You can also update directly from **Shell Settings → Updates** using the built-in in-app updater.
 
-## Control Center, Dashboard and desktop editing
+---
 
-Right-click a gap on the bar to open the scrollable context menu for **App Launcher**, **Dashboard**, **Control Center**, **Clipboard+**, **Wallpapers**, **Desktop**, and **Yasbrutalist** actions. **Control Center** keeps a clean single-view layout with a **Power** actions drawer (Lock, Sleep, Sign out, Restart, Shut down with inline confirmation), speaker & brightness sliders (plus inline output device switching), customizable quick tiles with direct **in-place editing** (click the pencil to reorder, resize S/M/W, hide or add tiles without leaving Control Center), an inline **Palette** chooser, live weather card with city search, and Now Playing controls.
+## Quick Tips
 
-**Dashboard** is a hover- and hotkey-triggered slide-down hub with four tabs (**Overview** with clock, calendar, weather, system rings, Now Playing and quick launchers; **Media** with artwork, progress and audio output controls; **Performance** with CPU, RAM, GPU, storage and live network traffic; and **Weather** with upcoming forecast and city search). Open it from an edge or corner hotzone, with a global hotkey (`Alt+Shift+D`), from the bar menu, by clicking **Clock** when configured to open Dashboard, or via the optional **Dashboard** bar widget.
+- **Open Shell Settings:** Right-click any gap on the bar → **Shell Settings**, or click the **Theme picker** icon.
+- **Edit desktop widgets directly:** Drag to move (the alignment grid auto-appears), drag the bottom-right corner to resize, right-click or double-click to edit.
+- **Optional tools:** Install [Matugen](https://github.com/InioX/matugen) (`cargo install matugen`) for dynamic wallpaper themes, [Everything](https://www.voidtools.com/) for instant Launcher file search, or [Windhawk](https://windhawk.net/mods/windows-11-taskbar-styler) for styled native Windows 11 taskbar mode. Check **Shell Settings → Diagnostics** to see what's installed and where every file lives.
+- **Rollback:** Your previous `config.yaml` is saved as `config.yaml.bak` on every Apply, and every shell update creates a full restore point under `%LOCALAPPDATA%\Yasbrutalist\backups`.
 
-**Drag a desktop widget directly to move it.** Drag its lower-right corner to resize. Release to save. Right-click or double-click the widget to edit its content, colors, size, click-through lock and display or remove it. Clicking outside the desktop widget editor closes it automatically by default; use **Pin** to keep it open while clicking elsewhere. Save in the widget editor to keep those changes. Desktop edits are independent of Apply and Cancel in Shell Settings.
-
-When **Auto-show grid while dragging** is enabled (on by default under **Shell Settings → Desktop widgets**), the alignment grid and a floating HUD automatically appear while dragging a desktop widget and disappear afterwards. The floating HUD stays clear of bars and frames and includes **`−` / `+`** grid-size buttons, a **Snap** toggle and a close button. You can adjust grid cell sizes all the way down to **1 × 1 px** (up to 160 px) or click **Snap all to grid**.
-
-Enable **Click-through (not clickable)** on any desktop widget to pass clicks through to the desktop. Unlock or edit click-through widgets anytime from **Shell Settings → Desktop widgets**.
-
-To add a widget, right-click a bar gap and choose **Add desktop widget** or open **Shell Settings → Desktop widgets**. The desktop list also gives access to widgets assigned to disconnected monitors.
-
-## Set up a workspace
-
-- **Bars** lets you name each bar and set its display, edge, thickness, outer gap, spacing between widgets, per-edge padding (adapting top/bottom/left/right automatically to bar position), bar color, outside border/outline color, radius and auto-hide. Renaming keeps the internal ID and widget settings. Leave bar, frame, dock or outline color on **Auto** to follow the active palette or Matugen dynamically, or override with any of 16 color presets or a six-digit hex color. Adjust thickness from 24 to 128 px with the slider or number field. Thin bars reduce padding and scale oversized icons. Auto-hide temporarily disables space reservation. All destructive remove actions across Settings prompt with a confirmation modal.
-- **Bar priority** appears when there are multiple bars. Select a numbered bar and use **Earlier** or **Later** to change its position. The first bar at a corner keeps its length. Later bars leave room for its thickness and margin on the same display. The preview shows all bars on the selected display. Apply changes once after updating an older config to regenerate the margins.
-- **Frame connection** controls the perimeter for each display target. **Join frame edges** starts on. The first frame bar supplies the color and inward radius for the whole frame. Turn joining off for individual edge colors, corner radii and ink dividers. Leave frame color on **Auto** to track the active theme or Matugen, or override with 16 presets or custom hex. Choose **Island** to float a bar inside the perimeter. All bars retain their own thickness and widgets.
-- **Styles** include Island for paper groups, Separated for individual chips, Connected for a full strip and Frame for widgets embedded directly in the perimeter. A frame bar uses its configured thickness and frame color with no extra gap, island or shadow behind the widgets. Unused edges are 8 px wide. Inner radius rounds the workspace corners from 0 to 64 px. The outer corners stay flush with the screen. Each widget keeps its background, including members of a group in Frame mode. Choose the same display target for all surfaces in a frame. Windows controls taskbar stacking.
-- **Bar menu** lets you customize the bar right-click context menu with a live preview, width and scrollable max-height sliders, header/icon toggles, visibility switches, ordering, custom label/icon overrides, section headers, divider lines, 1-click starter templates, and custom entries that run commands/apps, open URLs or Windows `ms-settings:` pages, or invoke any built-in shell action.
-- **Bar widgets** starts with a clear selected-bar switcher banner and an interactive drag-and-drop bar layout strip, a searchable widget catalog (automatically closing once a widget is selected), and a dedicated inspector with switches, segmented presets, 16 color swatches and a live chip preview. Widget setting and color edits re-apply live immediately on **Apply changes** without requiring a bar reload. Active bar widgets display a clean open indicator on their chip whenever their popup or overlay is open. **Volume** supports showing the numeric volume directly in the bar, **Volume + Brightness** combines speaker and display controls with independent scroll step sizes, **Privacy indicator** monitors live Windows microphone, camera and location access, and **Divider** adds a luminance-aware line, dotted, dashed, pill or blank separator without a raised chip. One instance of each kind is available per bar. A mirrored bar shares its options across displays. Make separate bars targeting individual displays for different setups. Service data, pinned apps and themes can still be shared.
-- **App Launcher, Dashboard, Weather, Privacy indicator, Wallpaper chooser, Pomodoro, Network traffic, Power plan, Recycle Bin, Clipboard, Clipboard+, Notes and Tasks** are optional bar widgets. **App Launcher** opens the centered search overlay powered by YASB's `QuickLaunchSearch` with a live searching indicator, **voidtools Everything** file search (`/`), installed apps, calculator (`=`), open windows (`w`), Windows Settings (`@`), system commands (`>`), and quick shell shortcuts. **Weather** shares its saved city with Clock, Desktop Weather and Control Center and includes **Today** (draggable/scrubbable hourly temperature curve) and **Detailed forecast** (6-metric atmospheric grid, sunrise/sunset and collapsible 7-day forecast accordions). **Privacy indicator** shows live Microphone, Camera and Location usage with direct Windows Privacy Settings links. **Wallpaper chooser** opens a searchable thumbnail gallery armed to the originating display by default (right-click cycles wallpapers). **Pomodoro** syncs focus timers, breaks and a stopwatch between bars and desktop widgets with completion toasts. **Network traffic** displays live download/upload speeds with an optional consistent fixed width, a clean vertical bar layout, dual sparklines and session totals. **Power plan** switches Windows power plans and Windows 11 power modes. **Recycle Bin** shows item counts and total size with Explorer open and safe two-step emptying. **Clipboard** and **Clipboard+** capture and categorize Windows clipboard entries across Images (with PNG thumbnails), Colors (with live swatches), Links, Code, Explorer Files and Text; **Clipboard+** keeps pinned entries in compact sidebar cards separate from the history dock, adds a freeform sticky-notes canvas (drag anywhere on the colored header; double-click to rename), a dedicated searchable **Emoji Chooser**, and configurable keyboard **Tab** zone navigation. Configure limits, retention days, max text/image sizes, instant backdrop blur/opacity, full-bleed bar layering, max dimensions, Tab flow order and click-outside auto-close under **Shell Settings → Clipboard**.
-- **Widget group** combines two widgets into one chip. Use **Group with...** in the inspector or open **Bar widgets → Group...** and choose **Combine**. The first widget supplies the background except in Frame mode. Select it again as the first widget to extend a group. Choose **Ungroup** in the inspector to detach a member. Reordering within a group preserves it. Moving a member outside the group detaches it.
-- **Control center** and **Audio visualizer** are optional bar widgets. The visualizer opens the media player on left click. Choose wave, bars or dots, adjust length, sensitivity and idle delay, and hide automatically when audio is silent or require an active media playback session. Older layouts retain their saved options when the visualizer ID is updated on save.
-- **Media player** hides when empty by default, refreshes album artwork without stale caching, supports multi-session source switching across Media, Control Center and Dashboard, and lets you choose whether to hide paused tracks and show artwork, title, artist, progress or playback controls. Vertical bars stack controls and can show a rotated title.
-- **Active window** opens actions for the window you clicked (focus, copy title, pin or unpin, launch another instance or close), toggles the process name on right-click, and supports an optional idle placeholder label and icon when no window is active.
-- **System monitor** combines CPU, RAM, one or more selected GPUs, video memory and multiple selected drives in one chip. Toggle multiple GPU indices and drive letters simultaneously in Bar widgets settings (and customize Dashboard Performance metrics and drives directly inside Dashboard), customize per-metric colors, pick a default display mode, and override any individual meter. Click to open a tabbed popup with **Overview** (60-sample history graphs, GPU details and drive capacities) and **Processes** (latest started, top CPU, or top RAM processes). CPU, Memory, GPU and Storage are also available separately. GPU counters depend on driver support. A missing reading shows a question mark or N/A.
-- **Clock** accepts custom Qt time and date patterns, a popup **orientation** setting (`Auto`, `Vertical`, `Horizontal` 2-column landscape layout) under **Bar widgets → Clock**, customizable popup sections (**Analog dial**, **Interactive calendar** with date selection and Today jump, and **Weather**), and an option to open **Dashboard** directly on left-click (middle-click opens the alternate view). For desktop clocks and dates, right-click the widget to edit the main value and header independently. Use HH:mm:ss for 24-hour time, h:mm AP for 12-hour time, or yyyy-MM-dd for a numeric date. Wrap literal words in single quotes. Clear the header field to hide it.
-- **Desktop widgets** are organized per display in **Shell Settings → Desktop widgets** with interactive proportional mini-monitor layout previews, quick-add chips, and support for **Clock**, **Date**, **Note**, **Weather**, **Pomodoro**, **Gallery** (single photo, multi-image list or watched folder slideshow with auto-change interval, shuffle and Fade/Slide/Zoom transitions in Cover/Contain mode), and **Collage Book** (multi-photo or folder-backed collage with auto-change/shuffle/transitions and 6 presets: `2×2 Grid`, `Hero + 2 Stack`, `Banner + 3 Strip`, `Triptych`, customizable Polaroid `Scrapbook` with polaroid count, scale, tilt, border thickness and tape controls, and `3×2 Mosaic`). Each window stays within its assigned screen. Windows Show Desktop and other desktop managers may affect visibility.
-- **Wallpapers** manages automatic wallpaper rotation with shared settings (including optional per-monitor different random wallpapers and different random transitions) or independent per-monitor folders, intervals, native transitions and customizable random transition pools.
-- **Hotzones** starts empty by default and provides an interactive monitor map with all 4 screen edges, all 4 corners, and click-and-drag **Free** custom zones (scalable down to 1% with live coordinate updates and horizontal/vertical auto-orientation), supporting Dashboard, Launcher, Volume, Brightness, combined **Vol + Bright**, Control Center, Notes, Tasks, Wallpaper Chooser, and Clipboard+. Clicking an empty pad holds the slot unassigned until you pick its popup. Live cursor tracking closes hover-opened drawers cleanly when moving outside.
-- **Hotkeys** has its own dedicated Settings page (disabled by default) backed by a live Win32 `RegisterHotKey` daemon for App Launcher, Dashboard, Clipboard+ workspace, Wallpaper chooser, Next wallpaper, Volume, Brightness, Volume + Brightness, Control Center, Notes, Tasks and Shell Settings, with a single clickable shortcut slot per action, OS-reserved and OEM punctuation key support (including `Alt+Space` and `Win+\`), manual combo entry, instant live rebinding on Apply with zero bar reload, and cursor/active/primary display targeting.
-- **OSD & Toasts** provides a customizable On-Screen Display (Pill, Card, and Vertical Bar styles across 8 positions with per-event toggles for Volume, Brightness, Media, DND, Caps Lock, Num Lock, Scroll Lock and Insert including crossed-out off icons, plus freedesktop/plasma UI audio feedback) and an animated Notification Toast stack (6 positions, seamlessly joined multi-toast stacking, independent DWM Backdrop blur/acrylic/mica/mica-alt & Opacity, automatic flush Frame connection, **Open** app activation button on every toast, fullscreen app/game suppression, width, max visible, timeout, hover-pause countdown, click actions and alert sounds). Both OSD and Toasts support **All displays**, Active/Cursor, Primary, or a named display, include opt-in **Hide original Windows OSD** and **Hide original Windows toasts** toggles (OFF by default, automatically restored on disable or exit), and provide live preview/test buttons in Settings.
-- **About & Support** displays version metadata, original `amnweb` Neobrutal attribution and links, and renders live **Support me** buttons directly from `.github/FUNDING.yml`.
-- **Automated Releases** — pushing any `v*` Git tag runs `.github/workflows/release.yml`, verifying model and CLI tests, packaging `yasbrutalist.zip`, Python wheel/sdist and `SHA256SUMS.txt`, and publishing a GitHub Release consumable by both the in-app updater and `uvx`/`pipx`.
-- **Diagnostics** inspects installed vs optional tools (`yasbc`, Matugen, `uv`/`uvx`, `pipx`, Python, Git, fonts, Windows backdrop support) with copyable install commands, lists every settings/data/backup/log storage path with one-click Open and Copy actions, and summarizes connected displays, runtime log health and live hotkey registration probes.
-- **Dock** lets you choose between the built-in **Yasbrutalist Dock** or the native **Windows 11 Taskbar + Windhawk Styler** mode. Yasbrutalist Dock centers a neo-brutalist Taskbar with framed app tiles, per-icon hover magnification and workspace lift, pinned/running dividers, a built-in **App Launcher** button configurable at **Start**, **Center**, or **End**, **Everything** search integration, sub-tabbed settings for **Position**, **Launcher**, **Previews** (stable keyed live DWM window thumbnails with a toggleable `CPU · RAM · GPU · processes` resource pill, width/delay tuning and Aero Peek), **Appearance**, and multi-monitor **Hide original Windows taskbar** hiding (automatically turned off and restored whenever the Dock is disabled). Choosing **Windows 11 Taskbar + Windhawk** disables the YASB dock, restores the native taskbar, and opens the built-in **Windhawk — Windows 11 Taskbar Styler** studio with a live preview, 4 neo-brutalist presets (**Floating Dock**, **Pill Dock**, **Full Strip**, **Acrylic Glass**), active-theme/Paper/Night color generation, border/radius/shadow/tray toggles, step-by-step setup instructions, and 1-click copyable Mod Settings JSON for [Windows 11 Taskbar Styler](https://windhawk.net/mods/windows-11-taskbar-styler). In a frame the transparent host extends across the edge so the frame continues behind the dock.
-- **Appearance** includes 15 built-in palettes (Paper, Night, Mint, Bauhaus, Sunset, Cyber, Mono, Catppuccin, Gruvbox, Nord, Rosé Pine and Tokyo Night), live **Matugen** color generation from any selected monitor's wallpaper (automatically matching dark/black frame colors and regenerating when changing scheme, mode or source monitor), Windows 11 **Surface backdrop & opacity** (Off, Blur, Acrylic, Mica, Mica Alt with bar/popup/Settings opacity sliders), **Popups & attachment** (Floating vs Connected flush to the bar/frame, including Wallpaper Chooser), and animation speed controls.
-
-All displays uses `**`, so a named bar can coexist with a mirrored one. Primary follows Windows. A disconnected named screen is skipped. Keep at least one bar on primary or all displays if you regularly unplug monitors. Check names with `yasbc monitor-information`. See [YASB 3 configuration](https://docs.yasb.dev/preview/configuration).
+---
 
 ## Development
 
-YASB loads Qt Quick through its own Yasb modules. The shell uses the host's WidgetSlot loaders and per-widget Settings objects. It needs no Linux services.
-
-- `widgets/BrutShell/Model.js` contains widget options, geometry rules and the config generator. The first comment of `config.yaml` stores the editable model, followed by YASB's generated configuration. Keep them together. Settings refuses to overwrite a divergent file. To customize defaults, change the generator and run `node tests/model.cjs --defaults` in a development checkout. This replaces the checkout's config.
-- `Shell.qml` owns the settings window and one set of desktop widgets per QML engine. `layouts/neobrutal.qml` applies scoped settings and draws the chips and borders.
-- Run from the repository root on Windows with YASB 3 installed in Program Files.
+Run tests from the repository root on Windows with YASB 3 installed:
 
 ```powershell
+# Model & config generator tests
 node tests/model.cjs
+
+# CLI install / replace / update / rollback tests
+python -m unittest tests/test_cli.py -v
+
+# Offscreen QML smoke test (Paper; set $env:SHELL_PALETTE = "night" for Night)
 uv run --no-project --with pyside6-essentials --with pyyaml python tests/smoke.py
 ```
 
-The offscreen test uses the installed YASB QML components, an in-memory FileStore and simulated services. It exercises repeated saves with and without singleton recreation, dock and desktop persistence, desktop dragging, per-bar colors, media visibility, Control Center, backups and concurrent edits. It never writes to the live YASB directory. Set `SHELL_PREVIEWS` to an existing folder to save page screenshots. Set `$env:SHELL_PALETTE = "night"` in PowerShell to test Night instead of Paper.
+Stage or package locally:
 
-For development, use `.\Update-Shell.ps1 -Destination "$env:TEMP\yasbrutalist-stage"` to stage a copy. Omit `-Destination` to sync the live installation. Use `-Reload` after changing singletons or imported scripts. Keep the development version at **1.0** and the integer package version at **1** until explicitly requested. Run `.\Update-Shell.ps1 -Package` with Node installed to build the local ZIP. The update checker compares release tags, independently of YASB's own update check.
+```powershell
+.\Update-Shell.ps1 -Destination "$env:TEMP\yasbrutalist-stage"   # Stage a copy
+.\Update-Shell.ps1 -Package                                      # Build dist/yasbrutalist.zip
+```
 
-For native verification, test each edge, all four styles, mixed DPI, a monitor left of primary, reconnects, fullscreen hiding, taskbar pinning and desktop stacking. Check `yasb.log` for QML errors after each reload.
+> `widgets/BrutShell/Model.js` owns editable settings and generates `config.yaml`. Keep the first `# Yasbrutalist v1 ...` header comment paired with the generated bars.
+
+---
+
+## Credits & Support
+
+- Based on **[amnweb's Neobrutal](https://github.com/amnweb/yasb)** config for YASB 3.
+- Inspired by **[Dux Shell (DMS)](https://github.com/duxlabs-dev/dux-shell)** and **[Windhawk Windows 11 Taskbar Styler](https://windhawk.net/mods/windows-11-taskbar-styler)**.
+- Built by **[Dadangdut33](https://github.com/Dadangdut33)** — support development on [Ko-fi](https://ko-fi.com/dadangdut33) or [PayPal](https://paypal.me/dadangdut33).

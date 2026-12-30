@@ -717,7 +717,7 @@ BackdropPopup {
                                     readonly property bool active: Skin.current.id === modelData.id
                                     objectName: "cc-palette-" + modelData.id
                                     width: 118
-                                    height: 40
+                                    height: 40; padding: 0
                                     Accessible.name: "Palette " + modelData.name
                                     onClicked: Skin.select(modelData.id)
 
@@ -727,26 +727,28 @@ BackdropPopup {
                                         border.color: swatchBtn.active ? panel.kit.yellow : swatchBtn.modelData.ink
                                         border.width: swatchBtn.active || swatchBtn.hovered || swatchBtn.activeFocus ? 3 : 2
                                     }
-                                    contentItem: Column {
-                                        anchors.fill: parent; anchors.margins: 5; spacing: 2
-                                        Row {
-                                            spacing: 4
-                                            Repeater {
-                                                model: [swatchBtn.modelData.accent, swatchBtn.modelData.green, swatchBtn.modelData.pink, swatchBtn.modelData.yellow]
-                                                delegate: Rectangle {
-                                                    required property color modelData
-                                                    width: 9; height: 7; radius: 2
-                                                    color: modelData
-                                                    border.width: 1; border.color: swatchBtn.modelData.ink
+                                    contentItem: Item {
+                                        Column {
+                                            anchors.fill: parent; anchors.margins: 5; spacing: 2
+                                            Row {
+                                                spacing: 4
+                                                Repeater {
+                                                    model: [swatchBtn.modelData.accent, swatchBtn.modelData.green, swatchBtn.modelData.pink, swatchBtn.modelData.yellow]
+                                                    delegate: Rectangle {
+                                                        required property color modelData
+                                                        width: 9; height: 7; radius: 2
+                                                        color: modelData
+                                                        border.width: 1; border.color: swatchBtn.modelData.ink
+                                                    }
                                                 }
                                             }
-                                        }
-                                        Text {
-                                            width: parent.width; elide: Text.ElideRight
-                                            text: swatchBtn.modelData.name; textFormat: Text.PlainText
-                                            font.family: "Segoe UI"; font.pixelSize: 10
-                                            font.weight: swatchBtn.active ? Font.Black : Font.Bold
-                                            color: swatchBtn.modelData.text
+                                            Text {
+                                                width: parent.width; elide: Text.ElideRight
+                                                text: swatchBtn.modelData.name; textFormat: Text.PlainText
+                                                font.family: "Segoe UI"; font.pixelSize: 10
+                                                font.weight: swatchBtn.active ? Font.Black : Font.Bold
+                                                color: swatchBtn.modelData.text
+                                            }
                                         }
                                     }
                                 }

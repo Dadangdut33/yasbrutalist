@@ -67,11 +67,13 @@ public static class BrutTaskbarWin32 {
     }
 
     public static void ShowAll(List<IntPtr> trays) {
-        uint flags = SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW;
+        // Re-assert HWND_TOPMOST (-1) when restoring trays so auto-hide hover triggers never stay demoted behind normal windows.
+        IntPtr HWND_TOPMOST = new IntPtr(-1);
+        uint flags = SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW;
         foreach (var h in trays) {
             EnableWindow(h, true);
             ShowWindow(h, 5);
-            SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, flags);
+            SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, flags);
         }
     }
 }

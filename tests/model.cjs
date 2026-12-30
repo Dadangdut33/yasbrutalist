@@ -636,22 +636,97 @@ const badItem = m.copy(rich)
 badItem.barMenu.items.push({ id: "x", type: "invalid" })
 assert.ok(m.validate(badItem).includes("entry type"))
 
-// Windhawk Windows 11 Taskbar Styler JSON generation across presets
+// Windhawk Windows 11 Taskbar Styler JSON generation across presets (real DockLike & Win11 24H2-26H2 selectors)
 for (const preset of ["floating", "pill", "strip", "acrylic"]) {
-    const rawJson = m.buildWindhawkJson({ preset, colorMode: "paper", hardShadow: true, hideTray: preset !== "strip", hideExtras: true, height: 48, bottomMargin: 6 })
+    const rawJson = m.buildWindhawkJson({
+        preset, colorMode: "paper", hardShadow: true,
+        showTray: preset === "strip", showWidgets: preset === "pill", showSearch: preset === "acrylic",
+        height: 48, bottomMargin: 6
+    })
     const parsed = JSON.parse(rawJson)
-    assert.equal(parsed.theme, "")
-    assert.equal(parsed["styleConstants[0]"], "BrutBg=#FFF7F4EE")
+    assert.equal(parsed.theme, preset === "strip" ? "" : "DockLike")
     const vals = Object.values(parsed)
-    assert.ok(vals.includes("Taskbar.TaskbarFrame#TaskbarFrame"))
-    assert.ok(vals.includes("Taskbar.TaskbarFrame > Grid#RootGrid"))
+    assert.ok(vals.includes("Taskbar.TaskbarFrame > Grid#RootGrid > Taskbar.TaskbarBackground > Grid"))
+    assert.ok(vals.some(v => typeof v === "string" && v.includes("Taskbar.TaskListButtonPanel@CommonStates > Grid > Border#BackgroundElement")))
+    assert.ok(vals.includes("Rectangle#RunningIndicator"))
+    if (preset !== "strip") {
+        // Must NEVER clobber Grid#RootGrid or TaskbarFrameRepeater on DockLike (keeps DockLike centering math intact)
+        assert.ok(!vals.includes("Taskbar.TaskbarFrame > Grid#RootGrid"))
+        assert.ok(String(parsed["styleConstants[0]"]).startsWith("DockBackground="))
+        assert.equal(parsed["styleConstants[2]"], "DockBottomGap=6")
+    }
     if (preset === "acrylic") assert.ok(vals.some(v => typeof v === "string" && v.includes("AcrylicBrush")))
     if (preset === "floating") assert.ok(vals.includes("BorderThickness=2,2,5,5"))
-    if (preset !== "strip") assert.ok(vals.includes("SystemTray.SystemTrayFrame"))
+    if (preset === "strip") assert.ok(vals.includes("StackPanel#SystemTrayFrameGrid, Grid#SystemTrayFrameGrid") && vals.includes("BackgroundSizing=OuterBorderEdge"))
+    else assert.ok(vals.includes("Taskbar.TaskbarExtensionElement > ContentPresenter > SystemTray.SystemTrayFrame"))
+    if (preset === "pill") assert.ok(vals.includes("Taskbar.AugmentedEntryPointButton#AugmentedEntryPointButton > Taskbar.TaskListButtonPanel#ExperienceToggleButtonRootPanel"))
+    if (preset === "acrylic") assert.ok(vals.some(v => typeof v === "string" && v.includes("SearchUx.SearchUI.SearchButtonRootGrid#SearchBoxButtonRootPanel")))
 }
+// OSD per-event sound toggles default to true and round-trip cleanly
+const defOsdSnd = m.osdSettings(m.defaults())
+assert.equal(defOsdSnd.soundVolume, true)
+assert.equal(defOsdSnd.soundBrightness, true)
+assert.equal(defOsdSnd.soundMedia, true)
+assert.equal(defOsdSnd.soundDnd, true)
+assert.equal(defOsdSnd.soundLocks, true)
+rich.osd.sound = true
+rich.osd.soundVolume = false
+rich.osd.soundLocks = true
 rich.dock.taskbarMode = "windhawk"
-rich.dock.windhawk = { preset: "pill", colorMode: "night", radius: 20, borderWidth: 2, hardShadow: true, height: 48, bottomMargin: 8, hideTray: true, hideExtras: true }
+rich.dock.windhawk = { preset: "pill", colorMode: "night", radius: 20, borderWidth: 2, hardShadow: true, height: 48, bottomMargin: 8, showTray: true, showWidgets: true, showSearch: false }
 assert.equal(m.validate(rich), "")
 assert.deepEqual(m.parse(m.render(rich)), m.copy(rich))
+
+// Notification click action defaults to opening the sending app
+assert.equal(m.notificationSettings(m.defaults()).clickAction, "openApp")
+assert.equal(m.notificationSettings({ notifications: { clickAction: "dismiss" } }).clickAction, "dismiss")
+
+// Decorative bottom frame border renders non-topmost so Windows auto-hide taskbar can always unhide,
+// while legacy configs with always_on_top: true on bottom borders still parse seamlessly.
+const frameState = m.defaults()
+frameState.bars[0].edge = "left"
+frameState.bars[0].style = "frame"
+const frameYaml = m.render(frameState)
+const bottomBlock = frameYaml.split("yasb-bar-bottom:")[1]
+assert.ok(bottomBlock && bottomBlock.includes("always_on_top: false"), "Bottom frame border must render always_on_top: false")
+assert.ok(frameYaml.split("yasb-bar-right:")[1].split("yasb-bar-bottom:")[0].includes("always_on_top: true"))
+const legacyBorderYaml = m.render(frameState, "borderTop")
+assert.ok(legacyBorderYaml.split("yasb-bar-bottom:")[1].includes("always_on_top: true"))
+assert.deepEqual(m.parse(legacyBorderYaml), m.copy(frameState))
+
+// Custom shell shortcuts + Windows default keybind blocker
+const hkState = m.defaults()
+hkState.hotkeys = {
+    enabled: true,
+    screen: "cursor",
+    items: { launcher: { enabled: true, keys: "Alt+Space" } },
+    custom: [
+        m.newCustomHotkey([], { name: "Terminal", command: "wt.exe", keys: "Alt+Shift+T" })
+    ],
+    blocked: [
+        m.newBlockedHotkey([], "Win+W", "Widgets Board"),
+        m.newBlockedHotkey([], "Win+V", "Windows Clipboard")
+    ]
+}
+assert.equal(m.validate(hkState), "")
+assert.equal(m.hasActiveHotkeys(hkState), true)
+assert.equal(m.hotkeySettings(hkState).custom.length, 1)
+assert.equal(m.hotkeySettings(hkState).blocked.length, 2)
+assert.deepEqual(m.parse(m.render(hkState)), m.copy(hkState))
+const dupHk = m.copy(hkState)
+dupHk.hotkeys.custom[0].keys = "Alt+Space"
+assert.ok(m.validate(dupHk).includes("Duplicate hotkey"))
+const blockOnly = m.defaults()
+blockOnly.hotkeys = { enabled: true, screen: "cursor", items: {}, custom: [], blocked: [m.newBlockedHotkey([], "Win+C", "Copilot")] }
+assert.equal(m.hasActiveHotkeys(blockOnly), true)
+
+// Desktop Weather looks + Frameless Gallery dimensions & defaults
+assert.equal(m.newTile("Weather").weatherStyle, "classic")
+assert.equal(m.newTile("Gallery").frameless, false)
+assert.equal(m.tileBaseWidth("Weather", { weatherStyle: "graph" }), 344)
+assert.equal(m.tileBaseHeight("Weather", { weatherStyle: "graph" }), 216)
+assert.equal(m.tileBaseWidth("Weather", { weatherStyle: "forecast" }), 336)
+assert.equal(m.tileBaseWidth("Weather", { weatherStyle: "minimal" }), 216)
+assert.equal(m.tileBaseHeight("Weather", { weatherStyle: "minimal" }), 124)
 
 console.log("Shell model tests passed")

@@ -102,26 +102,54 @@ QtObject {
     function raiseHotzones() {
         hotzoneRaiseTimer.restart()
     }
-    Component.onCompleted: {
-        if (!desktopTheme) desktopTheme = shellTheme
-        Qt.callLater(syncWindowsTaskbar)
-        Qt.callLater(syncHotkeys)
-        Qt.callLater(syncNativeSuppression)
-        Qt.callLater(syncLockKeysWatcher)
-        Qt.callLater(startBackdropDaemon)
-        Qt.callLater(ensureOsd)
-        Qt.callLater(ensureToastStack)
+    // Stagger background daemons after bar creation so YASB finishes building all bars & monitors smoothly
+    // on startup / display hotplug reloads without spawning 4+ PowerShell instances in the same tick.
+    readonly property Timer startupStage1: Timer {
+        interval: 260; repeat: false
+        onTriggered: {
+            if (shell.shuttingDown) return
+            shell.syncWindowsTaskbar()
+            shell.ensureOsd()
+            shell.ensureToastStack()
+            startupStage2.start()
+        }
     }
-    Component.onDestruction: {
+    readonly property Timer startupStage2: Timer {
+        interval: 380; repeat: false
+        onTriggered: {
+            if (shell.shuttingDown) return
+            shell.startBackdropDaemon()
+            shell.syncHotkeys()
+            startupStage3.start()
+        }
+    }
+    readonly property Timer startupStage3: Timer {
+        interval: 520; repeat: false
+        onTriggered: {
+            if (shell.shuttingDown) return
+            shell.syncLockKeysWatcher()
+            shell.syncNativeSuppression()
+        }
+    }
+
+    function teardown() {
+        if (shuttingDown) return
         shuttingDown = true
+        startupStage1.stop()
+        startupStage2.stop()
+        startupStage3.stop()
         hotzoneRaiseTimer.stop()
         gridHideTimer.stop()
         hotkeyRestartTimer.stop()
         suppressRestartTimer.stop()
-        if (hotkeyDaemon.running && typeof hotkeyDaemon.kill === "function") hotkeyDaemon.kill()
-        if (nativeSuppressor.running && typeof nativeSuppressor.kill === "function") nativeSuppressor.kill()
-        if (lockKeysDaemon.running && typeof lockKeysDaemon.kill === "function") lockKeysDaemon.kill()
-        if (backdropDaemon.running && typeof backdropDaemon.kill === "function") backdropDaemon.kill()
+        for (const proc of [hotkeyDaemon, nativeSuppressor, lockKeysDaemon, backdropDaemon, taskbarKeeper, customCmdRunner]) {
+            if (proc && proc.running) {
+                try {
+                    if (typeof proc.kill === "function") proc.kill()
+                    else if (typeof proc.stop === "function") proc.stop()
+                } catch (_) {}
+            }
+        }
         if (windowsTaskbarHidden) restoreWindowsTaskbar()
         for (const inst of [grids, gridHuds, hotzones, tiles]) {
             if (!inst) continue
@@ -138,6 +166,17 @@ QtObject {
             } catch (_) {}
         }
     }
+
+    readonly property Connections appQuitWatcher: Connections {
+        target: Qt.application
+        function onAboutToQuit() { shell.teardown() }
+    }
+
+    Component.onCompleted: {
+        if (!desktopTheme) desktopTheme = shellTheme
+        startupStage1.start()
+    }
+    Component.onDestruction: teardown()
     readonly property string taskbarScript: decodeURIComponent(Qt.resolvedUrl("taskbar_visibility.ps1").toString().replace("file:///", ""))
     readonly property Process taskbarKeeper: Process {
         id: taskbarKeeper
@@ -232,10 +271,10 @@ QtObject {
         return !!FileStore.write(qFile, JSON.stringify(payload))
     }
 
-    function playUiSound(soundName) {
+    function playUiSound(soundName, noStop) {
         if (shuttingDown || !soundName) return
         const wavPath = decodeURIComponent(Qt.resolvedUrl("sounds/" + soundName + ".wav").toString().replace("file:///", ""))
-        if (enqueueDaemonCmd({ action: "sound", wav: wavPath })) return
+        if (enqueueDaemonCmd({ action: "sound", wav: wavPath, noStop: !!noStop })) return
         // Instant fallback if backdrop daemon is still starting up
         if (typeof Notifier !== "undefined" && typeof Notifier.playSound === "function") {
             try { Notifier.playSound(wavPath) } catch (_) {
@@ -344,6 +383,22 @@ QtObject {
             const norm = entry && entry.enabled && entry.keys ? Model.normalizeHotkey(entry.keys) : ""
             if (norm) list.push({ id: action.id, keys: norm })
         }
+        for (const c of hk.custom) {
+            const norm = c.enabled && c.keys && c.command.trim() !== "" ? Model.normalizeHotkey(c.keys) : ""
+            if (norm) list.push({ id: "custom:" + c.id, keys: norm, command: c.command })
+        }
+        return list
+    }
+    readonly property var blockedHotkeys: {
+        const hk = Model.hotkeySettings(shell.state)
+        if (!hk.enabled) return []
+        const activeSet = {}
+        for (const item of activeHotkeys) activeSet[item.keys] = true
+        const list = []
+        for (const b of hk.blocked) {
+            const norm = b.enabled && b.keys ? Model.normalizeHotkey(b.keys) : ""
+            if (norm && !activeSet[norm] && !list.includes(norm)) list.push(norm)
+        }
         return list
     }
     readonly property var hotkeyMap: {
@@ -352,6 +407,7 @@ QtObject {
         return m
     }
     readonly property string hotkeySpec: activeHotkeys.map(a => a.id + "=" + a.keys).join(";")
+    readonly property string blockedHotkeySpec: blockedHotkeys.join(";")
     readonly property string hotkeyScript: decodeURIComponent(Qt.resolvedUrl("hotkey_daemon.ps1").toString().replace("file:///", ""))
     property string _activeHotkeySig: ""
 
@@ -391,24 +447,26 @@ QtObject {
     }
 
     onHotkeySpecChanged: syncHotkeys()
+    onBlockedHotkeySpecChanged: syncHotkeys()
     onHotkeyScreenChanged: syncHotkeys()
 
     function syncHotkeys() {
         if (shuttingDown) return
-        const sig = hotkeySpec + "|" + hotkeyScreen
-        if (sig === _activeHotkeySig && (hotkeySpec === "" || hotkeyDaemon.running)) return
+        const sig = hotkeySpec + "|" + blockedHotkeySpec + "|" + hotkeyScreen
+        const hasAny = hotkeySpec !== "" || blockedHotkeySpec !== ""
+        if (sig === _activeHotkeySig && (!hasAny || hotkeyDaemon.running)) return
         _activeHotkeySig = sig
         if (hotkeyDaemon.running && typeof hotkeyDaemon.kill === "function")
             hotkeyDaemon.kill()
-        if (!hotkeySpec) return
+        if (!hasAny) return
         hotkeyRestartTimer.restart()
     }
 
     function startHotkeyDaemon() {
-        if (shuttingDown || !hotkeySpec) return
+        if (shuttingDown || (!hotkeySpec && !blockedHotkeySpec)) return
         hotkeyDaemon.command = [
             "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-File", hotkeyScript, "-Spec", hotkeySpec, "-ScreenMode", hotkeyScreen || "cursor"
+            "-File", hotkeyScript, "-Spec", hotkeySpec, "-BlockSpec", blockedHotkeySpec, "-ScreenMode", hotkeyScreen || "cursor"
         ]
         if (typeof hotkeyDaemon.run === "function") hotkeyDaemon.run()
         else if (typeof hotkeyDaemon.start === "function") hotkeyDaemon.start()
@@ -928,6 +986,13 @@ QtObject {
     }
 
     function triggerAction(actionId, screenName) {
+        if (typeof actionId === "string" && actionId.startsWith("custom:")) {
+            const cid = actionId.slice("custom:".length)
+            const hk = Model.hotkeySettings(shell.state)
+            const entry = hk.custom.find(c => c.id === cid)
+            if (entry && entry.command) runCustomCommand(entry.command)
+            return
+        }
         switch (actionId) {
         case "launcher": openLauncher(screenName); break
         case "dashboard": toggleQuickOverlay("dashboard", screenName); break

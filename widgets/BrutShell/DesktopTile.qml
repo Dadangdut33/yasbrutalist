@@ -19,8 +19,8 @@ Window {
         | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
         | (locked ? Qt.WindowTransparentForInput : 0)
     color: "transparent"
-    width: Math.round(Model.tileBaseWidth(spec.kind) * factor)
-    height: Math.round(Model.tileBaseHeight(spec.kind) * factor)
+    width: Math.round(Model.tileBaseWidth(spec.kind, spec) * factor)
+    height: Math.round(Model.tileBaseHeight(spec.kind, spec) * factor)
     x: (safeScreen?.virtualX ?? 0) + Math.max(0, Math.min(spec.x, (safeScreen?.width ?? 1280) - width))
     y: (safeScreen?.virtualY ?? 0) + Math.max(0, Math.min(spec.y, (safeScreen?.height ?? 720) - height))
     visible: !!safeScreen && !Shell.shuttingDown
@@ -87,8 +87,8 @@ Window {
                 if (!resizeMode) Shell.startDesktopDrag()
             }
             const next = Model.copy(original)
-            const bw = Model.tileBaseWidth(next.kind) / 100
-            const bh = Model.tileBaseHeight(next.kind) / 100
+            const bw = Model.tileBaseWidth(next.kind, next) / 100
+            const bh = Model.tileBaseHeight(next.kind, next) / 100
             const scaleDelta = Math.abs(dx) >= Math.abs(dy) ? dx / bw : dy / bh
             const grid = !resizeMode && Shell.gridEnabled ? { enabled: true, size: Shell.gridSize } : null
             Model.editTile(next, next.x + (resizeMode ? 0 : dx), next.y + (resizeMode ? 0 : dy),

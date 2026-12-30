@@ -64,18 +64,27 @@ Window {
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
         | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
     color: "transparent"
+    readonly property int freeW: Math.max(6, Math.round((zone.fw ?? 0.30) * (display?.width ?? 1280)))
+    readonly property int freeH: Math.max(6, Math.round((zone.fh ?? 0.08) * (display?.height ?? 720)))
+    readonly property int freeX: ((zone.fx ?? 0.35) + (zone.fw ?? 0.30)) >= 0.995
+        ? ((display?.width ?? 1280) - freeW)
+        : Math.max(0, Math.min((display?.width ?? 1280) - freeW, Math.round((zone.fx ?? 0.35) * (display?.width ?? 1280))))
+    readonly property int freeY: ((zone.fy ?? 0.0) + (zone.fh ?? 0.08)) >= 0.995
+        ? ((display?.height ?? 720) - freeH)
+        : Math.max(0, Math.min((display?.height ?? 720) - freeH, Math.round((zone.fy ?? 0.0) * (display?.height ?? 720))))
+
     width: isFree
-        ? Math.max(6, Math.round((zone.fw ?? 0.30) * (display?.width ?? 1280)))
+        ? freeW
         : (corner ? stripLength : (vertical ? stripThickness : stripLength))
     height: isFree
-        ? Math.max(6, Math.round((zone.fh ?? 0.08) * (display?.height ?? 720)))
+        ? freeH
         : (corner ? stripThickness : (vertical ? stripLength : stripThickness))
     x: (display?.virtualX ?? 0) + (isFree
-        ? Math.round((zone.fx ?? 0.35) * (display?.width ?? 1280))
+        ? freeX
         : (corner ? cornerX()
             : (zone.edge === "right" ? (display?.width ?? 1280) - width : zone.edge === "left" ? 0 : alongStart())))
     y: (display?.virtualY ?? 0) + (isFree
-        ? Math.round((zone.fy ?? 0.0) * (display?.height ?? 720))
+        ? freeY
         : (corner ? cornerY()
             : (zone.edge === "bottom" ? (display?.height ?? 720) - height : zone.edge === "top" ? 0 : alongStart())))
     visible: !!display && !Shell.shuttingDown && !!(zone.popup)

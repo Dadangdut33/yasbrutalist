@@ -1003,6 +1003,22 @@ QTest.mouseMove(editor, QPoint(fb_pt.x() + 60, fb_pt.y() + 45))
 QTest.mouseRelease(editor, Qt.LeftButton, Qt.NoModifier, QPoint(fb_pt.x() + 60, fb_pt.y() + 45))
 QTest.qWait(60)
 assert evaluate(editor, "draft.hotzones.zones[1].fx").toNumber() > old_fx
+# Verify slim right-edge Free hotzone snaps flush to right wall (fx + fw == 1.0) without right-edge gap!
+evaluate(editor, "draft.hotzones.zones[1].fw = 0.01; subject.draft.hotzones.zones[1].fx = 0.99; subject.draft.hotzones.zones[1].fy = 0.25; subject.draft.hotzones.zones[1].fh = 0.35; subject.refresh()")
+QTest.qWait(50)
+free_box = lookup("hz-free-box-1")
+screen_map = lookup("hz-screen-map")
+assert abs((free_box.x() + free_box.width()) - screen_map.width()) <= 1, (free_box.x(), free_box.width(), screen_map.width())
+# Verify real HotzoneTrigger places a flush right-edge Free zone right at display.virtualX + display.width - width
+hz_trig_sample = create("widgets/BrutShell/HotzoneTrigger.qml", modelData={
+    "zone": {"id": "hz-right-test", "enabled": True, "popup": "volume", "edge": "free", "fx": 0.99, "fy": 0.25, "fw": 0.01, "fh": 0.35, "screen": "**"}
+})
+QTest.qWait(40)
+scr0 = app.screens()[0]
+assert hz_trig_sample.x() + hz_trig_sample.width() == scr0.geometry().x() + scr0.geometry().width(), (hz_trig_sample.x(), hz_trig_sample.width(), scr0.geometry())
+hz_trig_sample.close()
+hz_trig_sample.deleteLater()
+QTest.qWait(30)
 # Add one more zone and remove it via confirmation modal
 hit("hz-pad-right")
 QTest.qWait(50)
@@ -1045,7 +1061,19 @@ assert evaluate(editor, "draft.hotkeys.items.dashboard.keys").toString() == "Alt
 assert evaluate(editor, "draft.hotkeys.items.clipboardPlus.keys").toString() == "Alt+Shift+X"
 assert evaluate(editor, "draft.hotkeys.items.wallpapers.keys").toString() == "Alt+Shift+W"
 assert evaluate(editor, "draft.hotkeys.items.volume.keys").toString() == "Alt+Shift+V"
+# Verify Custom App/Command Shortcuts & Windows Keybind Blocker sections on Hotkeys page
+scroll_to("hk-custom-tpl-0")
+hit("hk-custom-tpl-0")
+QTest.qWait(60)
+assert evaluate(editor, "draft.hotkeys.custom.length").toInt() == 1
+assert evaluate(editor, "draft.hotkeys.custom[0].command").toString() == "wt.exe"
+scroll_to("hk-block-sw-0")
+hit("hk-block-sw-0")
+QTest.qWait(50)
+assert evaluate(editor, "draft.hotkeys.blocked.length").toInt() == 1
+assert evaluate(editor, "draft.hotkeys.blocked[0].keys").toString() == "Win+W"
 if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "hotkeys-custom-block.png"))
     lookup("settings-scroll").setProperty("contentY", 0)
     QTest.qWait(80)
     editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "hotkeys-populated.png"))
@@ -1071,6 +1099,14 @@ scroll_to("osd-sound-marimba")
 hit("osd-sound-marimba")
 QTest.qWait(40)
 assert evaluate(editor, "draft.osd.soundStyle").toString() == "marimba"
+scroll_to("osd-snd-ev-soundVolume")
+hit("osd-snd-ev-soundVolume")
+QTest.qWait(40)
+assert not evaluate(editor, "draft.osd.soundVolume").toBool()
+hit("osd-snd-ev-soundVolume")
+QTest.qWait(40)
+assert evaluate(editor, "draft.osd.soundVolume").toBool()
+scroll_to("osd-opt-sound")
 hit("osd-opt-sound")
 scroll_to("osd-opt-hideWindowsOsd")
 hit("osd-opt-hideWindowsOsd")
@@ -1185,7 +1221,7 @@ assert not any(w.objectName() == "yasbrutalist-toasts" and w.isVisible() for w i
 hit("osd-tab-osd")
 QTest.qWait(50)
 
-# Verify Bar Right-Click Menu settings page (page 14): custom entries, templates, headers, reorder & remove confirmation
+# Verify revamped 2-column Bar Right-Click Menu Studio (page 14): live canvas, instant feedback banner, templates, headers & remove confirmation
 editor.setProperty("page", 14)
 QTest.qWait(100)
 bm_page = lookup("bar-menu-page")
@@ -1193,26 +1229,46 @@ assert bm_page.isVisible()
 bm_init_count = evaluate(bm_page, "items.length").toInt()
 scroll_to("bm-tpl-0")
 hit("bm-tpl-0")
-QTest.qWait(70)
+QTest.qWait(80)
 assert evaluate(editor, "draft.barMenu.items.length").toInt() == bm_init_count + 1
-assert evaluate(editor, "draft.barMenu.items[subject.draft.barMenu.items.length - 1].label").toString() == "Windows Terminal"
+assert evaluate(bm_page, "selectedItem.label").toString() == "Windows Terminal"
+assert lookup("bm-status-banner").isVisible()
 scroll_to("bm-add-header")
 hit("bm-add-header")
-QTest.qWait(60)
+QTest.qWait(70)
 assert evaluate(editor, "draft.barMenu.items.length").toInt() == bm_init_count + 2
-# Remove the newly added header via confirmation modal
-last_idx = bm_init_count + 1
-scroll_to(f"bm-remove-{last_idx}")
-hit(f"bm-remove-{last_idx}")
+assert evaluate(bm_page, "selectedItem.type").toString() == "header"
+# Remove the newly added header via Inspector Remove button + confirmation modal
+scroll_to("bm-inspector-remove")
+hit("bm-inspector-remove")
 QTest.qWait(60)
 assert lookup("settings-confirm").isVisible()
 hit("confirm-accept")
 QTest.qWait(60)
 assert evaluate(editor, "draft.barMenu.items.length").toInt() == bm_init_count + 1
+# Toggle visibility OFF then ON to verify clear VISIBLE / HIDDEN tag and high-contrast off switch
+scroll_to("bm-selected-enable")
+hit("bm-selected-enable")
+QTest.qWait(50)
+assert lookup("bm-selected-vis-tag").property("label") == "HIDDEN"
+# Verify BarMenuPage icon buttons and right-tab buttons have zero padding & proper alignment
+assert lookup("bm-right-tab-0").property("padding") == 0
+bm_sel_idx = evaluate(bm_page, "selectedIndex").toInt()
+assert lookup(f"bm-up-{bm_sel_idx}").property("padding") == 0
+assert lookup(f"bm-down-{bm_sel_idx}").property("padding") == 0
+assert lookup(f"bm-remove-{bm_sel_idx}").property("padding") == 0
 if os.environ.get("SHELL_PREVIEWS"):
     lookup("settings-scroll").setProperty("contentY", 0)
     QTest.qWait(70)
     editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "bar-menu-page.png"))
+    lookup("settings-scroll").setProperty("contentY", 260)
+    QTest.qWait(60)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "bar-menu-icons.png"))
+    lookup("settings-scroll").setProperty("contentY", 0)
+scroll_to("bm-selected-enable")
+hit("bm-selected-enable")
+QTest.qWait(50)
+assert lookup("bm-selected-vis-tag").property("label") == "VISIBLE"
 
 # Verify dedicated Clipboard Settings page (page 10)
 editor.setProperty("page", 10)
@@ -1282,9 +1338,15 @@ assert not evaluate(editor, "draft.dock.hideWindowsTaskbar ?? false").toBool()
 scroll_to("wh-preset-acrylic")
 hit("wh-preset-acrylic")
 QTest.qWait(60)
+scroll_to("wh-opt-showTray")
+hit("wh-opt-showTray")
+scroll_to("wh-opt-showWidgets")
+hit("wh-opt-showWidgets")
+QTest.qWait(60)
 wh_json_txt = lookup("wh-json-preview").property("text")
 wh_parsed = json.loads(wh_json_txt)
-assert wh_parsed.get("theme") == "" and any("AcrylicBrush" in str(v) for v in wh_parsed.values()), wh_parsed
+assert wh_parsed.get("theme") == "DockLike" and any("AcrylicBrush" in str(v) for v in wh_parsed.values()), wh_parsed
+assert any("SystemTrayFrameGrid" in str(v) for v in wh_parsed.values()) and any("BackgroundSizing=OuterBorderEdge" in str(v) for v in wh_parsed.values())
 scroll_to("wh-preset-floating")
 hit("wh-preset-floating")
 QTest.qWait(60)
@@ -1368,7 +1430,7 @@ assert evaluate(editor, "draft.bars[1].settings.PowerMenu.iconSize").toInt() == 
 assert evaluate(editor, "draft.desktop[0].x").toInt() == 100
 assert host.property("tileCount") == 1
 assert host.property("hotzoneCount") >= 2
-assert host.property("hotkeyCount") == 5
+assert host.property("hotkeyCount") == 6  # 5 built-in + 1 custom Windows Terminal shortcut
 assert "BrutHotkeys" in saved["bars"]["yasb-bar"]["widgets"]["left"]
 # Verify BrutHotkeys widget exposes native Hotkey QObjects discoverable by YASB WidgetHotkeys
 hk_widget = create("widgets/BrutHotkeys/BrutHotkeys.qml", bar=bar)
@@ -1639,7 +1701,18 @@ for panel in [bar, bar2]:
                     q.extend(c.childItems())
                 return None
             assert find_w(w_win.contentItem(), "weather-temp-canvas") is not None
-            assert find_w(w_win.contentItem(), "weather-hour-scrub") is not None
+            w_scrub = find_w(w_win.contentItem(), "weather-hour-scrub")
+            w_flick = find_w(w_win.contentItem(), "weather-hour-flick")
+            assert w_scrub is not None and w_flick is not None
+            # Verify mouse drag actually pans the hourly temperature graph smoothly!
+            drag_start = w_scrub.mapToScene(QPoint(round(w_scrub.width() * 0.75), round(w_scrub.height() * 0.5))).toPoint()
+            drag_end = w_scrub.mapToScene(QPoint(round(w_scrub.width() * 0.25), round(w_scrub.height() * 0.5))).toPoint()
+            QTest.mousePress(w_win, Qt.LeftButton, Qt.NoModifier, drag_start)
+            QTest.mouseMove(w_win, drag_end)
+            QTest.mouseRelease(w_win, Qt.LeftButton, Qt.NoModifier, drag_end)
+            QTest.qWait(60)
+            assert w_flick.property("contentX") > 10, f"Mouse drag must pan hourly graph, got contentX={w_flick.property('contentX')}"
+            w_flick.setProperty("contentX", 0)
             w_pop.setProperty("selectedHour", 2)
             QTest.qWait(70)
             if os.environ.get("SHELL_PREVIEWS"):
@@ -2068,7 +2141,7 @@ if diag_ed:
         ],
         "storage": [
             {"id": "config", "label": "Shell configuration (bars, widgets, hotzones, hotkeys)", "path": "C:\\Users\\PC\\.config\\yasb\\config.yaml", "exists": True, "kind": "file", "info": "3.9 KB"},
-            {"id": "dataDir", "label": "Widget & theme data (Matugen, Notes, Tasks, Clipboard, Pomodoro)", "path": "C:\\Users\\PC\\AppData\\Local\\yasb\\data", "exists": True, "kind": "dir", "info": "17 file(s)"}
+            {"id": "dataDir", "label": "Widget & theme data (Matugen, Notes, Tasks, Clipboard, Pomodoro)", "subtitle": "backdrop_cmd.json, onboarding.json, matugen.json, theme.json, clipboard.json (+3 more)", "path": "C:\\Users\\PC\\AppData\\Local\\yasb\\data", "exists": True, "kind": "dir", "info": "8 files · 42.1 KB"}
         ],
         "logHealth": {"exists": True, "totalLines": 120, "errorCount": 0, "crashCount": 0, "bindingLoops": 0, "timerWarnCount": 0, "lastError": ""},
         "hotkeyProbes": [{"action": "wallpapers", "keys": "Alt+Shift+W", "status": "ok", "note": "Claimed by YASB"}]
@@ -2076,6 +2149,12 @@ if diag_ed:
     QTest.qWait(70)
     if os.environ.get("SHELL_PREVIEWS"):
         diag_ed.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "page-12.png"))
+        scr_d = diag_ed.findChild(QObject, "settings-scroll")
+        if scr_d:
+            scr_d.setProperty("contentY", 540)
+            QTest.qWait(60)
+            diag_ed.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "diag-storage.png"))
+            scr_d.setProperty("contentY", 0)
     diag_ed.setProperty("page", 0)
     QTest.qWait(40)
 
@@ -2398,6 +2477,52 @@ for arc in arcs:
     assert img.pixelColor(22 if arc.x() < -450 else 1, 22 if arc.y() < 250 else 1).alpha() == 0
 for screen,_,_ in windows:
     screen.hide()
+# Verify DesktopGrid stays strictly smaller than full monitor even while active/lingering, and collapses to 1x1 once idle!
+scr_h0 = app.screens()[0].geometry().height()
+all_grids = [w for w in app.topLevelWindows() if w.title() == "Desktop grid"]
+assert len(all_grids) >= 1 and all(w.height() < scr_h0 for w in all_grids), [(w.width(), w.height(), scr_h0) for w in all_grids]
+evaluate(host2, "dismissGrid()")
+QTest.qWait(240)
+idle_grids = [w for w in app.topLevelWindows() if w.title() == "Desktop grid"]
+assert all(w.width() <= 1 and w.height() <= 1 for w in idle_grids), [(w.width(), w.height()) for w in idle_grids]
+
+# Verify Desktop Weather Looks (classic / graph / forecast / minimal) and Frameless Gallery
+for wstyle, w_w, w_h in [("graph", 344, 216), ("forecast", 336, 224), ("minimal", 216, 124)]:
+    wf_win = QQuickWindow()
+    wf_win.setColor(Qt.transparent)
+    wf_win.resize(w_w, w_h)
+    wf_item = create("widgets/BrutShell/TileFace.qml", width=w_w, height=w_h, spec={
+        "kind": "Weather", "size": 100, "fill": "sky", "units": "metric", "weatherStyle": wstyle
+    })
+    wf_item.setParentItem(wf_win.contentItem())
+    wf_win.show()
+    QTest.qWait(90)
+    look_node = wf_item.findChild(QObject, f"desktop-weather-{wstyle}")
+    assert look_node is not None and look_node.isVisible(), f"Weather desktop look {wstyle} must be visible"
+    if os.environ.get("SHELL_PREVIEWS") and wstyle in ("graph", "forecast"):
+        wf_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"desktop-weather-{wstyle}.png"))
+    wf_win.hide()
+    wf_win.deleteLater()
+
+gf_win = QQuickWindow()
+gf_win.setColor(Qt.transparent)
+gf_win.resize(276, 236)
+gf_item = create("widgets/BrutShell/TileFace.qml", width=276, height=236, spec={
+    "kind": "Gallery", "size": 100, "fill": "paper", "foreground": "text",
+    "images": [str(wp_a)], "fit": "cover", "frameless": True, "caption": "Frameless Shot"
+})
+gf_item.setParentItem(gf_win.contentItem())
+gf_win.show()
+QTest.qWait(100)
+assert gf_item.property("isFrameless") is True
+fl_cap = gf_item.findChild(QObject, "gallery-frameless-caption")
+assert fl_cap is not None and fl_cap.isVisible(), "Frameless gallery should display floating caption pill when caption is set"
+if os.environ.get("SHELL_PREVIEWS"):
+    gf_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-gallery-frameless.png"))
+gf_win.hide()
+gf_win.deleteLater()
+QTest.qWait(40)
+
 assert not errors, errors
 print("QML smoke test passed", flush=True)
 temp.cleanup()

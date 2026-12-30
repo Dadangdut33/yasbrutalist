@@ -73,7 +73,7 @@ Column {
                 preset: base.preset, colorMode: base.colorMode, radius: base.radius,
                 borderWidth: base.borderWidth, hardShadow: base.hardShadow,
                 height: base.height, bottomMargin: base.bottomMargin,
-                hideTray: base.hideTray, hideExtras: base.hideExtras
+                showTray: base.showTray, showWidgets: base.showWidgets, showSearch: base.showSearch
             }
         }
         dock.windhawk[key] = val
@@ -158,40 +158,42 @@ Column {
                     required property var modelData
                     readonly property bool active: page.whCfg.taskbarMode === modelData.id
                     objectName: "dock-mode-" + modelData.id
-                    width: Math.floor((parent.width - 12) / 2); height: 78
+                    width: Math.floor((parent.width - 12) / 2); height: 78; padding: 0
                     onClicked: page.setTaskbarMode(modelData.id)
                     background: Rectangle {
                         radius: 11
                         color: modeCard.active ? page.kit.yellow : modeCard.hovered ? page.kit.highlight : page.kit.paper
                         border.width: modeCard.active ? 3 : 2; border.color: page.kit.ink
                     }
-                    contentItem: Row {
-                        anchors { fill: parent; margins: 12 }
-                        spacing: 12
-                        Rectangle {
-                            width: 40; height: 40; radius: 9; anchors.verticalCenter: parent.verticalCenter
-                            color: modeCard.active ? page.kit.face : page.kit.inset
-                            border.width: 2; border.color: page.kit.ink
-                            Text {
-                                anchors.centerIn: parent
-                                text: modeCard.modelData.icon
-                                font.family: page.kit.iconFont.family; font.pixelSize: 18
-                                color: page.kit.text
+                    contentItem: Item {
+                        Row {
+                            anchors { fill: parent; margins: 12 }
+                            spacing: 12
+                            Rectangle {
+                                width: 40; height: 40; radius: 9; anchors.verticalCenter: parent.verticalCenter
+                                color: modeCard.active ? page.kit.face : page.kit.inset
+                                border.width: 2; border.color: page.kit.ink
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modeCard.modelData.icon
+                                    font.family: page.kit.iconFont.family; font.pixelSize: 18
+                                    color: page.kit.text
+                                }
                             }
-                        }
-                        Column {
-                            width: parent.width - 54; anchors.verticalCenter: parent.verticalCenter; spacing: 2
-                            Text {
-                                width: parent.width; elide: Text.ElideRight
-                                text: modeCard.modelData.title
-                                font: page.kit.strongFont
-                                color: modeCard.active ? page.kit.onFill : page.kit.text
-                            }
-                            Text {
-                                width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
-                                text: modeCard.modelData.desc
-                                font: page.kit.smallFont
-                                color: modeCard.active ? page.kit.onFill : page.kit.secondary
+                            Column {
+                                width: parent.width - 54; anchors.verticalCenter: parent.verticalCenter; spacing: 2
+                                Text {
+                                    width: parent.width; elide: Text.ElideRight
+                                    text: modeCard.modelData.title
+                                    font: page.kit.strongFont
+                                    color: modeCard.active ? page.kit.onFill : page.kit.text
+                                }
+                                Text {
+                                    width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
+                                    text: modeCard.modelData.desc
+                                    font: page.kit.smallFont
+                                    color: modeCard.active ? page.kit.onFill : page.kit.secondary
+                                }
                             }
                         }
                     }
@@ -866,100 +868,150 @@ Column {
                     }
                 }
 
-                // Taskbar surface preview
+                // Taskbar surface preview (left Widgets island + centered Dock + right Tray/Clock island)
                 Item {
-                    id: whMockWrap
+                    id: whMockStage
                     readonly property bool isStrip: page.whCfg.preset === "strip"
                     readonly property bool isAcrylic: page.whCfg.preset === "acrylic"
                     readonly property int mockH: Math.round(page.whCfg.height * 0.92)
-                    width: isStrip ? (parent.width - 4) : (whMockRow.implicitWidth + 24)
+                    anchors {
+                        left: parent.left; right: parent.right; bottom: parent.bottom
+                        leftMargin: isStrip ? 2 : 12; rightMargin: isStrip ? 2 : 12
+                        bottomMargin: isStrip ? 2 : Math.max(4, Math.round(page.whCfg.bottomMargin * 1.1) + 4)
+                    }
                     height: mockH
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: isStrip ? 2 : Math.max(4, Math.round(page.whCfg.bottomMargin * 1.1) + 4)
 
-                    // Hard neo-brutalist offset shadow (for non-strip presets)
-                    Rectangle {
-                        visible: !whMockWrap.isStrip && page.whCfg.hardShadow
-                        x: 4; y: 4
-                        width: parent.width; height: parent.height
-                        radius: page.whCfg.radius
-                        color: page.whPreviewColors.ink
+                    // Left: Optional Windows Widgets island
+                    Item {
+                        visible: page.whCfg.showWidgets && !whMockStage.isStrip
+                        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                        width: 68; height: parent.height
+                        Rectangle {
+                            visible: page.whCfg.hardShadow
+                            x: 3; y: 3; width: parent.width; height: parent.height
+                            radius: page.whCfg.radius; color: page.whPreviewColors.ink
+                        }
+                        Rectangle {
+                            anchors.fill: parent; radius: page.whCfg.radius
+                            color: whMockStage.isAcrylic ? Qt.alpha(page.whPreviewColors.paper, 0.78) : page.whPreviewColors.paper
+                            border.width: page.whCfg.borderWidth; border.color: page.whPreviewColors.ink
+                            Row {
+                                anchors.centerIn: parent; spacing: 4
+                                Text { text: "\ue753"; font.family: page.kit.iconFont.family; font.pixelSize: 13; color: page.whPreviewColors.accent; anchors.verticalCenter: parent.verticalCenter }
+                                Text { text: "26°C"; font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: page.whPreviewColors.text; anchors.verticalCenter: parent.verticalCenter }
+                            }
+                        }
                     }
 
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: whMockWrap.isStrip ? 0 : page.whCfg.radius
-                        color: whMockWrap.isAcrylic ? Qt.alpha(page.whPreviewColors.paper, 0.78) : page.whPreviewColors.paper
-                        border.width: page.whCfg.borderWidth
-                        border.color: page.whPreviewColors.ink
+                    // Center: Main Taskbar Dock (or Full Strip)
+                    Item {
+                        id: whMockWrap
+                        width: whMockStage.isStrip ? parent.width : (whMockRow.implicitWidth + 16)
+                        height: parent.height
+                        anchors.horizontalCenter: parent.horizontalCenter
 
-                        Row {
-                            id: whMockRow
-                            anchors.centerIn: parent
-                            spacing: 6
+                        Rectangle {
+                            visible: !whMockStage.isStrip && page.whCfg.hardShadow
+                            x: 4; y: 4
+                            width: parent.width; height: parent.height
+                            radius: page.whCfg.radius
+                            color: page.whPreviewColors.ink
+                        }
 
-                            // Start button (yellow highlight)
-                            Rectangle {
-                                width: 30; height: 30
-                                radius: Math.max(0, Math.min(10, page.whCfg.radius > 4 ? page.whCfg.radius - 4 : page.whCfg.radius))
-                                color: page.whPreviewColors.yellow
-                                border.width: page.whCfg.borderWidth; border.color: page.whPreviewColors.ink
-                                Text { anchors.centerIn: parent; text: "\ue8a9"; font.family: page.kit.iconFont.family; font.pixelSize: 13; color: "#141210" }
-                            }
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: whMockStage.isStrip ? 0 : page.whCfg.radius
+                            color: whMockStage.isAcrylic ? Qt.alpha(page.whPreviewColors.paper, 0.78) : page.whPreviewColors.paper
+                            border.width: page.whCfg.borderWidth
+                            border.color: page.whPreviewColors.ink
 
-                            // Active app icon tile with bold running bar
-                            Item {
-                                width: 32; height: 32
+                            Row {
+                                id: whMockRow
+                                anchors.centerIn: parent
+                                spacing: 5
+
+                                // Start button (yellow highlight)
                                 Rectangle {
-                                    anchors.fill: parent
-                                    radius: Math.max(0, Math.min(10, page.whCfg.radius > 4 ? page.whCfg.radius - 4 : page.whCfg.radius))
-                                    color: page.whPreviewColors.face
-                                    border.width: page.whCfg.borderWidth; border.color: page.whPreviewColors.ink
-                                    Text { anchors.centerIn: parent; text: "\ue756"; font.family: page.kit.iconFont.family; font.pixelSize: 14; color: page.whPreviewColors.text }
-                                }
-                                Rectangle {
-                                    anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 2 }
-                                    width: 18; height: 3.5; radius: 2
-                                    color: page.whPreviewColors.accent
-                                }
-                            }
-
-                            // Running inactive app
-                            Item {
-                                width: 32; height: 32
-                                Text { anchors.centerIn: parent; text: "\ue8b7"; font.family: page.kit.iconFont.family; font.pixelSize: 14; color: page.whPreviewColors.text }
-                                Rectangle {
-                                    anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 2 }
-                                    width: 9; height: 3.5; radius: 2
-                                    color: page.whPreviewColors.accent
-                                }
-                            }
-
-                            // Hovered app preview
-                            Item {
-                                width: 32; height: 32
-                                Rectangle {
-                                    anchors.fill: parent
+                                    width: 30; height: 30
                                     radius: Math.max(0, Math.min(10, page.whCfg.radius > 4 ? page.whCfg.radius - 4 : page.whCfg.radius))
                                     color: page.whPreviewColors.yellow
                                     border.width: page.whCfg.borderWidth; border.color: page.whPreviewColors.ink
-                                    Text { anchors.centerIn: parent; text: "\ue774"; font.family: page.kit.iconFont.family; font.pixelSize: 14; color: "#141210" }
+                                    Text { anchors.centerIn: parent; text: "\ue8a9"; font.family: page.kit.iconFont.family; font.pixelSize: 13; color: "#141210" }
+                                }
+
+                                // Optional Search button
+                                Rectangle {
+                                    visible: page.whCfg.showSearch
+                                    width: 30; height: 30
+                                    radius: Math.max(0, Math.min(10, page.whCfg.radius > 4 ? page.whCfg.radius - 4 : page.whCfg.radius))
+                                    color: page.whPreviewColors.face
+                                    border.width: page.whCfg.borderWidth; border.color: page.whPreviewColors.ink
+                                    Text { anchors.centerIn: parent; text: "\ue721"; font.family: page.kit.iconFont.family; font.pixelSize: 13; color: page.whPreviewColors.text }
+                                }
+
+                                // Active app icon tile with bold running bar
+                                Item {
+                                    width: 32; height: 32
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: Math.max(0, Math.min(10, page.whCfg.radius > 4 ? page.whCfg.radius - 4 : page.whCfg.radius))
+                                        color: page.whPreviewColors.face
+                                        border.width: page.whCfg.borderWidth; border.color: page.whPreviewColors.ink
+                                        Text { anchors.centerIn: parent; text: "\ue756"; font.family: page.kit.iconFont.family; font.pixelSize: 14; color: page.whPreviewColors.text }
+                                    }
+                                    Rectangle {
+                                        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 2 }
+                                        width: 18; height: 3.5; radius: 2
+                                        color: page.whPreviewColors.accent
+                                    }
+                                }
+
+                                // Running inactive app
+                                Item {
+                                    width: 32; height: 32
+                                    Text { anchors.centerIn: parent; text: "\ue8b7"; font.family: page.kit.iconFont.family; font.pixelSize: 14; color: page.whPreviewColors.text }
+                                    Rectangle {
+                                        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 2 }
+                                        width: 9; height: 3.5; radius: 2
+                                        color: page.whPreviewColors.accent
+                                    }
+                                }
+
+                                // Hovered app preview
+                                Item {
+                                    width: 32; height: 32
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: Math.max(0, Math.min(10, page.whCfg.radius > 4 ? page.whCfg.radius - 4 : page.whCfg.radius))
+                                        color: page.whPreviewColors.yellow
+                                        border.width: page.whCfg.borderWidth; border.color: page.whPreviewColors.ink
+                                        Text { anchors.centerIn: parent; text: "\ue774"; font.family: page.kit.iconFont.family; font.pixelSize: 14; color: "#141210" }
+                                    }
                                 }
                             }
+                        }
+                    }
 
-                            // Optional system tray pill
-                            Rectangle {
-                                visible: !page.whCfg.hideTray
-                                width: 66; height: 28; anchors.verticalCenter: parent.verticalCenter
-                                radius: Math.max(0, Math.min(10, page.whCfg.radius > 4 ? page.whCfg.radius - 4 : page.whCfg.radius))
-                                color: page.whPreviewColors.face
-                                border.width: page.whCfg.borderWidth; border.color: page.whPreviewColors.ink
-                                Text {
-                                    anchors.centerIn: parent; text: "10:42 AM"
-                                    font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold
-                                    color: page.whPreviewColors.text
-                                }
+                    // Right: Optional Windows System Tray + Clock + Quick Settings island
+                    Item {
+                        visible: page.whCfg.showTray
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: whMockStage.isStrip ? 8 : 0 }
+                        width: 106; height: whMockStage.isStrip ? (parent.height - 10) : parent.height
+                        Rectangle {
+                            visible: !whMockStage.isStrip && page.whCfg.hardShadow
+                            x: 3; y: 3; width: parent.width; height: parent.height
+                            radius: page.whCfg.radius; color: page.whPreviewColors.ink
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: whMockStage.isStrip ? 6 : page.whCfg.radius
+                            color: whMockStage.isAcrylic ? Qt.alpha(page.whPreviewColors.paper, 0.78) : page.whPreviewColors.paper
+                            border.width: page.whCfg.borderWidth; border.color: page.whPreviewColors.ink
+                            Row {
+                                anchors.centerIn: parent; spacing: 6
+                                Text { text: "\ue701"; font.family: page.kit.iconFont.family; font.pixelSize: 11; color: page.whPreviewColors.text; anchors.verticalCenter: parent.verticalCenter }
+                                Text { text: "\ue767"; font.family: page.kit.iconFont.family; font.pixelSize: 11; color: page.whPreviewColors.text; anchors.verticalCenter: parent.verticalCenter }
+                                Text { text: "10:42 AM"; font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold; color: page.whPreviewColors.text; anchors.verticalCenter: parent.verticalCenter }
                             }
                         }
                     }
@@ -976,27 +1028,29 @@ Column {
                         required property var modelData
                         readonly property bool active: page.whCfg.preset === modelData.id
                         objectName: "wh-preset-" + modelData.id
-                        width: Math.floor((parent.width - 10) / 2); height: 72
+                        width: Math.floor((parent.width - 10) / 2); height: 72; padding: 0
                         onClicked: page.setWindhawk("preset", modelData.id)
                         background: Rectangle {
                             radius: 10
                             color: whPresetBtn.active ? page.kit.yellow : whPresetBtn.hovered ? page.kit.highlight : page.kit.paper
                             border.width: whPresetBtn.active ? 3 : 2; border.color: page.kit.ink
                         }
-                        contentItem: Column {
-                            anchors { fill: parent; margins: 10 }
-                            spacing: 2
-                            Text {
-                                width: parent.width; elide: Text.ElideRight
-                                text: whPresetBtn.modelData.name
-                                font: page.kit.strongFont
-                                color: whPresetBtn.active ? page.kit.onFill : page.kit.text
-                            }
-                            Text {
-                                width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
-                                text: whPresetBtn.modelData.desc
-                                font: page.kit.smallFont
-                                color: whPresetBtn.active ? page.kit.onFill : page.kit.secondary
+                        contentItem: Item {
+                            Column {
+                                anchors { fill: parent; margins: 10 }
+                                spacing: 2
+                                Text {
+                                    width: parent.width; elide: Text.ElideRight
+                                    text: whPresetBtn.modelData.name
+                                    font: page.kit.strongFont
+                                    color: whPresetBtn.active ? page.kit.onFill : page.kit.text
+                                }
+                                Text {
+                                    width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
+                                    text: whPresetBtn.modelData.desc
+                                    font: page.kit.smallFont
+                                    color: whPresetBtn.active ? page.kit.onFill : page.kit.secondary
+                                }
                             }
                         }
                     }
@@ -1131,19 +1185,27 @@ Column {
             }
 
             ToggleRow {
-                objName: "wh-opt-hideTray"
-                title: "Hide native Windows system tray & clock"
-                desc: "Collapses SystemTrayFrame so the Windows taskbar only displays apps while YASB handles your tray and clock."
-                checked: page.whCfg.hideTray
-                onToggled: v => page.setWindhawk("hideTray", v)
+                objName: "wh-opt-showTray"
+                title: "Show right system tray, clock & Quick Settings"
+                desc: "Keeps the Windows tray icons, clock, Wi-Fi/volume Quick Settings and notification area styled on the right."
+                checked: page.whCfg.showTray
+                onToggled: v => page.setWindhawk("showTray", v)
             }
 
             ToggleRow {
-                objName: "wh-opt-hideExtras"
-                title: "Hide native Search & Widgets buttons"
-                desc: "Keeps the styled Windows 11 taskbar compact and centered like a dedicated app dock."
-                checked: page.whCfg.hideExtras
-                onToggled: v => page.setWindhawk("hideExtras", v)
+                objName: "wh-opt-showWidgets"
+                title: "Show Windows Widgets button"
+                desc: "Keeps the Windows 11 weather/Widgets button visible as a matching neo-brutalist card on the left."
+                checked: page.whCfg.showWidgets
+                onToggled: v => page.setWindhawk("showWidgets", v)
+            }
+
+            ToggleRow {
+                objName: "wh-opt-showSearch"
+                title: "Show Windows Search button"
+                desc: "Keeps the Windows Search icon inside the dock styled with a crisp ink outline."
+                checked: page.whCfg.showSearch
+                onToggled: v => page.setWindhawk("showSearch", v)
             }
         }
 

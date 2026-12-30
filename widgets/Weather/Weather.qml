@@ -167,10 +167,10 @@ Item {
         }
 
         readonly property var todayHours: {
-            const src = (forecast.upcoming && forecast.upcoming.length > 0)
-                ? forecast.upcoming
-                : (Array.isArray(forecast.hours) && Array.isArray(forecast.hours[0]) ? forecast.hours[0] : [])
-            return src.slice(0, Math.max(5, Math.min(24, Math.max(12, root.settings.hours))))
+            const up = Array.isArray(forecast.upcoming) ? forecast.upcoming : []
+            const d0 = (Array.isArray(forecast.hours) && Array.isArray(forecast.hours[0])) ? forecast.hours[0] : []
+            const src = up.length >= d0.length ? up : d0
+            return src.slice(0, Math.max(6, Math.min(24, Math.max(12, root.settings.hours))))
         }
 
         title: "Weather"
@@ -405,8 +405,9 @@ Item {
                         readonly property var hrs: popup.todayHours
                         readonly property int safeIdx: hrs.length > 0 ? Math.max(0, Math.min(hrs.length - 1, popup.selectedHour)) : 0
                         readonly property var activeHour: hrs.length > 0 ? hrs[safeIdx] : null
-                        readonly property real slotW: Math.max(58, Math.floor((width - 12) / Math.min(6, Math.max(1, hrs.length))))
+                        readonly property real slotW: Math.max(66, Math.floor((width - 12) / Math.min(5, Math.max(1, hrs.length))))
                         readonly property real totalW: Math.max(width - 12, hrs.length * slotW)
+                        readonly property bool canPan: totalW > (width - 12) + 2
                         readonly property var temps: hrs.map(h => popup.tempNumber(h))
                         readonly property real minT: {
                             const valid = temps.filter(Number.isFinite)
@@ -460,15 +461,15 @@ Item {
                             }
                         }
 
-                        // Horizontally scrollable & draggable hourly graph + icons
+                        // Horizontally scrollable & mouse-draggable hourly graph + icons
                         Flickable {
                             id: hourFlick
                             objectName: "weather-hour-flick"
                             visible: forecast.ready && hourlyBox.hrs.length > 0
-                            anchors { top: hourReadout.bottom; topMargin: 4; left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 6; rightMargin: 6; bottomMargin: 6 }
+                            anchors { top: hourReadout.bottom; topMargin: 4; left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 6; rightMargin: 6; bottomMargin: 10 }
                             contentWidth: hourlyBox.totalW
                             contentHeight: height
-                            flickableDirection: Flickable.HorizontalFlick
+                            interactive: false
                             boundsBehavior: Flickable.StopAtBounds
                             clip: true
 
@@ -638,48 +639,74 @@ Item {
                                     }
                                 }
                             }
+                        }
 
-                            // Click or scrub-drag across hours directly on the temperature graph;
-                            // mouse wheel also pans horizontally when more hours exist!
-                            MouseArea {
-                                id: hourScrub
-                                objectName: "weather-hour-scrub"
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                preventStealing: true
-                                cursorShape: pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
-                                property real dragStartX: 0
-                                property real startContentX: 0
-                                function pickAt(localX) {
-                                    if (hourlyBox.hrs.length === 0) return
-                                    const idx = Math.max(0, Math.min(hourlyBox.hrs.length - 1, Math.floor(localX / hourlyBox.slotW)))
-                                    popup.selectedHour = idx
-                                }
-                                onPressed: mouse => {
-                                    dragStartX = mouse.x
-                                    startContentX = hourFlick.contentX
-                                    pickAt(mouse.x)
-                                }
-                                onPositionChanged: mouse => {
-                                    if (!pressed) return
-                                    pickAt(mouse.x)
-                                    // Smoothly auto-scroll when dragging near left/right edge of visible viewport
-                                    const viewX = mouse.x - hourFlick.contentX
+                        // Viewport-anchored drag-to-pan & click/scrub handler:
+                        // Drag horizontally with mouse to pan smoothly across hours (or scrub hours when all fit),
+                        // click any slot to inspect it, or scroll wheel to pan.
+                        MouseArea {
+                            id: hourScrub
+                            objectName: "weather-hour-scrub"
+                            visible: hourFlick.visible
+                            anchors.fill: hourFlick
+                            z: 4
+                            hoverEnabled: true
+                            preventStealing: true
+                            acceptedButtons: Qt.LeftButton
+                            cursorShape: pressed ? Qt.ClosedHandCursor : (hourlyBox.canPan ? Qt.OpenHandCursor : Qt.PointingHandCursor)
+                            property real dragStartX: 0
+                            property real startContentX: 0
+                            property bool didDrag: false
+                            function pickAtViewX(viewX) {
+                                if (hourlyBox.hrs.length === 0) return
+                                const contentPos = hourFlick.contentX + viewX
+                                const idx = Math.max(0, Math.min(hourlyBox.hrs.length - 1, Math.floor(contentPos / hourlyBox.slotW)))
+                                popup.selectedHour = idx
+                            }
+                            onPressed: mouse => {
+                                dragStartX = mouse.x
+                                startContentX = hourFlick.contentX
+                                didDrag = false
+                                if (!hourlyBox.canPan) pickAtViewX(mouse.x)
+                            }
+                            onPositionChanged: mouse => {
+                                if (!pressed) return
+                                const dx = mouse.x - dragStartX
+                                if (hourlyBox.canPan) {
+                                    if (Math.abs(dx) >= 4) didDrag = true
                                     const maxScroll = Math.max(0, hourFlick.contentWidth - hourFlick.width)
-                                    if (maxScroll > 0) {
-                                        if (viewX > hourFlick.width - 42)
-                                            hourFlick.contentX = Math.min(maxScroll, hourFlick.contentX + 18)
-                                        else if (viewX < 42)
-                                            hourFlick.contentX = Math.max(0, hourFlick.contentX - 18)
-                                    }
+                                    hourFlick.contentX = Math.max(0, Math.min(maxScroll, startContentX - dx))
+                                    // Keep the spotlight synced cleanly to the hour under the drag pointer
+                                    pickAtViewX(mouse.x)
+                                } else {
+                                    pickAtViewX(mouse.x)
                                 }
-                                onWheel: wheel => {
-                                    const maxScroll = Math.max(0, hourFlick.contentWidth - hourFlick.width)
-                                    if (maxScroll <= 0) return
-                                    const delta = wheel.angleDelta.y || wheel.angleDelta.x
-                                    hourFlick.contentX = Math.max(0, Math.min(maxScroll, hourFlick.contentX - (delta > 0 ? hourlyBox.slotW : -hourlyBox.slotW)))
-                                    wheel.accepted = true
-                                }
+                            }
+                            onReleased: mouse => {
+                                if (!didDrag) pickAtViewX(mouse.x)
+                            }
+                            onWheel: wheel => {
+                                const maxScroll = Math.max(0, hourFlick.contentWidth - hourFlick.width)
+                                if (maxScroll <= 0) return
+                                const delta = wheel.angleDelta.y || wheel.angleDelta.x
+                                hourFlick.contentX = Math.max(0, Math.min(maxScroll, hourFlick.contentX - (delta > 0 ? hourlyBox.slotW : -hourlyBox.slotW)))
+                                wheel.accepted = true
+                            }
+                        }
+
+                        // Thin horizontal pan indicator bar along bottom of hourly graph
+                        Rectangle {
+                            visible: hourFlick.visible && hourlyBox.canPan
+                            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 10; rightMargin: 10; bottomMargin: 4 }
+                            height: 4; radius: 2
+                            color: Qt.alpha(root.look.ink, 0.18)
+                            Rectangle {
+                                readonly property real ratio: hourFlick.contentWidth > 0 ? Math.min(1, hourFlick.width / hourFlick.contentWidth) : 1
+                                readonly property real maxScroll: Math.max(1, hourFlick.contentWidth - hourFlick.width)
+                                width: Math.max(24, parent.width * ratio)
+                                height: parent.height; radius: 2
+                                x: (parent.width - width) * (hourFlick.contentX / maxScroll)
+                                color: root.look.accent
                             }
                         }
 

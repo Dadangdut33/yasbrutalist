@@ -263,8 +263,8 @@ Window {
             TileFace {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spec: Object.assign({}, edit.draft, {size: 82})
-                width: Math.round(Model.tileBaseWidth(edit.draft.kind) * 0.82)
-                height: Math.round(Model.tileBaseHeight(edit.draft.kind) * 0.82)
+                width: Math.round(Model.tileBaseWidth(edit.draft.kind, edit.draft) * 0.82)
+                height: Math.round(Model.tileBaseHeight(edit.draft.kind, edit.draft) * 0.82)
             }
             BrutField {
                 visible: edit.draft.kind === "Note"
@@ -384,7 +384,7 @@ Window {
                     }
                 }
 
-                // Gallery fit option
+                // Gallery fit & frameless options
                 Row {
                     visible: edit.draft.kind === "Gallery"
                     width: parent.width; spacing: 8
@@ -398,6 +398,22 @@ Window {
                         label: "Contain (Fit)"; height: 30
                         fill: edit.draft.fit === "contain" ? edit.kit.yellow : edit.kit.face
                         onClicked: edit.update("fit", "contain")
+                    }
+                }
+                Row {
+                    visible: edit.draft.kind === "Gallery"
+                    width: parent.width; spacing: 8
+                    Column {
+                        width: parent.width - 60; anchors.verticalCenter: parent.verticalCenter; spacing: 1
+                        Caption { text: "Frameless (photo only)" }
+                        Text { text: "Hide outer card background, border and drop shadow."; font: edit.kit.smallFont; color: edit.kit.secondary }
+                    }
+                    BrutSwitch {
+                        objectName: "gallery-frameless"
+                        look: edit.kit; anchors.verticalCenter: parent.verticalCenter
+                        checked: !!edit.draft.frameless
+                        Accessible.name: "Frameless photo widget"
+                        onClicked: edit.update("frameless", !checked)
                     }
                 }
 
@@ -511,19 +527,19 @@ Window {
                                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 2 }
                                 height: 20; spacing: 2
                                 AbstractButton {
-                                    width: 26; height: 18; enabled: thumbCard.index > 0
+                                    width: 26; height: 18; padding: 0; enabled: thumbCard.index > 0
                                     onClicked: edit.movePhoto(thumbCard.index, -1)
                                     background: Rectangle { radius: 4; color: parent.hovered ? edit.kit.yellow : edit.kit.paper; border.width: 1; border.color: edit.kit.ink }
                                     contentItem: Text { text: "←"; font.pixelSize: 10; font.bold: true; color: edit.kit.text; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                 }
                                 AbstractButton {
-                                    width: 26; height: 18; enabled: thumbCard.index < (edit.draft.images ?? []).length - 1
+                                    width: 26; height: 18; padding: 0; enabled: thumbCard.index < (edit.draft.images ?? []).length - 1
                                     onClicked: edit.movePhoto(thumbCard.index, 1)
                                     background: Rectangle { radius: 4; color: parent.hovered ? edit.kit.yellow : edit.kit.paper; border.width: 1; border.color: edit.kit.ink }
                                     contentItem: Text { text: "→"; font.pixelSize: 10; font.bold: true; color: edit.kit.text; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                 }
                                 AbstractButton {
-                                    width: 26; height: 18
+                                    width: 26; height: 18; padding: 0
                                     onClicked: edit.removePhoto(thumbCard.index)
                                     background: Rectangle { radius: 4; color: edit.kit.coral; border.width: 1; border.color: edit.kit.ink }
                                     contentItem: Text { text: "×"; font.pixelSize: 11; font.bold: true; color: edit.kit.onFill; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
@@ -546,6 +562,21 @@ Window {
             Column {
                 visible: edit.draft.kind === "Weather"
                 width: parent.width; spacing: 8
+                Caption { text: "Widget look" }
+                Grid {
+                    width: parent.width; columns: 2; columnSpacing: 8; rowSpacing: 8
+                    Repeater {
+                        model: Model.desktopWeatherStyles
+                        delegate: Tool {
+                            required property var modelData
+                            objectName: "weather-style-" + modelData.id
+                            width: Math.floor((parent.width - 8) / 2); height: 34
+                            label: modelData.name
+                            fill: (edit.draft.weatherStyle || "classic") === modelData.id ? edit.kit.yellow : edit.kit.face
+                            onClicked: edit.update("weatherStyle", modelData.id)
+                        }
+                    }
+                }
                 Caption { text: "Temperature units" }
                 Row {
                     spacing: 10

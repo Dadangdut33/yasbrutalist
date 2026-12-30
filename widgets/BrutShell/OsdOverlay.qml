@@ -137,6 +137,18 @@ QtObject {
         return [scrs.find(s => s.name === hostName) ?? scrs[0]]
     }
 
+    property double lastContinuousSoundAt: 0
+
+    function shouldPlaySound(k) {
+        if (!cfg.sound) return false
+        if (k === "volume") return cfg.soundVolume !== false
+        if (k === "brightness") return cfg.soundBrightness !== false
+        if (k === "media") return cfg.soundMedia !== false
+        if (k === "dnd") return cfg.soundDnd !== false
+        if (k === "lock-on" || k === "lock-off") return cfg.soundLocks !== false
+        return true
+    }
+
     function volumeGlyph(v, m) {
         if (m) return "\ue74f"
         if (v <= 0) return "\ue992"
@@ -161,14 +173,19 @@ QtObject {
         showAnim.restart()
         dismissTimer.interval = Math.max(600, Math.min(8000, cfg.duration ?? 1800))
         dismissTimer.restart()
-        if (cfg.sound) {
+        if (shouldPlaySound(kind)) {
             const st = cfg.soundStyle || "pop"
-            let wav = "pop"
-            if (kind === "lock-on") wav = st === "glass" ? "glass" : "toggle_on"
-            else if (kind === "lock-off" || (kind === "volume" && level <= 0)) wav = "toggle_off"
-            else if (st === "marimba") wav = "toggle_on"
-            else if (st === "glass") wav = "glass"
-            Shell.playUiSound(wav)
+            const isContinuous = (kind === "volume" && level > 0) || kind === "brightness"
+            const now = Date.now()
+            if (!isContinuous || (now - lastContinuousSoundAt) >= 60) {
+                if (isContinuous) lastContinuousSoundAt = now
+                let wav = "pop"
+                if (kind === "lock-on") wav = st === "glass" ? "glass" : "toggle_on"
+                else if (kind === "lock-off" || (kind === "volume" && level <= 0)) wav = "toggle_off"
+                else if (st === "marimba") wav = "toggle_on"
+                else if (st === "glass") wav = "glass"
+                Shell.playUiSound(wav, isContinuous)
+            }
         }
     }
 
@@ -232,7 +249,9 @@ QtObject {
 
     readonly property DisplayBrightness light: DisplayBrightness {
         id: light
-        pollInterval: 2000
+        // Only poll DDC/CI hardware brightness after startup settles and when brightness OSD is enabled;
+        // avoids keeping BrightnessDDCPoll hammering monitor handles during YASB screen-update reloads.
+        pollInterval: (ctrl.armed && ctrl.cfg.enabled && ctrl.cfg.brightness && !Shell.shuttingDown) ? 5000 : 0
         onBrightnessChanged: {
             if (!ctrl.armed) { ctrl.lastBri = brightness; return }
             if (brightness === ctrl.lastBri) return

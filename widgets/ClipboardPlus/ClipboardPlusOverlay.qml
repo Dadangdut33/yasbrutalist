@@ -1063,7 +1063,7 @@ Window {
 
                                     // Cycle note color
                                     AbstractButton {
-                                        width: 24; height: 24
+                                        width: 24; height: 24; padding: 0
                                         Accessible.name: "Change note color"
                                         onClicked: NotesStore.updateNote(sticky.modelData.uid, { tone: workspace.cycleTone(sticky.modelData.tone) })
                                         background: Rectangle { radius: 6; color: parent.hovered ? Qt.rgba(0,0,0,0.16) : "transparent" }
@@ -1075,7 +1075,7 @@ Window {
 
                                     // Copy note text
                                     AbstractButton {
-                                        width: 24; height: 24
+                                        width: 24; height: 24; padding: 0
                                         Accessible.name: "Copy note text"
                                         onClicked: workspace.copyRawText(sticky.modelData.text)
                                         background: Rectangle { radius: 6; color: parent.hovered ? Qt.rgba(0,0,0,0.16) : "transparent" }
@@ -1087,7 +1087,7 @@ Window {
 
                                     // Delete note
                                     AbstractButton {
-                                        width: 24; height: 24
+                                        width: 24; height: 24; padding: 0
                                         Accessible.name: "Delete note"
                                         onClicked: NotesStore.remove(sticky.modelData.uid)
                                         background: Rectangle { radius: 6; color: parent.hovered ? Qt.rgba(0,0,0,0.18) : "transparent" }
@@ -1287,7 +1287,7 @@ Window {
                                 delegate: AbstractButton {
                                     id: emBtn
                                     required property string modelData
-                                    width: 38; height: 38
+                                    width: 38; height: 38; padding: 0
                                     Accessible.name: "Copy emoji " + modelData
                                     onClicked: workspace.pickEmoji(modelData)
                                     background: Rectangle {
@@ -1352,7 +1352,7 @@ Window {
                             AbstractButton {
                                 objectName: "cp-cat-" + catWrap.modelData.id
                                 anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
-                                width: 32; height: 30
+                                width: 32; height: 30; padding: 0
                                 Accessible.name: catWrap.modelData.label + " (" + catWrap.catCount + ")"
                                 ToolTip.visible: hovered
                                 ToolTip.text: catWrap.modelData.label + " (" + catWrap.catCount + ")"
@@ -1701,7 +1701,7 @@ Window {
                                         spacing: 4
 
                                         AbstractButton {
-                                            width: 22; height: 22
+                                            width: 22; height: 22; padding: 0
                                             Accessible.name: "Preview item"
                                             onClicked: workspace.previewEntry = hCard.modelData
                                             background: Rectangle { radius: 5; color: parent.hovered ? workspace.kit.inset : "transparent" }
@@ -1713,7 +1713,7 @@ Window {
                                         }
 
                                         AbstractButton {
-                                            width: 22; height: 22
+                                            width: 22; height: 22; padding: 0
                                             Accessible.name: hCard.modelData.pinned ? "Unpin item" : "Pin item"
                                             onClicked: ClipboardStore.togglePin(hCard.modelData.uid)
                                             background: Rectangle {
@@ -1729,7 +1729,7 @@ Window {
                                         }
 
                                         AbstractButton {
-                                            width: 22; height: 22
+                                            width: 22; height: 22; padding: 0
                                             Accessible.name: "Delete item"
                                             onClicked: ClipboardStore.remove(hCard.modelData.uid)
                                             background: Rectangle { radius: 5; color: parent.hovered ? workspace.kit.coral : "transparent" }

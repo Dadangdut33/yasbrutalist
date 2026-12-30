@@ -369,13 +369,16 @@ Column {
                             color: bmCard.active ? page.kit.yellow : bmCard.hovered ? page.kit.highlight : page.kit.paper
                             border.width: bmCard.active ? 3 : 2; border.color: page.kit.ink
                         }
-                        contentItem: Column {
-                            anchors.centerIn: parent; spacing: 2
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: bmCard.modelData.name
-                                font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
-                                color: bmCard.active ? page.kit.onFill : page.kit.text
+                        padding: 0
+                        contentItem: Item {
+                            Column {
+                                anchors.centerIn: parent; spacing: 2
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: bmCard.modelData.name
+                                    font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
+                                    color: bmCard.active ? page.kit.onFill : page.kit.text
+                                }
                             }
                         }
                     }
@@ -437,36 +440,38 @@ Column {
                         required property var modelData
                         readonly property bool active: Model.popupStyle(page.win.draft) === modelData.id
                         objectName: "popup-style-" + modelData.id
-                        width: Math.floor((parent.width - 14) / 2); height: 92
+                        width: Math.floor((parent.width - 14) / 2); height: 92; padding: 0
                         onClicked: page.win.setValue(page.win.draft, "popupStyle", modelData.id)
                         background: Rectangle {
                             radius: 11
                             color: psCard.active ? page.kit.yellow : psCard.hovered ? page.kit.highlight : page.kit.paper
                             border.width: psCard.active ? 3 : 2; border.color: page.kit.ink
                         }
-                        contentItem: Row {
-                            anchors { fill: parent; margins: 14 }
-                            spacing: 14
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 64; height: 54; radius: 6
-                                color: page.kit.inset; border.width: 2; border.color: page.kit.ink
-                                Rectangle { width: parent.width - 4; height: 10; x: 2; y: 2; color: page.kit.ink }
+                        contentItem: Item {
+                            Row {
+                                anchors { fill: parent; margins: 14 }
+                                spacing: 14
                                 Rectangle {
-                                    x: 16; y: psCard.modelData.id === "connected" ? 12 : 18
-                                    width: 32; height: 28
-                                    radius: psCard.modelData.id === "connected" ? 0 : 6
-                                    bottomLeftRadius: 6; bottomRightRadius: 6
-                                    color: page.kit.accent; border.width: 2; border.color: page.kit.ink
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 64; height: 54; radius: 6
+                                    color: page.kit.inset; border.width: 2; border.color: page.kit.ink
+                                    Rectangle { width: parent.width - 4; height: 10; x: 2; y: 2; color: page.kit.ink }
+                                    Rectangle {
+                                        x: 16; y: psCard.modelData.id === "connected" ? 12 : 18
+                                        width: 32; height: 28
+                                        radius: psCard.modelData.id === "connected" ? 0 : 6
+                                        bottomLeftRadius: 6; bottomRightRadius: 6
+                                        color: page.kit.accent; border.width: 2; border.color: page.kit.ink
+                                    }
                                 }
-                            }
-                            Column {
-                                anchors.verticalCenter: parent.verticalCenter; width: parent.width - 84; spacing: 3
-                                Text { text: psCard.modelData.name; font: page.kit.strongFont; color: psCard.active ? page.kit.onFill : page.kit.text }
-                                Text {
-                                    width: parent.width; wrapMode: Text.WordWrap
-                                    text: psCard.modelData.id === "connected" ? "Flattens top/side corners flush against the bar or frame." : "Detached cards with a gap and crisp offset shadow."
-                                    font: page.kit.smallFont; color: psCard.active ? page.kit.onFill : page.kit.secondary
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter; width: parent.width - 84; spacing: 3
+                                    Text { text: psCard.modelData.name; font: page.kit.strongFont; color: psCard.active ? page.kit.onFill : page.kit.text }
+                                    Text {
+                                        width: parent.width; wrapMode: Text.WordWrap
+                                        text: psCard.modelData.id === "connected" ? "Flattens top/side corners flush against the bar or frame." : "Detached cards with a gap and crisp offset shadow."
+                                        font: page.kit.smallFont; color: psCard.active ? page.kit.onFill : page.kit.secondary
+                                    }
                                 }
                             }
                         }
@@ -496,17 +501,19 @@ Column {
                     required property var modelData
                     readonly property bool active: (page.win.draft.animation ?? "Normal") === modelData.id
                     objectName: "motion-" + modelData.id
-                    width: Math.floor((parent.width - 36) / 4); height: 78
+                    width: Math.floor((parent.width - 36) / 4); height: 78; padding: 0
                     onClicked: page.win.setValue(page.win.draft, "animation", modelData.id)
                     background: Rectangle {
                         radius: 11
                         color: spCard.active ? page.kit.yellow : spCard.hovered ? page.kit.highlight : page.kit.paper
                         border.width: spCard.active ? 3 : 2; border.color: page.kit.ink
                     }
-                    contentItem: Column {
-                        anchors.centerIn: parent; spacing: 3
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: spCard.modelData.id; font: page.kit.strongFont; color: spCard.active ? page.kit.onFill : page.kit.text }
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: spCard.modelData.desc; font: page.kit.smallFont; color: spCard.active ? page.kit.onFill : page.kit.secondary }
+                    contentItem: Item {
+                        Column {
+                            anchors.centerIn: parent; spacing: 3
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: spCard.modelData.id; font: page.kit.strongFont; color: spCard.active ? page.kit.onFill : page.kit.text }
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: spCard.modelData.desc; font: page.kit.smallFont; color: spCard.active ? page.kit.onFill : page.kit.secondary }
+                        }
                     }
                 }
             }

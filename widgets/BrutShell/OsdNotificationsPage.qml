@@ -226,17 +226,19 @@ Column {
                             required property var modelData
                             readonly property bool active: page.osd.style === modelData.id
                             objectName: "osd-style-" + modelData.id
-                            width: Math.floor((parent.width - 20) / 3); height: 64
+                            width: Math.floor((parent.width - 20) / 3); height: 64; padding: 0
                             onClicked: page.setOsd("style", modelData.id)
                             background: Rectangle {
                                 radius: 10
                                 color: stBtn.active ? page.kit.yellow : (stBtn.hovered ? page.kit.highlight : page.kit.paper)
                                 border.width: stBtn.active ? 3 : 2; border.color: page.kit.ink
                             }
-                            contentItem: Column {
-                                anchors.centerIn: parent; spacing: 2
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: stBtn.modelData.name; font: page.kit.strongFont; color: stBtn.active ? page.kit.onFill : page.kit.text }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: stBtn.modelData.desc; font: page.kit.smallFont; color: stBtn.active ? page.kit.onFill : page.kit.secondary }
+                            contentItem: Item {
+                                Column {
+                                    anchors.centerIn: parent; spacing: 2
+                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: stBtn.modelData.name; font: page.kit.strongFont; color: stBtn.active ? page.kit.onFill : page.kit.text }
+                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: stBtn.modelData.desc; font: page.kit.smallFont; color: stBtn.active ? page.kit.onFill : page.kit.secondary }
+                                }
                             }
                         }
                     }
@@ -357,21 +359,53 @@ Column {
                 }
             }
 
-            Row {
+            Column {
                 visible: !!page.osd.sound
-                width: parent.width; spacing: 8
-                Text { text: "Sound style:"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
-                Repeater {
-                    model: Model.osdSoundStyles
-                    delegate: Raised {
-                        required property var modelData
-                        objectName: "osd-sound-" + modelData.id
-                        look: page.kit; height: 28
-                        label: modelData.name
-                        fill: page.osd.soundStyle === modelData.id ? page.kit.yellow : page.kit.paper
-                        onClicked: {
-                            page.setOsd("soundStyle", modelData.id)
-                            Shell.playUiSound(modelData.id === "marimba" ? "toggle_on" : modelData.id)
+                width: parent.width
+                spacing: 10
+
+                Row {
+                    width: parent.width; spacing: 8
+                    Text { text: "Sound style:"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                    Repeater {
+                        model: Model.osdSoundStyles
+                        delegate: Raised {
+                            required property var modelData
+                            objectName: "osd-sound-" + modelData.id
+                            look: page.kit; height: 28
+                            label: modelData.name
+                            fill: page.osd.soundStyle === modelData.id ? page.kit.yellow : page.kit.paper
+                            onClicked: {
+                                page.setOsd("soundStyle", modelData.id)
+                                Shell.playUiSound(modelData.id === "marimba" ? "toggle_on" : modelData.id, false)
+                            }
+                        }
+                    }
+                }
+
+                Column {
+                    width: parent.width; spacing: 6
+                    Text { text: "Play audio feedback for:"; font: page.kit.strongFont; color: page.kit.text }
+                    Flow {
+                        width: parent.width; spacing: 8
+                        Repeater {
+                            model: [
+                                { key: "soundVolume", label: "Volume & Mute", icon: "\ue767" },
+                                { key: "soundBrightness", label: "Brightness", icon: "\ue706" },
+                                { key: "soundMedia", label: "Media", icon: "\ue8d6" },
+                                { key: "soundDnd", label: "Do Not Disturb", icon: "\ue708" },
+                                { key: "soundLocks", label: "Lock Keys (Caps/Num/Scroll/Ins)", icon: "\ue765" }
+                            ]
+                            delegate: Raised {
+                                required property var modelData
+                                readonly property bool active: page.osd[modelData.key] !== false
+                                objectName: "osd-snd-ev-" + modelData.key
+                                look: page.kit; height: 28
+                                glyph: active ? "\ue73e" : modelData.icon
+                                label: modelData.label
+                                fill: active ? page.kit.green : page.kit.paper
+                                onClicked: page.setOsd(modelData.key, !active)
+                            }
                         }
                     }
                 }
@@ -635,8 +669,8 @@ Column {
                     spacing: 8
                     Repeater {
                         model: [
-                            { id: "dismiss", label: "Dismiss toast" },
                             { id: "openApp", label: "Open sending app" },
+                            { id: "dismiss", label: "Dismiss toast" },
                             { id: "openCenter", label: "Open Notification Center" }
                         ]
                         delegate: Raised {

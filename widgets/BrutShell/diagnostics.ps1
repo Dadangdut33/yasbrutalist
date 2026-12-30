@@ -253,11 +253,16 @@ if (-not $resolvedDataRoot) {
 }
 
 $dataFilesSummary = "Created on first widget save"
+$dataFilesList = ""
 if ($resolvedDataRoot -and (Test-Path $resolvedDataRoot)) {
     $jsonFiles = @(Get-ChildItem -Path $resolvedDataRoot -Filter "*.json" -Recurse -ErrorAction SilentlyContinue)
     if ($jsonFiles.Count -gt 0) {
-        $names = ($jsonFiles | Select-Object -First 6 -ExpandProperty Name) -join ", "
-        $dataFilesSummary = "$($jsonFiles.Count) file(s): $names"
+        $dataBytes = 0
+        foreach ($jf in $jsonFiles) { $dataBytes += $jf.Length }
+        $dataFilesSummary = "$($jsonFiles.Count) files · $(Format-Bytes $dataBytes)"
+        $shownNames = @($jsonFiles | Select-Object -First 6 -ExpandProperty Name)
+        $extra = $jsonFiles.Count - $shownNames.Count
+        $dataFilesList = ($shownNames -join ", ") + $(if ($extra -gt 0) { " (+$extra more)" } else { "" })
     }
 }
 
@@ -287,12 +292,13 @@ $storage = @(
         info   = $metaSummary
     },
     [ordered]@{
-        id     = "dataDir"
-        label  = "Widget & theme data (Matugen, Notes, Tasks, Clipboard, Pomodoro)"
-        path   = if ($resolvedDataRoot) { $resolvedDataRoot } else { Join-Path $InstallDir "data" }
-        exists = ($resolvedDataRoot -ne "" -and (Test-Path $resolvedDataRoot))
-        kind   = "dir"
-        info   = $dataFilesSummary
+        id       = "dataDir"
+        label    = "Widget & theme data (Matugen, Notes, Tasks, Clipboard, Pomodoro)"
+        subtitle = $dataFilesList
+        path     = if ($resolvedDataRoot) { $resolvedDataRoot } else { Join-Path $InstallDir "data" }
+        exists   = ($resolvedDataRoot -ne "" -and (Test-Path $resolvedDataRoot))
+        kind     = "dir"
+        info     = $dataFilesSummary
     },
     [ordered]@{
         id     = "backupsDir"

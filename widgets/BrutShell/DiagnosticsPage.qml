@@ -347,19 +347,38 @@ Column {
                     spacing: 6
 
                     Item {
-                        width: parent.width; height: 24
+                        width: parent.width; height: 26
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - 170; elide: Text.ElideRight
+                            width: Math.max(80, parent.width - stTag.width - 12); elide: Text.ElideRight
                             text: stRow.modelData.label
                             font: diag.kit.strongFont; color: diag.kit.text
                         }
-                        Tag {
+                        Rectangle {
+                            id: stTag
                             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            look: diag.kit
-                            fill: stRow.modelData.exists ? diag.kit.green : diag.kit.paper
-                            label: stRow.modelData.info || (stRow.modelData.exists ? "Exists" : "Not created")
+                            width: Math.min(stTagText.implicitWidth + 16, Math.round(parent.width * 0.44))
+                            height: 22; radius: 6
+                            color: stRow.modelData.exists ? diag.kit.green : diag.kit.paper
+                            border.width: 1.5; border.color: diag.kit.ink
+                            Text {
+                                id: stTagText
+                                anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
+                                verticalAlignment: Text.AlignVCenter
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                                text: stRow.modelData.info || (stRow.modelData.exists ? "Exists" : "Not created")
+                                font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold
+                                color: stRow.modelData.exists ? diag.kit.onFill : diag.kit.text
+                            }
                         }
+                    }
+
+                    Text {
+                        visible: !!(stRow.modelData.subtitle)
+                        width: parent.width; elide: Text.ElideRight
+                        text: stRow.modelData.subtitle ?? ""
+                        font: diag.kit.smallFont; color: diag.kit.secondary
                     }
 
                     Row {

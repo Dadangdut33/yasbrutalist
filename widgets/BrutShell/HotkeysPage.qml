@@ -16,14 +16,136 @@ Column {
 
     property string recordingAction: ""
     readonly property var hkConfig: Model.hotkeySettings(win.draft)
-    readonly property int activeCount: Model.hotkeyActions.filter(a => hkConfig.items[a.id]?.enabled && hkConfig.items[a.id]?.keys).length
+    readonly property int builtinActiveCount: Model.hotkeyActions.filter(a => hkConfig.items[a.id]?.enabled && hkConfig.items[a.id]?.keys).length
+    readonly property int customActiveCount: hkConfig.custom.filter(c => c.enabled && c.keys && c.command.trim() !== "").length
+    readonly property int blockedActiveCount: hkConfig.blocked.filter(b => b.enabled && b.keys).length
+    readonly property int activeCount: builtinActiveCount + customActiveCount
 
     spacing: 16
 
     function ensureHotkeys() {
         const cur = Model.hotkeySettings(win.draft)
-        win.draft.hotkeys = { enabled: cur.enabled, screen: cur.screen, items: Model.copy(cur.items) }
+        win.draft.hotkeys = {
+            enabled: cur.enabled,
+            screen: cur.screen,
+            items: Model.copy(cur.items),
+            custom: Model.copy(cur.custom),
+            blocked: Model.copy(cur.blocked)
+        }
         return win.draft.hotkeys
+    }
+
+    function commitRecordedCombo(target, combo) {
+        const clean = String(combo ?? "").trim()
+        if (!target || !clean) return
+        if (target.startsWith("custom:")) {
+            const cid = target.slice("custom:".length)
+            setCustomProp(cid, "keys", clean, true)
+        } else if (target === "block:new") {
+            addOrEnableBlock(clean, clean)
+        } else {
+            setHotkey(target, clean, true)
+        }
+    }
+
+    function addCustomShortcut(seed) {
+        const hk = ensureHotkeys()
+        if (!hk.enabled) hk.enabled = true
+        const fresh = Model.newCustomHotkey(hk.custom, seed)
+        hk.custom.push(fresh)
+        win.refresh()
+        return fresh.id
+    }
+
+    function setCustomProp(id, key, val, autoEnable) {
+        const hk = ensureHotkeys()
+        const idx = hk.custom.findIndex(c => c.id === id)
+        if (idx < 0) return
+        const next = Object.assign({}, hk.custom[idx])
+        next[key] = val
+        if (autoEnable && key === "keys") next.enabled = String(val ?? "").trim() !== ""
+        hk.custom[idx] = next
+        win.refresh()
+    }
+
+    function toggleCustomShortcut(id) {
+        const hk = ensureHotkeys()
+        const idx = hk.custom.findIndex(c => c.id === id)
+        if (idx < 0) return
+        const next = Object.assign({}, hk.custom[idx])
+        next.enabled = !next.enabled && String(next.keys ?? "").trim() !== ""
+        hk.custom[idx] = next
+        win.refresh()
+    }
+
+    function requestRemoveCustom(id) {
+        const item = hkConfig.custom.find(c => c.id === id)
+        if (!item) return
+        win.askConfirm(
+            "Remove custom shortcut?",
+            "Remove \"" + item.name + "\" (" + (item.keys || "unbound") + ") from your shell shortcuts?",
+            "Remove",
+            () => {
+                const hk = ensureHotkeys()
+                const idx = hk.custom.findIndex(c => c.id === id)
+                if (idx >= 0) hk.custom.splice(idx, 1)
+                if (recordingAction === "custom:" + id) recordingAction = ""
+                win.refresh()
+            }
+        )
+    }
+
+    function isPresetBlocked(keys) {
+        const norm = Model.normalizeHotkey(keys)
+        return hkConfig.blocked.some(b => b.enabled && Model.normalizeHotkey(b.keys) === norm)
+    }
+
+    function toggleBlockedPreset(preset) {
+        const hk = ensureHotkeys()
+        if (!hk.enabled) hk.enabled = true
+        const norm = Model.normalizeHotkey(preset.keys)
+        const idx = hk.blocked.findIndex(b => Model.normalizeHotkey(b.keys) === norm)
+        if (idx >= 0) {
+            const next = Object.assign({}, hk.blocked[idx])
+            next.enabled = !next.enabled
+            hk.blocked[idx] = next
+        } else {
+            hk.blocked.push(Model.newBlockedHotkey(hk.blocked, preset.keys, preset.label))
+        }
+        win.refresh()
+    }
+
+    function addOrEnableBlock(keys, label) {
+        const clean = String(keys ?? "").trim()
+        const norm = Model.normalizeHotkey(clean)
+        if (!norm) return
+        const hk = ensureHotkeys()
+        if (!hk.enabled) hk.enabled = true
+        const idx = hk.blocked.findIndex(b => Model.normalizeHotkey(b.keys) === norm)
+        if (idx >= 0) {
+            const next = Object.assign({}, hk.blocked[idx])
+            next.enabled = true
+            hk.blocked[idx] = next
+        } else {
+            hk.blocked.push(Model.newBlockedHotkey(hk.blocked, clean, label || clean))
+        }
+        win.refresh()
+    }
+
+    function requestRemoveBlocked(id) {
+        const item = hkConfig.blocked.find(b => b.id === id)
+        if (!item) return
+        win.askConfirm(
+            "Remove blocked keybind?",
+            "Stop blocking \"" + item.keys + "\" (" + item.label + ") and let Windows handle it again?",
+            "Remove",
+            () => {
+                const hk = ensureHotkeys()
+                const idx = hk.blocked.findIndex(b => b.id === id)
+                if (idx >= 0) hk.blocked.splice(idx, 1)
+                win.refresh()
+            }
+        )
     }
 
     function setHotkeysMaster(val) {
@@ -72,6 +194,12 @@ Column {
             const cur = hk.items[act.id] ?? { enabled: false, keys: "" }
             hk.items[act.id] = { enabled: false, keys: cur.keys }
         }
+        for (let i = 0; i < hk.custom.length; ++i) {
+            hk.custom[i] = Object.assign({}, hk.custom[i], { enabled: false })
+        }
+        for (let i = 0; i < hk.blocked.length; ++i) {
+            hk.blocked[i] = Object.assign({}, hk.blocked[i], { enabled: false })
+        }
         win.refresh()
     }
 
@@ -119,7 +247,7 @@ Column {
             }
             const combo = page.formatKeyEvent(event)
             if (combo) {
-                page.setHotkey(page.recordingAction, combo, true)
+                page.commitRecordedCombo(page.recordingAction, combo)
                 page.recordingAction = ""
             }
         }
@@ -130,7 +258,7 @@ Column {
         sequences: ["Alt+Space"]
         enabled: page.recordingAction !== ""
         onActivated: {
-            page.setHotkey(page.recordingAction, "Alt+Space", true)
+            page.commitRecordedCombo(page.recordingAction, "Alt+Space")
             page.recordingAction = ""
         }
     }
@@ -138,7 +266,7 @@ Column {
         sequences: ["Ctrl+Space"]
         enabled: page.recordingAction !== ""
         onActivated: {
-            page.setHotkey(page.recordingAction, "Ctrl+Space", true)
+            page.commitRecordedCombo(page.recordingAction, "Ctrl+Space")
             page.recordingAction = ""
         }
     }
@@ -146,7 +274,7 @@ Column {
         sequences: ["Alt+Shift+Space"]
         enabled: page.recordingAction !== ""
         onActivated: {
-            page.setHotkey(page.recordingAction, "Alt+Shift+Space", true)
+            page.commitRecordedCombo(page.recordingAction, "Alt+Shift+Space")
             page.recordingAction = ""
         }
     }
@@ -154,7 +282,7 @@ Column {
         sequences: ["Ctrl+Alt+Space"]
         enabled: page.recordingAction !== ""
         onActivated: {
-            page.setHotkey(page.recordingAction, "Ctrl+Alt+Space", true)
+            page.commitRecordedCombo(page.recordingAction, "Ctrl+Alt+Space")
             page.recordingAction = ""
         }
     }
@@ -206,8 +334,10 @@ Column {
                         Text { text: "Enable global keyboard shortcuts"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
                         Tag {
                             look: page.kit
-                            fill: page.hkConfig.enabled && page.activeCount > 0 ? page.kit.green : page.kit.inset
-                            label: page.hkConfig.enabled ? (page.activeCount + " active") : "Off"
+                            fill: page.hkConfig.enabled && (page.activeCount > 0 || page.blockedActiveCount > 0) ? page.kit.green : page.kit.inset
+                            label: page.hkConfig.enabled
+                                ? (page.activeCount + " active" + (page.blockedActiveCount > 0 ? (" · " + page.blockedActiveCount + " blocked") : ""))
+                                : "Off"
                         }
                     }
                     Text {
@@ -505,6 +635,365 @@ Column {
                                 manualCombo.text = ""
                                 page.recordingAction = ""
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ==================== 3. CUSTOM APP & COMMAND SHORTCUTS ====================
+    CardBox {
+        heading: "Custom App & Command Shortcuts"
+        subtitle: "Bind your own global keybinds to launch any app, script, folder, URL, or ms-settings: page."
+
+        // Quick-add bar + starter templates
+        Flow {
+            width: parent.width; spacing: 8
+            Raised {
+                objectName: "hk-add-custom"
+                look: page.kit; height: 32
+                glyph: "\ue710"; label: "Add custom shortcut"
+                fill: page.kit.green
+                onClicked: page.addCustomShortcut({ name: "New shortcut", command: "", keys: "" })
+            }
+            Repeater {
+                model: Model.hotkeyCustomTemplates
+                delegate: Raised {
+                    required property var modelData
+                    required property int index
+                    objectName: "hk-custom-tpl-" + index
+                    look: page.kit; height: 32
+                    label: "+ " + modelData.name
+                    fill: page.kit.paper
+                    onClicked: page.addCustomShortcut(modelData)
+                }
+            }
+        }
+
+        // Empty state
+        Rectangle {
+            visible: page.hkConfig.custom.length === 0
+            width: parent.width; height: 54; radius: 10
+            color: page.kit.inset; border.width: 2; border.color: page.kit.ink
+            Text {
+                anchors.centerIn: parent
+                text: "No custom shortcuts yet. Click \"Add custom shortcut\" or pick a starter above."
+                font: page.kit.smallFont; color: page.kit.secondary
+            }
+        }
+
+        Repeater {
+            model: page.hkConfig.custom
+            delegate: Rectangle {
+                id: cRow
+                required property var modelData
+                required property int index
+                readonly property string recKey: "custom:" + modelData.id
+                readonly property bool recording: page.recordingAction === recKey
+                readonly property bool active: page.hkConfig.enabled && modelData.enabled && modelData.keys !== "" && modelData.command.trim() !== ""
+                readonly property var keyParts: modelData.keys ? modelData.keys.split("+").map(s => s.trim()).filter(Boolean) : []
+
+                objectName: "hk-custom-row-" + index
+                width: parent.width
+                height: cCol.implicitHeight + 22
+                radius: 11
+                color: recording ? page.kit.yellow : (active ? page.kit.paper : page.kit.inset)
+                border.width: recording ? 3 : 2
+                border.color: page.kit.ink
+
+                Column {
+                    id: cCol
+                    x: 12; y: 11
+                    width: parent.width - 24
+                    spacing: 8
+
+                    // Row 1: Enable switch, Name field, Keybind recorder slot, Test, Remove
+                    Item {
+                        width: parent.width; height: 36
+
+                        Row {
+                            anchors { left: parent.left; right: cRightCtrls.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                            spacing: 10
+
+                            BrutSwitch {
+                                objectName: "hk-custom-enable-" + cRow.index
+                                look: page.kit; anchors.verticalCenter: parent.verticalCenter
+                                enabled: page.hkConfig.enabled
+                                checked: !!cRow.modelData.enabled
+                                onClicked: page.toggleCustomShortcut(cRow.modelData.id)
+                            }
+
+                            BrutField {
+                                objectName: "hk-custom-name-" + cRow.index
+                                look: page.kit
+                                width: Math.max(120, parent.width - 62); height: 34
+                                placeholderText: "Shortcut name (e.g. Terminal)"
+                                text: cRow.modelData.name
+                                onTextEdited: page.setCustomProp(cRow.modelData.id, "name", text, false)
+                            }
+                        }
+
+                        Row {
+                            id: cRightCtrls
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            spacing: 6
+
+                            AbstractButton {
+                                id: cBindSlot
+                                objectName: "hk-custom-record-" + cRow.index
+                                height: 34; width: 170; padding: 0
+                                onClicked: {
+                                    if (cRow.recording) {
+                                        page.recordingAction = ""
+                                    } else {
+                                        if (!page.hkConfig.enabled) page.setHotkeysMaster(true)
+                                        page.recordingAction = cRow.recKey
+                                        keyCatcher.forceActiveFocus()
+                                    }
+                                }
+                                background: Rectangle {
+                                    radius: 9
+                                    color: cRow.recording ? page.kit.coral
+                                        : (cBindSlot.hovered ? page.kit.highlight
+                                            : (cRow.keyParts.length > 0 ? page.kit.inset : page.kit.face))
+                                    border.width: 2; border.color: page.kit.ink
+                                }
+                                contentItem: Item {
+                                    Row {
+                                        visible: !cRow.recording && cRow.keyParts.length > 0
+                                        anchors.centerIn: parent; spacing: 4
+                                        Repeater {
+                                            model: cRow.keyParts
+                                            delegate: Rectangle {
+                                                required property string modelData
+                                                height: 22; width: Math.max(22, cCapTxt.implicitWidth + 10); radius: 6
+                                                color: cRow.active ? page.kit.accent : page.kit.paper
+                                                border.width: 1.5; border.color: page.kit.ink
+                                                Text {
+                                                    id: cCapTxt; anchors.centerIn: parent
+                                                    text: modelData
+                                                    font.family: "Cascadia Mono"; font.pixelSize: 11; font.bold: true
+                                                    color: cRow.active ? page.kit.onFill : page.kit.text
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        visible: cRow.recording || cRow.keyParts.length === 0
+                                        anchors.centerIn: parent
+                                        text: cRow.recording ? "● Press keys… (Esc)" : "Click to set shortcut"
+                                        font.family: "Segoe UI"; font.pixelSize: 11
+                                        font.weight: cRow.recording ? Font.Black : Font.DemiBold
+                                        color: cRow.recording ? page.kit.onFill : page.kit.secondary
+                                    }
+                                }
+                            }
+
+                            Raised {
+                                objectName: "hk-custom-test-" + cRow.index
+                                look: page.kit; height: 34
+                                label: "Run"; fill: page.kit.green
+                                enabled: cRow.modelData.command.trim() !== ""
+                                onClicked: Shell.runCustomCommand(cRow.modelData.command)
+                            }
+
+                            Raised {
+                                objectName: "hk-custom-remove-" + cRow.index
+                                look: page.kit; width: 32; height: 34
+                                label: "×"; fill: page.kit.coral
+                                Accessible.name: "Remove " + cRow.modelData.name
+                                onClicked: page.requestRemoveCustom(cRow.modelData.id)
+                            }
+                        }
+                    }
+
+                    // Row 2: Command / App / URL input + optional manual combo while recording
+                    Row {
+                        width: parent.width; spacing: 8
+                        Text {
+                            width: 78; anchors.verticalCenter: parent.verticalCenter
+                            text: "App / Cmd"
+                            font: page.kit.smallFont
+                            color: cRow.recording ? page.kit.onFill : page.kit.secondary
+                        }
+                        BrutField {
+                            objectName: "hk-custom-cmd-" + cRow.index
+                            look: page.kit
+                            width: parent.width - 86; height: 32
+                            placeholderText: "e.g. wt.exe, code, C:\\Apps\\tool.exe, https://..., ms-settings:"
+                            text: cRow.modelData.command
+                            onTextEdited: page.setCustomProp(cRow.modelData.id, "command", text, false)
+                        }
+                    }
+
+                    Row {
+                        visible: cRow.recording
+                        width: parent.width; spacing: 6
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: "Manual combo:"; font: page.kit.smallFont; color: page.kit.onFill }
+                        BrutField {
+                            id: customManualCombo
+                            look: page.kit; width: 170; height: 28
+                            placeholderText: "e.g. Win+Shift+E"
+                            onAccepted: {
+                                if (Model.normalizeHotkey(text)) {
+                                    page.setCustomProp(cRow.modelData.id, "keys", text.trim(), true)
+                                    text = ""; page.recordingAction = ""
+                                }
+                            }
+                        }
+                        Raised {
+                            look: page.kit; height: 28; label: "Set"; fill: page.kit.green
+                            enabled: Model.normalizeHotkey(customManualCombo.text) !== ""
+                            onClicked: {
+                                page.setCustomProp(cRow.modelData.id, "keys", customManualCombo.text.trim(), true)
+                                customManualCombo.text = ""; page.recordingAction = ""
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ==================== 4. BLOCK DEFAULT WINDOWS KEYBINDS ====================
+    CardBox {
+        heading: "Block Default Windows Shortcuts"
+        subtitle: "Intercept built-in Windows keybinds using a low-level keyboard hook so they stop popping open native panels (Win+W Widgets, Win+C Copilot, Win+V, Win+N, etc.). Kernel-protected combos like Ctrl+Alt+Del and Win+L cannot be blocked by any user-mode app."
+
+        // Common Windows shortcut preset toggles (1 click to block / unblock)
+        Grid {
+            width: parent.width; columns: 2; columnSpacing: 10; rowSpacing: 8
+            Repeater {
+                model: Model.blockedHotkeyPresets
+                delegate: Rectangle {
+                    id: blkCard
+                    required property var modelData
+                    required property int index
+                    readonly property bool blocked: page.isPresetBlocked(modelData.keys)
+                    readonly property bool live: page.hkConfig.enabled && blocked
+                    objectName: "hk-block-preset-" + index
+                    width: Math.floor((parent.width - 10) / 2)
+                    height: 54; radius: 10
+                    color: live ? page.kit.coral : (blocked ? page.kit.paper : page.kit.inset)
+                    border.width: blocked ? 2.5 : 2; border.color: page.kit.ink
+
+                    Row {
+                        anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
+                        spacing: 10
+
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            height: 26; width: Math.max(58, blkKeyTxt.implicitWidth + 14); radius: 6
+                            color: blkCard.live ? page.kit.paper : page.kit.face
+                            border.width: 1.5; border.color: page.kit.ink
+                            Text {
+                                id: blkKeyTxt; anchors.centerIn: parent
+                                text: blkCard.modelData.keys
+                                font.family: "Cascadia Mono"; font.pixelSize: 11; font.bold: true
+                                color: page.kit.text
+                            }
+                        }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - Math.max(58, blkKeyTxt.implicitWidth + 14) - 68
+                            spacing: 1
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                text: blkCard.modelData.label
+                                font: page.kit.strongFont
+                                color: blkCard.live ? page.kit.onFill : page.kit.text
+                            }
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                text: blkCard.modelData.desc
+                                font: page.kit.smallFont
+                                color: blkCard.live ? page.kit.onFill : page.kit.secondary
+                                opacity: blkCard.live ? 0.9 : 1
+                            }
+                        }
+
+                        BrutSwitch {
+                            objectName: "hk-block-sw-" + blkCard.index
+                            look: page.kit; anchors.verticalCenter: parent.verticalCenter
+                            checked: blkCard.blocked
+                            Accessible.name: "Block " + blkCard.modelData.keys + " (" + blkCard.modelData.label + ")"
+                            onClicked: page.toggleBlockedPreset(blkCard.modelData)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Custom combo blocker input + recorder
+        Row {
+            width: parent.width; spacing: 8
+            BrutField {
+                id: blockCustomInput
+                objectName: "hk-block-custom-input"
+                look: page.kit
+                width: parent.width - 260; height: 34
+                placeholderText: "Block another keybind (e.g. Win+F, Win+H, Ctrl+Esc)…"
+                onAccepted: {
+                    if (Model.normalizeHotkey(text)) {
+                        page.addOrEnableBlock(text.trim(), text.trim())
+                        text = ""
+                    }
+                }
+            }
+            Raised {
+                objectName: "hk-block-record"
+                look: page.kit; width: 120; height: 34
+                label: page.recordingAction === "block:new" ? "● Press keys…" : "Record keys"
+                fill: page.recordingAction === "block:new" ? page.kit.coral : page.kit.yellow
+                onClicked: {
+                    if (page.recordingAction === "block:new") {
+                        page.recordingAction = ""
+                    } else {
+                        if (!page.hkConfig.enabled) page.setHotkeysMaster(true)
+                        page.recordingAction = "block:new"
+                        keyCatcher.forceActiveFocus()
+                    }
+                }
+            }
+            Raised {
+                objectName: "hk-block-add"
+                look: page.kit; width: 124; height: 34
+                label: "+ Block combo"
+                fill: page.kit.green
+                enabled: Model.normalizeHotkey(blockCustomInput.text) !== ""
+                onClicked: {
+                    page.addOrEnableBlock(blockCustomInput.text.trim(), blockCustomInput.text.trim())
+                    blockCustomInput.text = ""
+                }
+            }
+        }
+
+        // Active custom blocked combos (non-preset entries)
+        Flow {
+            visible: page.hkConfig.blocked.some(b => !Model.blockedHotkeyPresets.some(p => Model.normalizeHotkey(p.keys) === Model.normalizeHotkey(b.keys)))
+            width: parent.width; spacing: 8
+            Repeater {
+                model: page.hkConfig.blocked.filter(b => !Model.blockedHotkeyPresets.some(p => Model.normalizeHotkey(p.keys) === Model.normalizeHotkey(b.keys)))
+                delegate: Rectangle {
+                    id: cBlkPill
+                    required property var modelData
+                    height: 30; width: cBlkRow.implicitWidth + 16; radius: 8
+                    color: page.kit.coral; border.width: 2; border.color: page.kit.ink
+                    Row {
+                        id: cBlkRow; anchors.centerIn: parent; spacing: 8
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: cBlkPill.modelData.keys
+                            font.family: "Cascadia Mono"; font.pixelSize: 11; font.bold: true
+                            color: page.kit.onFill
+                        }
+                        AbstractButton {
+                            width: 18; height: 18; padding: 0; anchors.verticalCenter: parent.verticalCenter
+                            onClicked: page.requestRemoveBlocked(cBlkPill.modelData.id)
+                            background: Rectangle { radius: 4; color: parent.hovered ? page.kit.paper : Qt.rgba(0,0,0,0.2) }
+                            contentItem: Text { text: "×"; font.pixelSize: 12; font.bold: true; color: parent.hovered ? page.kit.text : page.kit.onFill; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                         }
                     }
                 }

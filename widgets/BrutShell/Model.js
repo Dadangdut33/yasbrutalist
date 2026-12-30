@@ -601,6 +601,11 @@ function osdSettings(state) {
         showBar: o.showBar !== false,
         sound: !!o.sound,
         soundStyle: osdSoundStyleIds.includes(o.soundStyle) ? o.soundStyle : "pop",
+        soundVolume: o.soundVolume !== false,
+        soundBrightness: o.soundBrightness !== false,
+        soundMedia: o.soundMedia !== false,
+        soundDnd: o.soundDnd !== false,
+        soundLocks: o.soundLocks !== false,
         volume: o.volume !== false,
         brightness: o.brightness !== false,
         media: o.media !== false,
@@ -634,7 +639,7 @@ function notificationSettings(state) {
         connectToFrame: n.connectToFrame !== false,
         hideOnFullscreen: n.hideOnFullscreen !== false,
         hideWindowsToasts: !!n.hideWindowsToasts,
-        clickAction: (n.clickAction === "openCenter" || n.clickAction === "openApp") ? n.clickAction : "dismiss",
+        clickAction: (n.clickAction === "dismiss" || n.clickAction === "openCenter" || n.clickAction === "openApp") ? n.clickAction : "openApp",
         sound: notificationSoundIds.includes(n.sound) ? n.sound : "none"
     }
 }
@@ -808,6 +813,9 @@ function windhawkSettings(state) {
     const preset = windhawkPresetIds.includes(w.preset) ? w.preset : "floating"
     const defRadius = preset === "pill" ? 20 : preset === "strip" ? 0 : 12
     const defMargin = preset === "strip" ? 0 : 6
+    const showTray = w.showTray !== undefined ? !!w.showTray : (w.hideTray !== undefined ? !w.hideTray : false)
+    const showWidgets = w.showWidgets !== undefined ? !!w.showWidgets : (w.hideExtras !== undefined ? !w.hideExtras : false)
+    const showSearch = w.showSearch !== undefined ? !!w.showSearch : (w.hideExtras !== undefined ? !w.hideExtras : false)
     return {
         taskbarMode: d.taskbarMode === "windhawk" ? "windhawk" : "dock",
         preset: preset,
@@ -817,8 +825,9 @@ function windhawkSettings(state) {
         hardShadow: w.hardShadow !== false,
         height: Number.isInteger(w.height) ? Math.max(40, Math.min(60, w.height)) : 48,
         bottomMargin: Number.isInteger(w.bottomMargin) ? Math.max(0, Math.min(20, w.bottomMargin)) : defMargin,
-        hideTray: w.hideTray !== false,
-        hideExtras: w.hideExtras !== false
+        showTray: showTray,
+        showWidgets: showWidgets,
+        showSearch: showSearch
     }
 }
 
@@ -851,18 +860,30 @@ function buildWindhawkConfig(opts, activePalette) {
     const hardShadow = cfg.hardShadow !== false
     const height = Number.isInteger(cfg.height) ? Math.max(40, Math.min(60, cfg.height)) : 48
     const bottomMargin = isStrip ? 0 : (Number.isInteger(cfg.bottomMargin) ? Math.max(0, Math.min(20, cfg.bottomMargin)) : 6)
-    const hideTray = cfg.hideTray !== false
-    const hideExtras = cfg.hideExtras !== false
+    const showTray = cfg.showTray !== undefined ? !!cfg.showTray : (cfg.hideTray !== undefined ? !cfg.hideTray : false)
+    const showWidgets = cfg.showWidgets !== undefined ? !!cfg.showWidgets : (cfg.hideExtras !== undefined ? !cfg.hideExtras : false)
+    const showSearch = cfg.showSearch !== undefined ? !!cfg.showSearch : (cfg.hideExtras !== undefined ? !cfg.hideExtras : false)
 
     const frameBorder = isStrip
         ? ("0," + bw + ",0,0")
         : (hardShadow ? (bw + "," + bw + "," + (bw + 3) + "," + (bw + 3)) : String(bw))
 
-    const rootBgStyle = isAcrylic
-        ? ("Background:=<AcrylicBrush TintColor=\"" + bgHex + "\" TintOpacity=\"0.74\" FallbackColor=\"" + bgHex + "\" />")
-        : ("Background:=<SolidColorBrush Color=\"$BrutBg\" />")
+    const dockBrush = isAcrylic
+        ? ("<AcrylicBrush TintColor=\"" + bgHex + "\" TintOpacity=\"0.78\" FallbackColor=\"" + bgHex + "\" />")
+        : ("<SolidColorBrush Color=\"" + bgHex + "\" />")
 
-    const constants = [
+    // Windhawk's LoadStyleConstants lets user styleConstants override DockLike's DockBackground / DockTopGap / DockBottomGap
+    // directly while preserving DockLike's exact Win11 22H2-26H2 centering & TrayInFrame layout math!
+    const constants = isStrip ? [
+        "BrutBg=" + bgHex,
+        "BrutFace=" + faceHex,
+        "BrutInk=" + inkHex,
+        "BrutAccent=" + accentHex,
+        "BrutYellow=" + yellowHex
+    ] : [
+        "DockBackground=" + dockBrush,
+        "DockTopGap=2",
+        "DockBottomGap=" + bottomMargin,
         "BrutBg=" + bgHex,
         "BrutFace=" + faceHex,
         "BrutInk=" + inkHex,
@@ -872,117 +893,153 @@ function buildWindhawkConfig(opts, activePalette) {
 
     const rules = []
     if (!isStrip) {
+        // NEVER override TaskbarFrame/Grid#RootGrid/TaskbarFrameRepeater margins or backgrounds on DockLike;
+        // DockLike paints the centered dock pill on Taskbar.TaskbarBackground > Grid using exact $DockOffset math.
+        if (height !== 48) {
+            rules.push({
+                target: "Taskbar.TaskbarFrame",
+                styles: ["Height=" + height]
+            })
+        }
         rules.push({
-            target: "Taskbar.TaskbarFrame#TaskbarFrame",
+            target: "Taskbar.TaskbarFrame > Grid#RootGrid > Taskbar.TaskbarBackground > Grid",
             styles: [
-                "HorizontalAlignment=Center",
-                "Width=Auto",
-                "Height=" + height,
-                "Margin=0,0,0," + bottomMargin
+                "Background:=$DockBackground",
+                "BorderBrush:=<SolidColorBrush Color=\"$BrutInk\" />",
+                "BorderThickness=" + frameBorder,
+                "CornerRadius=" + radius
             ]
         })
     } else {
+        if (height !== 48) {
+            rules.push({
+                target: "Taskbar.TaskbarFrame",
+                styles: ["Height=" + height]
+            })
+        }
         rules.push({
-            target: "Taskbar.TaskbarFrame#TaskbarFrame",
+            target: "Taskbar.TaskbarFrame > Grid#RootGrid > Taskbar.TaskbarBackground > Grid",
             styles: [
-                "Height=" + height
+                "BorderBrush:=<SolidColorBrush Color=\"$BrutInk\" />",
+                "BorderThickness=" + frameBorder
             ]
+        })
+        rules.push({
+            target: "Taskbar.TaskbarFrame > Grid#RootGrid > Taskbar.TaskbarBackground > Grid > Rectangle#BackgroundFill",
+            styles: ["Fill:=<SolidColorBrush Color=\"$BrutBg\" />"]
+        })
+        rules.push({
+            target: "Rectangle#BackgroundStroke",
+            styles: ["Visibility=Collapsed"]
         })
     }
 
+    // Start button (dual selector matches both Win11 22H2/23H2 and Win11 24H2/25H2/26H2 XAML trees)
     rules.push({
-        target: "Taskbar.TaskbarFrame > Grid#RootGrid",
-        styles: [
-            rootBgStyle,
-            "BorderBrush:=<SolidColorBrush Color=\"$BrutInk\" />",
-            "BorderThickness=" + frameBorder,
-            "CornerRadius=" + radius,
-            isStrip ? "Padding=8,2,8,2" : "Padding=6,2,6,2"
-        ]
-    })
-
-    rules.push({
-        target: "Taskbar.TaskbarFrame > Grid#RootGrid > Taskbar.TaskbarBackground > Grid > Rectangle#BackgroundFill",
-        styles: [
-            isStrip ? "Fill:=<SolidColorBrush Color=\"$BrutBg\" />" : "Fill=Transparent"
-        ]
-    })
-
-    rules.push({
-        target: "Rectangle#BackgroundStroke",
-        styles: ["Visibility=Collapsed"]
-    })
-
-    rules.push({
-        target: "Taskbar.ExperienceToggleButton#LaunchListButton > Taskbar.TaskListButtonPanel > Border#BackgroundElement",
+        target: "Taskbar.ExperienceToggleButton#LaunchListButton[AutomationProperties.AutomationId=StartButton] > Taskbar.TaskListButtonPanel#ExperienceToggleButtonRootPanel > Grid > Border#BackgroundElement, Taskbar.ExperienceToggleButton#LaunchListButton[AutomationProperties.AutomationId=StartButton] > Taskbar.TaskListButtonPanel#ExperienceToggleButtonRootPanel > Border#BackgroundElement",
         styles: [
             "CornerRadius=" + btnRadius,
             "Background:=<SolidColorBrush Color=\"$BrutYellow\" />",
             "BorderBrush:=<SolidColorBrush Color=\"$BrutInk\" />",
-            "BorderThickness=" + bw,
-            "Margin=2,4,4,4"
+            "BorderThickness=" + bw
         ]
     })
 
+    // Taskbar app buttons (dual selector + real Win11 @CommonStates state names)
     rules.push({
-        target: "Taskbar.TaskListLabeledButtonPanel@RunningIndicatorStates > Border#BackgroundElement",
+        target: "Taskbar.TaskListButtonPanel@CommonStates > Grid > Border#BackgroundElement, Taskbar.TaskListButtonPanel@CommonStates > Border#BackgroundElement",
         styles: [
             "CornerRadius=" + btnRadius,
             "BorderBrush:=<SolidColorBrush Color=\"$BrutInk\" />",
-            "BorderThickness@Active=" + bw,
-            "BorderThickness@PointerOver=" + bw,
-            "BorderThickness@Inactive=0",
-            "Background@Active:=<SolidColorBrush Color=\"$BrutFace\" />",
-            "Background@PointerOver:=<SolidColorBrush Color=\"$BrutYellow\" />",
-            "Background@Inactive=Transparent",
-            "Margin=2,4,2,4"
+            "BorderThickness@ActiveNormal=" + bw,
+            "BorderThickness@ActivePointerOver=" + bw,
+            "BorderThickness@InactivePointerOver=" + bw,
+            "BorderThickness@ActivePressed=" + bw,
+            "BorderThickness@InactivePressed=" + bw,
+            "BorderThickness@InactiveNormal=0",
+            "Background@ActiveNormal:=<SolidColorBrush Color=\"$BrutFace\" />",
+            "Background@ActivePointerOver:=<SolidColorBrush Color=\"$BrutYellow\" />",
+            "Background@InactivePointerOver:=<SolidColorBrush Color=\"$BrutYellow\" />",
+            "Background@ActivePressed:=<SolidColorBrush Color=\"$BrutYellow\" />",
+            "Background@InactivePressed:=<SolidColorBrush Color=\"$BrutYellow\" />",
+            "Background@InactiveNormal=Transparent"
         ]
     })
 
+    // Bold accent running indicator pill
     rules.push({
-        target: "Taskbar.TaskListLabeledButtonPanel@RunningIndicatorStates > Rectangle#RunningIndicator",
+        target: "Rectangle#RunningIndicator",
         styles: [
             "Fill:=<SolidColorBrush Color=\"$BrutAccent\" />",
             "Height=4",
             "RadiusX=2",
-            "RadiusY=2",
-            "Width@Active=20",
-            "Width@Inactive=10",
-            "Margin=0,0,0,2"
+            "RadiusY=2"
         ]
     })
 
-    if (hideTray) {
+    // Right System Tray, Clock & Quick Settings island
+    if (showTray) {
         rules.push({
-            target: "SystemTray.SystemTrayFrame",
-            styles: ["Visibility=Collapsed"]
+            target: "StackPanel#SystemTrayFrameGrid, Grid#SystemTrayFrameGrid",
+            styles: [
+                isStrip ? "Background:=<SolidColorBrush Color=\"$BrutFace\" />" : "Background:=$DockBackground",
+                "BorderBrush:=<SolidColorBrush Color=\"$BrutInk\" />",
+                "BorderThickness=" + frameBorder,
+                "CornerRadius=" + (isStrip ? btnRadius : radius),
+                isStrip ? "Margin=4,3,8,3" : ("Margin=0,2,8," + bottomMargin),
+                "Padding=8,0,8,0",
+                "BackgroundSizing=OuterBorderEdge"
+            ]
         })
     } else {
         rules.push({
-            target: "SystemTray.SystemTrayFrame > Grid",
-            styles: [
-                "Background:=<SolidColorBrush Color=\"$BrutFace\" />",
-                "BorderBrush:=<SolidColorBrush Color=\"$BrutInk\" />",
-                "BorderThickness=" + bw,
-                "CornerRadius=" + btnRadius,
-                "Margin=4,4,6,4",
-                "Padding=6,0,6,0"
-            ]
+            target: "Taskbar.TaskbarExtensionElement > ContentPresenter > SystemTray.SystemTrayFrame",
+            styles: ["Visibility=Collapsed", "Width=0"]
+        })
+        rules.push({
+            target: "StackPanel#SystemTrayFrameGrid, Grid#SystemTrayFrameGrid",
+            styles: ["Visibility=Collapsed"]
         })
     }
 
-    if (hideExtras) {
+    // Left Windows Widgets button
+    if (showWidgets) {
+        rules.push({
+            target: "Taskbar.AugmentedEntryPointButton#AugmentedEntryPointButton > Taskbar.TaskListButtonPanel#ExperienceToggleButtonRootPanel",
+            styles: [
+                isStrip ? "Background:=<SolidColorBrush Color=\"$BrutFace\" />" : "Background:=$DockBackground",
+                "BorderBrush:=<SolidColorBrush Color=\"$BrutInk\" />",
+                "BorderThickness=" + frameBorder,
+                "CornerRadius=" + (isStrip ? btnRadius : radius),
+                "Padding=6,0,6,0"
+            ]
+        })
+    } else {
         rules.push({
             target: "Taskbar.AugmentedEntryPointButton#AugmentedEntryPointButton",
-            styles: ["Visibility=Collapsed"]
+            styles: ["Visibility=Collapsed", "Width=0"]
         })
+    }
+
+    // Windows Search button
+    if (showSearch) {
+        rules.push({
+            target: "SearchUx.SearchUI.SearchButtonRootGrid#SearchBoxButtonRootPanel@CommonStates > Grid > Border#BackgroundElement, SearchUx.SearchUI.SearchButtonRootGrid#SearchBoxButtonRootPanel@CommonStates > Border#BackgroundElement",
+            styles: [
+                "CornerRadius=" + btnRadius,
+                "Background:=<SolidColorBrush Color=\"$BrutFace\" />",
+                "BorderBrush:=<SolidColorBrush Color=\"$BrutInk\" />",
+                "BorderThickness=" + bw
+            ]
+        })
+    } else {
         rules.push({
             target: "Taskbar.SearchBoxButton",
             styles: ["Visibility=Collapsed"]
         })
     }
 
-    const out = { theme: "" }
+    const out = { theme: isStrip ? "" : "DockLike" }
     for (let i = 0; i < constants.length; ++i) {
         out["styleConstants[" + i + "]"] = constants[i]
     }
@@ -1153,6 +1210,63 @@ function normalizeHotkey(combo) {
     return parts.join("+")
 }
 
+var hotkeyCustomTemplates = [
+    { name: "Windows Terminal", command: "wt.exe", keys: "Alt+Shift+T" },
+    { name: "File Explorer", command: "explorer.exe", keys: "Alt+Shift+E" },
+    { name: "Task Manager", command: "taskmgr", keys: "Ctrl+Alt+T" },
+    { name: "Windows Settings", command: "ms-settings:", keys: "Alt+Shift+I" },
+    { name: "Snipping Tool", command: "ms-screenclip:", keys: "Alt+Shift+S" },
+    { name: "Browser", command: "https://google.com", keys: "Alt+Shift+B" }
+]
+
+var blockedHotkeyPresets = [
+    { keys: "Win+W", label: "Widgets Board", desc: "Stop Windows Widgets panel from sliding open" },
+    { keys: "Win+C", label: "Copilot / Teams Chat", desc: "Disable the default Copilot / Chat shortcut" },
+    { keys: "Win+N", label: "Windows Notifications", desc: "Block native Notification Center (use Yasbrutalist instead)" },
+    { keys: "Win+A", label: "Windows Quick Settings", desc: "Block native Quick Settings (use Control Center instead)" },
+    { keys: "Win+V", label: "Windows Clipboard", desc: "Block native clipboard popup (great with Clipboard+)" },
+    { keys: "Win+S", label: "Windows Search", desc: "Block native Search menu (great with App Launcher)" },
+    { keys: "Win+G", label: "Xbox Game Bar", desc: "Prevent Game Bar overlay from popping up" },
+    { keys: "Win+Tab", label: "Task View", desc: "Block Task View switcher" },
+    { keys: "Win+K", label: "Cast Panel", desc: "Block wireless display Cast flyout" },
+    { keys: "Alt+Space", label: "Window System Menu", desc: "Prevent Alt+Space from opening window titlebar menu" }
+]
+
+var desktopWeatherStyles = [
+    { id: "classic", name: "Classic", desc: "Icon, temp, condition & high/low" },
+    { id: "graph", name: "Hourly Graph", desc: "Live temperature curve across upcoming hours" },
+    { id: "forecast", name: "5-Day Outlook", desc: "Current weather + multi-day highs & lows" },
+    { id: "minimal", name: "Minimal", desc: "Oversized temperature & icon badge" }
+]
+var desktopWeatherStyleIds = desktopWeatherStyles.map(s => s.id)
+
+function newCustomHotkey(existing, seed) {
+    const list = Array.isArray(existing) ? existing : []
+    let n = 1
+    while (list.some(c => c.id === "hk-custom-" + n)) ++n
+    const keys = String(seed?.keys ?? "").trim()
+    return {
+        id: "hk-custom-" + n,
+        enabled: keys !== "",
+        name: String(seed?.name ?? "Custom shortcut").trim() || "Custom shortcut",
+        command: String(seed?.command ?? "wt.exe"),
+        keys: keys
+    }
+}
+
+function newBlockedHotkey(existing, keys, label) {
+    const list = Array.isArray(existing) ? existing : []
+    let n = 1
+    while (list.some(b => b.id === "blk-" + n)) ++n
+    const clean = String(keys ?? "").trim()
+    return {
+        id: "blk-" + n,
+        enabled: clean !== "",
+        keys: clean,
+        label: String(label ?? "").trim() || clean || "Blocked shortcut"
+    }
+}
+
 function hotkeySettings(state) {
     const raw = state?.hotkeys
     const enabled = raw && typeof raw === "object" && typeof raw.enabled === "boolean" ? raw.enabled : false
@@ -1173,7 +1287,28 @@ function hotkeySettings(state) {
             items[action.id] = { enabled: false, keys: "" }
         }
     }
-    return { enabled: enabled, screen: screen, items: items }
+    const rawCustom = Array.isArray(raw?.custom) ? raw.custom : []
+    const custom = rawCustom.map((c, i) => {
+        const k = typeof c?.keys === "string" ? c.keys.trim() : ""
+        return {
+            id: typeof c?.id === "string" && c.id.trim() !== "" ? c.id.trim() : ("hk-custom-" + (i + 1)),
+            enabled: !!c?.enabled && k !== "",
+            name: String(c?.name ?? "Custom shortcut").trim() || "Custom shortcut",
+            command: String(c?.command ?? ""),
+            keys: k
+        }
+    })
+    const rawBlocked = Array.isArray(raw?.blocked) ? raw.blocked : []
+    const blocked = rawBlocked.map((b, i) => {
+        const k = typeof b?.keys === "string" ? b.keys.trim() : ""
+        return {
+            id: typeof b?.id === "string" && b.id.trim() !== "" ? b.id.trim() : ("blk-" + (i + 1)),
+            enabled: !!b?.enabled && k !== "",
+            keys: k,
+            label: String(b?.label ?? "").trim() || k || "Blocked shortcut"
+        }
+    }).filter(b => b.keys !== "")
+    return { enabled: enabled, screen: screen, items: items, custom: custom, blocked: blocked }
 }
 function widgetId(name) { return name === "SpeakerWave" ? "Visualizer" : name }
 function upgrade(state) {
@@ -1253,11 +1388,29 @@ function desktopCaption(tile) {
     if (tile.kind === "Gallery" || tile.kind === "Collage") return tile.caption ?? ""
     return tile.captionFormat ?? (tile.kind === "Clock" ? "ddd, d MMM" : tile.kind === "Date" ? "dddd" : "'Note'")
 }
-function tileBaseWidth(kind) {
-    return kind === "Collage" ? 344 : 276
+function tileBaseWidth(kind, spec) {
+    if (kind === "Collage") return 344
+    if (kind === "Weather") {
+        const st = spec?.weatherStyle || "classic"
+        if (st === "graph") return 344
+        if (st === "forecast") return 336
+        if (st === "minimal") return 216
+    }
+    return 276
 }
-function tileBaseHeight(kind) {
-    return kind === "Collage" ? 256 : kind === "Gallery" ? 236 : kind === "Note" ? 184 : kind === "Pomodoro" ? 172 : kind === "Weather" ? 156 : 132
+function tileBaseHeight(kind, spec) {
+    if (kind === "Collage") return 256
+    if (kind === "Gallery") return 236
+    if (kind === "Note") return 184
+    if (kind === "Pomodoro") return 172
+    if (kind === "Weather") {
+        const st = spec?.weatherStyle || "classic"
+        if (st === "graph") return 216
+        if (st === "forecast") return 224
+        if (st === "minimal") return 124
+        return 156
+    }
+    return 132
 }
 
 function sameField(a, b) {
@@ -1297,8 +1450,8 @@ function mergeWidget(base, latest, index, spec) {
 function editTile(tile, x, y, size, width, height, grid) {
     tile.size = Math.max(75, Math.min(150, Math.round(size)))
     const scale = tile.size / 100
-    const maxX = Math.max(0, width - Math.round(tileBaseWidth(tile.kind) * scale))
-    const maxY = Math.max(0, height - Math.round(tileBaseHeight(tile.kind) * scale))
+    const maxX = Math.max(0, width - Math.round(tileBaseWidth(tile.kind, tile) * scale))
+    const maxY = Math.max(0, height - Math.round(tileBaseHeight(tile.kind, tile) * scale))
     let nx = Math.max(0, Math.min(Math.round(x), maxX))
     let ny = Math.max(0, Math.min(Math.round(y), maxY))
     if (grid?.enabled) {
@@ -1338,14 +1491,14 @@ function move(bar, source, index, target, position) {
 
 function newTile(kind) {
     if (kind === "Weather") {
-        return {kind: "Weather", screen: "primary", x: 80, y: 100, size: 100, fill: "sky", units: "metric"}
+        return {kind: "Weather", screen: "primary", x: 80, y: 100, size: 100, fill: "sky", units: "metric", weatherStyle: "classic"}
     }
     if (kind === "Pomodoro") {
         return {kind: "Pomodoro", screen: "primary", x: 80, y: 100, size: 100, fill: "coral"}
     }
     if (kind === "Gallery") {
         return {kind: "Gallery", screen: "primary", x: 80, y: 100, size: 100, fill: "paper", foreground: "text",
-            imagePath: "", images: [], folder: "", fit: "cover", interval: 0, random: false, transition: "fade", caption: ""}
+            imagePath: "", images: [], folder: "", fit: "cover", interval: 0, random: false, transition: "fade", frameless: false, caption: ""}
     }
     if (kind === "Collage") {
         return {kind: "Collage", screen: "primary", x: 80, y: 100, size: 100, fill: "yellow", foreground: "onFill",
@@ -1487,9 +1640,17 @@ function validate(state, screens) {
         for (const action of hotkeyActions) {
             const entry = hk.items[action.id]
             if (!entry || !entry.enabled || !entry.keys) continue
-            const norm = entry.keys.toLowerCase()
+            const norm = normalizeHotkey(entry.keys)
+            if (!norm) continue
             if (seen[norm]) return "Duplicate hotkey \"" + entry.keys + "\" assigned to " + seen[norm] + " and " + action.name + "."
             seen[norm] = action.name
+        }
+        for (const c of hk.custom) {
+            if (!c.enabled || !c.keys) continue
+            const norm = normalizeHotkey(c.keys)
+            if (!norm) return "Enter a valid key combination for custom shortcut \"" + c.name + "\"."
+            if (seen[norm]) return "Duplicate hotkey \"" + c.keys + "\" assigned to " + seen[norm] + " and " + c.name + "."
+            seen[norm] = c.name
         }
     }
     const order = tileOrder(state)
@@ -1672,13 +1833,16 @@ function hasActiveHotkeys(state) {
     const hk = hotkeySettings(state)
     if (!hk.enabled) return false
     return hotkeyActions.some(a => hk.items[a.id]?.enabled && hk.items[a.id]?.keys)
+        || hk.custom.some(c => c.enabled && c.keys && c.command.trim() !== "")
+        || hk.blocked.some(b => b.enabled && b.keys)
 }
 
 var prefix = "# Yasbrutalist v1 "
 function render(state, legacy) {
     const lines = [prefix + JSON.stringify(state), "update_check: true", "theme: neobrutal", "bars:"]
     const isNoHotkeys = legacy === "noHotkeys"
-    const isLegacyLayout = !!legacy && !isNoHotkeys
+    const isBorderTop = legacy === "borderTop"
+    const isLegacyLayout = !!legacy && !isNoHotkeys && !isBorderTop
     const bCfg = backdropSettings(state)
     const useBackdrop = !isLegacyLayout && (bCfg.blur || bCfg.mode !== "none")
     // Always mount the zero-size BrutHotkeys host on the first real bar so newly registered
@@ -1690,9 +1854,12 @@ function render(state, legacy) {
         const thickness = isLegacyLayout ? b.thickness + (b.frame && (legacy === "inset" || b.style !== "frame") ? b.gap ?? 0 : 0)
             : b.frame ? depth(b) : b.thickness
         const reserve = b.reserve && (!b.autoHide || b.autoHide === "never")
+        // Decorative bottom frame border stays non-topmost so Windows' auto-hidden taskbar (Shell_TrayWnd)
+        // always sits above the bottom 2px hover trigger on both primary and secondary displays.
+        const alwaysOnTop = (!isBorderTop && !isLegacyLayout && !isNoHotkeys && b.style === "border" && b.edge === "bottom") ? "false" : "true"
         lines.push("  " + b.id + ":", "    layout: neobrutal", "    screens: " + JSON.stringify([b.screen]),
             "    edge: " + b.edge, "    thickness: " + thickness, "    reserve_space: " + reserve,
-            "    backdrop: " + (useBackdrop ? "true" : "false"), "    always_on_top: true", "    hide_on_fullscreen: true")
+            "    backdrop: " + (useBackdrop ? "true" : "false"), "    always_on_top: " + alwaysOnTop, "    hide_on_fullscreen: true")
         if (b.id === "dock") lines.push("    length: " + (b.frame ? '"100%"' : "auto"), "    align: center")
         if (b.id === "dock" || b.autoHide) lines.push("    auto_hide: " + b.autoHide)
         const margins = []
@@ -1722,11 +1889,8 @@ function parse(raw) {
     if (!source.startsWith(prefix)) return null
     try {
         const state = JSON.parse(source.split("\n")[0].slice(prefix.length))
-        // Earlier releases shortened the dock, used outer margins inside frames, or omitted BrutHotkeys injection.
-        return [false, "noHotkeys", "unordered", true, "inset"].some(format => {
-            if (format === "noHotkeys") {
-                return render(state, "noHotkeys").trim() === source
-            }
+        // Earlier releases shortened the dock, used outer margins inside frames, kept bottom frame borders topmost, or omitted BrutHotkeys injection.
+        return [false, "borderTop", "noHotkeys", "unordered", true, "inset"].some(format => {
             return render(state, format).trim() === source
         }) ? upgrade(state) : null
     } catch (_) { return null }

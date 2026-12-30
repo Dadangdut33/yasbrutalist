@@ -10,6 +10,8 @@ using System;
 using System.IO;
 using System.Text;
 using System.Threading;
+using System.Diagnostics;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 public static class YbBackdropDaemon {
@@ -60,6 +62,9 @@ public static class YbBackdropDaemon {
     [DllImport("winmm.dll", CharSet = CharSet.Unicode)]
     public static extern bool PlaySoundW(string pszSound, IntPtr hmod, uint fdwSound);
 
+    [DllImport("winmm.dll", EntryPoint = "PlaySoundW")]
+    public static extern bool PlaySoundMem(IntPtr pszSound, IntPtr hmod, uint fdwSound);
+
     [DllImport("shell32.dll")]
     public static extern int SHQueryUserNotificationState(out int pquns);
 
@@ -93,6 +98,33 @@ public static class YbBackdropDaemon {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetWindowTextW(IntPtr hwnd, StringBuilder lpString, int nMaxCount);
 
+    private static readonly Dictionary<string, IntPtr> _wavMem = new Dictionary<string, IntPtr>(StringComparer.OrdinalIgnoreCase);
+    private static readonly List<GCHandle> _wavPins = new List<GCHandle>();
+    private static long _lastTickMs = 0;
+
+    public static void PreloadSounds(string soundsDir) {
+        try {
+            if (string.IsNullOrEmpty(soundsDir) || !Directory.Exists(soundsDir)) return;
+            foreach (string wav in Directory.GetFiles(soundsDir, "*.wav")) {
+                CacheWav(wav);
+            }
+        } catch {}
+    }
+
+    private static IntPtr CacheWav(string path) {
+        string norm = Path.GetFullPath(path);
+        IntPtr ptr;
+        if (_wavMem.TryGetValue(norm, out ptr)) return ptr;
+        if (!File.Exists(norm)) return IntPtr.Zero;
+        byte[] data = File.ReadAllBytes(norm);
+        if (data == null || data.Length < 44) return IntPtr.Zero;
+        GCHandle handle = GCHandle.Alloc(data, GCHandleType.Pinned);
+        _wavPins.Add(handle);
+        ptr = handle.AddrOfPinnedObject();
+        _wavMem[norm] = ptr;
+        return ptr;
+    }
+
     public static bool IsFullscreen() {
         try {
             int state = 0;
@@ -115,7 +147,8 @@ public static class YbBackdropDaemon {
             GetWindowTextW(hwnd, titleSb, titleSb.Capacity);
             string title = titleSb.ToString();
             if (title.StartsWith("Yasbrutalist", StringComparison.OrdinalIgnoreCase)
-                || title.StartsWith("Desktop widget", StringComparison.OrdinalIgnoreCase))
+                || title.StartsWith("Desktop widget", StringComparison.OrdinalIgnoreCase)
+                || title.Equals("Desktop grid", StringComparison.OrdinalIgnoreCase))
                 return false;
 
             RECT rc;
@@ -131,7 +164,6 @@ public static class YbBackdropDaemon {
                 && rc.Bottom >= mi.rcMonitor.Bottom - 2;
             if (!coversMonitor) return false;
 
-            // Distinguish true fullscreen / borderless-fullscreen games & videos from normal maximized desktop windows
             int style = GetWindowLong(hwnd, -16); // GWL_STYLE
             const int WS_CAPTION = 0x00C00000;
             const int WS_POPUP = unchecked((int)0x80000000);
@@ -142,10 +174,22 @@ public static class YbBackdropDaemon {
         }
     }
 
-    public static bool PlayWav(string path) {
-        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
-        // SND_FILENAME (0x20000) | SND_ASYNC (0x1) | SND_NODEFAULT (0x2)
-        return PlaySoundW(path, IntPtr.Zero, 0x00020003u);
+    public static bool PlayWav(string path, bool noStop) {
+        if (string.IsNullOrEmpty(path)) return false;
+        try {
+            long now = (Stopwatch.GetTimestamp() * 1000L) / Stopwatch.Frequency;
+            // Tight 55 ms debounce for continuous volume/brightness ticks keeps rapid scrolling snappy
+            // and immediate (zero 180 ms SND_NOSTOP lockouts or PowerShell runspace stalls).
+            if (noStop && (now - _lastTickMs) < 55) return true;
+            IntPtr ptr = CacheWav(path);
+            if (ptr == IntPtr.Zero) return false;
+            // SND_MEMORY (0x4) | SND_ASYNC (0x1) | SND_NODEFAULT (0x2)
+            bool ok = PlaySoundMem(ptr, IntPtr.Zero, 0x00000007u);
+            if (ok) _lastTickMs = now;
+            return ok;
+        } catch {
+            return PlaySoundW(path, IntPtr.Zero, 0x00020003u);
+        }
     }
 
     private static bool SetAccent(IntPtr hwnd, int state, int flags, uint abgr) {
@@ -222,15 +266,14 @@ public static class YbBackdropDaemon {
         uint abgr = (alpha << 24) | (b << 16) | (g << 8) | r;
 
         if (isFrameless) {
-            int cornerPref = 2; // DWMWCP_ROUND so blur hugs rounded card edges cleanly
+            int cornerPref = 2; // DWMWCP_ROUND
             DwmSetWindowAttribute(hwnd, 33, ref cornerPref, 4);
             int noneType = 1;
             DwmSetWindowAttribute(hwnd, 38, ref noneType, 4);
             if (mode == "blur") {
-                // Pure frosted blur-behind without heavy acrylic grain
                 return SetAccent(hwnd, 3, 2, abgr); // ACCENT_ENABLE_BLURBEHIND
             }
-            return SetAccent(hwnd, 4, 2, abgr); // ACCENT_ENABLE_ACRYLICBLURBEHIND (acrylic / mica / mica_alt)
+            return SetAccent(hwnd, 4, 2, abgr); // ACCENT_ENABLE_ACRYLICBLURBEHIND
         }
 
         MARGINS full = new MARGINS { cxLeftWidth = -1, cxRightWidth = -1, cyTopHeight = -1, cyBottomHeight = -1 };
@@ -248,90 +291,196 @@ public static class YbBackdropDaemon {
         if (hr != 0) return SetAccent(hwnd, 4, 2, abgr);
         return true;
     }
+
+    // Minimal zero-allocation flat JSON reader for daemon queue files (runs in microseconds, zero PowerShell overhead)
+    private static int FindJsonValue(string json, string key) {
+        string needle = "\"" + key + "\"";
+        int idx = 0;
+        while ((idx = json.IndexOf(needle, idx, StringComparison.Ordinal)) >= 0) {
+            int pos = idx + needle.Length;
+            while (pos < json.Length && char.IsWhiteSpace(json[pos])) pos++;
+            if (pos < json.Length && json[pos] == ':') {
+                pos++;
+                while (pos < json.Length && char.IsWhiteSpace(json[pos])) pos++;
+                return pos;
+            }
+            idx += needle.Length;
+        }
+        return -1;
+    }
+
+    private static string JsonString(string json, string key) {
+        int pos = FindJsonValue(json, key);
+        if (pos < 0 || pos >= json.Length || json[pos] != '"') return "";
+        pos++;
+        var sb = new StringBuilder();
+        while (pos < json.Length) {
+            char c = json[pos++];
+            if (c == '"') break;
+            if (c == '\\' && pos < json.Length) {
+                char esc = json[pos++];
+                if (esc == '"' || esc == '\\' || esc == '/') sb.Append(esc);
+                else if (esc == 'n') sb.Append('\n');
+                else if (esc == 'r') sb.Append('\r');
+                else if (esc == 't') sb.Append('\t');
+                else if (esc == 'u' && pos + 4 <= json.Length) {
+                    int code;
+                    if (int.TryParse(json.Substring(pos, 4), System.Globalization.NumberStyles.HexNumber, null, out code)) {
+                        sb.Append((char)code);
+                        pos += 4;
+                    }
+                } else sb.Append(esc);
+            } else {
+                sb.Append(c);
+            }
+        }
+        return sb.ToString();
+    }
+
+    private static bool JsonBool(string json, string key) {
+        int pos = FindJsonValue(json, key);
+        if (pos < 0 || pos + 4 > json.Length) return false;
+        return string.Compare(json, pos, "true", 0, 4, StringComparison.OrdinalIgnoreCase) == 0;
+    }
+
+    private static int JsonInt(string json, string key, int fallback) {
+        int pos = FindJsonValue(json, key);
+        if (pos < 0 || pos >= json.Length) return fallback;
+        int start = pos;
+        if (json[pos] == '-') pos++;
+        while (pos < json.Length && char.IsDigit(json[pos])) pos++;
+        int v;
+        return int.TryParse(json.Substring(start, pos - start), out v) ? v : fallback;
+    }
+
+    private static string ReadAllWithRetry(string path) {
+        for (int i = 0; i < 6; ++i) {
+            try {
+                if (!File.Exists(path)) return "";
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var sr = new StreamReader(fs, Encoding.UTF8)) {
+                    return sr.ReadToEnd();
+                }
+            } catch {
+                Thread.Sleep(3);
+            }
+        }
+        return "";
+    }
+
+    private static void DispatchCmd(string raw, ref string lastSeq, bool checkDup) {
+        if (string.IsNullOrEmpty(raw)) return;
+        string seq = JsonString(raw, "seq");
+        if (checkDup && !string.IsNullOrEmpty(seq) && seq == lastSeq) return;
+        if (!string.IsNullOrEmpty(seq)) lastSeq = seq;
+        string action = JsonString(raw, "action");
+        if (action == "sound") {
+            string wav = JsonString(raw, "wav");
+            bool noStop = JsonBool(raw, "noStop");
+            bool okS = PlayWav(wav, noStop);
+            Console.WriteLine("{\"seq\":\"" + seq.Replace("\"", "") + "\",\"played\":" + (okS ? "true" : "false") + "}");
+            Console.Out.Flush();
+        } else {
+            string title = JsonString(raw, "title");
+            if (!string.IsNullOrEmpty(title)) {
+                string mode = JsonString(raw, "mode");
+                int dark = JsonInt(raw, "dark", 0);
+                int alpha = JsonInt(raw, "alpha", -1);
+                bool ok = ApplyNow(title, mode, dark, alpha);
+                Console.WriteLine("{\"seq\":\"" + seq.Replace("\"", "") + "\",\"applied\":" + (ok ? "true" : "false") + "}");
+                Console.Out.Flush();
+            }
+        }
+    }
+
+    // Native C# event-driven loop: FileSystemWatcher fires on the .NET threadpool and signals
+    // AutoResetEvent in < 1 ms (unlike PowerShell Register-ObjectEvent which stalled until WaitOne timed out!).
+    public static void RunLoop(string dir, string legacyFile, string soundsDir) {
+        if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) {
+            Directory.CreateDirectory(dir);
+        }
+        PreloadSounds(soundsDir);
+
+        string lastSeq = "";
+        bool hasLastFs = false;
+        bool lastFs = false;
+        long lastFsCheck = 0;
+
+        using (var signal = new AutoResetEvent(false))
+        using (var watcher = new FileSystemWatcher(dir, "bdq_*.json"))
+        using (var legacyWatcher = new FileSystemWatcher(dir, Path.GetFileName(legacyFile))) {
+            watcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size;
+            legacyWatcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size;
+            FileSystemEventHandler onChange = delegate(object s, FileSystemEventArgs e) { signal.Set(); };
+            RenamedEventHandler onRename = delegate(object s, RenamedEventArgs e) { signal.Set(); };
+            watcher.Created += onChange;
+            watcher.Changed += onChange;
+            watcher.Renamed += onRename;
+            legacyWatcher.Created += onChange;
+            legacyWatcher.Changed += onChange;
+            legacyWatcher.Renamed += onRename;
+            watcher.EnableRaisingEvents = true;
+            legacyWatcher.EnableRaisingEvents = true;
+
+            Console.WriteLine("{\"ready\":true}");
+            Console.Out.Flush();
+
+            while (true) {
+                // 1. Immediately drain queued bdq_*.json commands BEFORE doing fullscreen polling
+                try {
+                    string[] files = Directory.GetFiles(dir, "bdq_*.json");
+                    if (files.Length > 1) Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+                    string pendingSoundRaw = null;
+                    bool pendingSoundNoStop = true;
+
+                    for (int i = 0; i < files.Length; ++i) {
+                        string fp = files[i];
+                        string raw = ReadAllWithRetry(fp);
+                        try { File.Delete(fp); } catch {}
+                        if (string.IsNullOrEmpty(raw)) continue;
+                        if (JsonString(raw, "action") == "sound") {
+                            bool ns = JsonBool(raw, "noStop");
+                            if (pendingSoundRaw == null || !ns || pendingSoundNoStop) {
+                                pendingSoundRaw = raw;
+                                pendingSoundNoStop = ns;
+                            }
+                        } else {
+                            DispatchCmd(raw, ref lastSeq, false);
+                        }
+                    }
+                    if (pendingSoundRaw != null) {
+                        DispatchCmd(pendingSoundRaw, ref lastSeq, false);
+                    }
+                } catch {}
+
+                // Legacy single-file fallback
+                if (!string.IsNullOrEmpty(legacyFile) && File.Exists(legacyFile)) {
+                    try {
+                        string rawLegacy = ReadAllWithRetry(legacyFile);
+                        DispatchCmd(rawLegacy, ref lastSeq, true);
+                    } catch {}
+                }
+
+                // 2. Poll fullscreen state at most every 450 ms so sound wakes never waste CPU on GetWindowRect
+                long nowMs = (Stopwatch.GetTimestamp() * 1000L) / Stopwatch.Frequency;
+                if (!hasLastFs || (nowMs - lastFsCheck) >= 450) {
+                    lastFsCheck = nowMs;
+                    bool fsNow = IsFullscreen();
+                    if (!hasLastFs || fsNow != lastFs) {
+                        hasLastFs = true;
+                        lastFs = fsNow;
+                        Console.WriteLine("{\"fullscreen\":" + (fsNow ? "true" : "false") + "}");
+                        Console.Out.Flush();
+                    }
+                }
+
+                signal.WaitOne(500);
+            }
+        }
+    }
 }
 "@
 
 $dir = Split-Path -Parent $CommandFile
-$name = Split-Path -Leaf $CommandFile
-if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-
-$lastSeq = ""
-$signal = New-Object System.Threading.AutoResetEvent($false)
-$watcher = New-Object System.IO.FileSystemWatcher($dir, "bdq_*.json")
-$watcher.NotifyFilter = [System.IO.NotifyFilters]::LastWrite -bor [System.IO.NotifyFilters]::FileName -bor [System.IO.NotifyFilters]::Size
-$onChange = { $signal.Set() | Out-Null }
-Register-ObjectEvent -InputObject $watcher -EventName Changed -Action $onChange | Out-Null
-Register-ObjectEvent -InputObject $watcher -EventName Created -Action $onChange | Out-Null
-$watcher.EnableRaisingEvents = $true
-
-# Also watch legacy single command file for backwards compatibility
-$legacyWatcher = New-Object System.IO.FileSystemWatcher($dir, $name)
-$legacyWatcher.NotifyFilter = [System.IO.NotifyFilters]::LastWrite -bor [System.IO.NotifyFilters]::FileName -bor [System.IO.NotifyFilters]::Size
-Register-ObjectEvent -InputObject $legacyWatcher -EventName Changed -Action $onChange | Out-Null
-Register-ObjectEvent -InputObject $legacyWatcher -EventName Created -Action $onChange | Out-Null
-$legacyWatcher.EnableRaisingEvents = $true
-
-function Process-CmdFile {
-    param([string]$FilePath, [bool]$DeleteAfter)
-    $raw = ""
-    for ($t = 0; $t -lt 4; ++$t) {
-        try { $raw = [System.IO.File]::ReadAllText($FilePath); break } catch { Start-Sleep -Milliseconds 6 }
-    }
-    if ($DeleteAfter) {
-        try { [System.IO.File]::Delete($FilePath) } catch {}
-    }
-    if (-not $raw) { return }
-    try {
-        $cmd = $raw | ConvertFrom-Json
-        $seq = [string]$cmd.seq
-        if (-not $DeleteAfter -and $seq -and $seq -eq $script:lastSeq) { return }
-        if ($seq) { $script:lastSeq = $seq }
-        if ($cmd.action -eq "sound") {
-            $wav = [string]$cmd.wav
-            $okS = [YbBackdropDaemon]::PlayWav($wav)
-            Write-Output ("{""seq"":""" + $seq + """,""played"":" + ($okS.ToString().ToLower()) + "}")
-            [Console]::Out.Flush()
-        } else {
-            $title = [string]$cmd.title
-            $mode = [string]$cmd.mode
-            $dark = [int]$cmd.dark
-            $alpha = [int]$cmd.alpha
-            if ($title) {
-                $ok = [YbBackdropDaemon]::ApplyNow($title, $mode, $dark, $alpha)
-                Write-Output ("{""seq"":""" + $seq + """,""applied"":" + ($ok.ToString().ToLower()) + "}")
-                [Console]::Out.Flush()
-            }
-        }
-    } catch {}
-}
-
-Write-Output '{"ready":true}'
-[Console]::Out.Flush()
-
-$lastFullscreen = $null
-
-try {
-    while ($true) {
-        $fsNow = [YbBackdropDaemon]::IsFullscreen()
-        if ($null -eq $lastFullscreen -or $fsNow -ne $lastFullscreen) {
-            $lastFullscreen = $fsNow
-            Write-Output ("{""fullscreen"":" + ($fsNow.ToString().ToLower()) + "}")
-            [Console]::Out.Flush()
-        }
-        # Drain all queued bdq_*.json files in FIFO order so simultaneous multi-monitor toasts + sounds NEVER overwrite each other!
-        $queued = @(Get-ChildItem -LiteralPath $dir -Filter "bdq_*.json" -File -ErrorAction SilentlyContinue | Sort-Object Name)
-        foreach ($qf in $queued) {
-            Process-CmdFile -FilePath $qf.FullName -DeleteAfter $true
-        }
-        if (Test-Path $CommandFile) {
-            Process-CmdFile -FilePath $CommandFile -DeleteAfter $false
-        }
-        $signal.WaitOne(750) | Out-Null
-    }
-} finally {
-    $watcher.EnableRaisingEvents = $false
-    $watcher.Dispose()
-    $legacyWatcher.EnableRaisingEvents = $false
-    $legacyWatcher.Dispose()
-    $signal.Dispose()
-}
+$soundsDir = Join-Path $PSScriptRoot "sounds"
+[YbBackdropDaemon]::RunLoop($dir, $CommandFile, $soundsDir)

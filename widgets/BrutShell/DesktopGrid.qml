@@ -16,6 +16,14 @@ Window {
     readonly property var insets: Model.safeInsets(Shell.state, safeScreen?.name ?? "", Qt.application.screens[0]?.name)
     readonly property int safeMargin: 16
     readonly property bool shown: Shell.gridVisible && !Shell.shuttingDown
+    readonly property bool activeSurface: shown || opacity > 0.01
+    readonly property int safeX: (safeScreen?.virtualX ?? 0) + Math.max(0, insets.left)
+    readonly property int safeY: (safeScreen?.virtualY ?? 0) + Math.max(0, insets.top)
+    readonly property int safeW: Math.max(64, (safeScreen?.width ?? 1280) - Math.max(0, insets.left) - Math.max(0, insets.right))
+    // Always leave >= 4 px clear of the bottom monitor edge and collapse to 1x1 while idle so
+    // Windows Explorer never classifies DesktopGrid as a fullscreen RUDEAPP window (which demotes
+    // Shell_TrayWnd and blocks the auto-hidden taskbar on the primary display).
+    readonly property int safeH: Math.max(64, (safeScreen?.height ?? 720) - Math.max(0, insets.top) - Math.max(4, insets.bottom))
 
     title: "Desktop grid"
     screen: safeScreen
@@ -23,10 +31,10 @@ Window {
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnBottomHint
         | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
     color: "transparent"
-    x: safeScreen?.virtualX ?? 0
-    y: safeScreen?.virtualY ?? 0
-    width: safeScreen?.width ?? 1280
-    height: safeScreen?.height ?? 720
+    x: activeSurface ? safeX : (safeScreen?.virtualX ?? 0)
+    y: activeSurface ? safeY : (safeScreen?.virtualY ?? 0)
+    width: activeSurface ? safeW : 1
+    height: activeSurface ? safeH : 1
     visible: !!safeScreen && !Shell.shuttingDown
     opacity: shown ? 1 : 0
     Behavior on opacity { enabled: Motion.speed > 0; NumberAnimation { duration: Motion.ms(140); easing.type: Easing.OutCubic } }
@@ -84,13 +92,13 @@ Window {
     }
 
     // Passive mirror of the HUD shown strictly while dragging, at the exact same
-    // safe-inset position so transitioning to the interactive DesktopGridHud on drop is seamless.
+    // safe-inset position as DesktopGridHud (already offset by safeX/safeY).
     Item {
         visible: overlay.shown && Shell.draggingDesktop
         width: previewRow.implicitWidth + 24
         height: 40
-        x: Math.max(overlay.insets.left + overlay.safeMargin, overlay.width - width - overlay.insets.right - overlay.safeMargin)
-        y: Math.min(Math.max(0, overlay.height - height - overlay.insets.bottom - overlay.safeMargin), overlay.insets.top + overlay.safeMargin)
+        x: Math.max(overlay.safeMargin, overlay.width - width - overlay.safeMargin - 4)
+        y: overlay.safeMargin
 
         Rectangle {
             x: 3; y: 3

@@ -306,7 +306,7 @@ Column {
                     {
                         role: "Shell author",
                         name: "Dadangdut33",
-                        detail: "Yasbrutalist modular multi-bar shell, Settings, Control Center, Desktop Widgets, Clipboard+, OSD & Notifications, Launcher, Wallpapers & Matugen.",
+                        detail: "Simple neobrutalism yasb shell",
                         url: "https://github.com/Dadangdut33/yasbrutalist",
                         tone: "yellow"
                     },
