@@ -429,8 +429,80 @@ QtObject {
     readonly property string hotkeyScript: decodeURIComponent(Qt.resolvedUrl("hotkey_daemon.ps1").toString().replace("file:///", ""))
     property string _activeHotkeySig: ""
 
+    property int clipboardOwner: 0
+    property bool clipboardAdmin: false
+    property string clipboardHelperState: "idle"
+    readonly property bool clipboardHelperBusy: clipboardHelper.running ||
+        ["requesting", "starting", "verifying", "stopping"].includes(clipboardHelperState)
+    readonly property string clipboardHelperError: {
+        switch (clipboardHelperState) {
+        case "cancelled": return "Windows approval was cancelled. The helper is off."
+        case "failed": return "Windows could not launch the helper. Check that Windows PowerShell can run win_v_admin.ps1."
+        case "startFailed": return "Windows approved the request, but the Win+V listener did not start."
+        case "unconfirmed": return "The shortcut service did not confirm that the helper is active. Check your Win+V binding and try again."
+        case "stopFailed": return "The helper is still active. Try stopping it again."
+        default: return ""
+        }
+    }
+    // The launcher and shortcut daemon report independently. Only the daemon
+    // can confirm the listener is active, even if PowerShell exits successfully.
+    readonly property Timer clipboardCheck: Timer {
+        interval: 3000
+        onTriggered: {
+            if (shell.clipboardHelperState === "verifying") shell.clipboardHelperState = "unconfirmed"
+            else if (shell.clipboardHelperState === "stopping") shell.clipboardHelperState = "stopFailed"
+        }
+    }
+    readonly property Process clipboardHelper: Process {
+        timeout: 0
+        format: "lines"
+        onReceived: line => {
+            if (shell.clipboardHelperState !== "requesting") return
+            if (String(line).trim() === "approved") shell.clipboardHelperState = "starting"
+            if (String(line).trim() === "cancelled") shell.clipboardHelperState = "cancelled"
+        }
+        onFinished: code => shell.finishClipboardHelper(code)
+        onFailed: shell.finishClipboardHelper(-1)
+    }
+
+    function finishClipboardHelper(code) {
+        if (shuttingDown || !clipboardOwner) return
+        const state = clipboardHelperState
+        if (state === "stopping") {
+            if (code) clipboardHelperState = "stopFailed"
+            else clipboardCheck.restart()
+        } else if (state === "requesting" || state === "starting") {
+            if (code === 1223) clipboardHelperState = "cancelled"
+            else if (code) clipboardHelperState = state === "starting" ? "startFailed" : "failed"
+            else {
+                clipboardHelperState = "verifying"
+                clipboardCheck.restart()
+            }
+        }
+    }
+
+    function setClipboardHelper(start) {
+        if (!clipboardOwner || clipboardHelperBusy || shuttingDown || start === clipboardAdmin) return
+        clipboardHelperState = start ? "requesting" : "stopping"
+        clipboardHelper.command = [
+            "powershell.exe", "-NoProfile", "-NonInteractive", "-File",
+            shell.configDir + "/widgets/BrutShell/win_v_admin.ps1",
+            "-OwnerId", String(clipboardOwner), "-Mode", start ? "Start" : "Stop"
+        ]
+        clipboardHelper.run()
+    }
+
+    function resetClipboardHelper() {
+        clipboardCheck.stop()
+        clipboardOwner = 0
+        clipboardAdmin = false
+        clipboardHelperState = "idle"
+    }
+
     readonly property Process hotkeyDaemon: Process {
         id: hotkeyDaemon
+        onFinished: shell.resetClipboardHelper()
+        onFailed: shell.resetClipboardHelper()
         format: "lines"
         timeout: 0
         onReceived: line => {
@@ -439,6 +511,12 @@ QtObject {
             if (!text.startsWith("{")) return
             try {
                 const msg = JSON.parse(text)
+                if (msg.ready) shell.clipboardOwner = Number(msg.clipboardOwner || 0)
+                if (typeof msg.clipboardAdmin === "boolean" && shell.clipboardOwner) {
+                    clipboardCheck.stop()
+                    shell.clipboardAdmin = msg.clipboardAdmin
+                    shell.clipboardHelperState = msg.clipboardAdmin ? "active" : "idle"
+                }
                 if (msg.ready && !msg.hookActive && (msg.blocked || msg.hooked))
                     console.warn("Windows shortcut interception unavailable", msg.hookError)
                 if (msg.action) {

@@ -2,8 +2,8 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $widgets = Join-Path $PSScriptRoot '..\widgets'
-foreach ($name in 'hotkey', 'backdrop') {
-    $file = Join-Path $widgets "BrutShell\$($name)_daemon.ps1"
+foreach ($name in 'hotkey_daemon', 'backdrop_daemon', 'win_v_admin') {
+    $file = Join-Path $widgets "BrutShell\$name.ps1"
     $source = Get-Content -Raw -Encoding UTF8 -LiteralPath $file
     $start = $source.IndexOf('using System;')
     $end = $source.IndexOf("`n}", $start) + 2
@@ -48,6 +48,31 @@ Assert-ShortcutEvent 0xA4 $true $false
 Assert-ShortcutEvent 0x20 $true $true
 Assert-ShortcutEvent 0x20 $false $true
 Assert-ShortcutEvent 0xA4 $false $false
+
+# Verify the non-elevated end of the handshake without a UAC prompt. The
+# listener should be unavailable for user commands, even with the same key.
+$flags = [Reflection.BindingFlags]'NonPublic, Static'
+$startChannel = [YbHotkeyDaemon].GetMethod('StartClipboardChannel', $flags)
+$null = [YbHotkeyDaemon]::Configure(@('custom:example=win+v'), @('win+v'))
+if ($startChannel.Invoke($null, $null) -ne 0) { throw 'Custom command enabled the elevated helper' }
+$null = [YbHotkeyDaemon]::Configure(@('clipboardPlus=win+v'), @('win+v'))
+if ($startChannel.Invoke($null, $null) -ne $PID) { throw 'Clipboard+ did not create a channel' }
+$queue = [YbHotkeyDaemon].GetField('_pending', $flags).GetValue($null)
+$active = [Threading.EventWaitHandle]::OpenExisting("Local\Yasbrutalist.WinV.$PID.Active")
+$press = [Threading.EventWaitHandle]::OpenExisting("Local\Yasbrutalist.WinV.$PID.Pressed")
+try {
+    $active.Set() | Out-Null
+    $press.Set() | Out-Null
+    [string]$request = ''
+    if (!$queue.TryTake([ref]$request, 1500) -or $request -ne 'clipboardPlus') {
+        throw 'Win+V did not reach the Clipboard+ action queue'
+    }
+    if ($queue.TryTake([ref]$request, 100)) { throw 'Duplicate Win+V event' }
+} finally {
+    $active.Reset() | Out-Null
+    $press.Dispose()
+    $active.Dispose()
+}
 
 $overlay = Get-Content -LiteralPath (Join-Path $widgets 'ClipboardPlus\ClipboardPlusOverlay.qml') -Raw
 if ($overlay -notmatch '(?m)^\s*title: "([^"]+)"' -or ![YbBackdropDaemon]::IsShellOverlay($Matches[1])) {

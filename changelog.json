@@ -1,55 +1,37 @@
 {
-  "current": "1.0",
+  "current": "0.1.0",
   "releases": [
     {
-      "version": "1.0",
-      "tag": "Development",
+      "version": "0.1.0",
+      "tag": "v0.1.0",
       "date": "2026-12-30",
-      "title": "Custom Shortcuts, Windows Keybind Blocker, Weather Desktop Looks, Instant OSD Audio & Auto-Hide Taskbar Fix",
+      "title": "A customizeable full suite version of the default YASB’s Neobrutal theme",
       "highlights": [
         {
-          "category": "Audio, shortcuts and launcher",
+          "category": "Features included",
           "items": [
-            "Windows shortcut blocks stay active when the same key combination opens a shell action, including Win+V for Clipboard+.",
-            "Fullscreen detection ignores Clipboard+. When bar coverage is off, the overlay leaves bars clickable.",
-            "Collage supports transparent backgrounds. The desktop editor now labels its Pin switch Keep editor open.",
-            "Added eight audio visualizer styles to desktop widgets and bars, with adjustable bands, dimensions, smoothing and display frame rate matching.",
-            "Added independent Dashboard and Launcher quick menus, app-first search, and an Everything connection check.",
-            "Next wallpaper uses the monitor’s profile effects by default and waits for the previous change to settle.",
-            "Bars, frame corners and hotzones hide independently on displays covered by fullscreen apps and games.",
-            "Notification toasts can now hide on fullscreen displays while remaining visible on other selected monitors."
+            "Bar with many customization option",
+            "Dock included, with options for using QML bar or a windhawk mod theme",
+            "Bar widgets with customization!",
+            "Desktop widgets! also with tons of customization",
+            "Keybind support, complete with helper for admin and blocking windows keybind",
+            "Customizeable hotzones / hover zone",
+            "On Screen Display & Notification center / notification toast support",
+            "Dynamic theme color generation with matugen",
+            "Wallpaper changer integrated with theme using matugen",
+            "A control center and dashboard panel!",
+            "App launcher",
+            "Customizeable bar context menu",
+            "Diagnostic helper",
+            "In app updater",
           ]
         },
         {
-          "category": "Bar and desktop fixes",
+          "category": "What you should expect",
           "items": [
-            "Next wallpaper now follows the hotkey display and waits for the shortcut to settle.",
-            "Added a Win modifier button to shortcut recording and fixed launching apps such as wt.exe.",
-            "Dashboard, Notes, Tasks and Walls follow the originating bar edge.",
-            "Restored hourly weather charts for native YASB forecast lists.",
-            "Separated update checks from installation with a review step and channel-specific results.",
-            "Kept popup colors available during Qt shutdown and fixed a weather layout warning.",
-            "Added a screenshot confirmation with an Open button and separated vertical network directions from their rates.",
-            "Wait for each wallpaper change to finish before advancing to another monitor.",
-            "Route volume keys through YASB when Hide original Windows OSD is enabled."
-          ]
-        },
-        {
-          "category": "Hotkeys, Shortcuts & Button Alignment",
-          "items": [
-            "Restored Take Screenshot under This bar in the right-click menu. It captures only the selected bar.",
-            "Added Custom App & Command Shortcuts in Settings -> Hotkeys to bind global keybinds to any app, script, URL, or ms-settings: URI.",
-            "Added Block Default Windows Shortcuts (Win+W, Win+C, Win+N, Win+A, Win+V, Win+S, Win+G, Win+Tab, Win+K, Alt+Space, plus custom combos) via a low-level WH_KEYBOARD_LL keyboard hook with Start-menu suppression.",
-            "Fixed off-center / top-left clipped icons on Qt Quick Controls AbstractButtons across Bar Menu Studio, Appearance, Dock, OSD, Clipboard+, and Control Center."
-          ]
-        },
-        {
-          "category": "Desktop Widgets, Instant Audio & Taskbar Fix",
-          "items": [
-            "Added 4 selectable looks for the Desktop Weather widget (Classic, Hourly Graph, 5-Day Outlook, Minimal) and a Frameless (photo only) toggle for Desktop Gallery.",
-            "Eliminated the 375-750 ms audio feedback lag by moving FileSystemWatcher + AutoResetEvent directly into compiled C# with preloaded in-memory WAVs and a 55-60 ms tick cadence.",
-            "Fixed primary-monitor auto-hidden Windows taskbar failing to appear by collapsing idle DesktopGrid overlays out of fullscreen bounds and keeping bottom frame borders non-topmost.",
-            "Fixed slim right-edge Free hotzone editor/monitor offset mismatch and switched default notification toast clicks to open the sending app."
+            "This v0.1.0 version is still a very early build but its working.",
+            "New version will be updated, alongside with updates of yasb of course if any compatiblity issues arise",
+            "Feel free to open issues for bugs and request. or open a PR. contribution is always welcome!"
           ]
         }
       ]

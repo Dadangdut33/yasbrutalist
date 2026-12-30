@@ -4,7 +4,9 @@
 
 **A modular neo-brutalist desktop shell for [YASB 3](https://github.com/amnweb/yasb) on Windows 11.**
 
-Hard ink outlines, offset slab shadows, multi-bar layouts, interactive desktop widgets, Control Center, Dashboard, Clipboard+, custom OSD & notification toasts, wallpapers, Matugen palettes, and an integrated settings app.
+Build a different bar for each monitor, put widgets on your wallpaper, and configure everything in Shell Settings.
+
+[**Latest release**](https://github.com/Dadangdut33/yasbrutalist/releases/latest) · [Download ZIP](https://github.com/Dadangdut33/yasbrutalist/releases/latest/download/yasbrutalist.zip) · [Installation guide](#install)
 
 [![YASB 3](https://img.shields.io/badge/YASB-3.0-FFD24A?style=for-the-badge&labelColor=15110E)](https://docs.yasb.dev/preview/configuration)
 [![Windows 11](https://img.shields.io/badge/Windows-11-8FBBFF?style=for-the-badge&labelColor=15110E)](#install)
@@ -81,81 +83,86 @@ Hard ink outlines, offset slab shadows, multi-bar layouts, interactive desktop w
 
 ## What's Inside
 
-| Area | Highlights |
-| --- | --- |
-| **Bars & Frames** | Multiple bars on any edge (`top`, `bottom`, `left`, `right`), multi-monitor targeting (`**`, `primary`, or per display), corner priority ordering, **Island / Separated / Connected / Frame** styles with joined inward corners, 24–128 px thickness, custom spacing, padding & border colors. |
-| **30+ Modular Widgets** | Per-bar independent settings & colors: **Workspaces**, **Active Window**, **Media**, **Audio Visualizer** (eight styles, adjustable band count and auto stretch), **System Monitor** (CPU, RAM, multi-GPU, VRAM, multi-drive + live Processes tab), **Weather** (draggable hourly temp curve + collapsible 7-day forecast), **Clock**, **Volume + Brightness**, **Privacy Indicator**, **Network Traffic**, **Pomodoro**, **Power Plan**, **Recycle Bin**, **Clipboard / Clipboard+**, **Notes**, **Tasks**, **Wallpaper Chooser**, **Control Center**, **Dashboard**, **Launcher**, **Divider**. |
-| **Bar Menu Studio** | Live 2-column customizer for the bar right-click menu — toggle built-ins, reorder, rename labels/icons, add section headers/dividers, or add custom commands, apps, URLs and `ms-settings:` shortcuts. |
-| **Dock or Windhawk** | Use the built-in neo-brutalist **Dock** (launcher button, per-icon magnification, live DWM window previews with `CPU · RAM · GPU` stats, optional native taskbar hiding) — **or** keep Windows 11's native taskbar and copy our generated **Windhawk Windows 11 Taskbar Styler** JSON (`Floating`, `Pill`, `Full Strip`, `Acrylic`, optional Tray/Widgets/Search). |
-| **Desktop Widgets** | Direct on-desktop drag, resize, right-click edit, click-through lock, and auto-showing snap grid (`1×1` to `160 px`) for **Clock**, **Date**, **Note**, **Weather**, **Audio Visualizer**, **Pomodoro**, **Gallery**, and **Collage Book** (6 layouts including Scrapbook Polaroids, folder slideshows & transitions). |
-| **Control Center & Dashboard** | Single-view **Control Center** with Power drawer, inline tile reordering/resizing (`S/M/W`), audio device switching, palette chooser, weather & media. Edge-aware **Dashboard** with customizable quick buttons, Overview, Media, customizable multi-drive Performance, and Weather tabs. |
-| **Clipboard+** | Full-screen workspace with categorized history (images, colors, links, code, files, text), compact sidebar pinned cards, ToDo list, freeform sticky-notes canvas, searchable **Emoji Chooser**, DWM blur/acrylic/mica backdrop, and configurable keyboard `Tab` flow. |
-| **OSD & Notification Toasts** | Custom **OSD** (Pill, Card, Vertical Bar) for Volume, Brightness, Media, DND, and Caps/Num/Scroll Lock & Insert (with off-state icons), per-event audio feedback toggles, and connected animated **Notification Toasts** with DWM backdrop, fullscreen game suppression, and an **Open** app button. |
-| **Themes, Wallpapers & Triggers** | 15 built-in palettes (Paper, Night, Catppuccin, Nord, Gruvbox, Tokyo Night, Rosé Pine, Bauhaus, Cyber & more), live **Matugen** wallpaper theming, automated per-monitor wallpaper rotation with transitions, **Hotzones** (edge/corner/free drag), **Global Hotkeys** (`Alt+Space`, `Win+\`, instant apply), and **Diagnostics**. |
+- Customizable **Bars & Frames** with multi-monitor targeting and corner priority ordering.
+- 30+ **Modular Widgets** with independent settings and colors.
+- Customizable bar right-click menus.
+- Built-in **Dock** or optional **Windhawk Windows 11 Taskbar Styler** integration.
+- Direct on-desktop **Widgets** with drag, resize, right-click edit, click-through lock, and snap grid.
+- **Control Center** and  **Dashboard** with hotzones and global hotkeys / keybind support.
+- Clipboard integration with **Clipboard+** workspace, categorized history, pinned sidebar, ToDo list, sticky notes canvas, and searchable emoji chooser.
+- On screen display (OSD) and animated notification toasts.
+- Dynamic **Themes, Wallpapers & Triggers** with live wallpaper theming, transitions, and automated wallpaper rotation.
 
 ---
 
 ## Install
 
-Requires **Windows 11** and **[YASB 3.0](https://docs.yasb.dev/preview/configuration)** installed.
+Start with **Windows 11** and [YASB 3](https://github.com/amnweb/yasb/releases).
 
-### Recommended: `uvx` or `pipx`
+After you have installed YASB 3, you can install Yasbrutalist in one of three ways: **uvx**, **pipx**, or **manual ZIP**.
 
-Automatically locates your active YASB config (`yasbc -c`), backs up any existing shell to `%LOCALAPPDATA%\Yasbrutalist\backups`, and installs Yasbrutalist:
+[**Latest stable release**](https://github.com/Dadangdut33/yasbrutalist/releases/latest)
 
-```powershell
-# One-off run with uvx
-uvx --from git+https://github.com/Dadangdut33/yasbrutalist yasbrutalist install --replace --reload
+### Install with uvx or pipx
 
-# Or install the CLI permanently with pipx
-pipx install git+https://github.com/Dadangdut33/yasbrutalist
-yasbrutalist install --replace --reload
-```
+These commands use Git and either [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/). Choose **one** way to set `$tag`, then run the install command in the same PowerShell window.
 
-### CLI Commands
+**Latest stable version**
 
 ```powershell
-yasbrutalist check               # Compare installed shell, package & latest GitHub release
-yasbrutalist update --reload     # Sync shell updates while preserving your config.yaml
-yasbrutalist status              # Show active YASB directory and saved backups
-yasbrutalist backup              # Snapshot the current YASB config folder
-yasbrutalist restore --latest    # Roll back to the most recent backup
+$tag = (Invoke-RestMethod 'https://api.github.com/repos/Dadangdut33/yasbrutalist/releases/latest').tag_name
 ```
 
-### Manual ZIP Install
+**Specific version** — Copy the exact tag from [All versions](https://github.com/Dadangdut33/yasbrutalist/releases), including the leading `v`.
 
-1. Back up your current `%USERPROFILE%\.config\yasb` folder somewhere outside it.
-2. Download `yasbrutalist.zip` from [GitHub Releases](https://github.com/Dadangdut33/yasbrutalist/releases) and extract it **outside** `.config\yasb`.
-3. For a fresh install, copy the extracted shell files into `%USERPROFILE%\.config\yasb` and start YASB.
-4. To update an existing Yasbrutalist install while keeping your `config.yaml`:
+```powershell
+$tag = Read-Host 'Release tag (vX.Y.Z)'
+```
+
+**First install** — The installer asks before replacing an existing shell and backs it up under `%LOCALAPPDATA%\Yasbrutalist\backups`. Choose one of these methods.
+
+```powershell
+# Run once with uvx
+uvx --from "git+https://github.com/Dadangdut33/yasbrutalist.git@$tag" yasbrutalist install --reload
+
+# Or keep the CLI installed with pipx
+pipx install "git+https://github.com/Dadangdut33/yasbrutalist.git@$tag"
+yasbrutalist install --reload
+```
+
+### Manual ZIP install
+
+1. Open the [latest release](https://github.com/Dadangdut33/yasbrutalist/releases/latest) or [choose a version](https://github.com/Dadangdut33/yasbrutalist/releases). Download `yasbrutalist.zip` and `SHA256SUMS.txt` from that same release.
+2. (OPTIONAL), Compare `Get-FileHash .\yasbrutalist.zip -Algorithm SHA256` with the checksum for `yasbrutalist.zip`. Extract the ZIP outside your YASB folder.
+3. **First install** — Copy the extracted contents into the yasb config folder and start YASB.
+4. **Existing Yasbrutalist install** — Replace the existing files with the extracted contents.
+
+We also provide a PowerShell helper script to update the shell and reload YASB. Run it with `-WhatIf` first to preview the changes.
 
 ```powershell
 .\Update-Shell.ps1 -WhatIf
 .\Update-Shell.ps1 -Reload
 ```
 
-In **Shell Settings → Updates**, choose **Stable releases** or **Development**, then check GitHub. The check only reads version information. Review the release or commit, confirm the install, then choose **Reload YASB now**. The updater preserves `config.yaml` and backs up files it replaces.
-
 ---
 
-## Quick Tips
+## Update Existing Installation
 
-- **Open Shell Settings:** Right-click any gap on the bar → **Shell Settings**, or click the **Theme picker** icon.
-- **Record a Windows shortcut** in **Hotkeys** by clicking the shortcut field, selecting **+ Win**, then pressing the remaining keys. For example, select **+ Win** and press **Shift+Y** for **Win+Shift+Y**. Windows still reserves certain shortcuts, including **Win+L**. You can block **Win+V** under **Block Default Windows Shortcuts** and still assign it to **Clipboard+**.
-- **Desktop widgets** have a **Keep editor open** switch for editing while you click elsewhere. In **Collage**, enable **Transparent background** to show wallpaper between photos.
-- **Next wallpaper** changes the display selected in Hotkeys. It uses that monitor’s animation and duration by default. Repeated presses during an animation queue one more change. Turn off **Use profile effects** in Wallpapers for a direct Windows change.
-- **Fullscreen apps and games** hide bars, frame corners, and hotzones on the affected display. Under **OSD & Toasts → Notification Toasts**, **Hide toasts on fullscreen displays** keeps notifications on the other selected monitors. This is on by default.
-- **Launcher** opens in Apps. Set the file search backend, check the Everything connection, or remember the last tab in **Shell Settings → Launcher**. Edit the Launcher and Dashboard quick buttons on their respective settings pages. Custom apps from Hotkeys can be pinned too.
-- **Visualizer** follows your default Windows audio output. Set the width or choose **Auto stretch** in Bar widgets. **Match display** requests the current screen refresh rate up to 240 fps. Lower smoothing follows beats faster.
-- **Capture one bar** by right-clicking a gap on it and choosing **This bar → Take Screenshot**. The popup confirms the PNG in `%USERPROFILE%\Pictures\YASB_Screenshots`. Choose **Open** to view it. If the action is missing, add it from the **Bar Menu** catalog in Shell Settings.
-- **Hide original Windows OSD** routes the unmodified volume and mute keys through YASB while an audio device is available. Volume changes in two-point steps. Devices that bypass those keys or another app that already owns them can still trigger a brief Windows flyout.
-- **Edit desktop widgets directly:** Drag to move (the alignment grid auto-appears), drag the bottom-right corner to resize, right-click or double-click to edit.
-- **Optional tools:** Install [Matugen](https://github.com/InioX/matugen) (`cargo install matugen`) for dynamic wallpaper themes, [Everything](https://www.voidtools.com/) for instant Launcher file search, or [Windhawk](https://windhawk.net/mods/windows-11-taskbar-styler) for styled native Windows 11 taskbar mode. Check **Shell Settings → Diagnostics** to see what's installed and where every file lives.
-- **Rollback:** Your previous `config.yaml` is saved as `config.yaml.bak` on every Apply, and backups of replaced shell files are stored under `%LOCALAPPDATA%\Yasbrutalist\backups`.
+For the latest stable version, open **Shell Settings → Updates → Stable releases**, check GitHub, review the changes and install. Choose **Reload YASB now** when ready.
 
----
+To switch to a particular tag, set `$tag` above and run the following command. This also works when moving from a development build labeled `1.0` to a `0.x` release. The updater backs up replaced files and keeps `config.yaml`.
+
+```powershell
+uvx --from "git+https://github.com/Dadangdut33/yasbrutalist.git@$tag" yasbrutalist update --reload
+```
+
+## Uninstall
+
+Just remove the Yasbrutalist files from your YASB config folder.
 
 ## Development
+
+### Development Setup
 
 From the repository root, use the PowerShell helper to work with the active YASB installation.
 
@@ -184,7 +191,7 @@ node tests/model.cjs
 .\tests\shortcuts.ps1
 
 # CLI install / replace / update / rollback tests
-python -m unittest tests/test_cli.py -v
+python -m unittest tests/test_cli.py tests/test_release.py -v
 
 # Offscreen QML smoke test (Paper; set $env:SHELL_PALETTE = "night" for Night)
 uv run --no-project --with pyside6-essentials --with pyyaml python tests/smoke.py
@@ -192,6 +199,8 @@ uv run --no-project --with pyside6-essentials --with pyyaml python tests/smoke.p
 # Check fullscreen notification delivery across two virtual displays
 uv run --no-project --with pyside6-essentials --with pyyaml python tests/smoke.py --dual-toasts
 ```
+
+### Package & Release
 
 Stage or package locally:
 
@@ -204,8 +213,30 @@ Stage or package locally:
 
 ---
 
+## Publishing a release / Version bump
+
+Run `.\scripts\dev.ps1 version` to see the current version. If it already matches the release, skip the bump.
+
+```powershell
+.\scripts\dev.ps1 version patch -WhatIf    # Preview the next patch
+.\scripts\dev.ps1 version patch            # Or use minor, major, or an exact version
+```
+
+The helper updates the shell manifest, Python package and changelog together. It keeps the YASB format version at `1`. Each new entry starts with commit subjects since the previous tag, or an empty list if that tag is unavailable. Edit the new entry in `changelog.json` to describe what users can do. Keep the earlier entries for the in-app release history.
+
+Preview the GitHub release body in `dist/RELEASE_NOTES.md` with `python scripts/release.py notes`. Run the tests above, commit your changes and push the release commit. Then tag that commit.
+
+```powershell
+$tag = "v$(.\scripts\dev.ps1 version)"
+git tag -a $tag -m "Yasbrutalist $tag"
+git push origin $tag
+```
+
+The [release workflow](.github/workflows/release.yml) checks the tag against the manifest, runs the tests, and generates installation instructions and a changelog for that exact version. It publishes the ZIPs, wheel, source distribution and checksums to GitHub Releases.
+
+---
+
 ## Credits & Support
 
-- Based on **[amnweb's Neobrutal](https://github.com/amnweb/yasb)** config for YASB 3.
-- Inspired by **[Dux Shell (DMS)](https://github.com/duxlabs-dev/dux-shell)** and **[Windhawk Windows 11 Taskbar Styler](https://windhawk.net/mods/windows-11-taskbar-styler)**.
-- Built by **[Dadangdut33](https://github.com/Dadangdut33)** — support development on [Ko-fi](https://ko-fi.com/dadangdut33) or [PayPal](https://paypal.me/dadangdut33).
+- Based on **[amnweb's Neobrutal](https://github.com/amnweb/yasb-addons/tree/main/configs/amnweb/neobrutal/1)** config for YASB 3.
+- Inspired by **[Dux Shell (DMS)](https://github.com/duxlabs-dev/dux-shell)**

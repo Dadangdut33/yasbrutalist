@@ -324,7 +324,7 @@ Window {
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 8
                                     Tag { look: guide.kit; fill: guide.kit.yellow; label: "v" + (relCard.modelData.version ?? "1.0") }
-                                    Tag { visible: !!(relCard.modelData.tag); look: guide.kit; fill: guide.kit.green; label: relCard.modelData.tag ?? "" }
+                                    Tag { visible: !!relCard.modelData.tag && relCard.modelData.tag !== "v" + relCard.modelData.version; look: guide.kit; fill: guide.kit.green; label: relCard.modelData.tag ?? "" }
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: relCard.modelData.date ?? ""

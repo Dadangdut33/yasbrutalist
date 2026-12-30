@@ -1,9 +1,11 @@
-# Run .\scripts\dev.ps1 status, sync, kill, restart, or deploy from the checkout.
+# Run .\scripts\dev.ps1 status, sync, kill, restart, deploy, or version from the checkout.
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('status', 'kill', 'restart', 'sync', 'deploy')]
+    [ValidateSet('status', 'kill', 'restart', 'sync', 'deploy', 'version')]
     [string]$Action = 'status',
+    [Parameter(Position = 1)]
+    [string]$Version,
     [switch]$Hard,
     [switch]$IncludeConfig,
     [switch]$Force,
@@ -15,7 +17,22 @@ Set-StrictMode -Version Latest
 if ($Destination -and $Action -notin 'status','sync') {
     throw 'Use -Destination with status or sync. Deploy always targets the active YASB directory.'
 }
+if ($Version -and $Action -ne 'version') {
+    throw 'The version argument is only valid with the version action.'
+}
 switch ($Action) {
+    'version' {
+        $arguments = @("$PSScriptRoot\release.py", 'version')
+        if ($Version) {
+            $arguments += $Version
+            if (!$PSCmdlet.ShouldProcess('Shell, CLI and changelog', "Set version ($Version)")) {
+                if (!$WhatIfPreference) { return }
+                $arguments += '--dry-run'
+            }
+        }
+        & python @arguments
+        if ($LASTEXITCODE) { throw 'Version helper failed.' }
+    }
     'kill' { & "$PSScriptRoot\kill-bar.ps1" }
     'restart' { & "$PSScriptRoot\restart-bar.ps1" -Hard:$Hard }
     'status' {

@@ -35,7 +35,7 @@ class Store(QObject):
         if path.endswith("theme.json") and path not in self.data:
             return json.dumps({"theme": os.environ.get("SHELL_PALETTE", "paper")})
         if path.endswith("onboarding.json") and path not in self.data:
-            return json.dumps({"completed": True, "seenVersion": "1.0"})
+            return json.dumps({"completed": True, "seenVersion": json.loads(self.data[(root / "manifest.json").as_posix()])["shellVersion"]})
         return self.data.get(path.removeprefix("file:///"), "")
 
     @Slot(QObject, str, result=str)
@@ -128,13 +128,13 @@ QtObject {
     property var data: null
     property string errorOutput: ""
     signal received(string line)
-    signal finished()
+    signal finished(int code)
     signal failed(string error)
     function start() { run() }
     function run() {
         if (String(command).includes("check_screenshot.ps1")) {
             data = {name: "test.png", url: "file:///test.png"}
-            finished()
+            finished(0)
         }
     }
     function kill() { running = false }
@@ -468,6 +468,8 @@ QtObject {
     function pushToastRaw(app, title, body) { Shell.showToast(app, title, body, "normal", "") }
     function clearAllToasts() { Shell.clearToasts() }
     property QtObject clipboardPlus: Shell.clipboardPlus
+    property QtObject shortcutService: Shell.hotkeyDaemon
+    property QtObject adminLauncher: Shell.clipboardHelper
     property string hotkeySpec: Shell.hotkeySpec
     property string blockSpec: Shell.blockedHotkeySpec
     property var launchArgs: Shell.customCmdRunner.command
@@ -1064,8 +1066,10 @@ assert lookup("updates-card-inapp").isVisible()
 assert lookup("updates-source-tag").isVisible()
 updates = lookup("updates-page")
 assert not updates.property("canInstall")
-evaluate(updates, 'checked({ok:true,revision:"v1.0"})')
+evaluate(updates, 'checked({ok:true,revision:"v" + subject.version})')
 assert not updates.property("canInstall")
+# Use a known stable pair even when testing an RC or a newer major version.
+updates.setProperty("version", "1.0.0")
 evaluate(updates, 'checked({ok:true,revision:"v1.1"})')
 assert updates.property("canInstall")
 hit("updates-channel-main")
@@ -1213,6 +1217,51 @@ hit("hk-block-sw-0")
 QTest.qWait(50)
 assert evaluate(editor, "draft.hotkeys.blocked.length").toInt() == 1
 assert evaluate(editor, "draft.hotkeys.blocked[0].keys").toString() == "Win+W"
+assert not lookup("hk-admin-clipboard").property("enabled")
+# Simulate the two independent processes. Never request actual elevation here.
+def admin_screen(title, name=None):
+    QTest.qWait(175)
+    assert lookup("admin-heading").property("text") == title, lookup("admin-heading").property("text")
+    if name and os.environ.get("SHELL_PREVIEWS"):
+        editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"admin-{name}.png"))
+
+evaluate(host, """shortcutService.received('{"ready":true,"clipboardOwner":123}')""")
+scroll_to("hk-admin-clipboard")
+hit("hk-admin-clipboard")
+admin_screen("Use Win+V in administrator apps?", "review")
+QTest.keyClick(editor, Qt.Key_Escape)
+QTest.qWait(60)
+assert evaluate(host, "adminLauncher.command").toString() == ""
+hit("hk-admin-clipboard")
+admin_screen("Use Win+V in administrator apps?")
+hit("admin-continue")
+assert evaluate(host, "adminLauncher.command.slice(-3).join(' ')").toString() == "123 -Mode Start"
+admin_screen("Waiting for Windows")
+evaluate(host, "adminLauncher.received('cancelled')")
+evaluate(host, "adminLauncher.finished(1223)")
+admin_screen("Request cancelled", "cancelled")
+hit("admin-continue")
+evaluate(host, "adminLauncher.received('approved')")
+evaluate(host, "adminLauncher.finished(1)")
+admin_screen("Couldn’t confirm Win+V", "failed")
+hit("admin-continue")
+evaluate(host, "adminLauncher.received('approved')")
+evaluate(host, "adminLauncher.finished(0)")
+admin_screen("Checking the shortcut")
+evaluate(host, """shortcutService.received('{"clipboardAdmin":true}')""")
+admin_screen("Win+V is ready", "active")
+hit("admin-dismiss")
+assert lookup("hk-admin-clipboard").property("label") == "Stop helper"
+hit("hk-admin-clipboard")
+assert evaluate(host, "adminLauncher.command.slice(-1)[0]").toString() == "Stop"
+evaluate(host, """shortcutService.received('{"clipboardAdmin":false}')""")
+evaluate(host, "adminLauncher.finished(0)")
+hit("hk-admin-clipboard")
+admin_screen("Use Win+V in administrator apps?")
+evaluate(host, "shortcutService.finished(0)")
+admin_screen("Shortcut settings changed")
+hit("admin-dismiss")
+assert not lookup("hk-admin-clipboard").property("enabled")
 if os.environ.get("SHELL_PREVIEWS"):
     editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "hotkeys-custom-block.png"))
     lookup("settings-scroll").setProperty("contentY", 0)

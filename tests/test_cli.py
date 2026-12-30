@@ -102,7 +102,9 @@ class TestYasbrutalistCLI(unittest.TestCase):
 
     def test_check_update_json(self) -> None:
         cli.main(["install", "--target", str(self.target), "--backup-dir", str(self.backups)])
-        fake_release = {"ok": True, "status": 200, "tag": "v1.2.0", "url": "https://github.com/Dadangdut33/yasbrutalist/releases/tag/v1.2.0"}
+        version = cli.bundled_version()
+        next_tag = f"v{int(version.split('.')[0]) + 1}.0.0"
+        fake_release = {"ok": True, "status": 200, "tag": next_tag, "url": f"https://github.com/Dadangdut33/yasbrutalist/releases/tag/{next_tag}"}
         with mock.patch.object(cli, "fetch_latest_release", return_value=fake_release):
             from io import StringIO
             buf = StringIO()
@@ -111,9 +113,10 @@ class TestYasbrutalistCLI(unittest.TestCase):
             self.assertEqual(rc, 0)
             data = json.loads(buf.getvalue())
             self.assertEqual(data["installedKind"], "yasbrutalist")
-            self.assertEqual(data["installedVersion"], "1.0")
-            self.assertEqual(data["remoteStatus"], "update-available")
-            self.assertEqual(data["latestRelease"], "v1.2.0")
+            self.assertEqual(data["installedVersion"], version)
+            self.assertIn(f'version = "{cli.__version__}"', (ROOT / "pyproject.toml").read_text(encoding="utf8").splitlines())
+            self.assertEqual(data["remoteStatus"], "unknown" if "-" in version else "update-available")
+            self.assertEqual(data["latestRelease"], next_tag)
             self.assertEqual(data["localPendingFiles"], 0)
 
     def test_uvx_wheel_install(self) -> None:

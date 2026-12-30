@@ -12,6 +12,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Concurrent;
 using System.Threading;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 public static class YbHotkeyDaemon {
@@ -257,6 +258,38 @@ public static class YbHotkeyDaemon {
         return actions;
     }
 
+    // These events exist only for the exact Win+V -> Clipboard+ binding. The
+    // optional elevated listener can signal a press, never supply a command.
+    private static int StartClipboardChannel() {
+        string action;
+        uint key = ComboKey(8, 0x56);
+        if (!_blockedCombos.Contains(key) || !_hookActions.TryGetValue(key, out action)
+                || action != "clipboardPlus") return 0;
+        int pid = Process.GetCurrentProcess().Id;
+        string name = @"Local\Yasbrutalist.WinV." + pid;
+        var active = new EventWaitHandle(false, EventResetMode.ManualReset, name+".Active");
+        var stop = new EventWaitHandle(false, EventResetMode.ManualReset, name+".Stop");
+        var pressed = new EventWaitHandle(false, EventResetMode.AutoReset, name+".Pressed");
+        var listener = new Thread(() => {
+            bool running = false;
+            var signals = new WaitHandle[]{pressed,active};
+            while (true) {
+                bool press = running ? pressed.WaitOne(500) : WaitHandle.WaitAny(signals) == 0;
+                bool now = active.WaitOne(0);
+                if (now != running) {
+                    running = now;
+                    Console.WriteLine("{\"clipboardAdmin\":" + (running ? "true" : "false") + "}");
+                    Console.Out.Flush();
+                }
+                if (press && running) _pending.Add("clipboardPlus");
+                GC.KeepAlive(stop);
+            }
+        });
+        listener.IsBackground = true;
+        listener.Start();
+        return pid;
+    }
+
     public static void Run(string[] entries, string[] blocks, string screenMode) {
         _screenMode = string.IsNullOrEmpty(screenMode) ? "cursor" : screenMode;
         var actions = Configure(entries, blocks);
@@ -277,7 +310,8 @@ public static class YbHotkeyDaemon {
             if (_hook == IntPtr.Zero) hookError = Marshal.GetLastWin32Error();
         }
 
-        Console.WriteLine("{\"ready\":true,\"count\":" + actions.Count + ",\"hooked\":" + _hookActions.Count + ",\"blocked\":" + _blockedCombos.Count + ",\"hookError\":" + hookError + ",\"hookActive\":" + (_hook != IntPtr.Zero ? "true" : "false") + "}");
+        int clipboardOwner = StartClipboardChannel();
+        Console.WriteLine("{\"ready\":true,\"clipboardOwner\":" + clipboardOwner + ",\"count\":" + actions.Count + ",\"hooked\":" + _hookActions.Count + ",\"blocked\":" + _blockedCombos.Count + ",\"hookError\":" + hookError + ",\"hookActive\":" + (_hook != IntPtr.Zero ? "true" : "false") + "}");
         Console.Out.Flush();
         if (actions.Count == 0 && _hook == IntPtr.Zero) return;
 

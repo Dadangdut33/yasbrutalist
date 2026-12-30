@@ -852,6 +852,50 @@ Column {
         heading: "Block Default Windows Shortcuts"
         subtitle: "Block the Windows action while keeping your shell shortcut. For example, block Win+V here and assign it to Clipboard+ above. Protected shortcuts such as Win+L and Ctrl+Alt+Del stay with Windows."
 
+        Rectangle {
+            width: parent.width
+            height: Math.max(72, adminInfo.implicitHeight + 24)
+            radius: 10; color: page.kit.inset; border.width: 2; border.color: page.kit.ink
+            Column {
+                id: adminInfo
+                x: 12; width: parent.width - adminButton.width - 38
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+                Text {
+                    text: "Win+V in apps running as administrator"
+                    width: parent.width; wrapMode: Text.WordWrap
+                    font: page.kit.strongFont; color: page.kit.text
+                }
+                Text {
+                    width: parent.width; wrapMode: Text.WordWrap
+                    font: page.kit.smallFont; color: page.kit.secondary
+                    text: Shell.clipboardHelperError || (!Shell.clipboardOwner
+                        ? "Assign Win+V to Clipboard+, block Windows Clipboard below, then apply changes."
+                        : Shell.clipboardAdmin
+                        ? "Active until you stop it, restart YASB or change shortcuts. Only Win+V uses this helper."
+                        : "Use Clipboard+ in games and apps that run as administrator. Review the permission before Windows asks.")
+                }
+            }
+            Raised {
+                id: adminButton
+                objectName: "hk-admin-clipboard"
+                anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                look: page.kit; height: 32; width: 158
+                enabled: !!Shell.clipboardOwner && !Shell.clipboardHelperBusy
+                label: Shell.clipboardHelperBusy ? "Please wait…" : Shell.clipboardAdmin ? "Stop helper" : "Start for session"
+                fill: !enabled ? page.kit.paper : Shell.clipboardAdmin ? page.kit.green : page.kit.yellow
+                onClicked: {
+                    if (Shell.clipboardAdmin) Shell.setClipboardHelper(false)
+                    else adminPrompt.open()
+                }
+            }
+            ClipboardAdminPrompt {
+                id: adminPrompt
+                look: page.kit
+                onClosed: if (adminButton.enabled) adminButton.forceActiveFocus()
+            }
+        }
+
         // Common Windows shortcut preset toggles (1 click to block / unblock)
         Grid {
             width: parent.width; columns: 2; columnSpacing: 10; rowSpacing: 8
