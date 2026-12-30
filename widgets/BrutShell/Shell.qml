@@ -229,7 +229,26 @@ QtObject {
     readonly property string backdropDaemonScript: decodeURIComponent(Qt.resolvedUrl("backdrop_daemon.ps1").toString().replace("file:///", ""))
     readonly property string backdropCmdFile: shellData.file("backdrop_cmd.json")
     property bool backdropDaemonReady: false
-    property bool foregroundFullscreen: false
+    property var coveredScreens: []
+    function screenCovered(display) {
+        if (!display || shuttingDown) return false
+        return coveredScreens.some(origin => origin[0] === display.virtualX && origin[1] === display.virtualY)
+    }
+    // The host window survives layout reloads. Track it here so destruction
+    // of the previous layout cannot make a covered window visible again.
+    property var suppressedBars: []
+    function syncBarVisibility(host, covered) {
+        if (!host || shuttingDown) return
+        const suppressed = suppressedBars.includes(host)
+        if (covered && host.visible) {
+            if (!suppressed) suppressedBars = suppressedBars.filter(w => !!w).concat([host])
+            host.hide()
+        } else if (!covered && suppressed) {
+            suppressedBars = suppressedBars.filter(w => w && w !== host)
+            if (!host.visible) host.show()
+        }
+    }
+
     property int _backdropSeq: 0
 
     readonly property Process backdropDaemon: Process {
@@ -243,13 +262,13 @@ QtObject {
             try {
                 const msg = JSON.parse(text)
                 if (msg.ready === true) shell.backdropDaemonReady = true
-                if (typeof msg.fullscreen === "boolean") shell.foregroundFullscreen = msg.fullscreen
+                if (Array.isArray(msg.covered)) shell.coveredScreens = msg.covered
             } catch (_) {
                 if (text.includes('"ready":true')) shell.backdropDaemonReady = true
             }
         }
-        onFinished: { shell.backdropDaemonReady = false; shell.foregroundFullscreen = false }
-        onFailed: { shell.backdropDaemonReady = false; shell.foregroundFullscreen = false }
+        onFinished: { shell.backdropDaemonReady = false; shell.coveredScreens = [] }
+        onFailed: { shell.backdropDaemonReady = false; shell.coveredScreens = [] }
     }
 
     function startBackdropDaemon() {
@@ -392,12 +411,11 @@ QtObject {
     readonly property var blockedHotkeys: {
         const hk = Model.hotkeySettings(shell.state)
         if (!hk.enabled) return []
-        const activeSet = {}
-        for (const item of activeHotkeys) activeSet[item.keys] = true
+        // A block suppresses the Windows action even if the shell owns the same keys.
         const list = []
         for (const b of hk.blocked) {
             const norm = b.enabled && b.keys ? Model.normalizeHotkey(b.keys) : ""
-            if (norm && !activeSet[norm] && !list.includes(norm)) list.push(norm)
+            if (norm && !list.includes(norm)) list.push(norm)
         }
         return list
     }
@@ -421,6 +439,8 @@ QtObject {
             if (!text.startsWith("{")) return
             try {
                 const msg = JSON.parse(text)
+                if (msg.ready && !msg.hookActive && (msg.blocked || msg.hooked))
+                    console.warn("Windows shortcut interception unavailable", msg.hookError)
                 if (msg.action) {
                     let targetName = Qt.application.screens[0]?.name ?? ""
                     if (msg.hasPt) {
@@ -687,10 +707,10 @@ QtObject {
             host.trigger(kind, title, value, subtitle || "", icon || "", screenName || "")
     }
 
-    function showToast(appName, title, body, urgency, icon, force) {
+    function showToast(appName, title, body, urgency, icon) {
         const host = ensureToastStack()
         if (host && typeof host.pushToast === "function")
-            host.pushToast(appName || "Yasbrutalist", title || "", body || "", urgency || "normal", icon || "", 0, !!force)
+            host.pushToast(appName || "Yasbrutalist", title || "", body || "", urgency || "normal", icon || "", 0)
     }
 
     function clearToasts() {
@@ -962,9 +982,9 @@ QtObject {
         const stack = ensureToastStack()
         if (!stack) return
         if (result?.name && result.url)
-            stack.pushToast("Yasbrutalist", "Bar screenshot saved", result.name, "normal", "\ue722", 0, true, result.url)
+            stack.pushToast("Yasbrutalist", "Bar screenshot saved", result.name, "normal", "\ue722", 0, result.url)
         else
-            showToast("Yasbrutalist", "Couldn’t confirm screenshot", "Check Pictures\\YASB_Screenshots.", "warning", "\ue722", true)
+            showToast("Yasbrutalist", "Couldn’t confirm screenshot", "Check Pictures\\YASB_Screenshots.", "warning", "\ue722")
     }
 
     function triggerBarMenuAction(actionId, barObj) {
@@ -1036,6 +1056,12 @@ QtObject {
             barObj?.context?.exit()
             break
         }
+    }
+
+    function runQuickAction(id, display, edge, align, rect) {
+        if (id === "settings" || id.startsWith("custom:"))
+            triggerAction(id, display?.name ?? "")
+        else openQuickOverlay(id, display, edge || (id === "dashboard" ? "top" : "right"), align || "center", true, rect)
     }
 
     function triggerAction(actionId, screenName) {

@@ -65,26 +65,14 @@ public static class YbBackdropDaemon {
     [DllImport("winmm.dll", EntryPoint = "PlaySoundW")]
     public static extern bool PlaySoundMem(IntPtr pszSound, IntPtr hmod, uint fdwSound);
 
-    [DllImport("shell32.dll")]
-    public static extern int SHQueryUserNotificationState(out int pquns);
-
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
-
-    [DllImport("user32.dll")]
-    public static extern IntPtr GetDesktopWindow();
-
-    [DllImport("user32.dll")]
-    public static extern IntPtr GetShellWindow();
 
     [DllImport("user32.dll")]
     public static extern bool IsWindowVisible(IntPtr hwnd);
 
     [DllImport("user32.dll")]
     public static extern bool IsIconic(IntPtr hwnd);
-
-    [DllImport("user32.dll")]
-    public static extern bool GetWindowRect(IntPtr hwnd, out RECT lpRect);
 
     [DllImport("user32.dll")]
     public static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
@@ -125,52 +113,72 @@ public static class YbBackdropDaemon {
         return ptr;
     }
 
-    public static bool IsFullscreen() {
+    private delegate bool WindowVisitor(IntPtr hwnd, IntPtr data);
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(WindowVisitor callback, IntPtr data);
+    [DllImport("user32.dll")]
+    private static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
+    [DllImport("user32.dll")]
+    private static extern int MapWindowPoints(IntPtr from, IntPtr to, ref RECT rect, int count);
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int index);
+
+    // Skip shell overlays before deciding whether a monitor is covered. A
+    // fullscreen game underneath Clipboard+ still counts when the overlay has focus.
+    public static bool IsShellOverlay(string title) {
+        return title == "YasbBar" || title.StartsWith("Yasbrutalist") ||
+            title == "Clipboard+ Workspace" || title.StartsWith("Desktop widget") ||
+            title == "Desktop grid" || title == "Frame corner";
+    }
+
+    // Shell fullscreen notifications can be missed during focus changes and
+    // do not identify a monitor. Walk visible applications in stacking order.
+    // Qt uses native monitor origins even on mixed-DPI Windows desktops.
+    public static string CoveredScreens() {
+        IntPtr oldDpi = SetThreadDpiAwarenessContext(new IntPtr(-4));
         try {
-            int state = 0;
-            if (SHQueryUserNotificationState(out state) == 0) {
-                // QUNS_BUSY (2), QUNS_RUNNING_D3D_FULL_SCREEN (3), QUNS_PRESENTATION_MODE (4)
-                if (state == 2 || state == 3 || state == 4) return true;
-            }
-            IntPtr hwnd = GetForegroundWindow();
-            if (hwnd == IntPtr.Zero || hwnd == GetDesktopWindow() || hwnd == GetShellWindow()) return false;
-            if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return false;
-
-            var clsSb = new StringBuilder(128);
-            GetClassNameW(hwnd, clsSb, clsSb.Capacity);
-            string cls = clsSb.ToString();
-            if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd"
-                || cls == "Windows.UI.Core.CoreWindow" || cls == "NotifyIconOverflowWindow")
-                return false;
-
-            var titleSb = new StringBuilder(128);
-            GetWindowTextW(hwnd, titleSb, titleSb.Capacity);
-            string title = titleSb.ToString();
-            if (title.StartsWith("Yasbrutalist", StringComparison.OrdinalIgnoreCase)
-                || title.StartsWith("Desktop widget", StringComparison.OrdinalIgnoreCase)
-                || title.Equals("Desktop grid", StringComparison.OrdinalIgnoreCase))
-                return false;
-
-            RECT rc;
-            if (!GetWindowRect(hwnd, out rc)) return false;
-            IntPtr mon = MonitorFromWindow(hwnd, 2u); // MONITOR_DEFAULTTONEAREST
-            if (mon == IntPtr.Zero) return false;
-            var mi = new MONITORINFO { cbSize = Marshal.SizeOf(typeof(MONITORINFO)) };
-            if (!GetMonitorInfoW(mon, ref mi)) return false;
-
-            bool coversMonitor = rc.Left <= mi.rcMonitor.Left + 2
-                && rc.Top <= mi.rcMonitor.Top + 2
-                && rc.Right >= mi.rcMonitor.Right - 2
-                && rc.Bottom >= mi.rcMonitor.Bottom - 2;
-            if (!coversMonitor) return false;
-
-            int style = GetWindowLong(hwnd, -16); // GWL_STYLE
-            const int WS_CAPTION = 0x00C00000;
-            const int WS_POPUP = unchecked((int)0x80000000);
-            bool borderlessOrPopup = (style & WS_CAPTION) != WS_CAPTION || (style & WS_POPUP) != 0;
-            return borderlessOrPopup;
-        } catch {
-            return false;
+            int count = GetSystemMetrics(80); // SM_CMONITORS
+            var decided = new HashSet<IntPtr>();
+            var covered = new List<string>();
+            IntPtr foreground = GetForegroundWindow();
+            var name = new StringBuilder(256);
+            EnumWindows(delegate(IntPtr hwnd, IntPtr unused) {
+                if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return true;
+                IntPtr monitor = MonitorFromWindow(hwnd, 0);
+                if (monitor == IntPtr.Zero || decided.Contains(monitor)) return true;
+                RECT client;
+                if (!GetClientRect(hwnd, out client) || client.Right < 100 || client.Bottom < 100) return true;
+                GetClassNameW(hwnd, name, name.Capacity);
+                string cls = name.ToString();
+                if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" ||
+                    cls == "Shell_SecondaryTrayWnd" || cls == "NotifyIconOverflowWindow" ||
+                    cls == "Windows.UI.Core.CoreWindow" || cls == "XamlExplorerHostIslandWindow") return true;
+                int ex = GetWindowLong(hwnd, -20);
+                if ((ex & 0x08000020) != 0 && hwnd != foreground) return true; // no-activate or transparent overlay
+                int cloaked;
+                if (DwmGetWindowAttribute(hwnd, 14, out cloaked, 4) == 0 && cloaked != 0) return true;
+                GetWindowTextW(hwnd, name, name.Capacity);
+                if (IsShellOverlay(name.ToString())) return true;
+                var info = new MONITORINFO { cbSize = Marshal.SizeOf(typeof(MONITORINFO)) };
+                if (!GetMonitorInfoW(monitor, ref info)) return true;
+                RECT r = info.rcMonitor;
+                MapWindowPoints(hwnd, IntPtr.Zero, ref client, 2);
+                // The outer bounds of an ordinary maximized window include a
+                // resize border. Only the actual client area counts here.
+                bool full = client.Left <= r.Left + 2 && client.Top <= r.Top + 2 &&
+                    client.Right >= r.Right - 2 && client.Bottom >= r.Bottom - 2;
+                if (full) covered.Add("[" + r.Left + "," + r.Top + "]");
+                if (full || hwnd == foreground || (ex & 0x88) == 0) decided.Add(monitor);
+                return decided.Count < count;
+            }, IntPtr.Zero);
+            covered.Sort();
+            return "[" + string.Join(",", covered) + "]";
+        } finally {
+            if (oldDpi != IntPtr.Zero) SetThreadDpiAwarenessContext(oldDpi);
         }
     }
 
@@ -402,8 +410,7 @@ public static class YbBackdropDaemon {
         PreloadSounds(soundsDir);
 
         string lastSeq = "";
-        bool hasLastFs = false;
-        bool lastFs = false;
+        string lastScreens = null;
         long lastFsCheck = 0;
 
         using (var signal = new AutoResetEvent(false))
@@ -461,20 +468,19 @@ public static class YbBackdropDaemon {
                     } catch {}
                 }
 
-                // 2. Poll fullscreen state at most every 450 ms so sound wakes never waste CPU on GetWindowRect
+                // Throttle the scan even when audio commands wake the watcher.
                 long nowMs = (Stopwatch.GetTimestamp() * 1000L) / Stopwatch.Frequency;
-                if (!hasLastFs || (nowMs - lastFsCheck) >= 450) {
+                if (lastScreens == null || nowMs - lastFsCheck >= 160) {
                     lastFsCheck = nowMs;
-                    bool fsNow = IsFullscreen();
-                    if (!hasLastFs || fsNow != lastFs) {
-                        hasLastFs = true;
-                        lastFs = fsNow;
-                        Console.WriteLine("{\"fullscreen\":" + (fsNow ? "true" : "false") + "}");
+                    string screens = CoveredScreens();
+                    if (screens != lastScreens) {
+                        lastScreens = screens;
+                        Console.WriteLine("{\"covered\":" + screens + "}");
                         Console.Out.Flush();
                     }
                 }
 
-                signal.WaitOne(500);
+                signal.WaitOne(160);
             }
         }
     }

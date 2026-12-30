@@ -14,6 +14,23 @@ import "../widgets/BrutMenu"
 Bar {
     id: bar
 
+    // Back up the host's fullscreen z-order handling. Keep the native appbar
+    // registered so entering a game never changes the desktop work area.
+    readonly property bool covered: Shell.screenCovered(Qt.application.screens.find(s => s.name === bar.screenName) ?? bar.Window.window?.screen)
+    visible: !covered
+    readonly property var barWindow: bar.Window.window
+    function syncVisibility() {
+        Shell.syncBarVisibility(barWindow, covered)
+    }
+    onCoveredChanged: Qt.callLater(syncVisibility)
+    onBarWindowChanged: Qt.callLater(syncVisibility)
+    Connections {
+        target: bar.barWindow
+        function onVisibleChanged() {
+            if (bar.covered && bar.barWindow?.visible) Qt.callLater(bar.syncVisibility)
+        }
+    }
+
     readonly property var spec: Shell.bars.find(b => b.id === bar.name)
     readonly property string mode: spec?.style ?? "island"
     readonly property var frame: spec?.frame
@@ -272,7 +289,7 @@ Bar {
     readonly property bool blurActive: Skin.blurEnabled || Skin.backdropMode !== "none"
     readonly property real surfaceAlpha: Skin.barOpacity
     backdropShapes: {
-        if (!blurActive) return []
+        if (bar.covered || !blurActive) return []
         const list = []
         if (bar.frame) {
             list.push({

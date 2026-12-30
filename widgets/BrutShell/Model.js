@@ -113,6 +113,38 @@ var hotzonePopups = [
     { id: "wallpapers", name: "Wallpaper chooser", icon: "\ue91b", tone: "pink" },
     { id: "clipboardPlus", name: "Clipboard+", icon: "\uf0e3", tone: "sky" }
 ]
+var quickMenuDefaults = {
+    dashboard: ["wallpapers", "notes", "tasks"],
+    launcher: ["dashboard", "clipboardPlus", "wallpapers", "settings"]
+}
+function launcherSettings(state) {
+    const current = state?.launcher ?? {}
+    const old = state?.dock?.settings?.Taskbar ?? {}
+    const backend = current.backend ?? old.everythingBackend
+    return {
+        files: current.files ?? old.everythingSearch ?? true,
+        backend: ["disk", "everything"].includes(backend) ? backend : "auto",
+        remember: !!current.remember,
+        recent: current.recent !== false
+    }
+}
+function quickCatalog(state, panel) {
+    const names = {wallpapers: "Walls", controlCenter: "Controls", volumeBrightness: "Levels"}
+    const items = hotzonePopups.filter(a => a.id !== panel).map(a =>
+        Object.assign({}, a, {name: names[a.id] ?? a.name}))
+    items.push({id:"settings", name:"Settings", tone:"face", icon:"\ue713"})
+    for (const c of hotkeySettings(state).custom)
+        if (c.command.trim()) items.push({id: "custom:" + c.id, name: c.name, icon:"\ue8a7", tone:"yellow"})
+    return items
+}
+function quickMenu(state, panel) {
+    const ids = state?.quickMenus?.[panel]
+    const catalog = quickCatalog(state, panel)
+    return (Array.isArray(ids) ? ids : quickMenuDefaults[panel])
+        .filter((id,i,list) => list.indexOf(id) === i)
+        .map(id => catalog.find(a => a.id === id)).filter(Boolean)
+        .slice(0, panel === "dashboard" ? 3 : 5)
+}
 var hotzonePopupIds = hotzonePopups.map(p => p.id)
 var hotzoneAligns = ["start", "center", "end"]
 var hotkeyActions = [
@@ -129,7 +161,7 @@ var hotkeyActions = [
     { id: "tasks", name: "Tasks drawer", icon: "\ue73a", desc: "Toggle the quick tasks checklist overlay", suggested: "Alt+Shift+T" },
     { id: "settings", name: "Shell Settings", icon: "\ue713", desc: "Open Yasbrutalist Shell Settings", suggested: "Alt+Shift+S" }
 ]
-var desktopKinds = ["Clock", "Date", "Note", "Weather", "Pomodoro", "Gallery", "Collage"]
+var desktopKinds = ["Clock", "Date", "Note", "Weather", "Pomodoro", "Gallery", "Collage", "Visualizer"]
 var collagePresets = [
     { id: "grid-2x2", name: "2×2 Grid", slots: 4, desc: "Four balanced square tiles" },
     { id: "hero-left", name: "Hero + 2 Stack", slots: 3, desc: "One large portrait beside two stacked shots" },
@@ -153,6 +185,8 @@ var meterOptions = {
 }
 var drives = "CDEFGHIJKLMNOPQRSTUVWXYZAB".split("")
 var meterModes = ["inherit"].concat(meterOptions.display)
+var spectrumStyles = ["wave", "bars", "dots", "spectrum", "steps", "ribbon", "mirror", "orbit"]
+var spectrumRates = [0, 15, 24, 30, 48, 60, 75, 90, 120, 144, 165, 180, 240]
 var options = {
     PowerMenu: {iconSize: [15, 18, 20, 22]},
     WindowsDesktops: {squareSize: [20, 16, 18, 22], scrollSwitching: toggles},
@@ -162,9 +196,9 @@ var options = {
     Media: {hideEmpty: toggles, hidePaused: [false, true], showThumbnail: toggles,
         showTitle: toggles, showArtist: toggles, showProgress: [false, true],
         controls: ["play", "all", "none"], verticalTitle: [false, true], maxLabelWidth: [220, 100, 160, 280]},
-    Visualizer: {style: ["wave", "bars", "dots"], length: [84, 48, 120, 160],
-        sensitivity: [50, 25, 75, 100], hideIdle: toggles, hideNoMedia: [false, true],
-        idleAfter: [2000, 1000, 3000, 5000], framerate: [24, 15, 30, 60]},
+    Visualizer: {style: spectrumStyles, length: [84], barCount: [21], autoStretch: [false, true],
+        sensitivity: [65], smoothness: [32], autoGain: toggles, hideIdle: toggles, hideNoMedia: [false, true],
+        idleAfter: [2000], framerate: spectrumRates},
     ControlCenter: {showVolume: [false, true]},
     Cpu: Object.assign({}, meterOptions, {graphGrid: toggles}),
     Memory: Object.assign({}, meterOptions, {updateInterval: [5000, 1000, 2000, 10000], graphGrid: toggles}),
@@ -509,7 +543,7 @@ function wallpaperSettings(state) {
             monitors[name] = Object.assign({ custom: !!entry.custom }, normalizeWallpaperProfile(entry, shared))
         }
     }
-    return { shared: shared, monitors: monitors }
+    return { shared: shared, monitors: monitors, shortcutEffects: w.shortcutEffects !== false }
 }
 
 function monitorWallpaper(state, screenName) {
@@ -1399,6 +1433,7 @@ function desktopCaption(tile) {
     return tile.captionFormat ?? (tile.kind === "Clock" ? "ddd, d MMM" : tile.kind === "Date" ? "dddd" : "'Note'")
 }
 function tileBaseWidth(kind, spec) {
+    if (kind === "Visualizer") return Math.max(128, Math.min(900, spec?.length ?? 356))
     if (kind === "Collage") return 344
     if (kind === "Weather") {
         const st = spec?.weatherStyle || "classic"
@@ -1409,6 +1444,7 @@ function tileBaseWidth(kind, spec) {
     return 276
 }
 function tileBaseHeight(kind, spec) {
+    if (kind === "Visualizer") return Math.max(64, Math.min(480, spec?.graphHeight ?? 152))
     if (kind === "Collage") return 256
     if (kind === "Gallery") return 236
     if (kind === "Note") return 184
@@ -1500,6 +1536,8 @@ function move(bar, source, index, target, position) {
 }
 
 function newTile(kind) {
+    if (kind === "Visualizer") return {kind, screen: "primary", x: 80, y: 100, size: 100,
+        fill: "yellow", foreground: "onFill", style: "spectrum", barCount: 40, length: 356, graphHeight: 152, frameless: false}
     if (kind === "Weather") {
         return {kind: "Weather", screen: "primary", x: 80, y: 100, size: 100, fill: "sky", units: "metric", weatherStyle: "classic"}
     }
@@ -1512,7 +1550,7 @@ function newTile(kind) {
     }
     if (kind === "Collage") {
         return {kind: "Collage", screen: "primary", x: 80, y: 100, size: 100, fill: "yellow", foreground: "onFill",
-            preset: "grid-2x2", images: [], folder: "", gap: 6, interval: 0, random: false, transition: "fade",
+            preset: "grid-2x2", frameless: false, images: [], folder: "", gap: 6, interval: 0, random: false, transition: "fade",
             scrapbookCount: 4, scrapbookScale: 52, scrapbookTilt: 4, scrapbookFrame: 6, scrapbookTape: true, caption: "Memories"}
     }
     return {kind: kind, screen: "primary", x: 80, y: 100, size: 100,

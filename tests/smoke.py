@@ -2,6 +2,7 @@
 import json
 import os
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -47,7 +48,20 @@ class Store(QObject):
         return True
 
 
-app = QGuiApplication([])
+dual_toasts = "--dual-toasts" in sys.argv
+if dual_toasts:
+    # Qt splits platform arguments at colons, so use a drive-less relative path.
+    with tempfile.TemporaryDirectory(dir=".") as tmp:
+        screens_path = Path(tmp) / "screens.json"
+        screens_path.write_text(json.dumps({"screens": [
+            {"name": "Main", "x": 0, "y": 0, "width": 800, "height": 800},
+            {"name": "Left", "x": -1280, "y": -90, "width": 1280, "height": 800},
+        ]}))
+        os.environ["QT_QPA_PLATFORM"] = "offscreen:configfile=" + Path(os.path.relpath(screens_path)).as_posix()
+        app = QGuiApplication([])
+        assert len(app.screens()) == 2
+else:
+    app = QGuiApplication([])
 for file in ["segoeui", "segoeuib", "consola", "seguisym", "seguisb", "SegoeIcons", "seguiemj"]:
     QFontDatabase.addApplicationFont(f"C:/Windows/Fonts/{file}.ttf")
 app.setFont(QFont("Segoe UI"))
@@ -139,12 +153,13 @@ QtObject {{
     property int transitionDuration: 800
     property var images: [{{ path: "{wp_a}", name: "Ocean Sky" }}, {{ path: "{wp_b}", name: "Coral Sunset" }}]
     property bool scanning: false
+    property int refreshed: 0
     property string lastSetPath: ""
     property int lastSetScreen: -2
     property bool deferCommit: false
     signal wallpaperSet(string path)
     signal currentChanged()
-    function refresh() {{}}
+    function refresh() {{ refreshed++ }}
     function screenCount() {{ return Qt.application.screens.length }}
     function currentIndex(name) {{ return 0 }}
     function setWallpaper(path) {{ lastSetPath = path; lastSetScreen = -1; if (!deferCommit) wallpaperSet(path); return true }}
@@ -237,7 +252,7 @@ services = {
         property string source; property int bands; property bool stereo; property string monoChannel
         property int sensitivity; property int smoothness; property bool autoGain; property int freqMin; property int freqMax
         property int framerate; property int idleAfter; property bool running; property bool playing: true
-        property var levels: [0.2,0.6,0.8,0.3]
+        property var levels: Array.from({length: bands}, (_,i) => 0.02 + 0.9 * Math.pow(Math.cos(i * 0.31), 2) * (1 - i / bands))
     """,
     "CpuMonitor": "property var data: ({percent:{total:52},freq:{current:3200,max:4000},cores:{physical:4,total:8}})",
     "MemoryMonitor": "property var data: ({virtual:{percent:68,used:680,total:1000,available:320},swap:{percent:0,used:0},cached_bytes:0})",
@@ -328,6 +343,7 @@ Rectangle {
     (yasb / "QuickLaunchSearch.qml").write_text("""import QtQuick
 QtObject {
     property var providers: ({})
+    objectName: "mock-launch-search"
     property int maxResults: 30
     property bool homePage: true
     property bool loading: false
@@ -338,8 +354,7 @@ QtObject {
     readonly property ListModel results: ListModel {
         ListElement { title: "Applications"; description: ""; icon: ""; iconText: ""; separator: true; path: "" }
         ListElement { title: "Visual Studio Code"; description: "Code Editor"; icon: ""; iconText: "💻"; separator: false; path: "C:/Program Files/Microsoft VS Code/Code.exe" }
-        ListElement { title: "Everything Files"; description: ""; icon: ""; iconText: ""; separator: true; path: "" }
-        ListElement { title: "README.md"; description: "W:\\\\Codes\\\\Open-Source\\\\yasbrutalist\\\\README.md"; icon: ""; iconText: "📄"; separator: false; path: "W:/Codes/Open-Source/yasbrutalist/README.md" }
+        ListElement { title: "Windows Terminal"; description: "Terminal"; icon: ""; iconText: ">_"; separator: false; path: "wt.exe" }
     }
     function activate(win) {}
     function deactivate() {}
@@ -441,12 +456,20 @@ QtObject {
     property QtObject center: Shell.center
     property QtObject toastStack: Shell.toastStack
     property QtObject osdOverlay: Shell.osdOverlay
-    property bool foregroundFullscreen: Shell.foregroundFullscreen
-    function setForegroundFullscreen(v) { Shell.foregroundFullscreen = v }
-    function pushToastRaw(app, title, body, force) { Shell.showToast(app, title, body, "normal", "", force) }
+    function coverScreen(on) {
+        const s = Qt.application.screens[0]
+        Shell.coveredScreens = on ? [[s.virtualX, s.virtualY]] : []
+    }
+    function coverSecondary() {
+        const s = Qt.application.screens[1]
+        Shell.coveredScreens = [[s.virtualX, s.virtualY]]
+    }
+    function coverAllScreens() { Shell.coveredScreens = Qt.application.screens.map(s => [s.virtualX, s.virtualY]) }
+    function pushToastRaw(app, title, body) { Shell.showToast(app, title, body, "normal", "") }
     function clearAllToasts() { Shell.clearToasts() }
     property QtObject clipboardPlus: Shell.clipboardPlus
     property string hotkeySpec: Shell.hotkeySpec
+    property string blockSpec: Shell.blockedHotkeySpec
     property var launchArgs: Shell.customCmdRunner.command
     property QtObject wallpapers: Shell.wallpapers
     property QtObject matugen: Shell.matugen
@@ -493,8 +516,8 @@ QTest.keyClick(editor, Qt.Key_Escape)
 QTest.qWait(60)
 assert editor.isVisible(), "Pressing Escape in Shell Settings must not close Settings"
 
-def lookup(name):
-    queue = [editor.contentItem()]
+def lookup(name, window=None):
+    queue = [(window or editor).contentItem()]
     while queue:
         item = queue.pop()
         if item.objectName() == name and item.isVisible():
@@ -502,12 +525,23 @@ def lookup(name):
         queue.extend(item.childItems())
     raise AssertionError(name)
 
-for page in range(15):
+for page in range(17):
     editor.setProperty("page", page)
     if page == 2:
         evaluate(editor, f'draft.desktop.push({{kind:"Clock",screen:"primary",size:100,x:30,y:40,fill:"pink",format:"HH:mm"}}, {{kind:"Collage",screen:"primary",size:100,x:340,y:40,fill:"yellow",foreground:"onFill",preset:"scrapbook",images:["{wp_a}","{wp_b}"],gap:6,caption:"Memories"}})')
         editor.refresh()
     QTest.qWait(200)
+    if page == 15:
+        evaluate(lookup("launcher-backend-disk"), "clicked()")
+        assert evaluate(editor, "draft.launcher.backend").toString() == "disk"
+        evaluate(lookup("launcher-backend-auto"), "clicked()")
+        evaluate(lookup("add-launcher-notes"), "clicked()")
+        assert evaluate(editor, "draft.quickMenus.launcher.length").toInt() == 5
+        evaluate(lookup("remove-launcher-notes"), "clicked()")
+    if page == 16:
+        evaluate(lookup("remove-dashboard-notes"), "clicked()")
+        evaluate(lookup("add-dashboard-notes"), "clicked()")
+        assert evaluate(editor, "draft.quickMenus.dashboard.join(',')").toString() == "wallpapers,tasks,notes"
     if page == 13:
         # Verify About page parsed .github/FUNDING.yml live (Ko-fi + PayPal)
         kofi_btn = lookup("about-funding-open-0")
@@ -520,7 +554,7 @@ for page in range(15):
         image.save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"page-{page}.png"))
 
 # Reset the preview-only desktop tile so clean-state checks start clean
-evaluate(editor, "draft.desktop = []")
+evaluate(editor, "draft.desktop = []; delete subject.draft.launcher; delete subject.draft.quickMenus")
 editor.refresh()
 QTest.qWait(60)
 assert not evaluate(editor, "hasChanges").toBool()
@@ -548,6 +582,49 @@ def hit(name, fraction=0.5):
 def click(x, y):
     QTest.mouseClick(editor, Qt.LeftButton, Qt.NoModifier, QPoint(x, y))
     QTest.qWait(50)
+
+
+def visible_toast_windows():
+    return {w.objectName(): w for w in app.topLevelWindows()
+            if w.objectName().startswith("yasbrutalist-toasts") and w.isVisible()}
+
+
+# A second Qt screen changes the coordinate system of the single-screen drag
+# fixtures below. Run the multi-monitor delivery check in its own Qt process.
+if dual_toasts:
+    evaluate(editor, 'draft.notifications = {screen: "all", hideOnFullscreen: true}')
+    editor.refresh()
+    host.pushToastRaw("Test", "Both screens", "Before fullscreen")
+    QTest.qWait(100)
+    previous = visible_toast_windows()
+    assert len(previous) == 2, previous
+    host.coverScreen(True)
+    QTest.qWait(40)
+    other = "yasbrutalist-toasts-1"
+    assert visible_toast_windows() == {other: previous[other]}
+    host.pushToastRaw("Test", "Secondary only", "Keep the original window")
+    QTest.qWait(50)
+    assert visible_toast_windows() == {other: previous[other]}
+    host.coverSecondary()
+    QTest.qWait(50)
+    first = "yasbrutalist-toasts"
+    assert visible_toast_windows() == {first: previous[first]}
+    assert min(w.x() for w in previous.values()) < 0
+    assert host.property("toastStack").property("toastCount") == 2
+    host.coverAllScreens()
+    QTest.qWait(50)
+    assert not visible_toast_windows()
+    assert host.property("toastStack").property("toastCount") == 0
+    host.coverScreen(True)
+    evaluate(editor, 'draft.notifications.screen = "primary"')
+    editor.refresh()
+    host.pushToastRaw("Test", "Primary only", "Do not redirect to a different screen")
+    QTest.qWait(50)
+    assert not visible_toast_windows()
+    assert not errors, errors
+    print("Dual-screen toast test passed", flush=True)
+    temp.cleanup()
+    os._exit(0)
 
 
 # Create a widget and interact with its normal desktop window directly.
@@ -657,6 +734,13 @@ evaluate(editor, "launchDesktop(-1, 'Collage')")
 QTest.qWait(70)
 c_dialog = desktop_window("Add desktop widget")
 evaluate(c_dialog, f'addPhotos(["{wp_a}", "{wp_b}"])')
+toggle_bg = c_dialog.findChild(QObject, "collage-frameless")
+assert toggle_bg and not toggle_bg.property("checked")
+QTest.mouseClick(c_dialog, Qt.LeftButton, Qt.NoModifier, toggle_bg.mapToScene(QPoint(20, 12)).toPoint())
+assert evaluate(c_dialog, "draft.frameless").toBool()
+if os.environ.get("SHELL_PREVIEWS"):
+    QTest.qWait(80)
+    c_dialog.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "collage-editor.png"))
 evaluate(c_dialog, "update('preset', 'scrapbook')")
 evaluate(c_dialog, "update('x', 420)")
 evaluate(c_dialog, "update('y', 240)")
@@ -664,8 +748,10 @@ evaluate(c_dialog, "commit(false)")
 QTest.qWait(90)
 c_tile = desktop_window("Desktop widget · Collage")
 assert c_tile.isVisible() and c_tile.width() == 344
+assert evaluate(c_tile, "spec.frameless").toBool()
+assert c_tile.grabWindow().pixelColor(8, 40).alpha() == 0
 if os.environ.get("SHELL_PREVIEWS"):
-    c_tile.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-collage.png"))
+    c_tile.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-collage-transparent.png"))
 editor.requestActivate()
 scroll_to("desktop-remove-2")
 hit("desktop-remove-2")
@@ -703,6 +789,7 @@ QTest.qWait(220)
 dialog = desktop_window("Edit clock")
 pin_btn = dialog.findChild(QObject, "desktop-pin")
 QTest.mouseClick(dialog, Qt.LeftButton, Qt.NoModifier, pin_btn.mapToScene(QPoint(20, 14)).toPoint())
+assert dialog.property("pinned") and pin_btn.property("checked")
 QTest.qWait(60)
 editor.requestActivate()
 QTest.qWait(90)
@@ -901,6 +988,16 @@ hit("group-builder")
 scroll_to("combine")
 hit("combine")
 assert evaluate(editor, "bar.groups[0].join(',')").toString() == "Media,Visualizer"
+editor.setProperty("openWidget", "Visualizer")
+QTest.qWait(100)
+scroll_to("visual-slider-sensitivity")
+QTest.qWait(60)
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "visual-controls.png"))
+evaluate(lookup("visual-rate-144"), "clicked()")
+assert evaluate(editor, "bar.settings.Visualizer.framerate").toInt() == 144
+evaluate(lookup("visual-rate-0"), "clicked()")
+assert evaluate(editor, "bar.settings.Visualizer.framerate").toInt() == 0
 editor.setProperty("page", 6)
 QTest.qWait(80)
 hit("quick-add-Network")
@@ -1048,6 +1145,10 @@ hz_trig_sample = create("widgets/BrutShell/HotzoneTrigger.qml", modelData={
 QTest.qWait(40)
 scr0 = app.screens()[0]
 assert hz_trig_sample.x() + hz_trig_sample.width() == scr0.geometry().x() + scr0.geometry().width(), (hz_trig_sample.x(), hz_trig_sample.width(), scr0.geometry())
+host.coverScreen(True)
+assert not hz_trig_sample.isVisible()
+host.coverScreen(False)
+assert hz_trig_sample.isVisible()
 hz_trig_sample.close()
 hz_trig_sample.deleteLater()
 QTest.qWait(30)
@@ -1200,6 +1301,26 @@ scroll_to("notif-screen-all")
 hit("notif-screen-all")
 QTest.qWait(40)
 assert evaluate(editor, "draft.notifications.screen").toString() == "all"
+scroll_to("notif-opt-hideOnFullscreen")
+assert lookup("notif-opt-hideOnFullscreen").property("checked")
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "toast-displays.png"))
+hit("notif-opt-hideOnFullscreen")
+assert not evaluate(editor, "draft.notifications.hideOnFullscreen").toBool()
+host.coverScreen(True)
+host.pushToastRaw("Test", "Opt out", "All displays still show toasts")
+QTest.qWait(50)
+assert len(visible_toast_windows()) == len(app.screens())
+hit("notif-opt-hideOnFullscreen")
+assert evaluate(editor, "draft.notifications.hideOnFullscreen").toBool()
+assert "yasbrutalist-toasts" not in visible_toast_windows()
+host.coverAllScreens()
+QTest.qWait(50)
+assert not visible_toast_windows()
+assert host.property("toastStack").property("toastCount") == 0
+host.coverScreen(False)
+QTest.qWait(40)
+assert not visible_toast_windows()
 scroll_to("notif-backdrop-acrylic")
 hit("notif-backdrop-acrylic")
 QTest.qWait(40)
@@ -1582,12 +1703,20 @@ assert evaluate(wp, "sharedLib.lastSetPath").toString() == "first"
 evaluate(wp, 'sharedLib.wallpaperSet("first")')
 assert evaluate(wp, "queueTimer.running").toBool()
 evaluate(wp, "sharedLib.deferCommit = false")
-QTest.qWait(730)
+QTest.qWait(evaluate(wp, "queueTimer.interval").toInt() + 100)
 assert evaluate(wp, "sharedLib.lastSetPath").toString() == "latest"
 assert not evaluate(wp, 'applyToScreens(subject.sharedLib, "bad", [99], 100, "")').toBool()
 evaluate(wp, "queueTimer.stop()")
+before_scan = evaluate(wp, "sharedLib.refreshed").toInt()
+evaluate(wp, "sharedLib.scanning = true")
 evaluate(wp, 'nextFromShortcut(subject.screens[0].name)')
-QTest.qWait(240)
+QTest.qWait(200)
+assert evaluate(wp, "sharedLib.lastSetPath").toString() == "latest"
+evaluate(wp, "sharedLib.scanning = false")
+QTest.qWait(400)
+assert evaluate(wp, "sharedLib.refreshed").toInt() == before_scan + 1
+assert evaluate(wp, "config.shared.randomPool.includes(subject.sharedLib.transition)").toBool()
+assert evaluate(wp, "sharedLib.transitionDuration").toInt() == evaluate(wp, "config.shared.duration").toInt() > 0
 assert evaluate(wp, "sharedLib.lastSetPath").toString().endswith(".jpg")
 assert evaluate(host2, "editor.draft.desktop[0].format").toString() == "hh.mm"
 assert evaluate(host2, "editor.bar.settings.BrutClock.format").toString() == "hh.mm.ss"
@@ -1947,7 +2076,7 @@ for target in ("notes", "tasks", "walls"):
     if not dash_win.isVisible():
         side_clock.openDashboardFromClock()
         QTest.qWait(100)
-    action = dash_win.findChild(QObject, "dashboard-" + target)
+    action = lookup("dashboard-" + ("wallpapers" if target == "walls" else target), dash_win)
     assert action is not None, target
     evaluate(action, "clicked()")
     QTest.qWait(90)
@@ -2037,10 +2166,14 @@ QTest.qWait(140)
 ln_win = next(w for w in app.topLevelWindows() if w.objectName() == "launcher-overlay" and w.isVisible())
 if os.environ.get("SHELL_PREVIEWS"):
     ln_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "launcher.png"))
-for m_id in ["files", "windows", "winsettings", "system", "calc", "all"]:
+assert ln_win.property("mode") == "apps"
+assert lookup("launcher-quick-dashboard", ln_win)
+for m_id in ["files", "windows", "winsettings", "system", "calc", "apps"]:
     ln_win.setProperty("mode", m_id)
     ln_win.runSearch()
     QTest.qWait(40)
+    service = ln_win.findChild(QObject, "mock-launch-search")
+    assert service.property("lastQuery") == {"files":"/ ", "windows":"w ", "winsettings":"@ ", "system":"> ", "calc":"= ", "apps":""}[m_id]
 ln_win.closeLauncher()
 QTest.qWait(40)
 
@@ -2201,6 +2334,7 @@ raw_cfg = store.data[path]
 hdr_line = raw_cfg.splitlines()[0]
 hdr_obj = json.loads(hdr_line.removeprefix("# Yasbrutalist v1 "))
 hdr_obj["clipboard"]["backdrop"] = "none"
+hdr_obj["clipboard"]["coverBars"] = False
 store.data[path] = "# Yasbrutalist v1 " + json.dumps(hdr_obj, separators=(",", ":"), ensure_ascii=False) + "\n" + "\n".join(raw_cfg.splitlines()[1:]) + "\n"
 host2.refreshSource()
 if host2.property("editor"):
@@ -2210,6 +2344,11 @@ host2.openClipboardPlus()
 QTest.qWait(180)
 cp_win3 = next((w for w in app.topLevelWindows() if w.objectName() == "clipboard-plus-overlay" and w.isVisible()), None)
 assert cp_win3 is not None and not cp_win3.property("backdropActive"), "Backdrop Off ('none') must NOT activate DWM blur"
+# Both the input area and the backdrop must stay clear of the bars.
+insets = evaluate(cp_win3, "insets").toVariant()
+assert sum(insets.values()) > 0
+assert cp_win3.geometry() == cp_win3.screen().geometry().adjusted(
+    insets["left"], insets["top"], -insets["right"], -insets["bottom"])
 cp_win3.closeWorkspace()
 QTest.qWait(90)
 assert host2.property("clipboardPlus") is None
@@ -2283,11 +2422,16 @@ live_clk_item = evaluate(mod_bar, "centerSlot.content.children[4].item").toQObje
 orig_cfg_live = store.data[path]
 live_hdr = json.loads(orig_cfg_live.splitlines()[0].removeprefix("# Yasbrutalist v1 "))
 live_hdr["bars"][0].setdefault("settings", {}).setdefault("BrutClock", {})["format"] = "hh:mm AP"
+# An explicitly blocked shortcut can also launch the shell replacement.
+live_hdr["hotkeys"]["items"]["clipboardPlus"] = {"enabled": True, "keys": "Win+V"}
+live_hdr["hotkeys"]["blocked"].append({"id": "blk-v", "enabled": True, "keys": "Win+V"})
 live_hdr["hotkeys"]["items"]["launcher"] = {"enabled": True, "keys": "Win+\\"}
 store.data[path] = "# Yasbrutalist v1 " + json.dumps(live_hdr, separators=(",", ":"), ensure_ascii=False) + "\n" + "\n".join(orig_cfg_live.splitlines()[1:]) + "\n"
 host2.refreshSource()
 QTest.qWait(100)
 assert evaluate(live_clk_item, "settings.format").toString() == "hh:mm AP", "BrutClock bar widget must update immediately on Save without bar reload"
+assert "clipboardPlus=win+v" in host2.property("hotkeySpec")
+assert "win+v" in host2.property("blockSpec").split(";")
 assert "launcher=win+backslash" in host2.property("hotkeySpec"), f"Live hotkeySpec must update immediately with OEM backslash key, got {host2.property('hotkeySpec')}"
 store.data[path] = orig_cfg_live
 host2.refreshSource()
@@ -2439,23 +2583,25 @@ assert context2.property("screenshots") == 0
 assert host2.property("toastStack").property("toastCount") == 1
 assert evaluate(host2, 'toastStack.toastModel.get(0).screenshotUrl').toString() == "file:///test.png"
 
-# Verify fullscreen toast suppression + Open App button activation
-host2.clearAllToasts()
-host2.setForegroundFullscreen(True)
+# A fullscreen transition hides an existing screenshot alert and drops new toasts.
+host2.coverAllScreens()
 QTest.qWait(20)
-host2.pushToastRaw("GameAlert", "Hidden", "Should be suppressed in fullscreen", False)
+assert host2.property("toastStack").property("toastCount") == 0
+host2.pushToastRaw("GameAlert", "Hidden", "No uncovered target")
 QTest.qWait(40)
-assert host2.property("toastStack").property("toastCount") == 0, "Toasts must be suppressed while foreground app is fullscreen"
-host2.pushToastRaw("Preview", "Forced", "Manual test button still previews", True)
+assert host2.property("toastStack").property("toastCount") == 0
+host2.coverScreen(False)
 QTest.qWait(40)
-assert host2.property("toastStack").property("toastCount") == 1, "Forced preview toasts must still show"
+assert not visible_toast_windows()
+host2.pushToastRaw("Preview", "Visible", "Fullscreen ended")
+QTest.qWait(40)
+assert host2.property("toastStack").property("toastCount") == 1
 toast_win_chk = next((w for w in app.topLevelWindows() if w.objectName() == "yasbrutalist-toasts" and w.isVisible()), None)
 assert toast_win_chk is not None and find_in(toast_win_chk, "toast-open-0") is not None, "Toast must render Open App button"
 host2.property("toastStack").activateToast(host2.property("toastStack").uidAt(0), 777, "PowerShell")
 QTest.qWait(40)
 assert evaluate(host2.property("toastStack"), "center.lastActivatedId").toInt() == 777, "Toast Open button must call center.activate(nativeId)"
 host2.clearAllToasts()
-host2.setForegroundFullscreen(False)
 QTest.qWait(20)
 # Use the host's actual slot loaders, exercising both orientations and the old visualizer ID.
 for edge in ["left", "bottom"]:
@@ -2484,6 +2630,29 @@ for edge in ["left", "bottom"]:
         if os.environ.get("SHELL_PREVIEWS"):
             corners[0].grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "corner.png"))
             screen.grabWindow().copy(0,0,900,64).save(str(Path(os.environ["SHELL_PREVIEWS"]) / "frame.png"))
+    # A missed native fullscreen event must never expose the bar or its separate corners.
+    assert screen.isVisible()
+    host2.coverScreen(True)
+    QTest.qWait(40)
+    assert not actual.isVisible() and not screen.isVisible()
+    if edge == "bottom":
+        assert all(not corner.isVisible() for corner in corners)
+    # A late native show (e.g. an appbar notification) cannot undo suppression.
+    screen.show()
+    QTest.qWait(40)
+    assert not screen.isVisible()
+    host2.coverScreen(False)
+    QTest.qWait(40)
+    assert actual.isVisible() and screen.isVisible()
+    # Preserve a manually hidden window across fullscreen enter / exit.
+    screen.hide()
+    host2.coverScreen(True)
+    QTest.qWait(40)
+    host2.coverScreen(False)
+    QTest.qWait(40)
+    assert not screen.isVisible()
+    screen.show()
+    QTest.qWait(40)
     wave = evaluate(actual, "centerSlot.content.children[1].item").toQObject()
     pos = wave.mapToScene(QPoint(round(wave.width()/2), round(wave.height()/2))).toPoint()
     QTest.mouseMove(screen, pos)
@@ -2495,6 +2664,11 @@ for edge in ["left", "bottom"]:
     QTest.mouseRelease(screen, Qt.LeftButton, Qt.NoModifier, pos)
     QTest.qWait(130)
     assert evaluate(actual, "centerSlot.content.children[0].item.playerVisible").toBool()
+    evaluate(wave, "settings.autoStretch = true")
+    QTest.qWait(40)
+    assert wave.property("span") >= 16
+    assert evaluate(actual, "centerSlot.contentLength <= (subject.vertical ? subject.centerSlot.height : subject.centerSlot.width) + 1").toBool()
+    evaluate(wave, "settings.autoStretch = false")
     # When Visualizer becomes idle with hideIdle=true, its Loader collapses with zero ghost chip or dot.
     vis_audio = wave.findChild(QObject, "visualizer-audio")
     vis_audio.setProperty("playing", False)
@@ -2608,6 +2782,44 @@ for wstyle, w_w, w_h in [("graph", 344, 216), ("forecast", 336, 224), ("minimal"
         wf_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"desktop-weather-{wstyle}.png"))
     wf_win.hide()
     wf_win.deleteLater()
+
+for style in ("bars", "spectrum", "wave", "dots", "steps", "mirror", "ribbon", "orbit"):
+    vw = QQuickWindow()
+    vw.setColor(Qt.transparent)
+    vw.resize(356, 152)
+    vi = create("widgets/BrutShell/TileFace.qml", width=356, height=152, spec={
+        "kind": "Visualizer", "size": 100, "fill": "yellow", "style": style, "barCount": 36,
+        "framerate": 120, "frameless": style == "mirror"
+    })
+    vi.setParentItem(vw.contentItem())
+    vw.show()
+    QTest.qWait(70)
+    graph = lookup("desktop-spectrum", vw)
+    audio = graph.findChild(QObject, "visualizer-audio")
+    assert audio.property("running") and audio.property("bands") == 36 and audio.property("framerate") == 120
+    if os.environ.get("SHELL_PREVIEWS"):
+        vw.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"desktop-{style}.png"))
+    vw.hide()
+    vw.deleteLater()
+
+# Check the gap between filled grid cells with and without the outer card.
+grid_win = QQuickWindow()
+grid_win.setColor(Qt.transparent)
+grid_win.resize(344, 256)
+grid_spec = {"kind": "Collage", "size": 100, "fill": "yellow", "foreground": "onFill",
+             "images": [str(wp_a), str(wp_b)], "gap": 12, "preset": "grid-2x2"}
+grid_face = create("widgets/BrutShell/TileFace.qml", width=344, height=256, spec=grid_spec)
+grid_face.setParentItem(grid_win.contentItem())
+grid_win.show()
+QTest.qWait(80)
+assert grid_win.grabWindow().pixelColor(170, 80).alpha() == 255
+grid_face.setProperty("spec", dict(grid_spec, frameless=True))
+QTest.qWait(80)
+transparent_grid = grid_win.grabWindow()
+assert transparent_grid.pixelColor(170, 80).alpha() == 0
+assert transparent_grid.pixelColor(80, 80).alpha() == 255
+grid_win.hide()
+grid_win.deleteLater()
 
 gf_win = QQuickWindow()
 gf_win.setColor(Qt.transparent)

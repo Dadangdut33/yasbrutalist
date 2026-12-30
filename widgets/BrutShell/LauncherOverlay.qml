@@ -16,7 +16,7 @@ Window {
 
     required property var theme
     property var display: Qt.application.screens[0]
-    property string mode: "all" // "all", "apps", "files", "windows", "winsettings", "system", "calc"
+    property string mode: "apps"
     property real reveal: 0
     property bool searchPulse: false
     readonly property bool isSearching: !!(search.loading || searchPulse)
@@ -28,16 +28,14 @@ Window {
         smallFont.family: "Segoe UI"
     }
 
-    readonly property var dockTaskbarCfg: {
-        const st = Shell.editor ? Shell.editor.draft : Shell.state
-        return st?.dock?.settings?.Taskbar ?? ({})
-    }
-    readonly property bool everythingEnabled: dockTaskbarCfg.everythingSearch !== false
-    readonly property string everythingBackend: dockTaskbarCfg.everythingBackend || "auto"
+    readonly property var preferences: Model.launcherSettings(Shell.state)
+    readonly property bool everythingEnabled: preferences.files
+    readonly property string everythingBackend: preferences.backend
+    readonly property var quickActions: Model.quickMenu(Shell.state, "launcher")
 
     readonly property var modeList: [
-        { id: "all", label: "All", prefix: "", icon: "\ue721", hint: "Search apps, or type / files, w windows, @ settings, > commands, = calc…" },
-        { id: "files", label: "Files", prefix: "/", icon: "\ue8b7", hint: "Search files & folders via Everything (/ …)…" },
+        { id: "apps", label: "Apps", prefix: "", icon: "\ue721", hint: "Search installed apps…" },
+        { id: "files", label: "Files", prefix: "/", icon: "\ue8b7", hint: "Search files & folders (/ …)…" },
         { id: "windows", label: "Windows", prefix: "w", icon: "\ue737", hint: "Switch to any open window (w …)…" },
         { id: "winsettings", label: "Settings", prefix: "@", icon: "\ue713", hint: "Jump to Windows Settings pages (@ display, sound, bluetooth…)…" },
         { id: "system", label: "Commands", prefix: ">", icon: "\ue7e8", hint: "Run system commands (> lock, sleep, restart, shutdown…)…" },
@@ -60,7 +58,7 @@ Window {
     function openLauncher(screenName) {
         const scrs = Qt.application.screens
         display = scrs.find(s => s.name === screenName) ?? scrs[0]
-        mode = "all"
+        if (!preferences.remember || (mode === "files" && !preferences.files)) mode = "apps"
         queryField.text = ""
         show()
         raise()
@@ -89,8 +87,8 @@ Window {
         searchPulse = true
         pulseTimer.restart()
         const raw = queryField.text.replace(/^\s+/, "")
-        // Support switching modes automatically when typing a known prefix + space in All mode
-        if (mode === "all") {
+        // Support switching modes automatically when typing a known prefix + space in Apps mode
+        if (mode === "apps") {
             const lower = raw.toLowerCase()
             if (lower.startsWith("win ")) {
                 mode = "windows"
@@ -104,7 +102,7 @@ Window {
             } else if (raw.startsWith("> ")) {
                 mode = "system"
                 queryField.text = raw.slice(2)
-            } else if (raw.startsWith("/ ")) {
+            } else if (everythingEnabled && raw.startsWith("/ ")) {
                 mode = "files"
                 queryField.text = raw.slice(2)
             } else if (raw.startsWith("= ")) {
@@ -158,7 +156,7 @@ Window {
                 enabled: true,
                 prefix: "*",
                 priority: 0,
-                show_recent: true,
+                show_recent: launcher.preferences.recent,
                 max_recent: 12,
                 show_description: true
             },
@@ -194,7 +192,7 @@ Window {
         onCloseRequested: launcher.closeLauncher()
         onQueryRequested: txt => {
             const clean = String(txt ?? "")
-            launcher.mode = "all"
+            launcher.mode = "apps"
             queryField.text = clean
             launcher.runSearch()
         }
@@ -296,7 +294,7 @@ Window {
                                     color: launcher.kit.accent
                                 }
 
-                                // Active prefix chip (Backspace at start returns cleanly to All mode)
+                                // Active prefix chip (Backspace at start returns cleanly to Apps mode)
                                 Rectangle {
                                     objectName: "launcher-prefix-chip"
                                     visible: launcher.currentModeMeta.prefix !== ""
@@ -314,7 +312,7 @@ Window {
                                     }
                                     MouseArea {
                                         anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                        onClicked: { launcher.mode = "all"; launcher.runSearch(); queryField.forceActiveFocus() }
+                                        onClicked: { launcher.mode = "apps"; launcher.runSearch(); queryField.forceActiveFocus() }
                                     }
                                 }
 
@@ -330,8 +328,8 @@ Window {
                                     clip: true
                                     onTextEdited: launcher.runSearch()
                                     Keys.onPressed: event => {
-                                        if (event.key === Qt.Key_Backspace && queryField.text === "" && launcher.mode !== "all") {
-                                            launcher.mode = "all"
+                                        if (event.key === Qt.Key_Backspace && queryField.text === "" && launcher.mode !== "apps") {
+                                            launcher.mode = "apps"
                                             launcher.runSearch()
                                             event.accepted = true
                                         }
@@ -383,13 +381,6 @@ Window {
                                     }
                                 }
 
-                                Tag {
-                                    visible: launcher.everythingEnabled && !launcher.isSearching
-                                    look: launcher.kit
-                                    fill: launcher.mode === "files" ? launcher.kit.green : launcher.kit.yellow
-                                    label: launcher.everythingBackend === "disk" ? "Disk" : "Everything"
-                                }
-
                                 Raised {
                                     visible: queryField.text !== ""
                                     look: launcher.kit; width: 26; height: 26
@@ -414,7 +405,7 @@ Window {
                         Layout.fillWidth: true
                         spacing: 6
                         Repeater {
-                            model: launcher.modeList
+                            model: launcher.modeList.filter(m => m.id !== "files" || launcher.everythingEnabled)
                             delegate: Raised {
                                 required property var modelData
                                 objectName: "launcher-mode-" + modelData.id
@@ -608,7 +599,7 @@ Window {
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: launcher.mode === "files"
-                                    ? "Type a filename to search via Everything (or switch backend in Dock → Launcher)."
+                                    ? "Type a file or folder name. See Launcher settings for file search options."
                                     : "Try typing an app name, filename, or = 2+2."
                                 font: launcher.kit.smallFont; color: launcher.kit.secondary
                             }
@@ -617,32 +608,22 @@ Window {
 
                     // ==================== 4. QUICK SHELL ACTIONS FOOTER ====================
                     RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-                        Text {
-                            text: "Quick:"
-                            font: launcher.kit.smallFont; color: launcher.kit.secondary
-                        }
-                        Raised {
-                            look: launcher.kit; height: 28; glyph: "\ue8a9"; label: "Dashboard"; fill: launcher.kit.accent
-                            onClicked: { const sn = launcher.display?.name ?? ""; launcher.closeLauncher(); Shell.toggleQuickOverlay("dashboard", sn) }
-                        }
-                        Raised {
-                            look: launcher.kit; height: 28; glyph: "\uf0e3"; label: "Clipboard+"; fill: launcher.kit.sky
-                            onClicked: { const sn = launcher.display?.name ?? ""; launcher.closeLauncher(); Shell.openClipboardPlus(sn) }
-                        }
-                        Raised {
-                            look: launcher.kit; height: 28; glyph: "\ue91b"; label: "Wallpapers"; fill: launcher.kit.teal
-                            onClicked: { const sn = launcher.display?.name ?? ""; launcher.closeLauncher(); Shell.openWallpaperPicker(sn) }
-                        }
-                        Raised {
-                            look: launcher.kit; height: 28; glyph: "\ue713"; label: "Settings"; fill: launcher.kit.face
-                            onClicked: { launcher.closeLauncher(); Shell.openSettingsPage(3) }
-                        }
-                        Item { Layout.fillWidth: true }
-                        Text {
-                            text: "↑↓ · ↵ Launch · Esc"
-                            font: launcher.kit.smallFont; color: launcher.kit.secondary
+                        visible: launcher.quickActions.length > 0
+                        Layout.fillWidth: true; spacing: 8
+                        Repeater {
+                            model: launcher.quickActions
+                            delegate: Raised {
+                                required property var modelData
+                                objectName: "launcher-quick-" + modelData.id
+                                Layout.fillWidth: true; Layout.preferredWidth: 100; Layout.minimumWidth: 0
+                                look: launcher.kit; height: 30
+                                glyph: modelData.icon; label: modelData.name
+                                fill: launcher.kit[modelData.tone]
+                                onClicked: {
+                                    launcher.closeLauncher()
+                                    Shell.runQuickAction(modelData.id, launcher.display)
+                                }
+                            }
                         }
                     }
                 }

@@ -1574,13 +1574,22 @@ Column {
             }
         }
 
+        SpectrumControls {
+            width: parent.width
+            visible: page.activeWidget === "Visualizer"
+            kit: page.kit
+            options: page.bar.settings.Visualizer ?? ({})
+            vertical: page.vertical
+            onEdited: (field, value) => page.setWidgetOption("Visualizer", field, value)
+        }
+
         // Smart typed options for all other widgets
         Column {
-            visible: page.activeWidget !== "" && page.activeWidget !== "BrutClock" && page.activeWidget !== "Performance"
+            visible: page.activeWidget !== "Visualizer" && page.activeWidget !== "" && page.activeWidget !== "BrutClock" && page.activeWidget !== "Performance"
             width: parent.width
             spacing: 14
 
-            readonly property var allKeys: Object.keys(Model.options[page.activeWidget] ?? {}).filter(k => !(page.activeWidget === "ActiveWindow" && (k === "emptyText" || k === "emptyIcon")))
+            readonly property var allKeys: page.activeWidget === "Visualizer" ? [] : Object.keys(Model.options[page.activeWidget] ?? {}).filter(k => !(page.activeWidget === "ActiveWindow" && (k === "emptyText" || k === "emptyIcon")))
             readonly property var boolKeys: allKeys.filter(k => typeof Model.options[page.activeWidget][k][0] === "boolean")
             readonly property var choiceKeys: allKeys.filter(k => typeof Model.options[page.activeWidget][k][0] !== "boolean")
 

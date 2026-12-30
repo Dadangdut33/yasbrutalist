@@ -8,7 +8,7 @@ import "Model.js" as Model
 
 // Revamped neo-brutalist Desktop Widgets settings page:
 // - Groups desktop widgets by display with interactive proportional mini-monitor placement maps
-// - Supports all 7 desktop widget kinds including Gallery & Collage Book
+// - Supports all 8 desktop widget kinds including Gallery & Collage Book
 // - Dedicated Add Widget gallery & Grid / Snapping controls
 Column {
     id: page
@@ -41,6 +41,7 @@ Column {
         { kind: "Clock", icon: "\ue823", tone: "accent", desc: "Bold digital desktop clock with custom time & header formats." },
         { kind: "Date", icon: "\ue787", tone: "green", desc: "Calendar date card with weekday header and custom formats." },
         { kind: "Note", icon: "\ue70b", tone: "yellow", desc: "Pinned reminder note right on your wallpaper." },
+        { kind: "Visualizer", icon: "\ue995", tone: "teal", desc: "Live audio in eight styles, from frequency bars to radial pulses." },
         { kind: "Weather", icon: "\ue753", tone: "sky", desc: "Live conditions, temperature, highs/lows and humidity." },
         { kind: "Pomodoro", icon: "\ue916", tone: "coral", desc: "Click-to-start focus timer synced with your bar Pomodoro." },
         { kind: "Gallery", icon: "\ue91b", tone: "teal", desc: "Single photo frame or timed image slideshow in Cover or Fit mode." },
@@ -51,13 +52,14 @@ Column {
 
     function kindIcon(kind) {
         return ({
-            Clock: "\ue823", Date: "\ue787", Note: "\ue70b", Weather: "\ue753",
+            Visualizer: "\ue995", Clock: "\ue823", Date: "\ue787", Note: "\ue70b", Weather: "\ue753",
             Pomodoro: "\ue916", Gallery: "\ue91b", Collage: "\ue8a9"
         })[kind] ?? "\ue823"
     }
 
     function widgetSummary(tile) {
         if (!tile) return ""
+        if (tile.kind === "Visualizer") return (tile.style || "spectrum") + " · " + (tile.barCount ?? 40) + " bands"
         if (tile.kind === "Gallery") {
             const imgs = (tile.images ?? []).length || (tile.imagePath ? 1 : 0)
             const fit = tile.fit === "contain" ? "Fit" : "Cover"
@@ -300,8 +302,8 @@ Column {
                                     readonly property real sc: (t.size ?? 100) / 100
                                     x: 6 + Math.round((t.x ?? 0) * sx)
                                     y: 6 + Math.round((t.y ?? 0) * sy)
-                                    width: Math.max(24, Math.round(Model.tileBaseWidth(t.kind) * sc * sx))
-                                    height: Math.max(18, Math.round(Model.tileBaseHeight(t.kind) * sc * sy))
+                                    width: Math.max(24, Math.round(Model.tileBaseWidth(t.kind, t) * sc * sx))
+                                    height: Math.max(18, Math.round(Model.tileBaseHeight(t.kind, t) * sc * sy))
                                     radius: 4
                                     color: Model.resolvedColor(Skin.current, t.fill, "accent")
                                     border.width: miniArea.containsMouse ? 2 : 1.5

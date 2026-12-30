@@ -596,40 +596,10 @@ Column {
             }
         }
 
-        CardBox {
-            heading: "Everything Search Integration"
-            subtitle: "Search files and folders instantaneously using voidtools Everything alongside installed apps, calculator, and system commands."
-
-            ToggleRow {
-                objName: "dock-everything-enable"
-                title: "Enable Everything file search in Launcher"
-                desc: "Query files directly in the launcher (or prefix with / for files-only mode)."
-                checked: !!page.tbVal("everythingSearch", true)
-                onToggled: v => page.setTaskbar("everythingSearch", v)
-            }
-
-            Row {
-                width: parent.width; height: 36; spacing: 12
-                Text { width: 180; text: "File search backend"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
-                Row {
-                    anchors.verticalCenter: parent.verticalCenter; spacing: 8
-                    Repeater {
-                        model: [
-                            { id: "auto", label: "Auto (Everything → Disk)" },
-                            { id: "everything", label: "Everything only" },
-                            { id: "disk", label: "Windows Disk" }
-                        ]
-                        delegate: Raised {
-                            required property var modelData
-                            objectName: "dock-ev-backend-" + modelData.id
-                            look: page.kit; height: 30
-                            label: modelData.label
-                            fill: page.tbVal("everythingBackend", "auto") === modelData.id ? page.kit.yellow : page.kit.paper
-                            onClicked: page.setTaskbar("everythingBackend", modelData.id)
-                        }
-                    }
-                }
-            }
+        Raised {
+            look: page.kit; height: 34
+            label: "Launcher settings and file search"
+            onClicked: page.win.page = 15
         }
     }
 

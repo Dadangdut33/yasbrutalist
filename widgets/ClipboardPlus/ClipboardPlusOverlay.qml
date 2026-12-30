@@ -88,7 +88,9 @@ Window {
         smallFont.family: "Segoe UI"
     }
     readonly property var cfg: Shell.liveClipboard
-    readonly property var insets: Model.safeInsets(Shell.state, display?.name ?? "", Qt.application.screens[0]?.name ?? "")
+    // Reserve the bars on the native window itself, including the scrim and its hit area.
+    readonly property var insets: cfg.coverBars ? { left: 0, top: 0, right: 0, bottom: 0 }
+        : Model.safeInsets(Shell.state, display?.name ?? "", Qt.application.screens[0]?.name ?? "")
     readonly property var noteTones: ["yellow", "pink", "green", "sky", "purple", "coral", "orange", "teal"]
 
     readonly property var filteredEmojis: {
@@ -130,10 +132,10 @@ Window {
     transientParent: null
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
     color: "transparent"
-    x: (display?.virtualX ?? 0)
-    y: (display?.virtualY ?? 0)
-    width: display?.width ?? 1280
-    height: display?.height ?? 720
+    x: (display?.virtualX ?? 0) + insets.left
+    y: (display?.virtualY ?? 0) + insets.top
+    width: Math.max(1, (display?.width ?? 1280) - insets.left - insets.right)
+    height: Math.max(1, (display?.height ?? 720) - insets.top - insets.bottom)
     visible: false
 
     TextEdit { id: textClip; visible: false }
@@ -320,10 +322,7 @@ Window {
             id: safeViewport
             anchors {
                 fill: parent
-                leftMargin: workspace.cfg.coverBars ? 14 : (workspace.insets.left + 12)
-                rightMargin: workspace.cfg.coverBars ? 14 : (workspace.insets.right + 12)
-                topMargin: workspace.cfg.coverBars ? 14 : (workspace.insets.top + 12)
-                bottomMargin: workspace.cfg.coverBars ? 14 : (workspace.insets.bottom + 12)
+                margins: workspace.cfg.coverBars ? 14 : 12
             }
 
             // Optional maxWidth / maxHeight bounded workspace frame

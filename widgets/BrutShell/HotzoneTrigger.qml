@@ -87,11 +87,19 @@ Window {
         ? freeY
         : (corner ? cornerY()
             : (zone.edge === "bottom" ? (display?.height ?? 720) - height : zone.edge === "top" ? 0 : alongStart())))
-    visible: !!display && !Shell.shuttingDown && !!(zone.popup)
+    visible: !!display && !Shell.shuttingDown && !Shell.screenCovered(display) && !!zone.popup
 
     property bool _alive: true
     Component.onCompleted: Qt.callLater(() => { if (trigger._alive && !Shell.shuttingDown && trigger.visible) trigger.raise() })
-    onVisibleChanged: if (visible && _alive && !Shell.shuttingDown) Qt.callLater(() => trigger.raise())
+    onVisibleChanged: {
+        if (!_alive || Shell.shuttingDown) return
+        if (visible) Qt.callLater(() => { if (trigger.visible) trigger.raise() })
+        else {
+            delayTimer.stop()
+            hoverWatchdog.stop()
+            Shell.setHotzoneHover(hoverKey, false)
+        }
+    }
     onXChanged: if (visible && _alive && !Shell.shuttingDown) Qt.callLater(() => trigger.raise())
     onYChanged: if (visible && _alive && !Shell.shuttingDown) Qt.callLater(() => trigger.raise())
     Component.onDestruction: {
@@ -112,7 +120,7 @@ Window {
         interval: Math.max(25, trigger.zone.delay ?? 120)
         repeat: false
         onTriggered: {
-            if (edgeHover.hovered && trigger.zone.popup && trigger.display && !Shell.shuttingDown)
+            if (trigger.visible && edgeHover.hovered && trigger.zone.popup && trigger.display && !Shell.shuttingDown)
                 Shell.openQuickOverlay(trigger.zone.popup, trigger.display, trigger.effectiveEdge, trigger.zone.align, false, trigger.globalRect, trigger.zone.closeDelay ?? 280)
         }
     }

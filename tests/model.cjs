@@ -490,6 +490,8 @@ const gal = m.newTile("Gallery")
 gal.images = ["C:\\img1.png", "C:\\img2.png"]
 gal.interval = 15
 const col = m.newTile("Collage")
+assert.equal(col.frameless, false)
+col.frameless = true
 col.preset = "scrapbook"
 col.images = ["C:\\a.png", "C:\\b.png", "C:\\c.png"]
 assert.equal(m.tileBaseWidth("Collage"), 344)
@@ -497,6 +499,7 @@ assert.equal(m.tileBaseHeight("Collage"), 256)
 assert.equal(m.tileBaseHeight("Gallery"), 236)
 assert.equal(m.collagePresets.length, 6)
 rich.desktop.push(gal, col)
+assert.equal(m.parse(m.render(rich)).desktop.at(-1).frameless, true)
 assert.equal(m.validate(rich), "")
 const baseForMerge = m.copy(rich)
 const latestForMerge = m.copy(rich)
@@ -737,4 +740,30 @@ assert.equal(m.tileBaseWidth("Weather", { weatherStyle: "forecast" }), 336)
 assert.equal(m.tileBaseWidth("Weather", { weatherStyle: "minimal" }), 216)
 assert.equal(m.tileBaseHeight("Weather", { weatherStyle: "minimal" }), 124)
 
+const panels = m.defaults()
+assert.equal(m.wallpaperSettings(panels).shortcutEffects, true)
+panels.wallpaper = {shortcutEffects:false}
+assert.equal(m.wallpaperSettings(panels).shortcutEffects, false)
+panels.wallpaper = {shortcutEffects:true}
+assert.equal(m.wallpaperSettings(panels).shortcutEffects, true)
+panels.dock.settings.Taskbar.everythingBackend = "disk"
+assert.equal(m.launcherSettings(panels).backend, "disk")
+panels.launcher = {files:false, backend:"auto", recent:false, remember:true}
+assert.equal(m.launcherSettings(panels).backend, "auto")
+assert.equal(m.quickMenu(panels, "dashboard").map(a => a.id).join(), "wallpapers,notes,tasks")
+panels.quickMenus = {launcher:[], dashboard:["notes","notes","dashboard","unknown","volume","tasks","launcher"]}
+assert.equal(m.quickMenu(panels, "launcher").length, 0)
+assert.equal(m.quickMenu(panels, "dashboard").map(a => a.id).join(), "notes,volume,tasks")
+const spectrum = m.newTile("Visualizer")
+assert.equal(m.tileBaseWidth("Visualizer", spectrum), 356)
+assert.equal(m.tileBaseHeight("Visualizer", spectrum), 152)
+panels.desktop.push(spectrum)
+panels.bars[0].left.push("Visualizer")
+panels.bars[0].settings.Visualizer = {style:"dots", barCount:48, framerate:0, autoStretch:true, smoothness:20}
+const savedPanels = m.parse(m.render(panels))
+assert.equal(savedPanels.desktop[0].style, "spectrum")
+assert.equal(savedPanels.bars[0].settings.Visualizer.barCount, 48)
+assert.equal(savedPanels.bars[0].settings.Visualizer.autoStretch, true)
+assert.equal(savedPanels.launcher.remember, true)
+assert.equal(savedPanels.quickMenus.launcher.length, 0)
 console.log("Shell model tests passed")

@@ -123,7 +123,8 @@ QtObject {
             if (all || screens[i] === step.display) byMonitor[String(i)] = path
         lastSharedByMonitor = byMonitor
         status = "Set " + path.replace(/\\/g, "/").split("/").pop() + (all ? " on all monitors" : "")
-        // Keep the completed frame up while Windows repaints the desktop.
+        // wallpaperSet means Windows accepted the path. The compositor may
+        // still be presenting the last frame when this signal arrives.
         queueTimer.restart()
         activeStep = null
         maybeMatugen(path, target, queueTimer.interval)
@@ -159,7 +160,7 @@ QtObject {
 
     readonly property Timer queueTimer: Timer {
         id: queueTimer
-        interval: 650
+        interval: 1500
         onTriggered: engine.startNext()
     }
 
@@ -243,24 +244,48 @@ QtObject {
     }
 
     // Match the picker's monitor targeting and let Windows release the shortcut
-    // before capturing the old desktop. Collapse auto-repeat into one change.
+    // before changing the desktop. Collapse auto-repeat into one change.
     readonly property Timer shortcutDelay: Timer {
         property string screenName: ""
         interval: 160
-        onTriggered: engine.nextForMonitor(screenName)
+        property var library: null
+        property bool scanned: false
+        onTriggered: {
+            const lib = library
+            if (!lib || Shell.shuttingDown) return
+            if (engine.activeStep || engine.queueTimer.running || lib.scanning) { restart(); return }
+            if (!scanned) {
+                scanned = true
+                lib.refresh()
+                restart()
+                return
+            }
+            library = null
+            engine.nextForMonitor(screenName, null, !engine.config.shortcutEffects)
+        }
     }
 
+    // Refresh the library as the picker does. setWallpaperOn does not update
+    // currentIndex, and other changes can have come from outside the shell.
     function nextFromShortcut(screenName) {
         shortcutDelay.screenName = screenName || screens[0]?.name || ""
+        let lib = sharedLib
+        for (let i = 0; i < monitorWorkers.count; ++i) {
+            const worker = monitorWorkers.objectAt(i)
+            if (worker?.screenName === shortcutDelay.screenName) lib = worker.lib
+        }
+        shortcutDelay.library = lib
+        shortcutDelay.scanned = !activeStep && !queueTimer.running && !lib.scanning
+        if (shortcutDelay.scanned) lib.refresh()
         shortcutDelay.restart()
     }
 
-    function nextForMonitor(screenName, profileOverride) {
+    function nextForMonitor(screenName, profileOverride, direct) {
         const idx = screens.findIndex(s => s.name === screenName)
         if (idx < 0) return false
         for (let i = 0; i < monitorWorkers.count; ++i) {
             const w = monitorWorkers.objectAt(i)
-            if (w && w.screenName === screenName) return w.trigger(profileOverride)
+            if (w && w.screenName === screenName) return w.trigger(profileOverride, direct)
         }
         if (!profileOverride) {
             const prof = config.shared
@@ -271,9 +296,9 @@ QtObject {
                 return false
             }
             const current = sharedLib.currentIndex(screenName)
-            const previous = lastSharedByMonitor[String(idx)] || list[current]?.path || ""
-            const chosen = pickImage(list, previous, [list[current]?.path])
-            return applyToScreens(sharedLib, chosen, [idx], prof.duration, Model.pickTransition(prof))
+            const previous = lastSharedByMonitor[String(idx)] || ""
+            const chosen = pickImage(list, list[current]?.path || previous, [previous])
+            return applyToScreens(sharedLib, chosen, [idx], direct ? 0 : prof.duration, direct ? "" : Model.pickTransition(prof))
         }
         // Previewing a monitor whose custom config hasn't been Applied yet
         const prof = profileOverride ?? Model.monitorWallpaper(Shell.state, screenName)
@@ -330,7 +355,7 @@ QtObject {
                 onTriggered: worker.trigger()
             }
 
-            function trigger(overrideProf) {
+            function trigger(overrideProf, direct) {
                 const prof = overrideProf ?? worker.profile
                 const desiredFolders = prof.folder ? [prof.folder] : []
                 if (JSON.stringify(mLib.folders) !== JSON.stringify(desiredFolders)) {
@@ -342,11 +367,12 @@ QtObject {
                     engine.status = "No wallpapers found for " + worker.screenName
                     return false
                 }
-                const chosen = engine.pickImage(mLib.images, worker.lastPath)
+                const current = mLib.images[mLib.currentIndex(worker.screenName)]?.path
+                const chosen = engine.pickImage(mLib.images, current || worker.lastPath, [worker.lastPath])
                 if (!chosen) return false
                 worker.lastPath = chosen
-                const tr = Model.pickTransition(prof)
-                return engine.applyToScreens(mLib, chosen, [worker.monitorIndex], prof.duration ?? 800, tr)
+                const tr = direct ? "" : Model.pickTransition(prof)
+                return engine.applyToScreens(mLib, chosen, [worker.monitorIndex], direct ? 0 : (prof.duration ?? 800), tr)
             }
         }
     }

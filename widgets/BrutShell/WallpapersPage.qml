@@ -365,6 +365,28 @@ Column {
     // 1. Shared wallpaper settings card
     CardBox {
         heading: "Shared wallpaper settings"
+        Row {
+            width: parent.width; spacing: 12
+            BrutSwitch {
+                objectName: "wp-shortcut-effects"
+                look: page.kit; checked: page.wpConfig.shortcutEffects
+                Accessible.name: "Use profile transitions for the Next wallpaper shortcut"
+                onClicked: {
+                    page.ensureWallpaper().shortcutEffects = !checked
+                    page.win.refresh()
+                }
+            }
+            Text {
+                width: parent.width - 64; wrapMode: Text.Wrap
+                font: page.kit.strongFont; color: page.kit.text
+                text: "Use profile effects for the Next wallpaper shortcut"
+            }
+        }
+        Text {
+            width: parent.width; wrapMode: Text.Wrap
+            font: page.kit.smallFont; color: page.kit.secondary
+            text: "Uses the transition and duration for the target monitor. Turn off for a direct Windows change."
+        }
         Text {
             width: parent.width
             text: "Used by all monitors set to Follow shared below. Monitors switched to Custom use their own folder, interval and transitions."

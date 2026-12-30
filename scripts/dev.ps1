@@ -24,9 +24,9 @@ switch ($Action) {
         if (!$bars.Count) { Write-Output 'YASB stopped.' }
         foreach ($bar in $bars) {
             $probe = [Yasbrutalist.BarProbe]::new($bar.Id)
-            $health = if (!$probe.Visible) { 'no visible bars' }
+            $health = if (!$probe.Total) { 'no bars' }
                 elseif ($probe.Responding) { 'responding' } else { 'waiting for UI response' }
-            Write-Output "YASB PID $($bar.Id), $($probe.Visible) visible bar windows, $health."
+            Write-Output "YASB PID $($bar.Id), $($probe.Visible) of $($probe.Total) bar windows visible, $health."
         }
         & "$PSScriptRoot\sync-dev.ps1" -Destination $Destination -IncludeConfig:$IncludeConfig -WhatIf
     }

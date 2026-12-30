@@ -107,6 +107,10 @@ Column {
                 const hk = ensureHotkeys()
                 const idx = hk.custom.findIndex(c => c.id === id)
                 if (idx >= 0) hk.custom.splice(idx, 1)
+                for (const panel of ["dashboard", "launcher"]) {
+                    const ids = win.draft.quickMenus?.[panel]
+                    if (Array.isArray(ids)) win.draft.quickMenus[panel] = ids.filter(a => a !== "custom:" + id)
+                }
                 if (recordingAction === "custom:" + id) recordingAction = ""
                 win.refresh()
             }
@@ -846,7 +850,7 @@ Column {
     // ==================== 4. BLOCK DEFAULT WINDOWS KEYBINDS ====================
     CardBox {
         heading: "Block Default Windows Shortcuts"
-        subtitle: "Intercept built-in Windows keybinds using a low-level keyboard hook so they stop popping open native panels (Win+W Widgets, Win+C Copilot, Win+V, Win+N, etc.). Kernel-protected combos like Ctrl+Alt+Del and Win+L cannot be blocked by any user-mode app."
+        subtitle: "Block the Windows action while keeping your shell shortcut. For example, block Win+V here and assign it to Clipboard+ above. Protected shortcuts such as Win+L and Ctrl+Alt+Del stay with Windows."
 
         // Common Windows shortcut preset toggles (1 click to block / unblock)
         Grid {

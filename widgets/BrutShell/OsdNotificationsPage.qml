@@ -463,17 +463,17 @@ Column {
                         Raised {
                             objectName: "notif-test-normal"
                             look: page.kit; height: 30; glyph: "\uea8f"; label: "Info toast"; fill: page.kit.accent
-                            onClicked: Shell.showToast("Yasbrutalist", "Build complete", "Your desktop notification stack is live.", "normal", "\uea8f", true)
+                            onClicked: Shell.showToast("Yasbrutalist", "Build complete", "Your desktop notification stack is live.", "normal", "\uea8f")
                         }
                         Raised {
                             objectName: "notif-test-warning"
                             look: page.kit; height: 30; glyph: "\ue7ba"; label: "Warning toast"; fill: page.kit.yellow
-                            onClicked: Shell.showToast("System Monitor", "High memory usage", "RAM climbed past 85%. Click to inspect or dismiss.", "warning", "\ue7ba", true)
+                            onClicked: Shell.showToast("System Monitor", "High memory usage", "RAM climbed past 85%. Click to inspect or dismiss.", "warning", "\ue7ba")
                         }
                         Raised {
                             objectName: "notif-test-critical"
                             look: page.kit; height: 30; glyph: "\ue783"; label: "Critical toast"; fill: page.kit.coral
-                            onClicked: Shell.showToast("Power", "Battery critically low", "Plug in your charger soon to avoid sleep.", "critical", "\ue783", true)
+                            onClicked: Shell.showToast("Power", "Battery critically low", "Plug in your charger soon to avoid sleep.", "critical", "\ue783")
                         }
                         Raised {
                             objectName: "notif-test-clear"
@@ -541,6 +541,43 @@ Column {
                             fill: page.notif.screen === modelData.id ? page.kit.yellow : page.kit.paper
                             onClicked: page.setNotif("screen", modelData.id)
                         }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: parent.width; height: fullscreenText.implicitHeight + 22; radius: 9
+                color: page.kit.inset; border.width: 2; border.color: page.kit.ink
+                Column {
+                    id: fullscreenText
+                    x: 12; width: parent.width - 88; spacing: 3
+                    anchors.verticalCenter: parent.verticalCenter
+                    Text {
+                        id: fullscreenLabel
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Hide toasts on fullscreen displays"
+                        font: page.kit.strongFont; color: page.kit.text
+                    }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "When an app or game fills a screen, toasts still appear on other selected displays."
+                        font: page.kit.smallFont; color: page.kit.secondary
+                    }
+                }
+                BrutSwitch {
+                    objectName: "notif-opt-hideOnFullscreen"
+                    look: page.kit
+                    anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                    checked: page.notif.hideOnFullscreen
+                    Accessible.name: fullscreenLabel.text
+                    activeFocusOnTab: true
+                    Keys.onSpacePressed: clicked()
+                    Keys.onReturnPressed: clicked()
+                    onClicked: page.setNotif("hideOnFullscreen", !checked)
+                    Rectangle {
+                        anchors.fill: parent; anchors.margins: -4
+                        visible: parent.activeFocus
+                        color: "transparent"; radius: 12; border.width: 2; border.color: page.kit.text
                     }
                 }
             }
@@ -691,7 +728,6 @@ Column {
                     model: [
                         { key: "connectedStack", label: "Connect multiple toasts together" },
                         { key: "connectToFrame", label: "Connect to frame when enabled" },
-                        { key: "hideOnFullscreen", label: "Hide on fullscreen apps & games" },
                         { key: "hideWindowsToasts", label: "Hide original Windows toasts" },
                         { key: "respectDnd", label: "Respect Windows Do Not Disturb" },
                         { key: "pauseOnHover", label: "Pause countdown while hovered" },

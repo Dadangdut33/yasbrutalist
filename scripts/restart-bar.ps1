@@ -29,7 +29,7 @@ while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
         continue
     }
     $probe = [Yasbrutalist.BarProbe]::new($bar.Id)
-    $state = "PID $($bar.Id), $($probe.Visible) visible bar windows"
+    $state = "PID $($bar.Id), $($probe.Visible) of $($probe.Total) bar windows visible"
     if ($state -ne $last) {
         Write-Output $state
         $last = $state

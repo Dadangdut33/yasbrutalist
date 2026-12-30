@@ -217,21 +217,31 @@ Window {
             Row {
                 width: parent.width; spacing: 8
                 Text {
-                    width: parent.width - 96
+                    width: parent.width - keepLabel.implicitWidth - keepOpen.width - 16
                     anchors.verticalCenter: parent.verticalCenter
                     text: edit.adding ? "Add desktop widget" : "Edit " + edit.draft.kind.toLowerCase()
                     font: edit.kit.titleFont
                     color: edit.kit.text
+                    elide: Text.ElideRight
                 }
-                Tool {
+                Caption {
+                    id: keepLabel
+                    text: "Keep editor open"
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                BrutSwitch {
+                    id: keepOpen
                     objectName: "desktop-pin"
-                    width: 88
-                    height: 30
-                    glyph: "\ue718"
-                    label: edit.pinned ? "Pinned" : "Pin"
-                    fill: edit.pinned ? edit.kit.yellow : edit.kit.face
-                    Accessible.name: edit.pinned ? "Unpin popup" : "Keep popup open when clicking outside"
-                    onClicked: edit.pinned = !edit.pinned
+                    look: edit.kit
+                    anchors.verticalCenter: parent.verticalCenter
+                    checked: edit.pinned
+                    activeFocusOnTab: true
+                    Keys.onSpacePressed: clicked()
+                    Accessible.name: "Keep editor open when clicking outside"
+                    ToolTip.text: "Keep this editor open while you click another window or move a widget."
+                    ToolTip.visible: hovered || activeFocus
+                    ToolTip.delay: 500
+                    onClicked: edit.pinned = !checked
                 }
             }
             Flow {
@@ -262,9 +272,11 @@ Window {
             }
             TileFace {
                 anchors.horizontalCenter: parent.horizontalCenter
-                spec: Object.assign({}, edit.draft, {size: 82})
-                width: Math.round(Model.tileBaseWidth(edit.draft.kind, edit.draft) * 0.82)
-                height: Math.round(Model.tileBaseHeight(edit.draft.kind, edit.draft) * 0.82)
+                readonly property real baseWidth: Model.tileBaseWidth(edit.draft.kind, edit.draft)
+                readonly property real previewScale: Math.min(0.82, body.width / baseWidth)
+                spec: Object.assign({}, edit.draft, {size: previewScale * 100})
+                width: Math.round(baseWidth * previewScale)
+                height: Math.round(Model.tileBaseHeight(edit.draft.kind, edit.draft) * previewScale)
             }
             BrutField {
                 visible: edit.draft.kind === "Note"
@@ -274,10 +286,44 @@ Window {
                 onTextEdited: edit.update("text", text)
             }
 
+            SpectrumControls {
+                visible: edit.draft.kind === "Visualizer"
+                width: parent.width; kit: edit.kit; desktop: true
+                options: edit.draft
+                onEdited: (field, value) => edit.update(field, value)
+            }
+
             // Gallery & Collage Book photo manager
             Column {
                 visible: edit.draft.kind === "Gallery" || edit.draft.kind === "Collage"
                 width: parent.width; spacing: 10
+
+                Row {
+                    width: parent.width; spacing: 8
+                    Column {
+                        width: parent.width - 60; anchors.verticalCenter: parent.verticalCenter; spacing: 2
+                        Caption {
+                            id: framelessLabel
+                            text: edit.draft.kind === "Collage" ? "Transparent background" : "Frameless (photo only)"
+                        }
+                        Text {
+                            width: parent.width; wrapMode: Text.WordWrap
+                            text: edit.draft.kind === "Collage"
+                                ? "Show your wallpaper between photos. Keep the individual photo frames."
+                                : "Hide the outer background, border and shadow."
+                            font: edit.kit.smallFont; color: edit.kit.secondary
+                        }
+                    }
+                    BrutSwitch {
+                        objectName: edit.draft.kind === "Collage" ? "collage-frameless" : "gallery-frameless"
+                        look: edit.kit; anchors.verticalCenter: parent.verticalCenter
+                        checked: !!edit.draft.frameless
+                        Accessible.name: framelessLabel.text
+                        activeFocusOnTab: true
+                        Keys.onSpacePressed: clicked()
+                        onClicked: edit.update("frameless", !checked)
+                    }
+                }
 
                 // Collage Book 6-Preset Selector
                 Column {
@@ -384,7 +430,7 @@ Window {
                     }
                 }
 
-                // Gallery fit & frameless options
+                // Gallery fit
                 Row {
                     visible: edit.draft.kind === "Gallery"
                     width: parent.width; spacing: 8
@@ -400,23 +446,6 @@ Window {
                         onClicked: edit.update("fit", "contain")
                     }
                 }
-                Row {
-                    visible: edit.draft.kind === "Gallery"
-                    width: parent.width; spacing: 8
-                    Column {
-                        width: parent.width - 60; anchors.verticalCenter: parent.verticalCenter; spacing: 1
-                        Caption { text: "Frameless (photo only)" }
-                        Text { text: "Hide outer card background, border and drop shadow."; font: edit.kit.smallFont; color: edit.kit.secondary }
-                    }
-                    BrutSwitch {
-                        objectName: "gallery-frameless"
-                        look: edit.kit; anchors.verticalCenter: parent.verticalCenter
-                        checked: !!edit.draft.frameless
-                        Accessible.name: "Frameless photo widget"
-                        onClicked: edit.update("frameless", !checked)
-                    }
-                }
-
                 // Folder path scanner + auto-change + random shuffle + transition (shared by BOTH Gallery & Collage!)
                 Column {
                     width: parent.width; spacing: 8
@@ -651,11 +680,11 @@ Window {
                 Caption { text: "Use HH:mm:ss, h:mm AP or ddd, d MMM yyyy"; color: edit.kit.secondary }
             }
             Caption {
-                visible: edit.draft.kind !== "Gallery" && edit.draft.kind !== "Collage"
+                visible: !["Gallery", "Collage", "Visualizer"].includes(edit.draft.kind)
                 text: edit.draft.kind === "Weather" ? "Custom header (optional)" : "Header format"
             }
             BrutField {
-                visible: edit.draft.kind !== "Gallery" && edit.draft.kind !== "Collage"
+                visible: !["Gallery", "Collage", "Visualizer"].includes(edit.draft.kind)
                 objectName: "desktop-caption"
                 look: edit.kit; width: parent.width
                 Accessible.name: "Header format"
@@ -664,8 +693,8 @@ Window {
                 text: Model.desktopCaption(edit.draft)
                 onTextEdited: edit.update("captionFormat", text)
             }
-            PaintRow { label: "Background"; key: "fill"; fallback: "paper" }
-            PaintRow { label: "Text"; key: "foreground"; fallback: "onFill" }
+            PaintRow { visible: !edit.draft.frameless; label: "Background"; key: "fill"; fallback: "paper" }
+            PaintRow { label: edit.draft.kind === "Visualizer" ? "Signal" : "Text"; key: "foreground"; fallback: "onFill" }
             Row {
                 spacing: 12
                 Caption { text: "Size"; width: 74; anchors.verticalCenter: parent.verticalCenter }

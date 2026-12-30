@@ -17,6 +17,7 @@ namespace Yasbrutalist {
         [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(
             IntPtr window, uint message, IntPtr w, IntPtr l, uint flags, uint timeout, out IntPtr result);
 
+        public int Total { get; private set; }
         public int Visible { get; private set; }
         public bool Responding { get; private set; }
 
@@ -25,19 +26,20 @@ namespace Yasbrutalist {
             EnumWindows(delegate(IntPtr window, IntPtr data) {
                 uint pid;
                 GetWindowThreadProcessId(window, out pid);
-                if (pid == processId && IsWindowVisible(window)) {
+                if (pid == processId) {
                     var title = new StringBuilder(64);
                     GetWindowText(window, title, title.Capacity);
                     if (title.ToString() == "YasbBar") {
-                        if (Visible == 0) first = window;
-                        Visible++;
+                        if (Total == 0) first = window;
+                        Total++;
+                        if (IsWindowVisible(window)) Visible++;
                     }
                 }
                 return true;
             }, IntPtr.Zero);
             // WM_NULL probes the shared Qt UI thread without changing bar state.
             IntPtr result;
-            Responding = Visible > 0 && SendMessageTimeout(first, 0, IntPtr.Zero, IntPtr.Zero,
+            Responding = Total > 0 && SendMessageTimeout(first, 0, IntPtr.Zero, IntPtr.Zero,
                 2, 500, out result) != IntPtr.Zero;
         }
     }

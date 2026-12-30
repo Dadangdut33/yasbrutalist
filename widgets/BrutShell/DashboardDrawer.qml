@@ -674,24 +674,25 @@ Window {
 
                         // Quick launch buttons
                         Row {
+                            id: dashboardButtons
+                            readonly property var actions: Model.quickMenu(Shell.state, "dashboard")
+                            visible: actions.length > 0
                             width: parent.width; spacing: 6
-                            Raised {
-                                objectName: "dashboard-walls"
-                                look: dash.kit; width: (parent.width - 12) / 3; height: 32
-                                glyph: "\ue91b"; label: "Walls"; fill: dash.kit.teal
-                                onClicked: { dash.closeDashboard(); Shell.openWallpaperPicker(dash.display?.name ?? "", dash.effectiveEdge) }
-                            }
-                            Raised {
-                                objectName: "dashboard-notes"
-                                look: dash.kit; width: (parent.width - 12) / 3; height: 32
-                                glyph: "\ue70b"; label: "Notes"; fill: dash.kit.yellow
-                                onClicked: { dash.closeDashboard(); Shell.openQuickOverlay("notes", dash.display, dash.edge, dash.align, true, dash.triggerRect) }
-                            }
-                            Raised {
-                                objectName: "dashboard-tasks"
-                                look: dash.kit; width: (parent.width - 12) / 3; height: 32
-                                glyph: "\ue73a"; label: "Tasks"; fill: dash.kit.green
-                                onClicked: { dash.closeDashboard(); Shell.openQuickOverlay("tasks", dash.display, dash.edge, dash.align, true, dash.triggerRect) }
+                            Repeater {
+                                model: dashboardButtons.actions
+                                delegate: Raised {
+                                    required property var modelData
+                                    objectName: "dashboard-" + modelData.id
+                                    look: dash.kit
+                                    width: (dashboardButtons.width + 6) / Math.max(1, dashboardButtons.actions.length) - 6
+                                    height: 32
+                                    glyph: modelData.icon; label: modelData.name
+                                    fill: dash.kit[modelData.tone]
+                                    onClicked: {
+                                        dash.closeDashboard()
+                                        Shell.runQuickAction(modelData.id, dash.display, dash.effectiveEdge, dash.effectiveAlign, dash.triggerRect)
+                                    }
+                                }
                             }
                         }
                     }

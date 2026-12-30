@@ -51,6 +51,14 @@ QtObject {
         return [scrs.find(s => s.name === pref) ?? scrs[0]]
     }
 
+    // Keep the other windows (and their card animations) alive when one
+    // display enters fullscreen. Never queue a toast with nowhere to show it.
+    function canShowOn(display) {
+        return !!display && (!cfg.hideOnFullscreen || !Shell.screenCovered(display))
+    }
+    readonly property bool hasDestination: targetScreens.some(s => canShowOn(s))
+    onHasDestinationChanged: if (!hasDestination && toastCount > 0) clearAll()
+
     readonly property var liveState: Shell.editor ? Shell.editor.draft : Shell.state
     readonly property var liveSurfaces: Model.surfaces(liveState ?? Model.defaults())
 
@@ -109,9 +117,8 @@ QtObject {
         beginDismiss(uid)
     }
 
-    function pushToast(appName, titleText, bodyText, urgency, iconGlyph, nativeId, force, screenshotUrl) {
-        if (Shell.shuttingDown) return
-        if (!force && cfg.hideOnFullscreen && Shell.foregroundFullscreen) return
+    function pushToast(appName, titleText, bodyText, urgency, iconGlyph, nativeId, screenshotUrl) {
+        if (Shell.shuttingDown || !hasDestination) return
         const dur = Math.max(0, Number(cfg.timeout ?? 5000))
         const uid = "t-" + (nextSeq++)
         const entry = {
@@ -346,7 +353,7 @@ QtObject {
                 if (isTop) return vy + off
                 return vy + sh - height - off
             }
-            visible: !!scr && ctrl.toastCount > 0 && !Shell.shuttingDown
+            visible: !Shell.shuttingDown && ctrl.toastCount > 0 && ctrl.canShowOn(scr)
             Component.onCompleted: {
                 if (visible) {
                     raise()
@@ -540,8 +547,8 @@ QtObject {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onEntered: ctrl.setCardHovered(cardWrap.uid, true)
-                                    onExited: ctrl.setCardHovered(cardWrap.uid, false)
+                                    readonly property bool hoveringCard: win.visible && containsMouse
+                                    onHoveringCardChanged: ctrl.setCardHovered(cardWrap.uid, hoveringCard)
                                     onClicked: {
                                         if (ctrl.cfg.clickAction === "openApp")
                                             ctrl.activateToast(cardWrap.uid, cardWrap.nativeId, cardWrap.appName)

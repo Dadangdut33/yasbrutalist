@@ -4,6 +4,7 @@ import QtQml.Models
 import Yasb
 import "../BrutSkin"
 import "../Pomodoro"
+import "../Visualizer"
 import "Model.js" as Model
 
 Item {
@@ -15,7 +16,8 @@ Item {
     readonly property bool isPomodoro: spec.kind === "Pomodoro"
     readonly property bool isGallery: spec.kind === "Gallery"
     readonly property bool isCollage: spec.kind === "Collage"
-    readonly property bool isFrameless: isGallery && !!spec.frameless
+    readonly property bool isVisualizer: spec.kind === "Visualizer"
+    readonly property bool isFrameless: (isGallery || isCollage || isVisualizer) && !!spec.frameless
     readonly property string weatherStyle: isWeather && Model.desktopWeatherStyleIds.includes(spec.weatherStyle) ? spec.weatherStyle : "classic"
     readonly property color fgColor: Model.resolvedColor(paletteSet, spec.foreground, isGallery ? "text" : "onFill")
     readonly property string mediaFolder: String(spec.folder ?? "").trim()
@@ -191,10 +193,21 @@ Item {
         border.color: tile.paletteSet.ink
         border.width: tile.isFrameless ? 0 : 3
 
+        Loader {
+            active: tile.isVisualizer
+            anchors.fill: parent
+            anchors.margins: tile.isFrameless ? 0 : 12 * tile.factor
+            sourceComponent: Spectrum {
+                objectName: "desktop-spectrum"
+                options: tile.spec
+                ink: tile.fgColor
+            }
+        }
+
         // Clock / Date / Note layout
         Item {
             anchors.fill: parent
-            visible: !tile.isWeather && !tile.isPomodoro && !tile.isGallery && !tile.isCollage
+            visible: !tile.isVisualizer && !tile.isWeather && !tile.isPomodoro && !tile.isGallery && !tile.isCollage
 
             Text {
                 id: caption
@@ -891,7 +904,7 @@ Item {
             id: collageBox
             objectName: "desktop-collage"
             anchors.fill: parent
-            anchors.margins: 10
+            anchors.margins: tile.isFrameless && preset !== "scrapbook" ? 0 : 10
             visible: tile.isCollage
 
             readonly property string preset: tile.spec.preset || "grid-2x2"
@@ -909,8 +922,10 @@ Item {
                 anchors { top: parent.top; left: parent.left; right: parent.right }
                 height: Math.round(22 * tile.factor)
                 Text {
-                    anchors { left: parent.left; right: photoCountBadge.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                    anchors { left: parent.left; right: photoCountBadge.visible ? photoCountBadge.left : parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
                     text: collageBox.captionTxt
+                    style: tile.isFrameless ? Text.Outline : Text.Normal
+                    styleColor: tile.fgColor.hslLightness > 0.5 ? "#171717" : "#FFFAF3"
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.family: "Segoe UI"
@@ -920,6 +935,7 @@ Item {
                 }
                 Rectangle {
                     id: photoCountBadge
+                    visible: !tile.isFrameless
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     height: 18; width: cBadgeTxt.implicitWidth + 10; radius: 5
                     color: tile.paletteSet.paper
@@ -1049,6 +1065,7 @@ Item {
                         required property var modelData
                         required property int index
                         readonly property string src: tile.collageImageAt(index)
+                        visible: !tile.isFrameless || src !== "" || tile.mediaImages.length === 0
                         readonly property int pFrame: Math.max(2, Math.min(14, Number(tile.spec.scrapbookFrame ?? 6)))
                         readonly property bool showTape: tile.spec.scrapbookTape !== false
                         x: modelData.x; y: modelData.y

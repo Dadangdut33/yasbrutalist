@@ -7,9 +7,11 @@
 $ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
-Add-Type -TypeDefinition @"
+Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
+using System.Threading;
 using System.Runtime.InteropServices;
 
 public static class YbHotkeyDaemon {
@@ -27,15 +29,6 @@ public static class YbHotkeyDaemon {
         public IntPtr lParam;
         public uint time;
         public POINT pt;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct KBDLLHOOKSTRUCT {
-        public uint vkCode;
-        public uint scanCode;
-        public uint flags;
-        public uint time;
-        public UIntPtr dwExtraInfo;
     }
 
     public delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
@@ -100,6 +93,13 @@ public static class YbHotkeyDaemon {
     private static readonly Dictionary<uint, string> _hookActions = new Dictionary<uint, string>();
     private static readonly HashSet<uint> _blockedCombos = new HashSet<uint>();
     private static readonly HashSet<uint> _heldVks = new HashSet<uint>();
+    private static readonly HashSet<uint> _passedVks = new HashSet<uint>();
+    private static readonly HashSet<uint> _triggerVks = new HashSet<uint>();
+    // Left and right modifiers occupy separate nibbles with the MOD_* bit order.
+    private static uint _modifiers;
+    private static readonly uint[] ModifierKeys = { 0xA4, 0xA2, 0xA0, 0x5B, 0xA5, 0xA3, 0xA1, 0x5C };
+
+    private static readonly BlockingCollection<string> _pending = new BlockingCollection<string>();
 
     private static bool ParseCombo(string combo, out uint mods, out uint vk) {
         mods = 0x4000; // MOD_NOREPEAT
@@ -134,13 +134,15 @@ public static class YbHotkeyDaemon {
         return ((mods & 0x000Fu) << 16) | (vk & 0xFFFFu);
     }
 
-    private static uint CurrentMods() {
-        uint m = 0;
-        if ((GetAsyncKeyState(0x12) & 0x8000) != 0) m |= 0x0001; // Alt
-        if ((GetAsyncKeyState(0x11) & 0x8000) != 0) m |= 0x0002; // Ctrl
-        if ((GetAsyncKeyState(0x10) & 0x8000) != 0) m |= 0x0004; // Shift
-        if ((GetAsyncKeyState(0x5B) & 0x8000) != 0 || (GetAsyncKeyState(0x5C) & 0x8000) != 0) m |= 0x0008; // LWin/RWin
-        return m;
+    // Windows calls the hook before updating asynchronous key state. Track
+    // modifier transitions in order, including when a game captures Win.
+    private static bool UpdateModifier(uint vk, bool down) {
+        int index = Array.IndexOf(ModifierKeys, vk);
+        if (index < 0) return false;
+        uint bit = 1u << index;
+        if (down) _modifiers |= bit;
+        else _modifiers &= ~bit;
+        return true;
     }
 
     private static void SuppressStartMenu() {
@@ -174,45 +176,63 @@ public static class YbHotkeyDaemon {
         Console.Out.Flush();
     }
 
+    // Consume the entire press, including repeats after a modifier is released.
+    // Only the first down may fire an action or mask the Start menu.
+    public static bool MatchKey(uint vk, bool down, out string action, out bool maskWin) {
+        action = null;
+        maskWin = false;
+        if (UpdateModifier(vk, down) || !_triggerVks.Contains(vk)) return false;
+        if (!down) {
+            _passedVks.Remove(vk);
+            return _heldVks.Remove(vk);
+        }
+        if (_heldVks.Contains(vk)) return true;
+        // A game may already be using W for movement when Win is pressed.
+        // Never turn a repeat into a new shortcut or swallow its matching up.
+        if (_passedVks.Contains(vk)) return false;
+        uint mods = (_modifiers | (_modifiers >> 4)) & 15u;
+        uint ck = ComboKey(mods, vk);
+        if (!_hookActions.TryGetValue(ck, out action) && !_blockedCombos.Contains(ck)) {
+            _passedVks.Add(vk);
+            return false;
+        }
+        _heldVks.Add(vk);
+        maskWin = (mods & 0x0008u) != 0;
+        return true;
+    }
+
     private static IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam) {
         if (nCode >= 0) {
             int msg = wParam.ToInt32();
-            KBDLLHOOKSTRUCT kb = (KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(KBDLLHOOKSTRUCT));
-            // Ignore injected synthetic events (including our 0xFF Start-menu mask key)
-            if ((kb.flags & 0x10u) == 0) {
-                uint vk = kb.vkCode;
-                if (msg == 0x0101 || msg == 0x0105) { // WM_KEYUP / WM_SYSKEYUP
-                    _heldVks.Remove(vk);
-                } else if (msg == 0x0100 || msg == 0x0104) { // WM_KEYDOWN / WM_SYSKEYDOWN
-                    uint mods = CurrentMods();
-                    uint ck = ComboKey(mods, vk);
-                    string act;
-                    if (_hookActions.TryGetValue(ck, out act)) {
-                        if (!_heldVks.Contains(vk)) {
-                            _heldVks.Add(vk);
-                            if ((mods & 0x0008u) != 0) SuppressStartMenu();
-                            EmitAction(act);
-                        }
-                        return (IntPtr)1;
-                    }
-                    if (_blockedCombos.Contains(ck)) {
-                        if (!_heldVks.Contains(vk)) {
-                            _heldVks.Add(vk);
-                            if ((mods & 0x0008u) != 0) SuppressStartMenu();
-                        }
-                        return (IntPtr)1;
-                    }
+            bool down = msg == 0x0100 || msg == 0x0104;
+            // Read only vkCode and flags. Ignore synthetic input, including the Start mask.
+            if ((down || msg == 0x0101 || msg == 0x0105) && (Marshal.ReadInt32(lParam, 8) & 0x10) == 0) {
+                uint vk = (uint)Marshal.ReadInt32(lParam);
+                string action;
+                bool maskWin;
+                if (MatchKey(vk, down, out action, out maskWin)) {
+                    if (maskWin) SuppressStartMenu();
+                    if (action != null) _pending.Add(action);
+                    return (IntPtr)1;
                 }
             }
         }
         return CallNextHookEx(_hook, nCode, wParam, lParam);
     }
 
-    public static void Run(string[] entries, string[] blocks, string screenMode) {
-        _screenMode = string.IsNullOrEmpty(screenMode) ? "cursor" : screenMode;
+    public static Dictionary<int, string> Configure(string[] entries, string[] blocks) {
         _hookActions.Clear();
         _blockedCombos.Clear();
         _heldVks.Clear();
+        _passedVks.Clear();
+        _triggerVks.Clear();
+        _modifiers = 0;
+        foreach (var blk in blocks) {
+            uint mods, vk;
+            if (!ParseCombo(blk, out mods, out vk)) continue;
+            _blockedCombos.Add(ComboKey(mods, vk));
+            _triggerVks.Add(vk);
+        }
 
         var actions = new Dictionary<int, string>();
         int nextId = 1;
@@ -223,33 +243,41 @@ public static class YbHotkeyDaemon {
             string combo = entry.Substring(sep + 1).Trim();
             uint mods, vk;
             if (!ParseCombo(combo, out mods, out vk)) continue;
-            if (RegisterHotKey(IntPtr.Zero, nextId, mods, vk)) {
+            // Explicitly blocked shortcuts must be consumed before Windows handles
+            // them, even if RegisterHotKey would succeed. Use just one delivery path.
+            uint ck = ComboKey(mods, vk);
+            if (!_blockedCombos.Contains(ck) && RegisterHotKey(IntPtr.Zero, nextId, mods, vk)) {
                 actions[nextId] = action;
                 nextId++;
             } else {
-                // Explorer/Windows already owns this combo (e.g. Win+V, Win+S, Win+W) —
-                // fall back to WH_KEYBOARD_LL so the user's shortcut still overrides it seamlessly!
-                _hookActions[ComboKey(mods, vk)] = action;
+                _hookActions[ck] = action;
+                _triggerVks.Add(vk);
             }
         }
+        return actions;
+    }
 
-        foreach (var blk in blocks) {
-            uint mods, vk;
-            if (!ParseCombo(blk, out mods, out vk)) continue;
-            uint ck = ComboKey(mods, vk);
-            if (!_hookActions.ContainsKey(ck)) {
-                _blockedCombos.Add(ck);
-            }
-        }
-
+    public static void Run(string[] entries, string[] blocks, string screenMode) {
+        _screenMode = string.IsNullOrEmpty(screenMode) ? "cursor" : screenMode;
+        var actions = Configure(entries, blocks);
+        // Slow output or window queries must never stall the keyboard callback.
+        var writer = new Thread(() => {
+            foreach (var action in _pending.GetConsumingEnumerable()) EmitAction(action);
+        });
+        writer.IsBackground = true;
+        writer.Start();
+        int hookError = 0;
         bool needHook = _hookActions.Count > 0 || _blockedCombos.Count > 0;
         if (needHook) {
+            foreach (uint vk in ModifierKeys)
+                UpdateModifier(vk, (GetAsyncKeyState((int)vk) & 0x8000) != 0);
             _hookProc = new LowLevelKeyboardProc(HookCallback);
             IntPtr hMod = GetModuleHandleW(null);
             _hook = SetWindowsHookExW(13 /* WH_KEYBOARD_LL */, _hookProc, hMod, 0);
+            if (_hook == IntPtr.Zero) hookError = Marshal.GetLastWin32Error();
         }
 
-        Console.WriteLine("{\"ready\":true,\"count\":" + actions.Count + ",\"hooked\":" + _hookActions.Count + ",\"blocked\":" + _blockedCombos.Count + ",\"hookActive\":" + (_hook != IntPtr.Zero ? "true" : "false") + "}");
+        Console.WriteLine("{\"ready\":true,\"count\":" + actions.Count + ",\"hooked\":" + _hookActions.Count + ",\"blocked\":" + _blockedCombos.Count + ",\"hookError\":" + hookError + ",\"hookActive\":" + (_hook != IntPtr.Zero ? "true" : "false") + "}");
         Console.Out.Flush();
         if (actions.Count == 0 && _hook == IntPtr.Zero) return;
 
@@ -260,7 +288,7 @@ public static class YbHotkeyDaemon {
                     int id = (int)msg.wParam;
                     string act;
                     if (actions.TryGetValue(id, out act)) {
-                        EmitAction(act);
+                        _pending.Add(act);
                     }
                 }
             }
@@ -275,7 +303,7 @@ public static class YbHotkeyDaemon {
         }
     }
 }
-"@
+'@
 
 $entries = @($Spec -split ';' | Where-Object { $_ -and $_.Contains('=') })
 $blocks = @($BlockSpec -split ';' | Where-Object { $_ -and $_.Trim() -ne '' })

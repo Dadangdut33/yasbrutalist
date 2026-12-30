@@ -8,6 +8,19 @@
       "title": "Custom Shortcuts, Windows Keybind Blocker, Weather Desktop Looks, Instant OSD Audio & Auto-Hide Taskbar Fix",
       "highlights": [
         {
+          "category": "Audio, shortcuts and launcher",
+          "items": [
+            "Windows shortcut blocks stay active when the same key combination opens a shell action, including Win+V for Clipboard+.",
+            "Fullscreen detection ignores Clipboard+. When bar coverage is off, the overlay leaves bars clickable.",
+            "Collage supports transparent backgrounds. The desktop editor now labels its Pin switch Keep editor open.",
+            "Added eight audio visualizer styles to desktop widgets and bars, with adjustable bands, dimensions, smoothing and display frame rate matching.",
+            "Added independent Dashboard and Launcher quick menus, app-first search, and an Everything connection check.",
+            "Next wallpaper uses the monitor’s profile effects by default and waits for the previous change to settle.",
+            "Bars, frame corners and hotzones hide independently on displays covered by fullscreen apps and games.",
+            "Notification toasts can now hide on fullscreen displays while remaining visible on other selected monitors."
+          ]
+        },
+        {
           "category": "Bar and desktop fixes",
           "items": [
             "Next wallpaper now follows the hotkey display and waits for the shortcut to settle.",
