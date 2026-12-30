@@ -229,6 +229,15 @@ QtObject {
         ScriptAction { script: ctrl.active = false }
     }
 
+    function handleVolumeKey(key) {
+        if (!audio.available) return
+        if (key === "mute") audio.toggleMute()
+        else if (key === "up" || key === "down") {
+            if (audio.muted) audio.toggleMute()
+            audio.setVolume(Math.max(0, Math.min(100, audio.volume + (key === "up" ? 2 : -2))))
+        }
+    }
+
     readonly property AudioOutput audio: AudioOutput {
         id: audio
         onVolumeChanged: {

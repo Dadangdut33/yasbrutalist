@@ -111,12 +111,12 @@ Item {
     Component.onCompleted: recordSample()
     Component.onDestruction: popup.hide()
 
-    readonly property int vertInnerWidth: Math.max(20, Math.min(34, (root.bar.width || 44) - 12))
+    readonly property int vertInnerWidth: Math.max(10, Math.min(34, (bar.chipCrossSize ?? bar.width) - 2 * (bar.chipOutline ?? 2) - 4))
     readonly property int horizSlotWidth: settings.consistentWidth
         ? Math.max(54, Math.floor((Math.max(80, settings.minWidth) - settings.iconSize - 16) / (settings.showUpload ? 2 : 1)))
         : 0
     implicitWidth: shown
-        ? (root.bar.vertical ? vertContent.implicitWidth
+        ? (root.bar.vertical ? vertInnerWidth
             : (settings.consistentWidth ? Math.max(settings.minWidth, horizContent.implicitWidth) : horizContent.implicitWidth))
         : 0
     implicitHeight: shown ? (root.bar.vertical ? vertContent.implicitHeight : horizContent.implicitHeight) : 0
@@ -167,59 +167,55 @@ Item {
         }
     }
 
-    // Crisp vertical stacked readout with fluent network badge + centered tabular values (zero edge clipping).
+    // Give the direction its own line so the rate stays inside the painted chip.
+    component Rate: Column {
+        id: rate
+        required property string arrow
+        required property real speed
+        required property string direction
+        width: vertContent.width
+        Text {
+            width: rate.width
+            horizontalAlignment: Text.AlignHCenter
+            text: rate.arrow
+            font.family: "Segoe UI Symbol"
+            font.pixelSize: 12
+            font.bold: true
+            color: root.settings.textColor
+        }
+        Text {
+            objectName: "net-rate-" + rate.direction
+            width: rate.width
+            horizontalAlignment: Text.AlignHCenter
+            text: root.formatSpeed(rate.speed, true)
+            font.family: "Segoe UI"
+            font.pixelSize: 11
+            font.weight: Font.Bold
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 7
+            scale: Math.min(1, width / Math.max(1, contentWidth))
+            color: root.settings.textColor
+        }
+    }
+
     Column {
         id: vertContent
         objectName: "net-vertical-content"
         visible: root.bar.vertical
         anchors.centerIn: parent
         width: root.vertInnerWidth
-        spacing: 3
+        spacing: 2
 
-        Text {
-            objectName: "net-vertical-icon"
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            text: "\ueda3"
-            font.family: root.theme.bar.iconFont.family
-            font.pixelSize: Math.max(12, Math.min(15, root.settings.iconSize))
-            color: root.settings.textColor
-        }
-
-        Text {
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            text: "↓" + root.formatSpeed(root.downRate, true)
-            font.family: "Cascadia Mono"
-            font.pixelSize: 10
-            font.weight: Font.Bold
-            fontSizeMode: Text.HorizontalFit
-            minimumPixelSize: 7
-            color: root.settings.textColor
-        }
-
+        Rate { direction: "down"; arrow: "↓"; speed: root.downRate }
         Rectangle {
             visible: root.settings.showUpload
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.max(12, parent.width - 6)
+            width: parent.width - 4
             height: 1
             color: root.settings.textColor
             opacity: 0.35
         }
-
-        Text {
-            visible: root.settings.showUpload
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            text: "↑" + root.formatSpeed(root.upRate, true)
-            font.family: "Cascadia Mono"
-            font.pixelSize: 10
-            font.weight: Font.Bold
-            fontSizeMode: Text.HorizontalFit
-            minimumPixelSize: 7
-            color: root.settings.textColor
-            opacity: 0.9
-        }
+        Rate { visible: root.settings.showUpload; direction: "up"; arrow: "↑"; speed: root.upRate }
     }
 
     MouseArea {

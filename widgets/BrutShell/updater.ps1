@@ -2,6 +2,7 @@ param(
     [ValidateSet('inspect', 'check', 'update', 'rollback', 'reload')][string]$Action = 'inspect',
     [ValidateSet('release', 'main')][string]$Channel = 'release',
     [string]$Repo = 'Dadangdut33/yasbrutalist',
+    [string]$Revision = '',
     [string]$TargetDir = ''
 )
 
@@ -9,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
 function Resolve-TargetDir {
-    if ($TargetDir -and (Test-Path -LiteralPath $TargetDir)) { return (Resolve-Path -LiteralPath $TargetDir).Path }
+    if ($TargetDir) { return (Resolve-Path -LiteralPath $TargetDir -ErrorAction Stop).Path }
     try {
         $yasbc = Get-Command yasbc -ErrorAction SilentlyContinue
         if ($yasbc) {
@@ -29,7 +30,7 @@ function Get-BackupRoot {
 function Get-Backups {
     $root = Get-BackupRoot
     if (-not (Test-Path -LiteralPath $root)) { return @() }
-    return @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue |
+    return @(Get-ChildItem -LiteralPath $root -Directory -Filter '*-inapp' -ErrorAction SilentlyContinue |
         Sort-Object -Property LastWriteTimeUtc, Name -Descending)
 }
 
@@ -120,7 +121,7 @@ if ($Action -eq 'inspect') {
     } elseif (Test-Path -LiteralPath (Join-Path $dest '.git')) {
         $source = 'Git checkout'
     }
-    $backups = Get-Backups
+    $backups = @(Get-Backups)
     ConvertTo-Json -Compress -InputObject @{
         ok             = $true
         shellVersion   = $shellVersion
@@ -129,10 +130,9 @@ if ($Action -eq 'inspect') {
         source         = $source
         installedAt    = $installedAt
         commit         = $commit
+        channel        = [string]$meta.channel
         backupCount    = $backups.Count
         latestBackup   = if ($backups.Count -gt 0) { $backups[0].Name } else { '' }
-        hasUvx         = [bool](Get-Command uvx -ErrorAction SilentlyContinue)
-        hasPipx        = [bool](Get-Command pipx -ErrorAction SilentlyContinue)
         hasYasbc       = [bool](Get-Command yasbc -ErrorAction SilentlyContinue)
     }
     exit 0
@@ -145,69 +145,50 @@ if ($Action -eq 'reload') {
         exit 0
     }
     & $yasbc.Source reload 2>&1 | Out-Null
-    ConvertTo-Json -Compress -InputObject @{ ok = $true; message = 'Reloaded YASB.' }
+    ConvertTo-Json -Compress -InputObject @{ ok = ($LASTEXITCODE -eq 0); message = 'Reload requested.' }
     exit 0
 }
 
 if ($Action -eq 'check') {
     $headers = @{ 'User-Agent' = 'Yasbrutalist-Updater/1.0'; 'Accept' = 'application/vnd.github+json' }
-    $relTag = ''
-    $relUrl = ''
-    $relAsset = ''
-    $hasRelease = $false
     try {
-        $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers -TimeoutSec 10
-        if ($rel -and $rel.tag_name) {
-            $hasRelease = $true
-            $relTag = [string]$rel.tag_name
-            $relUrl = [string]$rel.html_url
-            $zip = @($rel.assets | Where-Object { $_.name -like '*.zip' } | Select-Object -First 1)
-            if ($zip.Count -gt 0) { $relAsset = [string]$zip[0].browser_download_url }
+        if ($Channel -eq 'release') {
+            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers -TimeoutSec 12
+            if (!$rel.tag_name) { throw 'No stable version was returned.' }
+            $result = @{ ok = $true; revision = [string]$rel.tag_name }
+        } else {
+            # Without a branch parameter GitHub lists the default branch.
+            $head = @(Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/commits?per_page=1" -Headers $headers -TimeoutSec 12)[0]
+            $sha = [string]($head.sha | Select-Object -First 1)
+            if ($sha -notmatch '^[a-f0-9]{40}$') { throw 'No development build was returned.' }
+            $result = @{ ok = $true; revision = $sha }
         }
-    } catch {}
-    $mainSha = ''
-    $mainDate = ''
-    try {
-        $br = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/commits/main" -Headers $headers -TimeoutSec 10
-        if ($br -and $br.sha) {
-            $mainSha = ([string]$br.sha).Substring(0, 7)
-            if ($br.commit -and $br.commit.committer -and $br.commit.committer.date) {
-                $mainDate = [string]$br.commit.committer.date
-            }
-        }
-    } catch {}
-    $msg = if ($hasRelease) {
-        "Latest release: $relTag (installed v$shellVersion)."
-    } elseif ($mainSha) {
-        "No public stable release yet. Latest main commit: $mainSha (installed v$shellVersion)."
-    } else {
-        "Could not reach GitHub releases (repository may be private or offline)."
+    } catch {
+        $message = if ($Channel -eq 'release' -and $_.Exception.Response.StatusCode -eq 404) {
+            'No stable release is available from this repository. You can check Development separately.'
+        } else { 'Could not check GitHub. Try again later.' }
+        $result = @{ ok = $false; error = $message }
     }
-    ConvertTo-Json -Compress -InputObject @{
-        ok            = $true
-        installed     = $shellVersion
-        hasRelease    = $hasRelease
-        latestRelease = $relTag
-        releaseUrl    = $relUrl
-        releaseAsset  = $relAsset
-        mainCommit    = $mainSha
-        mainDate      = $mainDate
-        message       = $msg
-    }
+    ConvertTo-Json -Compress -InputObject $result
     exit 0
 }
 
 if ($Action -eq 'rollback') {
-    $backups = Get-Backups
+    $backups = @(Get-Backups)
     if ($backups.Count -eq 0) {
         ConvertTo-Json -Compress -InputObject @{ ok = $false; error = 'No backups found under %LOCALAPPDATA%\Yasbrutalist\backups.' }
         exit 0
     }
     $latest = $backups[0]
+    if ($Revision -ne $latest.Name) {
+        ConvertTo-Json -Compress -InputObject @{ ok = $false; error = 'The backup changed. Reopen Updates and try again.' }
+        exit 0
+    }
     $safetyDir = Join-Path (Get-BackupRoot) ((Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-pre-rollback')
     $restored = 0
     Get-ChildItem -LiteralPath $latest.FullName -Recurse -File | ForEach-Object {
         $rel = $_.FullName.Substring($latest.FullName.Length).TrimStart('\', '/')
+        if ($rel -eq 'config.yaml') { return }
         $dst = Join-Path $dest $rel
         if (Test-Path -LiteralPath $dst) {
             $sDst = Join-Path $safetyDir $rel
@@ -222,7 +203,7 @@ if ($Action -eq 'rollback') {
         ok            = $true
         restoredFiles = $restored
         backupName    = $latest.Name
-        message       = "Restored $restored file(s) from $($latest.Name). Click Reload YASB to apply."
+        message       = "Restored $restored file(s) from $($latest.Name). Reload YASB to apply."
     }
     exit 0
 }
@@ -235,7 +216,8 @@ if ($Action -eq 'update') {
     if ($Channel -eq 'release') {
         try {
             $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers -TimeoutSec 12
-            $zip = @($rel.assets | Where-Object { $_.name -like '*.zip' } | Select-Object -First 1)
+            if (!$Revision -or $rel.tag_name -ne $Revision) { throw 'Release changed.' }
+            $zip = @($rel.assets | Where-Object { $_.name -eq 'yasbrutalist.zip' } | Select-Object -First 1)
             if ($zip.Count -gt 0) {
                 $downloadUrl = [string]$zip[0].browser_download_url
                 $sourceLabel = "In-app updater ($($rel.tag_name))"
@@ -246,13 +228,16 @@ if ($Action -eq 'update') {
         } catch {}
     }
     if (-not $downloadUrl -and $Channel -eq 'main') {
-        $downloadUrl = "https://github.com/$Repo/archive/refs/heads/main.zip"
-        $sourceLabel = 'In-app updater (main)'
+        if ($Revision -match '^[a-f0-9]{40}$') {
+            $commitRef = $Revision
+            $downloadUrl = "https://github.com/$Repo/archive/$commitRef.zip"
+            $sourceLabel = "Development ($($commitRef.Substring(0,7)))"
+        }
     }
     if (-not $downloadUrl) {
         ConvertTo-Json -Compress -InputObject @{
             ok    = $false
-            error = 'No downloadable stable release was found on GitHub. Try the Development (main) channel or use uvx/pipx.'
+            error = 'The checked build is unavailable or changed. Check for updates again.'
         }
         exit 0
     }
@@ -273,8 +258,11 @@ if ($Action -eq 'update') {
         if (-not (Test-Path -LiteralPath (Join-Path $payloadRoot 'layouts\neobrutal.qml'))) {
             throw 'Downloaded archive does not contain a valid Yasbrutalist shell.'
         }
-        $res = Copy-ShellPayload -SourceRoot $payloadRoot -DestRoot $dest -BackupTag 'inapp'
         $newManifest = Get-Content -LiteralPath (Join-Path $payloadRoot 'manifest.json') -Raw | ConvertFrom-Json
+        $res = Copy-ShellPayload -SourceRoot $payloadRoot -DestRoot $dest -BackupTag 'inapp'
+        if ($res.backupDir -and (Test-Path -LiteralPath $metaPath)) {
+            Copy-Item -LiteralPath $metaPath -Destination $res.backupDir
+        }
         $newVer = if ($newManifest.shellVersion) { [string]$newManifest.shellVersion } else { $shellVersion }
         $metaObj = @{
             source      = $sourceLabel

@@ -140,8 +140,8 @@ Label {
         if (popup.visible) popup.close()
         const scrs = Qt.application.screens
         const disp = scrs.find(s => s.name === bar.screenName) ?? scrs[0]
-        const edgeName = bar.edge === "left" || bar.edge === "right" ? "top" : bar.edge
-        Shell.openDashboard(disp, edgeName, "center", true)
+        const point = root.mapToGlobal(0, 0)
+        Shell.openDashboard(disp, bar.edge, "center", true, Qt.rect(point.x, point.y, root.width, root.height))
     }
 
     function togglePopup() {
@@ -808,7 +808,7 @@ Label {
                                         anchors.fill: parent
                                         anchors.margins: 6
                                         Repeater {
-                                            model: forecast.upcoming.slice(0, root.settings.hours)
+                                            model: Array.from(forecast.upcoming ?? []).slice(0, root.settings.hours)
                                             delegate: Column {
                                                 id: hour
                                                 required property var modelData

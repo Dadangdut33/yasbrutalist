@@ -28,7 +28,7 @@ Item {
     readonly property bool popupOpen: !!(Shell.wallpaperPicker?.visible)
 
     function openChooser() {
-        Shell.openWallpaperPicker(bar.screenName)
+        Shell.openWallpaperPicker(bar.screenName, bar.edge)
     }
 
     implicitWidth: face.implicitWidth

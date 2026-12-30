@@ -611,7 +611,7 @@ Window {
                             look: drawer.kit; width: (parent.width - 8) / 2; height: 36
                             glyph: "\ue91b"; label: "Wallpapers"
                             fill: drawer.kit.teal
-                            onClicked: { drawer.closeDrawer(); Shell.openWallpaperPicker(drawer.display?.name ?? "") }
+                            onClicked: { drawer.closeDrawer(); Shell.openWallpaperPicker(drawer.display?.name ?? "", drawer.effectiveEdge) }
                         }
                     }
 

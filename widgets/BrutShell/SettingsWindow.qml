@@ -1072,7 +1072,7 @@ Window {
         }
     }
 
-    Component { id: updatesPage; Updates { width: parent.width; look: win.kit } }
+    Component { id: updatesPage; Updates { width: parent.width; look: win.kit; settingsWindow: win } }
     Component {
         id: palettePage
         AppearancePage {

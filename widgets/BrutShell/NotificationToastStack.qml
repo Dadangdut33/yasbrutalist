@@ -71,6 +71,13 @@ QtObject {
     }
 
     function activateToast(uid, nativeId, appName) {
+        const index = indexOfUid(uid)
+        const file = index >= 0 ? toastModel.get(index).screenshotUrl : ""
+        if (file) {
+            Qt.openUrlExternally(file)
+            beginDismiss(uid)
+            return
+        }
         let activated = false
         if (nativeId > 0 && typeof center.activate === "function") {
             try { center.activate(nativeId); activated = true } catch (_) {}
@@ -102,7 +109,7 @@ QtObject {
         beginDismiss(uid)
     }
 
-    function pushToast(appName, titleText, bodyText, urgency, iconGlyph, nativeId, force) {
+    function pushToast(appName, titleText, bodyText, urgency, iconGlyph, nativeId, force, screenshotUrl) {
         if (Shell.shuttingDown) return
         if (!force && cfg.hideOnFullscreen && Shell.foregroundFullscreen) return
         const dur = Math.max(0, Number(cfg.timeout ?? 5000))
@@ -110,6 +117,7 @@ QtObject {
         const entry = {
             uid: uid,
             nativeId: nativeId ?? 0,
+            screenshotUrl: screenshotUrl || "",
             appName: String(appName || "Notification"),
             title: String(titleText || "Notification"),
             body: String(bodyText || ""),

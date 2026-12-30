@@ -167,10 +167,11 @@ Item {
         }
 
         readonly property var todayHours: {
-            const up = Array.isArray(forecast.upcoming) ? forecast.upcoming : []
-            const d0 = (Array.isArray(forecast.hours) && Array.isArray(forecast.hours[0])) ? forecast.hours[0] : []
-            const src = up.length >= d0.length ? up : d0
-            return src.slice(0, Math.max(6, Math.min(24, Math.max(12, root.settings.hours))))
+            // Native QVariantList is an indexed QML sequence, not always a JS Array.
+            const upcoming = Array.from(forecast.upcoming ?? [])
+            const today = Array.from(forecast.hours?.[0] ?? [])
+            const src = upcoming.length ? upcoming : today
+            return src.slice(0, Math.max(12, Math.min(24, root.settings.hours)))
         }
 
         title: "Weather"
@@ -715,8 +716,10 @@ Item {
                             width: parent.width - 16
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.Wrap
-                            visible: !forecast.ready
-                            text: forecast.error || "Loading forecast…"
+                            objectName: "weather-hour-status"
+                            visible: !forecast.ready || hourlyBox.hrs.length === 0
+                            text: forecast.error || (!forecast.ready || forecast.loading
+                                ? "Loading forecast…" : "Hourly forecast unavailable. Try Refresh or check Detailed forecast.")
                             font: root.look.smallFont
                             color: root.look.secondary
                         }
@@ -789,7 +792,7 @@ Item {
                         border.width: 2; border.color: root.look.ink
                         clip: true
 
-                        readonly property var dayItems: forecast.days ?? []
+                        readonly property var dayItems: Array.from(forecast.days ?? [])
                         readonly property real weekLow: {
                             const vals = dayItems.map(d => Number(d.low)).filter(Number.isFinite)
                             return vals.length ? Math.min(...vals) : 0
@@ -824,7 +827,7 @@ Item {
                                 }
 
                                 Repeater {
-                                    model: (forecast.days ?? []).slice(0, 7)
+                                    model: Array.from(forecast.days ?? []).slice(0, 7)
                                     delegate: Rectangle {
                                         id: dRow
                                         required property var modelData
@@ -832,8 +835,8 @@ Item {
                                         readonly property bool expanded: popup.expandedDay === index
                                         readonly property var dayHours: {
                                             const raw = index === 0
-                                                ? (forecast.upcoming ?? [])
-                                                : (Array.isArray(forecast.hours) && Array.isArray(forecast.hours[index]) ? forecast.hours[index] : [])
+                                                ? popup.todayHours
+                                                : Array.from(forecast.hours?.[index] ?? [])
                                             if (raw.length <= 6) return raw
                                             const step = Math.max(1, Math.floor(raw.length / 6))
                                             const out = []
@@ -963,6 +966,7 @@ Item {
 
                                                 // Compact hourly breakdown for the expanded day when available
                                                 Row {
+                                                    id: hourlyBreakdown
                                                     visible: dRow.dayHours.length > 0
                                                     width: parent.width
                                                     spacing: 4
@@ -970,7 +974,7 @@ Item {
                                                         model: dRow.dayHours
                                                         delegate: Rectangle {
                                                             required property var modelData
-                                                            width: Math.floor((parent.width - 4 * Math.max(0, dRow.dayHours.length - 1)) / Math.max(1, dRow.dayHours.length))
+                                                            width: Math.floor((hourlyBreakdown.width - 4 * Math.max(0, dRow.dayHours.length - 1)) / Math.max(1, dRow.dayHours.length))
                                                             height: 58; radius: 6
                                                             color: root.look.inset
                                                             border.width: 1; border.color: root.look.ink

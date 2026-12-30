@@ -48,8 +48,8 @@ QtObject {
     function pickImage(images, previousPath, excludePaths) {
         if (!images || !images.length) return ""
         const excluded = Array.isArray(excludePaths) ? excludePaths : []
-        let pool = images.filter(img => img.path !== previousPath && !excluded.includes(img.path))
-        if (!pool.length) pool = images.filter(img => img.path !== previousPath)
+        let pool = Array.from(images).filter(img => img.path !== previousPath && !excluded.includes(img.path))
+        if (!pool.length) pool = Array.from(images).filter(img => img.path !== previousPath)
         if (!pool.length) pool = images
         return pool[Math.floor(Math.random() * pool.length)].path ?? ""
     }
@@ -66,50 +66,76 @@ QtObject {
         return list[Math.floor(Math.random() * list.length)]
     }
 
+    // YASB owns one transition engine for all WallpaperLibrary instances.
+    // Image decoding and Windows' desktop update are outside transitionDuration.
+    property var activeStep: null
+    readonly property Connections completion: Connections {
+        target: engine.activeStep?.lib ?? null
+        function onWallpaperSet(path) { engine.committed(path) }
+    }
+
     function enqueueSteps(steps) {
-        if (!steps || !steps.length) return false
-        const first = steps[0]
-        first.lib.transition = first.transition ?? ""
-        first.lib.transitionDuration = first.duration ?? 800
-        const ok = first.lib.setWallpaperOn(first.path, first.screen)
-        const targetMon = matugenMonitorIndex()
-        if (ok && first.screen === targetMon) maybeMatugen(first.path, true, first.duration)
-        for (let i = 1; i < steps.length; ++i) {
-            pendingQueue = pendingQueue.concat([Object.assign({}, steps[i], {
-                delay: Math.max(200, (steps[i - 1].duration ?? 800) + 150)
-            })])
+        if (!steps?.length || Shell.shuttingDown) return false
+        let queue = pendingQueue.slice()
+        for (const step of steps) {
+            const all = step.screen === -1
+            const display = all ? null : screens[step.screen]
+            if (!all && !display) continue
+            // Replace pending selections for the same display, never the in-flight one.
+            queue = all ? [] : queue.filter(item => item.display !== display)
+            queue.push(Object.assign({}, step, { display: display }))
         }
-        if (pendingQueue.length && !queueTimer.running) {
-            queueTimer.interval = pendingQueue[0].delay
-            queueTimer.restart()
+        pendingQueue = queue
+        if (activeStep || queueTimer.running) return queue.length > 0
+        return startNext()
+    }
+
+    function startNext() {
+        if (Shell.shuttingDown || activeStep) return false
+        while (pendingQueue.length) {
+            const step = pendingQueue[0]
+            pendingQueue = pendingQueue.slice(1)
+            // Never send a disconnected monitor's queued image to its replacement.
+            const index = step.screen === -1 ? -1 : screens.indexOf(step.display)
+            if (!step.lib || (step.screen !== -1 && index < 0)) continue
+            step.lib.transition = step.transition ?? ""
+            step.lib.transitionDuration = step.duration ?? 800
+            activeStep = step
+            watchdog.interval = (step.duration ?? 800) + 10000
+            watchdog.restart()
+            const ok = index < 0 ? step.lib.setWallpaper(step.path) : step.lib.setWallpaperOn(step.path, index)
+            if (ok) return true
+            watchdog.stop()
+            activeStep = null
+            status = "Wallpaper change failed"
         }
-        return ok
+        return false
+    }
+
+    function committed(path) {
+        const step = activeStep
+        if (!step || path !== step.path) return
+        watchdog.stop()
+        const all = step.screen === -1
+        const target = all || screens.indexOf(step.display) === matugenMonitorIndex()
+        const byMonitor = Object.assign({}, lastSharedByMonitor)
+        for (const i of sharedIndices)
+            if (all || screens[i] === step.display) byMonitor[String(i)] = path
+        lastSharedByMonitor = byMonitor
+        status = "Set " + path.replace(/\\/g, "/").split("/").pop() + (all ? " on all monitors" : "")
+        // Keep the completed frame up while Windows repaints the desktop.
+        queueTimer.restart()
+        activeStep = null
+        maybeMatugen(path, target, queueTimer.interval)
     }
 
     function applyToScreens(lib, path, targetIndices, durationMs, transitionId) {
-        if (!path) return false
-        const count = screens.length
-        const tr = transitionId !== undefined ? transitionId : lib.transition
-        lib.transition = tr
-        lib.transitionDuration = durationMs ?? 800
-        if (!targetIndices || targetIndices.length === 0 || targetIndices.length >= count || count <= 1) {
-            const ok = lib.setWallpaper(path)
-            if (ok) {
-                status = "Set " + path.replace(/\\/g, "/").split("/").pop() + " on all monitors"
-                maybeMatugen(path, true, durationMs)
-            }
-            return ok
-        }
-        const steps = targetIndices.map(idx => ({
-            lib: lib,
-            path: path,
-            screen: idx,
-            transition: tr,
+        if (!path || targetIndices?.some(i => !screens[i])) return false
+        const targets = !targetIndices?.length || targetIndices.length === screens.length ? [-1] : targetIndices
+        return enqueueSteps(targets.map(idx => ({
+            lib: lib, path: path, screen: idx, transition: transitionId ?? lib.transition,
             duration: durationMs ?? 800
-        }))
-        const ok = enqueueSteps(steps)
-        if (ok) status = "Set " + path.replace(/\\/g, "/").split("/").pop()
-        return ok
+        })))
     }
 
     function maybeMatugen(path, touchesTarget, durationMs) {
@@ -133,19 +159,16 @@ QtObject {
 
     readonly property Timer queueTimer: Timer {
         id: queueTimer
-        interval: 950
+        interval: 650
+        onTriggered: engine.startNext()
+    }
+
+    readonly property Timer watchdog: Timer {
+        id: watchdog
         onTriggered: {
-            if (!engine.pendingQueue.length) return
-            const next = engine.pendingQueue[0]
-            engine.pendingQueue = engine.pendingQueue.slice(1)
-            next.lib.transition = next.transition ?? ""
-            next.lib.transitionDuration = next.duration ?? 800
-            const ok = next.lib.setWallpaperOn(next.path, next.screen)
-            if (ok && next.screen === engine.matugenMonitorIndex()) engine.maybeMatugen(next.path, true, 0)
-            if (engine.pendingQueue.length) {
-                queueTimer.interval = engine.pendingQueue[0].delay
-                queueTimer.restart()
-            }
+            engine.status = "Wallpaper change timed out"
+            engine.activeStep = null
+            queueTimer.restart()
         }
     }
 
@@ -208,7 +231,6 @@ QtObject {
             prevTr = tr
             steps.push({ lib: sharedLib, path: img, screen: idx, transition: tr, duration: dur })
         }
-        lastSharedByMonitor = nextMap
         if (!steps.length) return false
         const ok = enqueueSteps(steps)
         if (ok) {
@@ -220,12 +242,38 @@ QtObject {
         return ok
     }
 
+    // Match the picker's monitor targeting and let Windows release the shortcut
+    // before capturing the old desktop. Collapse auto-repeat into one change.
+    readonly property Timer shortcutDelay: Timer {
+        property string screenName: ""
+        interval: 160
+        onTriggered: engine.nextForMonitor(screenName)
+    }
+
+    function nextFromShortcut(screenName) {
+        shortcutDelay.screenName = screenName || screens[0]?.name || ""
+        shortcutDelay.restart()
+    }
+
     function nextForMonitor(screenName, profileOverride) {
         const idx = screens.findIndex(s => s.name === screenName)
-        if (idx < 0) return nextShared(profileOverride)
+        if (idx < 0) return false
         for (let i = 0; i < monitorWorkers.count; ++i) {
             const w = monitorWorkers.objectAt(i)
             if (w && w.screenName === screenName) return w.trigger(profileOverride)
+        }
+        if (!profileOverride) {
+            const prof = config.shared
+            const list = Array.from(sharedLib.images ?? [])
+            if (!list.length) {
+                sharedLib.refresh()
+                status = "No wallpapers found in " + (prof.folder || "Pictures")
+                return false
+            }
+            const current = sharedLib.currentIndex(screenName)
+            const previous = lastSharedByMonitor[String(idx)] || list[current]?.path || ""
+            const chosen = pickImage(list, previous, [list[current]?.path])
+            return applyToScreens(sharedLib, chosen, [idx], prof.duration, Model.pickTransition(prof))
         }
         // Previewing a monitor whose custom config hasn't been Applied yet
         const prof = profileOverride ?? Model.monitorWallpaper(Shell.state, screenName)

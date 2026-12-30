@@ -179,23 +179,15 @@ Window {
         const maxX = Math.max(minX, scr.virtualX + scr.width - width - insets.right - pad)
         const minY = scr.virtualY + insets.top + pad
         const maxY = Math.max(minY, scr.virtualY + scr.height - height - insets.bottom - pad)
-        let tx = Math.round((minX + maxX) / 2)
-        let ty = minY
-        if (effectiveEdge === "bottom") {
-            ty = maxY
-            tx = effectiveAlign === "start" ? minX : effectiveAlign === "end" ? maxX : Math.round((minX + maxX) / 2)
-        } else if (effectiveEdge === "left") {
-            tx = minX
-            ty = effectiveAlign === "start" ? minY : effectiveAlign === "end" ? maxY : Math.round((minY + maxY) / 2)
-        } else if (effectiveEdge === "right") {
-            tx = maxX
-            ty = effectiveAlign === "start" ? minY : effectiveAlign === "end" ? maxY : Math.round((minY + maxY) / 2)
-        } else {
-            ty = minY
-            tx = effectiveAlign === "start" ? minX : effectiveAlign === "end" ? maxX : Math.round((minX + maxX) / 2)
-        }
-        x = Math.max(scr.virtualX, Math.min(tx, scr.virtualX + scr.width - width))
-        y = Math.max(scr.virtualY, Math.min(ty, scr.virtualY + scr.height - height))
+        const side = effectiveEdge === "left" || effectiveEdge === "right"
+        const midX = triggerRect.width > 0 ? triggerRect.x + (triggerRect.width - width) / 2 : (minX + maxX) / 2
+        const midY = triggerRect.height > 0 ? triggerRect.y + (triggerRect.height - height) / 2 : (minY + maxY) / 2
+        const tx = side ? (effectiveEdge === "right" ? maxX : minX)
+            : effectiveAlign === "start" ? minX : effectiveAlign === "end" ? maxX : midX
+        const ty = !side ? (effectiveEdge === "bottom" ? maxY : minY)
+            : effectiveAlign === "start" ? minY : effectiveAlign === "end" ? maxY : midY
+        x = Math.round(Math.max(minX, Math.min(tx, maxX)))
+        y = Math.round(Math.max(minY, Math.min(ty, maxY)))
     }
 
     function openDashboard(targetScreen, newEdge, newAlign, shouldPin, trigRect, customCloseDelay) {
@@ -210,6 +202,7 @@ Window {
         now = new Date()
         refreshMediaArt(true)
         probePlayingSession()
+        if (visible) place()
         if (visible && !shouldPin) {
             if (!pinned) startCursorWatch()
             return
@@ -468,7 +461,7 @@ Window {
         transform: Translate {
             x: dash.effectiveEdge === "left" ? -(1 - dash.reveal) * 18
                 : dash.effectiveEdge === "right" ? (1 - dash.reveal) * 18 : 0
-            y: dash.effectiveEdge === "bottom" ? (1 - dash.reveal) * 18 : -(1 - dash.reveal) * 18
+            y: dash.effectiveEdge === "bottom" ? (1 - dash.reveal) * 18 : dash.effectiveEdge === "top" ? -(1 - dash.reveal) * 18 : 0
         }
 
         HoverHandler {
@@ -683,19 +676,22 @@ Window {
                         Row {
                             width: parent.width; spacing: 6
                             Raised {
+                                objectName: "dashboard-walls"
                                 look: dash.kit; width: (parent.width - 12) / 3; height: 32
                                 glyph: "\ue91b"; label: "Walls"; fill: dash.kit.teal
-                                onClicked: { dash.closeDashboard(); Shell.openWallpaperPicker(dash.display?.name ?? "") }
+                                onClicked: { dash.closeDashboard(); Shell.openWallpaperPicker(dash.display?.name ?? "", dash.effectiveEdge) }
                             }
                             Raised {
+                                objectName: "dashboard-notes"
                                 look: dash.kit; width: (parent.width - 12) / 3; height: 32
                                 glyph: "\ue70b"; label: "Notes"; fill: dash.kit.yellow
-                                onClicked: { dash.closeDashboard(); Shell.openQuickOverlay("notes", dash.display, "right", "center", true) }
+                                onClicked: { dash.closeDashboard(); Shell.openQuickOverlay("notes", dash.display, dash.edge, dash.align, true, dash.triggerRect) }
                             }
                             Raised {
+                                objectName: "dashboard-tasks"
                                 look: dash.kit; width: (parent.width - 12) / 3; height: 32
                                 glyph: "\ue73a"; label: "Tasks"; fill: dash.kit.green
-                                onClicked: { dash.closeDashboard(); Shell.openQuickOverlay("tasks", dash.display, "right", "center", true) }
+                                onClicked: { dash.closeDashboard(); Shell.openQuickOverlay("tasks", dash.display, dash.edge, dash.align, true, dash.triggerRect) }
                             }
                         }
                     }
@@ -1295,7 +1291,7 @@ Window {
                     Row {
                         width: parent.width; spacing: 8
                         Repeater {
-                            model: (weather.upcoming ?? []).slice(0, 5)
+                            model: Array.from(weather.upcoming ?? []).slice(0, 5)
                             delegate: Rectangle {
                                 required property var modelData
                                 width: Math.floor((parent.width - 32) / 5); height: 108; radius: 11

@@ -242,12 +242,12 @@ Item {
                 ? (tile.forecast.values.condition_text ?? "")
                 : (tile.forecast?.hasLocation ? "Loading forecast…" : "Right-click to set city")
             readonly property var hourlySlice: {
-                const up = Array.isArray(tile.forecast?.upcoming) ? tile.forecast.upcoming : []
-                const d0 = (Array.isArray(tile.forecast?.hours) && Array.isArray(tile.forecast.hours[0])) ? tile.forecast.hours[0] : []
+                const up = Array.from(tile.forecast?.upcoming ?? [])
+                const d0 = Array.from(tile.forecast?.hours?.[0] ?? [])
                 const src = up.length >= d0.length ? up : d0
                 return src.slice(0, 6)
             }
-            readonly property var daySlice: (Array.isArray(tile.forecast?.days) ? tile.forecast.days : []).slice(0, 4)
+            readonly property var daySlice: Array.from(tile.forecast?.days ?? []).slice(0, 4)
 
             function hourTemp(item) {
                 if (!item) return NaN

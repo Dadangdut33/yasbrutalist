@@ -120,7 +120,7 @@ var hotkeyActions = [
     { id: "dashboard", name: "Dashboard", icon: "\ue8a9", desc: "Slide-down Overview, Media, Performance & Weather hub", suggested: "Alt+Shift+D" },
     { id: "clipboardPlus", name: "Clipboard+ workspace", icon: "\uf0e3", desc: "Open the full-screen Clipboard+, sticky notes & ToDo workspace", suggested: "Alt+Shift+X" },
     { id: "wallpapers", name: "Wallpaper chooser", icon: "\ue91b", desc: "Open the visual wallpaper picker on the cursor's monitor", suggested: "Alt+Shift+W" },
-    { id: "nextWallpaper", name: "Next wallpaper", icon: "\ue895", desc: "Advance to the next wallpaper immediately", suggested: "Alt+Shift+R" },
+    { id: "nextWallpaper", name: "Next wallpaper", icon: "\ue895", desc: "Change wallpaper on the shortcut’s target display", suggested: "Alt+Shift+R" },
     { id: "volume", name: "Volume overlay", icon: "\ue767", desc: "Toggle the quick volume slider & output picker", suggested: "Alt+Shift+V" },
     { id: "brightness", name: "Brightness overlay", icon: "\ue706", desc: "Toggle the display brightness slider", suggested: "Alt+Shift+B" },
     { id: "volumeBrightness", name: "Volume + Brightness", icon: "\ue995", desc: "Toggle the combined volume and brightness sliders", suggested: "Alt+Shift+A" },
@@ -1209,7 +1209,15 @@ function normalizeHotkey(combo) {
         ";": "semicolon", "'": "apostrophe", ",": "comma", ".": "period"
     }
     const parts = combo.split("+").map(p => p.trim().toLowerCase()).filter(Boolean).map(p => map[p] ?? p)
-    return parts.join("+")
+    const order = ["win", "ctrl", "alt", "shift"]
+    const keys = parts.filter(p => !order.includes(p))
+    if (keys.length !== 1) return ""
+    const key = keys[0]
+    if (!/^(?:[a-z0-9]|f(?:[1-9]|1[0-9]|2[0-4]))$/.test(key)
+            && !["space", "tab", "enter", "esc", "backspace", "del", "insert", "home", "end", "pageup", "pagedown",
+                "up", "down", "left", "right", "backslash", "slash", "minus", "equal", "plus", "grave", "tilde",
+                "bracketleft", "bracketright", "semicolon", "apostrophe", "comma", "period"].includes(key)) return ""
+    return order.filter(mod => parts.includes(mod)).concat(key).join("+")
 }
 
 var hotkeyCustomTemplates = [
@@ -1643,7 +1651,7 @@ function validate(state, screens) {
             const entry = hk.items[action.id]
             if (!entry || !entry.enabled || !entry.keys) continue
             const norm = normalizeHotkey(entry.keys)
-            if (!norm) continue
+            if (!norm) return "Enter a valid shortcut for " + action.name + "."
             if (seen[norm]) return "Duplicate hotkey \"" + entry.keys + "\" assigned to " + seen[norm] + " and " + action.name + "."
             seen[norm] = action.name
         }

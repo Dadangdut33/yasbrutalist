@@ -7,29 +7,33 @@ import "../BrutSkin"
 QtObject {
     property var theme: null
 
-    property color paper: theme?.popup?.background ?? Skin.current.paper
-    property color face: theme?.colors?.card ?? Skin.current.face
-    property color inset: theme?.colors?.backgroundSecondary ?? Skin.current.inset
-    property color ink: theme?.popup?.border ?? Skin.current.ink
-    property color text: theme?.colors?.text ?? Skin.current.text
+    // When the host Theme is destroyed, bindings below re-evaluate. Read the
+    // local palette then, without resolving a singleton in a dying QML engine.
+    readonly property var palette: Skin.current
+
+    property color paper: theme?.popup?.background ?? palette.paper
+    property color face: theme?.colors?.card ?? palette.face
+    property color inset: theme?.colors?.backgroundSecondary ?? palette.inset
+    property color ink: theme?.popup?.border ?? palette.ink
+    property color text: theme?.colors?.text ?? palette.text
     // Text on a colored fill
-    property color onFill: theme?.colors?.textOnAccent ?? Skin.current.onFill
-    property color secondary: theme?.colors?.textSecondary ?? Skin.current.secondary
-    property color tertiary: theme?.colors?.textTertiary ?? Skin.current.tertiary
-    property color accent: theme?.colors?.accent ?? Skin.current.accent
-    property color highlight: theme?.colors?.controlHover ?? Skin.current.highlight
-    property color danger: theme?.colors?.critical ?? Skin.current.critical
+    property color onFill: theme?.colors?.textOnAccent ?? palette.onFill
+    property color secondary: theme?.colors?.textSecondary ?? palette.secondary
+    property color tertiary: theme?.colors?.textTertiary ?? palette.tertiary
+    property color accent: theme?.colors?.accent ?? palette.accent
+    property color highlight: theme?.colors?.controlHover ?? palette.highlight
+    property color danger: theme?.colors?.critical ?? palette.critical
     // The colored slab under each card
-    property color slab: Skin.current.slab
-    property color yellow: Skin.current.yellow
-    property color pink: Skin.current.pink
-    property color green: Skin.current.green
-    property color purple: Skin.current.purple
-    property color coral: Skin.current.coral
-    property color sky: Skin.current.sky ?? Skin.current.accent
-    property color teal: Skin.current.teal ?? Skin.current.green
-    property color orange: Skin.current.orange ?? Skin.current.slab
-    property color lime: Skin.current.lime ?? Skin.current.green
+    property color slab: palette.slab
+    property color yellow: palette.yellow
+    property color pink: palette.pink
+    property color green: palette.green
+    property color purple: palette.purple
+    property color coral: palette.coral
+    property color sky: palette.sky ?? palette.accent
+    property color teal: palette.teal ?? palette.green
+    property color orange: palette.orange ?? palette.slab
+    property color lime: palette.lime ?? palette.green
     property real radius: theme?.popup?.radius ?? 14
     property int shadow: 6
 

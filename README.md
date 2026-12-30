@@ -134,17 +134,20 @@ yasbrutalist restore --latest    # Roll back to the most recent backup
 .\Update-Shell.ps1 -Reload
 ```
 
-You can also update directly from **Shell Settings → Updates** using the built-in in-app updater.
+In **Shell Settings → Updates**, choose **Stable releases** or **Development**, then check GitHub. The check only reads version information. Review the release or commit, confirm the install, then choose **Reload YASB now**. The updater preserves `config.yaml` and backs up files it replaces.
 
 ---
 
 ## Quick Tips
 
 - **Open Shell Settings:** Right-click any gap on the bar → **Shell Settings**, or click the **Theme picker** icon.
-- **Capture one bar** by right-clicking a gap on it and choosing **This bar → Take Screenshot**. If you saved a custom menu before this action was restored, add it from the **Bar Menu** catalog in Shell Settings.
+- **Record a Windows shortcut** in **Hotkeys** by clicking the shortcut field, selecting **+ Win**, then pressing the remaining keys. For example, select **+ Win** and press **Shift+Y** for **Win+Shift+Y**. Windows still reserves certain shortcuts, including **Win+L**.
+- **Next wallpaper** changes the display selected in Hotkeys. Scheduled rotation still follows your wallpaper profiles.
+- **Capture one bar** by right-clicking a gap on it and choosing **This bar → Take Screenshot**. The popup confirms the PNG in `%USERPROFILE%\Pictures\YASB_Screenshots`. Choose **Open** to view it. If the action is missing, add it from the **Bar Menu** catalog in Shell Settings.
+- **Hide original Windows OSD** routes the unmodified volume and mute keys through YASB while an audio device is available. Volume changes in two-point steps. Devices that bypass those keys or another app that already owns them can still trigger a brief Windows flyout.
 - **Edit desktop widgets directly:** Drag to move (the alignment grid auto-appears), drag the bottom-right corner to resize, right-click or double-click to edit.
 - **Optional tools:** Install [Matugen](https://github.com/InioX/matugen) (`cargo install matugen`) for dynamic wallpaper themes, [Everything](https://www.voidtools.com/) for instant Launcher file search, or [Windhawk](https://windhawk.net/mods/windows-11-taskbar-styler) for styled native Windows 11 taskbar mode. Check **Shell Settings → Diagnostics** to see what's installed and where every file lives.
-- **Rollback:** Your previous `config.yaml` is saved as `config.yaml.bak` on every Apply, and every shell update creates a full restore point under `%LOCALAPPDATA%\Yasbrutalist\backups`.
+- **Rollback:** Your previous `config.yaml` is saved as `config.yaml.bak` on every Apply, and backups of replaced shell files are stored under `%LOCALAPPDATA%\Yasbrutalist\backups`.
 
 ---
 

@@ -106,6 +106,7 @@ QtObject {
 (yasb / "Process.qml").write_text("""import QtQuick
 QtObject {
     property var command: ""
+    property bool shell: false
     property string format: ""
     property int timeout: 10000
     property bool running: false
@@ -116,7 +117,12 @@ QtObject {
     signal finished()
     signal failed(string error)
     function start() { run() }
-    function run() {}
+    function run() {
+        if (String(command).includes("check_screenshot.ps1")) {
+            data = {name: "test.png", url: "file:///test.png"}
+            finished()
+        }
+    }
     function kill() { running = false }
 }
 """)
@@ -135,12 +141,13 @@ QtObject {{
     property bool scanning: false
     property string lastSetPath: ""
     property int lastSetScreen: -2
+    property bool deferCommit: false
     signal wallpaperSet(string path)
     signal currentChanged()
     function refresh() {{}}
     function screenCount() {{ return Qt.application.screens.length }}
     function currentIndex(name) {{ return 0 }}
-    function setWallpaper(path) {{ lastSetPath = path; lastSetScreen = -1; wallpaperSet(path); return true }}
+    function setWallpaper(path) {{ lastSetPath = path; lastSetScreen = -1; if (!deferCommit) wallpaperSet(path); return true }}
     function setWallpaperOn(path, idx) {{ lastSetPath = path; lastSetScreen = idx; wallpaperSet(path); return true }}
     function setRandomWallpaper() {{ return setWallpaper(images[0].path) }}
 }}
@@ -161,6 +168,7 @@ engine.addImportPath(str(base))
 # The native providers aren't registered in this isolated engine.
 services = {
     "AudioOutput": """
+        property string deviceName: "Speakers"
         property bool available: true; property bool muted; property int volume: 70
         property var devices: [{id:1,name:"Speakers",current:true},{id:2,name:"Headphones",current:false}]
         property var apps: [{pid:101,name:"Spotify",volume:80,muted:false},{pid:202,name:"Browser",volume:65,muted:false}]
@@ -193,7 +201,10 @@ services = {
         property bool hasLocation: true; property bool ready: true
         property bool searching: false; property string searchError: ""
         property var searchResults: []
-        property var upcoming: [
+        // Native forecast sequences expose indices and length without being JS arrays.
+        property bool loading: false
+        property var upcoming: Object.assign({length: samples.length}, samples)
+        property var samples: [
             {now: true, timeText: "Now", condition: "sunnyDay", temperature: 22, temperatureText: "22°", precipitationChance: 10, text: "Sunny"},
             {now: false, timeText: "13:00", condition: "cloudyDay", temperature: 24, temperatureText: "24°", precipitationChance: 20, text: "Partly cloudy"},
             {now: false, timeText: "14:00", condition: "rainyDay", temperature: 21, temperatureText: "21°", precipitationChance: 65, text: "Light rain"},
@@ -436,6 +447,7 @@ QtObject {
     function clearAllToasts() { Shell.clearToasts() }
     property QtObject clipboardPlus: Shell.clipboardPlus
     property string hotkeySpec: Shell.hotkeySpec
+    property var launchArgs: Shell.customCmdRunner.command
     property QtObject wallpapers: Shell.wallpapers
     property QtObject matugen: Shell.matugen
     property var skin: Skin
@@ -947,14 +959,32 @@ assert evaluate(editor, "draft.matugen.scheme").toString() == "scheme-vibrant"
 # Changing scheme must automatically invoke matugen with the chosen scheme and monitor coords
 mat_cmd = evaluate(host, "matugen.runner.command.join(' ')").toString()
 assert "scheme-vibrant" in mat_cmd and "-MonitorIndex" in mat_cmd and "-MonitorX" in mat_cmd, mat_cmd
-# Verify Updates page has all 4 distinct cards including In-App Updater and Source badge
+# Channel checks are read-only and install requires a matching result plus confirmation.
 editor.setProperty("page", 5)
 QTest.qWait(80)
 assert lookup("updates-card-version").isVisible()
 assert lookup("updates-card-inapp").isVisible()
-assert lookup("updates-card-cli").isVisible()
-assert lookup("updates-card-manual").isVisible()
 assert lookup("updates-source-tag").isVisible()
+updates = lookup("updates-page")
+assert not updates.property("canInstall")
+evaluate(updates, 'checked({ok:true,revision:"v1.0"})')
+assert not updates.property("canInstall")
+evaluate(updates, 'checked({ok:true,revision:"v1.1"})')
+assert updates.property("canInstall")
+hit("updates-channel-main")
+assert not updates.property("canInstall")
+evaluate(updates, 'checked({ok:true,revision:"1234567890abcdef"})')
+assert "1234567" in lookup("updates-install-btn").property("label")
+QTest.qWait(70)
+hit("updates-install-btn")
+QTest.qWait(60)
+assert lookup("settings-confirm").isVisible()
+hit("confirm-cancel")
+updates.setProperty("latestBackup", "sample-inapp")
+assert lookup("updates-recovery").isVisible()
+if os.environ.get("SHELL_PREVIEWS"):
+    QTest.qWait(160)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "updates-reviewed.png"))
 # Verify Hotzones page (page 8) — empty by default, unassigned click until popup picked, Free drag/resize box
 editor.setProperty("page", 8)
 QTest.qWait(100)
@@ -1045,6 +1075,11 @@ scroll_to("hk-record-launcher")
 hit("hk-record-launcher")
 QTest.qWait(60)
 assert lookup("hk-record-helper-launcher").isVisible()
+hit("hk-add-win-launcher")
+QTest.keyClick(editor, Qt.Key_Y, Qt.ShiftModifier)
+QTest.qWait(60)
+assert evaluate(editor, "draft.hotkeys.items.launcher.keys").toString() == "Win+Shift+Y"
+hit("hk-record-launcher")
 hit("hk-quick-launcher-alt-space")
 QTest.qWait(60)
 assert evaluate(editor, "draft.hotkeys.items.launcher.keys").toString() == "Alt+Space"
@@ -1069,6 +1104,9 @@ hit("hk-custom-tpl-0")
 QTest.qWait(60)
 assert evaluate(editor, "draft.hotkeys.custom.length").toInt() == 1
 assert evaluate(editor, "draft.hotkeys.custom[0].command").toString() == "wt.exe"
+hit("hk-custom-test-0")
+assert evaluate(host, "launchArgs.slice(-1)[0]").toString() == "wt.exe"
+assert evaluate(host, "launchArgs[0]").toString() == "powershell.exe"
 scroll_to("hk-block-sw-0")
 hit("hk-block-sw-0")
 QTest.qWait(50)
@@ -1114,6 +1152,11 @@ scroll_to("osd-opt-hideWindowsOsd")
 hit("osd-opt-hideWindowsOsd")
 QTest.qWait(40)
 assert evaluate(editor, "draft.osd.hideWindowsOsd").toBool()
+initial_volume = evaluate(host, "osdOverlay.audio.volume").toInt()
+evaluate(host, 'osdOverlay.handleVolumeKey("down")')
+assert evaluate(host, "osdOverlay.audio.volume").toInt() == initial_volume - 2
+evaluate(host, 'osdOverlay.handleVolumeKey("up")')
+assert evaluate(host, "osdOverlay.audio.volume").toInt() == initial_volume
 hit("osd-opt-hideWindowsOsd")
 QTest.qWait(40)
 assert not evaluate(editor, "draft.osd.hideWindowsOsd").toBool()
@@ -1526,6 +1569,26 @@ assert evaluate(host2, "testMatugen()").toBool()
 assert evaluate(host2, "wallpapers.nextShared()").toBool()
 assert evaluate(host2, "wallpapers.sharedLib.lastSetPath").toString().endswith(".jpg")
 assert evaluate(host2, "wallpapers.sharedLib.transition").toString() != "circle"
+# Slow native image decode must not let a second transition interrupt the first.
+wp = host2.property("wallpapers")
+assert evaluate(wp, "activeStep === null").toBool()
+evaluate(wp, "queueTimer.stop()")
+evaluate(wp, "sharedLib.deferCommit = true")
+assert evaluate(wp, 'applyToScreens(subject.sharedLib, "first", [], 100, "zoom")').toBool()
+assert evaluate(wp, 'applyToScreens(subject.sharedLib, "stale", [], 100, "zoom")').toBool()
+assert evaluate(wp, 'applyToScreens(subject.sharedLib, "latest", [], 100, "zoom")').toBool()
+assert evaluate(wp, "pendingQueue.length").toInt() == 1
+assert evaluate(wp, "sharedLib.lastSetPath").toString() == "first"
+evaluate(wp, 'sharedLib.wallpaperSet("first")')
+assert evaluate(wp, "queueTimer.running").toBool()
+evaluate(wp, "sharedLib.deferCommit = false")
+QTest.qWait(730)
+assert evaluate(wp, "sharedLib.lastSetPath").toString() == "latest"
+assert not evaluate(wp, 'applyToScreens(subject.sharedLib, "bad", [99], 100, "")').toBool()
+evaluate(wp, "queueTimer.stop()")
+evaluate(wp, 'nextFromShortcut(subject.screens[0].name)')
+QTest.qWait(240)
+assert evaluate(wp, "sharedLib.lastSetPath").toString().endswith(".jpg")
 assert evaluate(host2, "editor.draft.desktop[0].format").toString() == "hh.mm"
 assert evaluate(host2, "editor.bar.settings.BrutClock.format").toString() == "hh.mm.ss"
 clock = create("widgets/BrutClock/BrutClock.qml", bar=bar)
@@ -1875,6 +1938,28 @@ for _ in range(3):
     dash_win.handleCursorPoint("-9999 -9999")
 QTest.qWait(40)
 assert not dash_win.isVisible(), "Top Dashboard failed to auto-close when cursor left bounds"
+side_clock = create("widgets/BrutClock/BrutClock.qml", bar=bar2)
+side_clock.setParentItem(surface.contentItem())
+side_clock.openDashboardFromClock()
+QTest.qWait(100)
+assert dash_win.isVisible() and dash_win.property("effectiveEdge") == "right"
+for target in ("notes", "tasks", "walls"):
+    if not dash_win.isVisible():
+        side_clock.openDashboardFromClock()
+        QTest.qWait(100)
+    action = dash_win.findChild(QObject, "dashboard-" + target)
+    assert action is not None, target
+    evaluate(action, "clicked()")
+    QTest.qWait(90)
+    if target == "walls":
+        picker = next(w for w in app.topLevelWindows() if w.objectName() == "wallpaper-picker-overlay" and w.isVisible())
+        assert picker.property("anchorEdge") == "right"
+        picker.closePicker()
+    else:
+        assert ov_win.isVisible() and ov_win.property("kind") == target
+        assert ov_win.property("effectiveEdge") == "right"
+        ov_win.closeDrawer()
+side_clock.setParentItem(None)
 
 # Exercise optional Dashboard & Launcher bar widgets + revamped Dock Taskbar widget & LauncherOverlay
 dash_bar_item = create("widgets/Dashboard/Dashboard.qml", bar=bar)
@@ -2010,6 +2095,15 @@ for panel in [bar, bar2]:
         assert witem.implicitWidth() > 0 and witem.implicitHeight() > 0, (wname, panel is bar2)
         if wname == "NetworkTraffic":
             if panel is bar2:
+                original_width = panel.width()
+                panel.setWidth(44)
+                QTest.qWait(30)
+                assert witem.implicitWidth() <= panel.property("chipCrossSize") - 4
+                for direction in ["down", "up"]:
+                    label = witem.findChild(QObject, "net-rate-" + direction)
+                    assert label and label.property("contentWidth") * label.scale() <= label.width() + 0.1
+                panel.setWidth(original_width)
+                QTest.qWait(30)
                 assert witem.implicitWidth() <= 34, ("Vertical NetworkTraffic overflow", witem.implicitWidth())
             else:
                 evaluate(witem, "settings.consistentWidth = true")
@@ -2336,11 +2430,14 @@ assert "Windows Terminal" in bm_texts, bm_texts
 assert bm_texts.count("Take Screenshot") == 1, bm_texts
 if os.environ.get("SHELL_PREVIEWS"):
     bmenu.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "bar-context-menu.png"))
+host2.clearAllToasts()
 evaluate(bm_inner, f"itemAt({bm_texts.index('Take Screenshot')}).triggered()")
 bmenu.close()
 QTest.qWait(60)
 assert context.property("screenshots") == 1
 assert context2.property("screenshots") == 0
+assert host2.property("toastStack").property("toastCount") == 1
+assert evaluate(host2, 'toastStack.toastModel.get(0).screenshotUrl').toString() == "file:///test.png"
 
 # Verify fullscreen toast suppression + Open App button activation
 host2.clearAllToasts()

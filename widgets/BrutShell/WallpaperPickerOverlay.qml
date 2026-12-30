@@ -54,7 +54,9 @@ Window {
     readonly property bool connected: Skin.popupConnected
     readonly property int shadowSize: connected ? 0 : kit.shadow
     readonly property var insets: Model.safeInsets(Shell.state, display?.name ?? "", Qt.application.screens[0]?.name ?? "")
+    property string originEdge: ""
     readonly property string anchorEdge: {
+        if (originEdge) return originEdge
         if (insets.top > 0) return "top"
         if (insets.bottom > 0) return "bottom"
         if (insets.left > 0) return "left"
@@ -82,27 +84,18 @@ Window {
     function place() {
         const scr = display
         if (!scr) return
-        if (connected) {
-            if (anchorEdge === "top") {
-                x = scr.virtualX + Math.round((scr.width - width) / 2)
-                y = scr.virtualY + insets.top
-            } else if (anchorEdge === "bottom") {
-                x = scr.virtualX + Math.round((scr.width - width) / 2)
-                y = scr.virtualY + scr.height - height - insets.bottom
-            } else if (anchorEdge === "left") {
-                x = scr.virtualX + insets.left
-                y = scr.virtualY + Math.round((scr.height - height) / 2)
-            } else {
-                x = scr.virtualX + scr.width - width - insets.right
-                y = scr.virtualY + Math.round((scr.height - height) / 2)
-            }
-            return
-        }
-        x = scr.virtualX + Math.round((scr.width - width) / 2)
-        y = scr.virtualY + Math.round((scr.height - height) / 2)
+        const pad = connected ? 0 : 12
+        const left = scr.virtualX + insets.left + pad
+        const right = Math.max(left, scr.virtualX + scr.width - width - insets.right - pad)
+        const top = scr.virtualY + insets.top + pad
+        const bottom = Math.max(top, scr.virtualY + scr.height - height - insets.bottom - pad)
+        const side = connected || originEdge ? anchorEdge : ""
+        x = side === "left" ? left : side === "right" ? right : Math.round((left + right) / 2)
+        y = side === "top" ? top : side === "bottom" ? bottom : Math.round((top + bottom) / 2)
     }
 
-    function openPicker(screenName) {
+    function openPicker(screenName, edge) {
+        originEdge = String(edge ?? "").split("-")[0]
         const scrs = Qt.application.screens
         let idx = screenName ? scrs.findIndex(s => s.name === screenName) : -1
         if (idx < 0) idx = 0
@@ -131,13 +124,23 @@ Window {
         if (!chosen || !chosen.path) return
         const tr = Model.pickTransition(activeProfile)
         const dur = activeProfile.duration ?? 800
-        if (targetScreen === "all" || Qt.application.screens.length <= 1) {
-            Shell.wallpapers.applyToScreens(lib, chosen.path, [], dur, tr)
-        } else {
-            const idx = Shell.wallpapers.screens.findIndex((s, i) => (s.name || ("display-" + i)) === targetScreen)
-            Shell.wallpapers.applyToScreens(lib, chosen.path, idx >= 0 ? [idx] : [0], dur, tr)
-        }
+        const target = targetScreen
         closePicker()
+        // Give the picker a frame to disappear before YASB captures the desktop.
+        pendingSelection.request = { target: target, path: chosen.path, duration: dur, transition: tr }
+        pendingSelection.restart()
+    }
+
+    Timer {
+        id: pendingSelection
+        property var request
+        interval: 50
+        onTriggered: {
+            const r = request
+            const idx = Shell.wallpapers.screens.findIndex((s, i) => (s.name || ("display-" + i)) === r.target)
+            if (r.target !== "all" && idx < 0) return
+            Shell.wallpapers.applyToScreens(lib, r.path, r.target === "all" ? [] : [idx], r.duration, r.transition)
+        }
     }
 
     function moveSelection(delta) {

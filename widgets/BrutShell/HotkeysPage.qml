@@ -7,7 +7,7 @@ import "../BrutSkin"
 import "Model.js" as Model
 
 // Dedicated Global Hotkeys settings page (separated from Hotzones).
-// Registers global Win32 shortcuts via YASB's native WidgetHotkeys engine (BrutHotkeys widget).
+// Shell sends the applied shortcuts to hotkey_daemon.ps1.
 Column {
     id: page
 
@@ -15,6 +15,24 @@ Column {
     required property Look kit
 
     property string recordingAction: ""
+    property bool includeWin: false
+    onRecordingActionChanged: includeWin = false
+
+    // Windows can consume Win combinations before the Qt window sees them.
+    // Latch the modifier locally so only the other keys have to reach Qt.
+    component WinModifier: Raised {
+        look: page.kit
+        label: page.includeWin ? "✓ Win" : "+ Win"
+        height: 30; width: 76
+        fill: page.includeWin ? page.kit.green : page.kit.paper
+        Accessible.name: "Include Windows key in the next shortcut"
+        ToolTip.visible: hovered
+        ToolTip.text: "Select Win, then press the remaining keys without holding the Windows key."
+        onClicked: {
+            page.includeWin = !page.includeWin
+            keyCatcher.forceActiveFocus()
+        }
+    }
     readonly property var hkConfig: Model.hotkeySettings(win.draft)
     readonly property int builtinActiveCount: Model.hotkeyActions.filter(a => hkConfig.items[a.id]?.enabled && hkConfig.items[a.id]?.keys).length
     readonly property int customActiveCount: hkConfig.custom.filter(c => c.enabled && c.keys && c.command.trim() !== "").length
@@ -37,7 +55,7 @@ Column {
 
     function commitRecordedCombo(target, combo) {
         const clean = String(combo ?? "").trim()
-        if (!target || !clean) return
+        if (!target || !Model.normalizeHotkey(clean)) return
         if (target.startsWith("custom:")) {
             const cid = target.slice("custom:".length)
             setCustomProp(cid, "keys", clean, true)
@@ -211,11 +229,11 @@ Column {
         if (event.modifiers & Qt.ControlModifier) parts.push("Ctrl")
         if (event.modifiers & Qt.AltModifier) parts.push("Alt")
         if (event.modifiers & Qt.ShiftModifier) parts.push("Shift")
-        if (event.modifiers & Qt.MetaModifier) parts.push("Win")
+        if (includeWin || (event.modifiers & Qt.MetaModifier)) parts.unshift("Win")
         let keyName = ""
         if (key >= Qt.Key_A && key <= Qt.Key_Z) keyName = String.fromCharCode(65 + (key - Qt.Key_A))
         else if (key >= Qt.Key_0 && key <= Qt.Key_9) keyName = String(key - Qt.Key_0)
-        else if (key >= Qt.Key_F1 && key <= Qt.Key_F12) keyName = "F" + (key - Qt.Key_F1 + 1)
+        else if (key >= Qt.Key_F1 && key <= Qt.Key_F24) keyName = "F" + (key - Qt.Key_F1 + 1)
         else if (key === Qt.Key_Space) keyName = "Space"
         else if (key === Qt.Key_Tab) keyName = "Tab"
         else if (key === Qt.Key_Return || key === Qt.Key_Enter) keyName = "Enter"
@@ -225,6 +243,13 @@ Column {
         else if (key === Qt.Key_Down) keyName = "Down"
         else if (key === Qt.Key_Left) keyName = "Left"
         else if (key === Qt.Key_Right) keyName = "Right"
+        else if (key === Qt.Key_Backslash) keyName = "\\"
+        else if (key === Qt.Key_Plus) keyName = "Plus"
+        else if (key === Qt.Key_Home) keyName = "Home"
+        else if (key === Qt.Key_End) keyName = "End"
+        else if (key === Qt.Key_Insert) keyName = "Insert"
+        else if (key === Qt.Key_PageUp) keyName = "PageUp"
+        else if (key === Qt.Key_PageDown) keyName = "PageDown"
         else if (event.text && /^[!@#$%^&*()_+\-=\[\]{};':",.<>/?\\|`~]$/.test(event.text)) keyName = event.text
         if (!keyName) return ""
         parts.push(keyName)
@@ -236,7 +261,7 @@ Column {
         id: keyCatcher
         focus: page.recordingAction !== ""
         Keys.onShortcutOverride: event => {
-            if (page.recordingAction !== "") event.accept()
+            if (page.recordingAction !== "") event.accepted = true
         }
         Keys.onPressed: event => {
             if (!page.recordingAction) return
@@ -246,44 +271,10 @@ Column {
                 return
             }
             const combo = page.formatKeyEvent(event)
-            if (combo) {
+            if (Model.normalizeHotkey(combo)) {
                 page.commitRecordedCombo(page.recordingAction, combo)
                 page.recordingAction = ""
             }
-        }
-    }
-
-    // Native Qt Shortcut catchers for OS-reserved combinations (Windows intercepts Alt+Space before Keys.onPressed)
-    Shortcut {
-        sequences: ["Alt+Space"]
-        enabled: page.recordingAction !== ""
-        onActivated: {
-            page.commitRecordedCombo(page.recordingAction, "Alt+Space")
-            page.recordingAction = ""
-        }
-    }
-    Shortcut {
-        sequences: ["Ctrl+Space"]
-        enabled: page.recordingAction !== ""
-        onActivated: {
-            page.commitRecordedCombo(page.recordingAction, "Ctrl+Space")
-            page.recordingAction = ""
-        }
-    }
-    Shortcut {
-        sequences: ["Alt+Shift+Space"]
-        enabled: page.recordingAction !== ""
-        onActivated: {
-            page.commitRecordedCombo(page.recordingAction, "Alt+Shift+Space")
-            page.recordingAction = ""
-        }
-    }
-    Shortcut {
-        sequences: ["Ctrl+Alt+Space"]
-        enabled: page.recordingAction !== ""
-        onActivated: {
-            page.commitRecordedCombo(page.recordingAction, "Ctrl+Alt+Space")
-            page.recordingAction = ""
         }
     }
 
@@ -390,7 +381,7 @@ Column {
     // ==================== 2. ACTION SHORTCUTS LIST ====================
     CardBox {
         heading: "Shell Shortcuts"
-        subtitle: "Click any shortcut slot directly to record a new key combination (e.g. Alt+Shift+X for Clipboard+ or Alt+Shift+D for Dashboard). Press Esc to cancel."
+        subtitle: "Click a shortcut to record it. For Win shortcuts, select + Win and press the remaining keys. Esc cancels."
 
         Repeater {
             model: Model.hotkeyActions
@@ -525,7 +516,7 @@ Column {
                                 Text {
                                     visible: hkRow.recording || hkRow.keyParts.length === 0
                                     anchors.centerIn: parent
-                                    text: hkRow.recording ? "● Press keys… (Esc)" : "Click to set shortcut"
+                                    text: hkRow.recording ? (page.includeWin ? "Win + press keys…" : "● Press keys… (Esc)") : "Click to set shortcut"
                                     font.family: "Segoe UI"
                                     font.pixelSize: 11
                                     font.weight: hkRow.recording ? Font.Black : Font.DemiBold
@@ -585,14 +576,9 @@ Column {
                     Row {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 6
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "Quick:"
-                            font: page.kit.smallFont
-                            color: page.kit.onFill
-                        }
+                        WinModifier { objectName: "hk-add-win-" + hkRow.modelData.id }
                         Repeater {
-                            model: ["Alt+Space", "Ctrl+Space", "Alt+Shift+Space", "Win+Space"]
+                            model: ["Alt+Space", "Win+Space"]
                             delegate: Raised {
                                 required property string modelData
                                 objectName: "hk-quick-" + hkRow.modelData.id + "-" + modelData.toLowerCase().replace(/\+/g, "-")
@@ -782,7 +768,7 @@ Column {
                                     Text {
                                         visible: cRow.recording || cRow.keyParts.length === 0
                                         anchors.centerIn: parent
-                                        text: cRow.recording ? "● Press keys… (Esc)" : "Click to set shortcut"
+                                        text: cRow.recording ? (page.includeWin ? "Win + press keys…" : "● Press keys… (Esc)") : "Click to set shortcut"
                                         font.family: "Segoe UI"; font.pixelSize: 11
                                         font.weight: cRow.recording ? Font.Black : Font.DemiBold
                                         color: cRow.recording ? page.kit.onFill : page.kit.secondary
@@ -830,7 +816,8 @@ Column {
                     Row {
                         visible: cRow.recording
                         width: parent.width; spacing: 6
-                        Text { anchors.verticalCenter: parent.verticalCenter; text: "Manual combo:"; font: page.kit.smallFont; color: page.kit.onFill }
+                        WinModifier { objectName: "hk-custom-win-" + cRow.index }
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: "Or type"; font: page.kit.smallFont; color: page.kit.onFill }
                         BrutField {
                             id: customManualCombo
                             look: page.kit; width: 170; height: 28
@@ -933,7 +920,7 @@ Column {
                 id: blockCustomInput
                 objectName: "hk-block-custom-input"
                 look: page.kit
-                width: parent.width - 260; height: 34
+                width: parent.width - (page.recordingAction === "block:new" ? 344 : 260); height: 34
                 placeholderText: "Block another keybind (e.g. Win+F, Win+H, Ctrl+Esc)…"
                 onAccepted: {
                     if (Model.normalizeHotkey(text)) {
@@ -942,6 +929,7 @@ Column {
                     }
                 }
             }
+            WinModifier { visible: page.recordingAction === "block:new"; objectName: "hk-block-win" }
             Raised {
                 objectName: "hk-block-record"
                 look: page.kit; width: 120; height: 34

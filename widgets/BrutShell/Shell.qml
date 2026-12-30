@@ -476,13 +476,18 @@ QtObject {
     readonly property string suppressScript: decodeURIComponent(Qt.resolvedUrl("native_suppress.ps1").toString().replace("file:///", ""))
     readonly property bool wantHideWindowsOsd: !!(liveOsd.enabled && liveOsd.hideWindowsOsd)
     readonly property bool wantHideWindowsToasts: !!(liveNotifications.enabled && liveNotifications.hideWindowsToasts)
-    readonly property string suppressSig: (wantHideWindowsOsd ? "1" : "0") + "|" + (wantHideWindowsToasts ? "1" : "0")
+    readonly property bool routeVolumeKeys: wantHideWindowsOsd && !!osdOverlay?.armed && !!osdOverlay?.audio?.available
+    readonly property string suppressSig: [wantHideWindowsOsd, wantHideWindowsToasts, routeVolumeKeys].join("|")
     property string _activeSuppressSig: ""
 
     readonly property Process nativeSuppressor: Process {
         id: nativeSuppressor
         format: "lines"
         timeout: 0
+        onReceived: line => {
+            if (!shell.shuttingDown && shell.routeVolumeKeys)
+                shell.osdOverlay.handleVolumeKey(String(line).trim())
+        }
     }
     readonly property Timer suppressRestartTimer: Timer {
         id: suppressRestartTimer
@@ -509,6 +514,7 @@ QtObject {
             "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", suppressScript,
             "-HideOsd", wantHideWindowsOsd ? "1" : "0",
+            "-VolumeKeys", routeVolumeKeys ? "1" : "0",
             "-HideToasts", wantHideWindowsToasts ? "1" : "0"
         ]
         if (typeof nativeSuppressor.run === "function") nativeSuppressor.run()
@@ -793,7 +799,8 @@ QtObject {
         }
         if (!dashboardDrawer) return
         const targetScreen = display ?? Qt.application.screens[0]
-        if (pinned && dashboardDrawer.visible && dashboardDrawer.pinned) {
+        if (pinned && dashboardDrawer.visible && dashboardDrawer.pinned
+                && dashboardDrawer.display === targetScreen && dashboardDrawer.edge === edge) {
             dashboardDrawer.closeDashboard()
             return
         }
@@ -810,7 +817,7 @@ QtObject {
             return
         }
         if (kind === "wallpapers") {
-            openWallpaperPicker(display?.name ?? "")
+            openWallpaperPicker(display?.name ?? "", edge)
             return
         }
         if (kind === "clipboardPlus") {
@@ -826,7 +833,8 @@ QtObject {
         }
         if (!quickDrawer) return
         const targetScreen = display ?? Qt.application.screens[0]
-        if (pinned && quickDrawer.visible && quickDrawer.kind === kind && quickDrawer.pinned) {
+        if (pinned && quickDrawer.visible && quickDrawer.kind === kind && quickDrawer.pinned
+                && quickDrawer.display === targetScreen && quickDrawer.edge === edge) {
             quickDrawer.closeDrawer()
             return
         }
@@ -839,7 +847,7 @@ QtObject {
         openQuickOverlay(kind, display, kind === "dashboard" ? "top" : "right", "center", true)
     }
 
-    function openWallpaperPicker(screenName) {
+    function openWallpaperPicker(screenName, edge) {
         const themeObj = activeTheme
         if (!themeObj) return
         if (!wallpaperPicker) {
@@ -848,11 +856,11 @@ QtObject {
             wallpaperPicker = comp.createObject(null, { theme: themeObj })
         }
         if (!wallpaperPicker) return
-        if (wallpaperPicker.visible) {
+        if (wallpaperPicker.visible && wallpaperPicker.display?.name === screenName && wallpaperPicker.originEdge === (edge ?? "")) {
             wallpaperPicker.closePicker()
             return
         }
-        wallpaperPicker.openPicker(screenName || Qt.application.screens[0]?.name || "")
+        wallpaperPicker.openPicker(screenName || Qt.application.screens[0]?.name || "", edge)
     }
 
     function openLauncher(screenName) {
@@ -905,7 +913,13 @@ QtObject {
         if (editor && typeof pageIndex === "number") editor.page = pageIndex
     }
 
-    readonly property Process customCmdRunner: Process {}
+    readonly property Process customCmdRunner: Process {
+        timeout: 10000
+        onFinished: code => {
+            if (code !== 0 && !shell.shuttingDown)
+                shell.showToast("Shortcuts", "Could not open app", "Check the app name or path in Hotkeys.", "warning")
+        }
+    }
 
     function runCustomCommand(rawCmd) {
         const cmd = String(rawCmd ?? "").trim()
@@ -914,10 +928,13 @@ QtObject {
             Qt.openUrlExternally(cmd)
             return
         }
-        if (customCmdRunner.running) customCmdRunner.stop()
-        customCmdRunner.command = ["cmd.exe", "/d", "/c", "start \"\" " + cmd]
-        if (typeof customCmdRunner.run === "function") customCmdRunner.run()
-        else if (typeof customCmdRunner.start === "function") customCmdRunner.start()
+        if (customCmdRunner.running) return
+        // Pass a single argument through QProcess. cmd.exe interprets escaped
+        // empty quotes as a literal backslash when used with start.
+        customCmdRunner.command = ["powershell.exe", "-NoProfile", "-NonInteractive",
+            "-ExecutionPolicy", "Bypass", "-File", configDir + "/widgets/BrutShell/launch.ps1",
+            "-CommandText", encodeURIComponent(cmd)]
+        customCmdRunner.run()
     }
 
     function openConfigFolder() {
@@ -925,17 +942,42 @@ QtObject {
         Qt.openUrlExternally("file:///" + configDir.replace(/\\/g, "/"))
     }
 
+    readonly property Component screenshotCheck: Component {
+        Process {
+            format: "json"
+            timeout: 7000
+            property bool reported: false
+            function report(result) {
+                if (reported) return
+                reported = true
+                if (!shell.shuttingDown) shell.screenshotResult(result)
+                destroy()
+            }
+            onFinished: report(data)
+            onFailed: report(null)
+        }
+    }
+
+    function screenshotResult(result) {
+        const stack = ensureToastStack()
+        if (!stack) return
+        if (result?.name && result.url)
+            stack.pushToast("Yasbrutalist", "Bar screenshot saved", result.name, "normal", "\ue722", 0, true, result.url)
+        else
+            showToast("Yasbrutalist", "Couldn’t confirm screenshot", "Check Pictures\\YASB_Screenshots.", "warning", "\ue722", true)
+    }
+
     function triggerBarMenuAction(actionId, barObj) {
         const sn = barObj?.screenName ?? Qt.application.screens[0]?.name ?? ""
         const display = Qt.application.screens.find(s => s.name === sn) ?? Qt.application.screens[0]
         switch (actionId) {
         case "launcher": openLauncher(sn); break
-        case "dashboard": toggleQuickOverlay("dashboard", sn); break
+        case "dashboard": openDashboard(display, barObj?.edge, "center", true); break
         case "controlCenter":
             if (barObj) controlCenter(barObj, barObj)
             else toggleQuickOverlay("controlCenter", sn)
             break
-        case "wallpapers": openWallpaperPicker(sn); break
+        case "wallpapers": openWallpaperPicker(sn, barObj?.edge); break
         case "nextWallpaper": wallpapers.nextAny(); break
         case "clipboardPlus": openClipboardPlus(sn); break
         case "notes":
@@ -943,7 +985,7 @@ QtObject {
         case "volume":
         case "brightness":
         case "volumeBrightness":
-            toggleQuickOverlay(actionId, sn)
+            openQuickOverlay(actionId, display, barObj?.edge, "center", true)
             break
         case "addDesktopWidget":
             editWidget(-1, display)
@@ -955,7 +997,15 @@ QtObject {
             if (barObj?.context) barObj.context.autoHide = !barObj.context.autoHide
             break
         case "takeScreenshot":
-            if (barObj?.context) barObj.context.screenshot()
+            if (barObj?.context) {
+                const check = screenshotCheck.createObject(shell, {
+                    command: ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                        "-File", shell.configDir + "/widgets/BrutShell/check_screenshot.ps1",
+                        "-Bar", barObj.name, "-Since", String(Date.now())]
+                })
+                barObj.context.screenshot()
+                check.run()
+            }
             break
         case "taskManager":
             runCustomCommand("taskmgr")
@@ -1001,7 +1051,10 @@ QtObject {
         case "dashboard": toggleQuickOverlay("dashboard", screenName); break
         case "wallpapers": openWallpaperPicker(screenName); break
         case "clipboardPlus": openClipboardPlus(screenName); break
-        case "nextWallpaper": wallpapers.nextAny(); break
+        case "nextWallpaper":
+            if (wallpaperPicker?.visible) wallpaperPicker.closePicker()
+            wallpapers.nextFromShortcut(screenName)
+            break
         case "volume":
         case "brightness":
         case "volumeBrightness":

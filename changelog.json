@@ -8,6 +8,20 @@
       "title": "Custom Shortcuts, Windows Keybind Blocker, Weather Desktop Looks, Instant OSD Audio & Auto-Hide Taskbar Fix",
       "highlights": [
         {
+          "category": "Bar and desktop fixes",
+          "items": [
+            "Next wallpaper now follows the hotkey display and waits for the shortcut to settle.",
+            "Added a Win modifier button to shortcut recording and fixed launching apps such as wt.exe.",
+            "Dashboard, Notes, Tasks and Walls follow the originating bar edge.",
+            "Restored hourly weather charts for native YASB forecast lists.",
+            "Separated update checks from installation with a review step and channel-specific results.",
+            "Kept popup colors available during Qt shutdown and fixed a weather layout warning.",
+            "Added a screenshot confirmation with an Open button and separated vertical network directions from their rates.",
+            "Wait for each wallpaper change to finish before advancing to another monitor.",
+            "Route volume keys through YASB when Hide original Windows OSD is enabled."
+          ]
+        },
+        {
           "category": "Hotkeys, Shortcuts & Button Alignment",
           "items": [
             "Restored Take Screenshot under This bar in the right-click menu. It captures only the selected bar.",

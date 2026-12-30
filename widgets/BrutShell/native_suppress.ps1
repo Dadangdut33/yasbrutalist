@@ -1,5 +1,6 @@
 param(
     [int]$HideOsd = 0,
+    [int]$VolumeKeys = 0,
     [int]$HideToasts = 0
 )
 
@@ -14,6 +15,12 @@ using System.Runtime.InteropServices;
 using System.Text;
 
 public static class YbNativeSuppress {
+    [DllImport("user32.dll")]
+    private static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnregisterHotKey(IntPtr hwnd, int id);
+
     public delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
     public delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);
 
@@ -164,7 +171,7 @@ public static class YbNativeSuppress {
         _cloaked.Clear();
     }
 
-    public static void Run(bool hideOsd, bool hideToasts) {
+    public static void Run(bool hideOsd, bool hideToasts, int volumeOwner) {
         _hideOsd = hideOsd;
         _hideToasts = hideToasts;
         if (!_hideOsd && !_hideToasts) return;
@@ -178,12 +185,33 @@ public static class YbNativeSuppress {
         // EVENT_OBJECT_SHOW (0x8002), EVENT_OBJECT_LOCATIONCHANGE (0x800B)
         IntPtr hShow = SetWinEventHook(0x8002, 0x8002, IntPtr.Zero, cb, 0, 0, 0x0000);
         IntPtr hLoc = SetWinEventHook(0x800B, 0x800B, IntPtr.Zero, cb, 0, 0, 0x0000);
-        Console.WriteLine("{\"ready\":true}");
-        Console.Out.Flush();
+        // Route unmodified hardware volume keys directly to Yasb.AudioOutput.
+        // Do not claim a key already owned by another app. Keep the flyout
+        // watcher for that case and for devices which bypass WM_HOTKEY.
+        var registered = new List<int>();
+        Process owner = null;
         try {
+            if (_hideOsd && volumeOwner > 0) {
+                owner = Process.GetProcessById(volumeOwner);
+                owner.Exited += (s, e) => Environment.Exit(0);
+                owner.EnableRaisingEvents = true;
+                for (int key = 0xAD; key <= 0xAF; ++key) {
+                    if (RegisterHotKey(IntPtr.Zero, key, 0, (uint)key)) registered.Add(key);
+                }
+            }
+            Console.WriteLine("{\"ready\":true,\"volumeKeys\":" + registered.Count + "}");
+            Console.Out.Flush();
             MSG msg;
-            while (GetMessage(out msg, IntPtr.Zero, 0, 0) > 0) {}
+            while (GetMessage(out msg, IntPtr.Zero, 0, 0) > 0) {
+                if (msg.message != 0x0312) continue;
+                int key = (int)msg.wParam;
+                if (!registered.Contains(key)) continue;
+                Console.WriteLine(key == 0xAD ? "mute" : key == 0xAE ? "down" : "up");
+                Console.Out.Flush();
+            }
         } finally {
+            foreach (var key in registered) UnregisterHotKey(IntPtr.Zero, key);
+            if (owner != null) owner.Dispose();
             if (hShow != IntPtr.Zero) UnhookWinEvent(hShow);
             if (hLoc != IntPtr.Zero) UnhookWinEvent(hLoc);
             RestoreAll();
@@ -193,4 +221,8 @@ public static class YbNativeSuppress {
 }
 "@
 
-[YbNativeSuppress]::Run($HideOsd -ne 0, $HideToasts -ne 0)
+$ownerId = 0
+if ($VolumeKeys) {
+    $ownerId = (Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId
+}
+[YbNativeSuppress]::Run($HideOsd -ne 0, $HideToasts -ne 0, [int]$ownerId)

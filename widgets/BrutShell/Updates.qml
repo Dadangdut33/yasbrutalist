@@ -5,20 +5,15 @@ import Yasb
 import "../BrutKit"
 import "Release.js" as Release
 
-// Separated neo-brutalist cards for install provenance & version info,
-// one-click in-app updater with rollback, CLI commands, and manual ZIP update.
 Column {
     id: updates
+    objectName: "updates-page"
+    required property var settingsWindow
     required property Look look
-    readonly property string version: {
+    property string version: {
         try {
             return JSON.parse(FileStore.read(Qt.resolvedUrl("../../manifest.json"))).shellVersion ?? "unknown"
         } catch (_) { return "unknown" }
-    }
-    readonly property int pkgVersion: {
-        try {
-            return JSON.parse(FileStore.read(Qt.resolvedUrl("../../manifest.json"))).version ?? 1
-        } catch (_) { return 1 }
     }
     readonly property string repo: "Dadangdut33/yasbrutalist"
     readonly property string scriptPath: decodeURIComponent(Qt.resolvedUrl("updater.ps1").toString().replace("file:///", ""))
@@ -27,14 +22,62 @@ Column {
     property string installSource: "Local / Manual"
     property string installDir: ""
     property string installedAt: ""
-    property int backupCount: 0
     property string latestBackup: ""
-    property string checkStatus: "Check GitHub for stable releases or latest main commits."
-    property string updateStatus: ""
-    property bool updateReadyReload: false
-    property string copiedId: ""
-    property bool busy: inspector.running || checker.running || worker.running
+    property string revision: ""
+    property string installedCommit: ""
+    property string message: ""
+    property bool failed: false
+    property bool needsReload: false
+    property string operation: ""
+    readonly property bool development: channel === "main"
+    readonly property bool busy: inspector.running || checker.running || worker.running
+    readonly property string build: development ? revision.slice(0, 7) : revision
+    readonly property bool checkout: /checkout/i.test(installSource)
+    readonly property bool canInstall: revision !== "" && !needsReload && (development
+        ? installedCommit !== revision : Release.compare(revision, version) > 0)
     spacing: 16
+
+    function selectChannel(value) {
+        if (channel === value || busy || needsReload) return
+        channel = value
+        revision = ""
+        message = ""
+        failed = false
+    }
+
+    function checked(result) {
+        revision = result?.ok ? result.revision ?? "" : ""
+        failed = !revision
+        if (failed) message = result?.error || "Could not check GitHub. Please try again."
+        else if (development) message = canInstall
+            ? "Build " + build + " is available from the default branch. It may contain unfinished changes."
+            : "You already have development build " + build + "."
+        else {
+            const diff = Release.compare(revision, version)
+            if (diff === null) {
+                failed = true
+                message = "Could not compare " + revision + " with v" + version + ". See release notes."
+            } else if (diff > 0) message = "Stable release " + build + " is available."
+            else message = diff === 0 ? "You have the latest stable version." : "Your version is newer than the stable release."
+        }
+    }
+
+    function requestInstall() {
+        if (!canInstall || busy) return
+        const label = "Install " + build
+        settingsWindow.askConfirm(label + "?", "Download the " + (development ? "development build" : "stable release")
+            + " from GitHub and replace changed shell files in " + (installDir || "your YASB folder")
+            + "? Replaced files will be backed up. Your config.yaml stays intact. You choose when to reload YASB.",
+            label, () => runWorker("update", ["-Channel", channel, "-Repo", repo, "-Revision", revision]))
+    }
+
+    function runWorker(action, args) {
+        operation = action
+        failed = false
+        message = action === "update" ? "Downloading and installing " + build + "…"
+            : action === "rollback" ? "Restoring shell files…" : "Reloading YASB…"
+        runScript(worker, ["-Action", action].concat(args))
+    }
 
     function runScript(proc, args) {
         if (proc.running) return
@@ -46,100 +89,51 @@ Column {
         else if (typeof proc.start === "function") proc.start()
     }
 
-    function inspectInstall() {
-        runScript(inspector, ["-Action", "inspect"])
-    }
-
-    function check() {
-        checkStatus = "Checking GitHub releases and branch status…"
-        runScript(checker, ["-Action", "check", "-Repo", repo])
-    }
-
-    function installUpdate() {
-        updateStatus = "Downloading and applying update from " + (channel === "main" ? "main branch" : "latest release") + "…"
-        updateReadyReload = false
-        runScript(worker, ["-Action", "update", "-Channel", channel, "-Repo", repo])
-    }
-
-    function rollbackLatest() {
-        updateStatus = "Restoring latest backup…"
-        runScript(worker, ["-Action", "rollback"])
-    }
-
-    function reloadYasb() {
-        updateStatus = "Reloading YASB…"
-        runScript(worker, ["-Action", "reload"])
-    }
-
-    function copyCommand(id, text) {
-        clipProxy.text = text
-        clipProxy.selectAll()
-        clipProxy.copy()
-        copiedId = id
-        copyReset.restart()
-    }
-
-    Component.onCompleted: inspectInstall()
+    Component.onCompleted: runScript(inspector, ["-Action", "inspect"])
 
     Process {
         id: inspector
         format: "json"
-        timeout: 8000
+        timeout: 10000
         onFinished: {
-            if (data && data.ok) {
-                updates.installSource = data.source || "Local / Manual"
-                updates.installDir = data.installDir || ""
-                updates.installedAt = data.installedAt || ""
-                updates.backupCount = data.backupCount ?? 0
-                updates.latestBackup = data.latestBackup || ""
-            }
+            if (!data?.ok) return
+            updates.version = data.shellVersion || updates.version
+            updates.installSource = data.source || "Manual install"
+            updates.installDir = data.installDir || ""
+            updates.installedAt = data.installedAt || ""
+            updates.latestBackup = data.latestBackup || ""
+            updates.installedCommit = data.commit || ""
+            if (data.channel === "main" && !updates.needsReload) updates.channel = "main"
         }
     }
 
     Process {
         id: checker
         format: "json"
-        timeout: 15000
-        onFinished: {
-            if (!data || !data.ok) {
-                updates.checkStatus = data?.error || "Could not check GitHub right now."
-                return
-            }
-            if (data.hasRelease && data.latestRelease) {
-                const cmp = Release.compare(data.latestRelease, updates.version)
-                if (cmp !== null && cmp > 0)
-                    updates.checkStatus = "Update available: " + data.latestRelease + " (installed v" + updates.version + ")"
-                else
-                    updates.checkStatus = "Up to date with latest release " + data.latestRelease + "."
-            } else {
-                updates.checkStatus = data.message || "Checked GitHub."
-            }
-        }
-        onFailed: updates.checkStatus = "Could not reach GitHub. Check your internet connection."
+        timeout: 20000
+        onFinished: updates.checked(data)
+        onFailed: updates.checked(null)
     }
 
     Process {
         id: worker
         format: "json"
-        timeout: 45000
+        timeout: 90000
         onFinished: {
-            if (!data || !data.ok) {
-                updates.updateStatus = data?.error || "Operation did not complete."
-                return
-            }
-            updates.updateStatus = data.message || "Done."
-            if ((data.updatedFiles ?? 0) > 0 || (data.restoredFiles ?? 0) > 0) {
-                updates.updateReadyReload = true
-                updates.inspectInstall()
+            updates.failed = !data?.ok
+            updates.message = data?.message || data?.error || "The operation did not finish. Please try again."
+            if (updates.failed) return
+            updates.revision = ""
+            if (updates.operation !== "reload") {
+                updates.needsReload = (data.updatedFiles ?? data.restoredFiles ?? 0) > 0
+                updates.runScript(inspector, ["-Action", "inspect"])
             }
         }
         onFailed: err => {
-            updates.updateStatus = "Updater failed: " + (err || "unknown error")
+            updates.failed = true
+            updates.message = err || "The updater stopped. Check your connection and try again."
         }
     }
-
-    TextEdit { id: clipProxy; visible: false }
-    Timer { id: copyReset; interval: 1800; onTriggered: updates.copiedId = "" }
 
     component InfoCard: Item {
         id: cardBox
@@ -181,199 +175,147 @@ Column {
         }
     }
 
-    component CmdRow: Column {
-        id: row
-        required property string cmdId
-        required property string caption
-        required property string command
-        width: parent.width; spacing: 6
-
-        Text { text: row.caption; font: updates.look.strongFont; color: updates.look.text }
-        Item {
-            width: parent.width
-            height: Math.max(36, cmdField.implicitHeight + 16)
-            Rectangle {
-                width: parent.width - 82; height: parent.height; radius: 8
-                color: updates.look.inset; border.width: 2; border.color: updates.look.ink
-                TextEdit {
-                    id: cmdField
-                    x: 10; y: 8; width: parent.width - 20
-                    readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap
-                    font.family: "Cascadia Mono"; font.pixelSize: 12; color: updates.look.text
-                    text: row.command
-                }
-            }
-            Raised {
-                objectName: "updates-copy-" + row.cmdId
-                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                width: 74; height: 32; look: updates.look
-                label: updates.copiedId === row.cmdId ? "Copied" : "Copy"
-                fill: updates.copiedId === row.cmdId ? updates.look.green : updates.look.face
-                onClicked: updates.copyCommand(row.cmdId, row.command)
-            }
-        }
+    component Detail: Text {
+        width: parent.width
+        wrapMode: Text.Wrap
+        textFormat: Text.PlainText
+        font: updates.look.strongFont
+        color: updates.look.secondary
     }
 
-    // Card 1: Installed Version & Provenance Checker
-    InfoCard {
-        objectName: "updates-card-version"
-        heading: "Installed version & source"
-        badge: "v" + updates.version + "  (pkg " + updates.pkgVersion + ")"
-        badgeFill: updates.look.yellow
-
-        Flow {
-            width: parent.width; spacing: 8
-            Tag { objectName: "updates-source-tag"; look: updates.look; fill: updates.look.sky; label: "Installed from: " + updates.installSource }
-            Tag { look: updates.look; fill: updates.look.face; label: "Backups: " + updates.backupCount }
-            Tag { visible: updates.installedAt !== ""; look: updates.look; fill: updates.look.face; label: "Synced: " + updates.installedAt }
-        }
-
-        Text {
-            visible: updates.installDir !== ""
-            width: parent.width; elide: Text.ElideMiddle
-            text: "Install directory: " + updates.installDir
-            font: updates.look.smallFont; color: updates.look.secondary
-        }
-
-        Text {
-            width: parent.width; wrapMode: Text.WordWrap
-            text: updates.checkStatus
-            font: updates.look.strongFont; color: updates.look.text
-        }
-
-        Flow {
-            width: parent.width; spacing: 10
-            Raised {
-                objectName: "updates-check-btn"
-                label: checker.running ? "Checking…" : "Check for updates"
-                look: updates.look; fill: look.green
-                enabled: !updates.busy
-                onClicked: updates.check()
-            }
-            Raised {
-                objectName: "updates-changelog-btn"
-                label: "Welcome & Changelog"
-                look: updates.look; fill: look.accent
-                onClicked: Shell.openOnboarding(1)
-            }
-            Raised {
-                label: "Open GitHub releases"
-                look: updates.look
-                onClicked: Qt.openUrlExternally("https://github.com/" + updates.repo + "/releases")
-            }
-        }
-    }
-
-    // Card 2: In-App Updater & Backup Rollback
     InfoCard {
         objectName: "updates-card-inapp"
-        heading: "In-app updater"
-        badge: updates.channel === "main" ? "Main branch" : "Stable release"
-        badgeFill: updates.look.green
+        heading: "Shell updates"
+        badge: "Installed  v" + updates.version
+        badgeFill: updates.look.sky
 
-        Text {
-            width: parent.width; wrapMode: Text.WordWrap
-            text: "Download and sync updated shell files directly inside Yasbrutalist. Replaced files are backed up automatically and your config.yaml stays intact."
-            font: updates.look.smallFont; color: updates.look.secondary
+        Detail {
+            text: "Choose which builds to check on GitHub. Checking leaves your files unchanged."
         }
-
         Row {
-            spacing: 8
+            spacing: 10
             Repeater {
-                model: [{ id: "release", label: "Stable release" }, { id: "main", label: "Development (main)" }]
+                model: [{ id: "release", label: "Stable releases" }, { id: "main", label: "Development" }]
                 delegate: Raised {
                     required property var modelData
+                    readonly property bool selected: updates.channel === modelData.id
                     objectName: "updates-channel-" + modelData.id
-                    look: updates.look; height: 30
-                    label: modelData.label
-                    fill: updates.channel === modelData.id ? updates.look.yellow : updates.look.paper
-                    onClicked: updates.channel = modelData.id
+                    look: updates.look; height: 34; width: 168
+                    label: (selected ? "✓  " : "") + modelData.label
+                    fill: selected ? updates.look.yellow : updates.look.paper
+                    enabled: !updates.busy && !updates.needsReload
+                    onClicked: updates.selectChannel(modelData.id)
                 }
             }
         }
-
+        Detail {
+            text: updates.development
+                ? "The latest commit on the default branch. Choose this to try changes before release."
+                : "Published versions only. Recommended for everyday use."
+        }
+        Rectangle {
+            visible: updates.message !== ""
+            width: parent.width
+            height: resultText.implicitHeight + 24
+            color: updates.failed ? updates.look.coral : updates.look.inset
+            border.width: 2; border.color: updates.look.ink; radius: 8
+            Detail {
+                id: resultText
+                x: 12; y: 12; width: parent.width - 24
+                text: updates.message
+                color: updates.failed ? updates.look.onFill : updates.look.text
+            }
+        }
         Flow {
-            width: parent.width; spacing: 10
+            width: parent.width; spacing: 12
             Raised {
                 objectName: "updates-install-btn"
-                look: updates.look; height: 34
-                label: worker.running ? "Updating…" : "Install update now"
+                visible: updates.canInstall
+                look: updates.look; height: 36
+                label: "Install " + updates.build + "…"
                 fill: updates.look.green
                 enabled: !updates.busy
-                onClicked: updates.installUpdate()
+                onClicked: updates.requestInstall()
+            }
+            Raised {
+                objectName: "updates-check-btn"
+                visible: !updates.needsReload
+                label: checker.running ? "Checking GitHub…" : updates.revision ? "Check again"
+                    : updates.development ? "Check development build" : "Check stable releases"
+                look: updates.look; height: 36
+                fill: updates.canInstall ? updates.look.paper : updates.look.green
+                enabled: !updates.busy
+                onClicked: {
+                    updates.message = ""
+                    updates.revision = ""
+                    updates.runScript(checker, ["-Action", "check", "-Channel", updates.channel, "-Repo", updates.repo])
+                }
             }
             Raised {
                 objectName: "updates-reload-btn"
-                visible: updates.updateReadyReload
-                look: updates.look; height: 34
-                label: "Reload YASB"
-                fill: updates.look.yellow
-                enabled: !updates.busy
-                onClicked: updates.reloadYasb()
+                visible: updates.needsReload
+                enabled: !updates.busy && !updates.settingsWindow.hasChanges
+                look: updates.look; height: 36; fill: updates.look.green
+                label: "Reload YASB now"
+                onClicked: updates.runWorker("reload", [])
             }
             Raised {
-                objectName: "updates-rollback-btn"
-                look: updates.look; height: 34
-                label: "Rollback last backup"
-                fill: updates.look.coral
-                enabled: !updates.busy && updates.backupCount > 0
-                onClicked: updates.rollbackLatest()
+                look: updates.look; height: 36
+                label: updates.development ? "View commits ↗" : "Release notes ↗"
+                onClicked: Qt.openUrlExternally("https://github.com/" + updates.repo + (updates.development ? "/commits" : "/releases"))
             }
         }
-
-        Text {
-            visible: updates.updateStatus !== ""
-            width: parent.width; wrapMode: Text.WordWrap
-            text: updates.updateStatus
-            font: updates.look.strongFont; color: updates.look.text
+        Detail {
+            visible: updates.canInstall || updates.needsReload
+            text: updates.needsReload ? (updates.settingsWindow.hasChanges ? "Save or discard your pending edits before reloading."
+                : "Reloading briefly closes the bars and this window.")
+                : "Review the update before installing. Changed shell files are backed up and config.yaml is preserved."
         }
     }
 
-    // Card 3: Automatic CLI Install & Update (uvx / pipx)
     InfoCard {
-        objectName: "updates-card-cli"
-        heading: "CLI updater (uvx / pipx)"
-        badge: "CLI"
-        badgeFill: updates.look.accent
-
-        CmdRow {
-            cmdId: "uvx"
-            caption: "Update in one command with uvx"
-            command: "uvx --from git+https://github.com/" + updates.repo + " yasbrutalist update --reload"
-        }
-        CmdRow {
-            cmdId: "pipx"
-            caption: "Install globally with pipx"
-            command: "pipx install git+https://github.com/" + updates.repo
-        }
-        CmdRow {
-            cmdId: "check"
-            caption: "Check status or restore a backup"
-            command: "yasbrutalist check   |   yasbrutalist restore"
-        }
-    }
-
-    // Card 4: Manual Release ZIP Instructions
-    InfoCard {
-        objectName: "updates-card-manual"
-        heading: "Manual ZIP update"
-        badge: "Offline"
+        objectName: "updates-card-version"
+        heading: "Your installation"
+        badge: updates.checkout ? "Local checkout" : "v" + updates.version
         badgeFill: updates.look.purple
-
-        Column {
-            width: parent.width; spacing: 6
-            Repeater {
-                model: [
-                    "1. Download the release ZIP from GitHub Releases and extract it to a separate folder.",
-                    "2. Run .\\Update-Shell.ps1 -Reload from PowerShell in the extracted folder.",
-                    "3. Replaced shell files are backed up to %LOCALAPPDATA%\\Yasbrutalist\\backups and your config.yaml stays intact."
-                ]
-                delegate: Text {
-                    required property string modelData
-                    width: parent.width; wrapMode: Text.WordWrap
-                    text: modelData; font: updates.look.smallFont; color: updates.look.text
-                }
+        Detail {
+            objectName: "updates-source-tag"
+            text: updates.installSource + (updates.installedAt ? "   ·   " + updates.installedAt : "")
+        }
+        Detail { visible: updates.installDir !== ""; text: updates.installDir; font: updates.look.smallFont }
+        Detail {
+            visible: updates.checkout
+            text: "You synced a local checkout. To keep testing local edits, sync from your checkout. Installing here replaces the live copy with files from GitHub."
+        }
+        Flow {
+            width: parent.width; spacing: 10
+            Raised {
+                objectName: "updates-changelog-btn"
+                label: "Installed changelog"
+                look: updates.look
+                onClicked: Shell.openOnboarding(1)
             }
+            Raised {
+                label: "Open install folder"
+                look: updates.look
+                onClicked: Shell.openConfigFolder()
+            }
+        }
+    }
+
+    InfoCard {
+        objectName: "updates-recovery"
+        visible: updates.latestBackup !== ""
+        heading: "Undo an in-app update"
+        Detail { text: "Restore replaced files from " + updates.latestBackup + ". Your config.yaml stays intact." }
+        Raised {
+            objectName: "updates-rollback-btn"
+            look: updates.look; height: 34; fill: updates.look.coral
+            label: "Restore previous files…"
+            enabled: !updates.busy
+            onClicked: updates.settingsWindow.askConfirm("Restore previous shell files?",
+                "Replace the affected files with backup " + updates.latestBackup + "? Current copies will be backed up first.",
+                "Restore files", () => updates.runWorker("rollback", ["-Revision", updates.latestBackup]))
         }
     }
 }
