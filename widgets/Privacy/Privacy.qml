@@ -194,9 +194,11 @@ Item {
         Text {
             visible: root.captured
             objectName: "privacy-capture"
-            text: root.bar.vertical ? "\ue7f4" : (root.sharing ? "Sharing" : "Captured!")
-            font.family: root.bar.vertical ? root.look.iconFont.family : root.look.strongFont.family
-            font.pixelSize: 13; font.bold: true; color: root.settings.textColor
+            Layout.alignment: Qt.AlignCenter
+            text: root.sharing ? "\uec15" : "\ue7f4"
+            font.family: root.theme.bar.iconFont.family
+            font.pixelSize: root.settings.iconSize
+            color: root.settings.textColor
         }
         Text {
             objectName: "privacy-loc-icon"
