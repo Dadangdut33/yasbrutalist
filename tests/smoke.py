@@ -737,16 +737,21 @@ for page in range(22):
         minutes = lookup("wellbeing-wheel-mins")
         pt = minutes.mapToScene(QPointF(48, 63))
         previous = minutes.property("currentIndex")
+        QTest.mousePress(editor, Qt.LeftButton, Qt.NoModifier, pt.toPoint())
+        QTest.mouseMove(editor, pt.toPoint() - QPoint(0, 42), 30)
+        QTest.mouseRelease(editor, Qt.LeftButton, Qt.NoModifier, pt.toPoint() - QPoint(0, 42))
+        QTest.qWait(160)
+        assert minutes.property("currentIndex") == (previous + 1) % 12
         for _ in range(2):
             app.sendEvent(editor, QWheelEvent(pt, pt, QPoint(0, 21), QPoint(0, 60), Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase, False))
         QTest.qWait(400)
-        assert minutes.property("currentIndex") == (previous - 1) % 12
+        assert minutes.property("currentIndex") == previous
         assert hours.property("currentIndex") == 1
         if os.environ.get("SHELL_PREVIEWS"):
             editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "wellbeing-timer-modal.png"))
         evaluate(lookup("wellbeing-timer-ok"), "clicked()")
         QTest.qWait(40)
-        assert evaluate(activity, "timers.chrome").toInt() == 60 + ((previous - 1) % 12) * 5
+        assert evaluate(activity, "timers.chrome").toInt() == 60 + previous * 5
         evaluate(lookup("wellbeing-timer-info-close"), "clicked()")
         QTest.qWait(30)
         assert not info_card.isVisible()

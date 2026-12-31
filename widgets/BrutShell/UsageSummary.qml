@@ -68,8 +68,8 @@ Item {
             pickerAppName = appName
             pickerCurrentMin = curMin || 0
             const totalM = curMin > 0 ? curMin : 30
-            hourWheel.currentIndex = Math.max(0, Math.min(23, Math.floor(totalM / 60)))
-            minWheel.currentIndex = Math.max(0, Math.min(11, Math.round((totalM % 60) / 5) % 12))
+            hourWheel.reset(Math.max(0, Math.min(23, Math.floor(totalM / 60))))
+            minWheel.reset(Math.max(0, Math.min(11, Math.round((totalM % 60) / 5) % 12)))
         }
         function closeTimerPicker() {
             pickerAppId = ""
