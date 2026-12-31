@@ -626,11 +626,34 @@ for page in range(22):
         activity.setProperty("activity", "Active")
         QTest.qWait(50)
         assert lookup("wellbeing-app-chrome") is not None
+        info_card = lookup("wellbeing-timer-info")
+        assert info_card.isVisible()
         evaluate(lookup("wellbeing-timer-chrome"), "clicked()")
-        QTest.qWait(40)
-        evaluate(lookup("wellbeing-set-timer-chrome-60"), "clicked()")
+        QTest.qWait(50)
+        assert lookup("wellbeing-timer-dialog").isVisible()
+        lookup("wellbeing-wheel-hours").setProperty("currentIndex", 1)
+        lookup("wellbeing-wheel-mins").setProperty("currentIndex", 0)
+        QTest.qWait(30)
+        if os.environ.get("SHELL_PREVIEWS"):
+            editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "wellbeing-timer-modal.png"))
+        evaluate(lookup("wellbeing-timer-ok"), "clicked()")
         QTest.qWait(40)
         assert evaluate(activity, "timers.chrome").toInt() == 60
+        evaluate(lookup("wellbeing-timer-info-close"), "clicked()")
+        QTest.qWait(30)
+        assert not info_card.isVisible()
+        # Verify browser-style scroll chaining from nested app list up to settings-scroll
+        st_scroll = lookup("settings-scroll")
+        st_scroll.setProperty("contentY", 0)
+        QTest.qWait(40)
+        app_row = lookup("wellbeing-app-chrome")
+        ar_pt = app_row.mapToScene(QPointF(app_row.width() / 2, app_row.height() / 2))
+        for _ in range(4):
+            app.sendEvent(editor, QWheelEvent(ar_pt, ar_pt, QPoint(), QPoint(0, -120), Qt.NoButton, Qt.NoModifier, Qt.ScrollUpdate, False))
+            QTest.qWait(25)
+        assert st_scroll.property("contentY") > 0, "Scrolling past nested app list must chain to outer page scroll"
+        st_scroll.setProperty("contentY", 0)
+        QTest.qWait(40)
         evaluate(lookup("screen-time-track-apps"), "clicked()")
         assert not evaluate(editor, "draft.screenTime.trackApps").toBool()
         evaluate(lookup("screen-time-track-apps"), "clicked()")
@@ -803,6 +826,10 @@ for page in range(22):
         assert json.loads(store.data["lyrics-cache.json"]) == {"version": 1, "entries": {}, "manual": {}}
         # Re-seed one entry briefly so page-17 preview shows non-zero path & clean state, then clear right after screenshot
         lprobe.deleteLater()
+    if page == 15:
+        # Capture Launcher File Search & Everything Diagnostics UI
+        if os.environ.get("SHELL_PREVIEWS"):
+            editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "launcher-diagnostics.png"))
     if page == 16:
         evaluate(lookup("show-dash-network"), "clicked()")
         assert not evaluate(editor,"draft.dashboardTabs.includes('network')").toBool()
@@ -810,6 +837,13 @@ for page in range(22):
         evaluate(lookup("remove-dashboard-notes"), "clicked()")
         evaluate(lookup("add-dashboard-notes"), "clicked()")
         assert evaluate(editor, "draft.quickMenus.dashboard.join(',')").toString() == "wallpapers,tasks,notes"
+        evaluate(lookup("add-dashboard-controlCenter"), "clicked()")
+        assert evaluate(editor, "draft.quickMenus.dashboard.length").toInt() == 4
+        evaluate(lookup("remove-dashboard-controlCenter"), "clicked()")
+        evaluate(lookup("move-dash-tab-down-overview"), "clicked()")
+        assert evaluate(editor, "draft.dashboardTabs[1]").toString() == "overview"
+        evaluate(lookup("move-dash-tab-up-overview"), "clicked()")
+        assert evaluate(editor, "draft.dashboardTabs[0]").toString() == "overview"
     if page == 13:
         # Verify About page parsed .github/FUNDING.yml live (Ko-fi + PayPal)
         kofi_btn = lookup("about-funding-open-0")
@@ -1322,6 +1356,49 @@ scroll_to("pill-BrutClock-clickAction-dashboard")
 hit("pill-BrutClock-clickAction-dashboard")
 assert evaluate(editor, "bar.settings.BrutClock.clickAction").toString() == "dashboard"
 hit("pill-BrutClock-clickAction-popup")
+# Exercise revamped System monitor (Performance) Studio: custom icons + multi-GPU per-GPU customization
+scroll_to("open-catalog")
+hit("open-catalog")
+QTest.qWait(60)
+scroll_to("catalog-add-Performance")
+hit("catalog-add-Performance")
+QTest.qWait(80)
+scroll_to("setting-Performance-gpu")
+hit("setting-Performance-gpu")
+QTest.qWait(50)
+scroll_to("perf-gpu-1")
+hit("perf-gpu-1")
+QTest.qWait(60)
+assert evaluate(editor, "bar.settings.Performance.gpus.join(',')").toString() == "0,1"
+scroll_to("perf-icon-cpu-1")
+hit("perf-icon-cpu-1")
+assert evaluate(editor, "bar.settings.Performance.cpuIcon").toString() == "\ue950"
+scroll_to("perf-gpu-label-0")
+g0_lbl = lookup("perf-gpu-label-0")
+evaluate(g0_lbl, "text = 'RTX'; subject.textEdited()")
+scroll_to("perf-color-gpu0-coral")
+hit("perf-color-gpu0-coral")
+scroll_to("perf-gpu-label-1")
+g1_lbl = lookup("perf-gpu-label-1")
+evaluate(g1_lbl, "text = 'iGPU'; subject.textEdited()")
+scroll_to("perf-gpu-icon-1-2")
+hit("perf-gpu-icon-1-2")
+scroll_to("perf-color-gpu1-teal")
+hit("perf-color-gpu1-teal")
+QTest.qWait(60)
+assert evaluate(editor, "bar.settings.Performance.gpuStyles['0'].label").toString() == "RTX"
+assert evaluate(editor, "bar.settings.Performance.gpuStyles['0'].color").toString() == "coral"
+assert evaluate(editor, "bar.settings.Performance.gpuStyles['1'].label").toString() == "iGPU"
+assert evaluate(editor, "bar.settings.Performance.gpuStyles['1'].color").toString() == "teal"
+if os.environ.get("SHELL_PREVIEWS"):
+    scroll_to("perf-multi-gpu-studio")
+    QTest.qWait(60)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "system-monitor-studio.png"))
+scroll_to("remove-active-widget")
+hit("remove-active-widget")
+QTest.qWait(60)
+hit("confirm-accept")
+QTest.qWait(60)
 scroll_to("open-catalog")
 hit("open-catalog")
 QTest.qWait(60)
@@ -2800,6 +2877,36 @@ if os.environ.get("SHELL_PREVIEWS"):
 dash_win.calendar(False)
 assert lookup("dash-upcoming", dash_win)
 dash_win.setProperty("currentTab", 0)
+QTest.qWait(50)
+# Verify rearranging tabs right inside the Dashboard popup
+evaluate(lookup("dash-arrange-tabs", dash_win), "clicked()")
+QTest.qWait(40)
+assert dash_win.property("reorderingTabs") is True
+orig_first = evaluate(dash_win, "tabItems[0].id").toString()
+dash_win.moveDashboardTab(0, 1)
+QTest.qWait(60)
+assert evaluate(dash_win, "tabItems[1].id").toString() == orig_first
+dash_win.moveDashboardTab(1, -1)
+QTest.qWait(60)
+assert evaluate(dash_win, "tabItems[0].id").toString() == orig_first
+evaluate(lookup("dash-arrange-tabs", dash_win), "clicked()")
+QTest.qWait(40)
+# Verify 4+ dashboard shortcuts switch automatically to compact icon buttons
+raw_d = store.data[path]
+hl_d = raw_d.splitlines()[0]
+ho_d = json.loads(hl_d.removeprefix("# Yasbrutalist v1 "))
+ho_d.setdefault("quickMenus", {})["dashboard"] = ["wallpapers", "notes", "tasks", "controlCenter", "terminal"]
+store.data[path] = "# Yasbrutalist v1 " + json.dumps(ho_d, separators=(",", ":"), ensure_ascii=False) + "\n" + "\n".join(raw_d.splitlines()[1:]) + "\n"
+host2.refreshSource()
+QTest.qWait(60)
+d_short = lookup("dashboard-shortcuts", dash_win)
+assert d_short.property("iconOnly") is True
+assert lookup("dashboard-terminal", dash_win).property("label") == ""
+if os.environ.get("SHELL_PREVIEWS"):
+    dash_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dashboard-many-shortcuts.png"))
+store.data[path] = raw_d
+host2.refreshSource()
+QTest.qWait(50)
 # Simulate unpinned hover dashboard closing reliably when cursor moves outside
 dash_win.setProperty("pinned", False)
 for _ in range(3):
@@ -2941,6 +3048,23 @@ for m_id in ["files", "windows", "winsettings", "system", "calc", "apps"]:
     QTest.qWait(40)
     service = ln_win.findChild(QObject, "mock-launch-search")
     assert service.property("lastQuery") == {"files":"/ ", "windows":"w ", "winsettings":"@ ", "system":"> ", "calc":"= ", "apps":""}[m_id]
+# Exercise Everything 1.5a direct IPC result rendering & live status bar inside Launcher Files mode
+ln_win.setProperty("mode", "files")
+QTest.qWait(30)
+assert lookup("launcher-files-status", ln_win).isVisible()
+ln_win.applyEverythingResult("s1", {
+    "connected": True, "state": "connected_15a", "instance": "1.5a", "version": "1.5.0.1409",
+    "dbLoaded": True, "total": 42, "ms": 7,
+    "items": [
+        {"name": "README.md", "dir": "W:\\Codes\\Open-Source\\yasbrutalist", "path": "W:\\Codes\\Open-Source\\yasbrutalist\\README.md", "isDir": False},
+        {"name": "screenshots", "dir": "W:\\Codes\\Open-Source\\yasbrutalist\\assets", "path": "W:\\Codes\\Open-Source\\yasbrutalist\\assets\\screenshots", "isDir": True}
+    ]
+})
+QTest.qWait(50)
+assert ln_win.property("localFiles") is True and ln_win.property("evState") == "connected_15a"
+assert lookup("launcher-result-0", ln_win).property("title") == "README.md"
+if os.environ.get("SHELL_PREVIEWS"):
+    ln_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "launcher-files-ev.png"))
 ln_win.closeLauncher()
 QTest.qWait(40)
 
@@ -3718,8 +3842,20 @@ for kind in ("Gallery","Collage"):
         assert len(seen)==6, seen
     last = first_photo()
     tile.setProperty("spec",dict(spec,interval=2,minInterval=1,randomInterval=True))
-    timer=face.findChild(QObject,"photo-timer")
-    assert timer.property("running") and 1000 <= timer.property("interval") <= 2000
+    if kind == "Gallery":
+        timer=face.findChild(QObject,"photo-timer")
+        assert timer.property("running") and 1000 <= timer.property("interval") <= 2000
+    else:
+        # Multi-frame Collage with randomInterval runs independent per-image timers
+        assert face.property("perImageMode") is True
+        st0 = face.findChild(QObject, "slot-photo-timer-0")
+        st1 = face.findChild(QObject, "slot-photo-timer-1")
+        assert st0 is not None and st1 is not None and st0.property("running") and st1.property("running")
+        assert 1000 <= st0.property("interval") <= 2000 and 1000 <= st1.property("interval") <= 2000
+        before_s0, before_s1 = face.collageImageAt(0), face.collageImageAt(1)
+        face.advanceSlot(0)
+        assert face.collageImageAt(0) != before_s0 and face.collageImageAt(1) == before_s1, "Per-image random timing must advance only the firing slot"
+        last = face.collageImageAt(0)
     for _ in range(50):
         QTest.qWait(50)
         if first_photo() != last:

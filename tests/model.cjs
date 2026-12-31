@@ -812,7 +812,9 @@ assert.equal(m.launcherSettings(panels).backend, "auto")
 assert.equal(m.quickMenu(panels, "dashboard").map(a => a.id).join(), "wallpapers,notes,tasks")
 panels.quickMenus = {launcher:[], dashboard:["notes","notes","dashboard","unknown","volume","tasks","launcher"]}
 assert.equal(m.quickMenu(panels, "launcher").length, 0)
-assert.equal(m.quickMenu(panels, "dashboard").map(a => a.id).join(), "notes,volume,tasks")
+assert.equal(m.quickMenu(panels, "dashboard").map(a => a.id).join(), "notes,volume,tasks,launcher")
+assert.equal(m.quickMenu({quickMenus:{dashboard:["wallpapers","notes","tasks","launcher","volume","brightness","controlCenter","settings","taskmgr"]}}, "dashboard").length, 8)
+assert.equal(m.dashboardChoices.find(t => t.id === "wellbeing").label, "Screen time")
 const spectrum = m.newTile("Visualizer")
 assert.equal(m.tileBaseWidth("Visualizer", spectrum), 356)
 assert.equal(m.tileBaseHeight("Visualizer", spectrum), 152)
@@ -1075,5 +1077,28 @@ assert.ok(cal.parseIcs("invalid").error)
     const v1 = activity.decodeFull(JSON.stringify({version: 1, hours: [[midnight, 60000]]}))
     assert.equal(v1.hours.length, 1)
     assert.equal(Object.keys(v1.apps).length, 0)
+
+    // System monitor custom icons & per-GPU customization (gpuStyles)
+    const perfCfg = m.defaults()
+    perfCfg.bars[0].right.push("Performance")
+    perfCfg.bars[0].settings.Performance = {
+        cpu: true, memory: true, gpu: true, vram: true, gpus: [0, 1], gpuIndex: 0,
+        cpuIcon: "\ue950", memoryIcon: "\ue964",
+        gpuStyles: {
+            "0": { label: "RTX", icon: "\ue7fc", color: "coral", mode: "ring", vramColor: "pink" },
+            "1": { label: "iGPU", icon: "\ue7f4", color: "teal", mode: "graph", vramColor: "sky" }
+        }
+    }
+    assert.equal(m.validate(perfCfg), "")
+    const perfSaved = m.parse(m.render(perfCfg)).bars[0].settings.Performance
+    assert.equal(perfSaved.cpuIcon, "\ue950")
+    assert.equal(m.gpuStyle(perfSaved, 0).label, "RTX")
+    assert.equal(m.gpuStyle(perfSaved, 0).color, "coral")
+    assert.equal(m.gpuStyle(perfSaved, 1).label, "iGPU")
+    assert.equal(m.gpuStyle(perfSaved, 1).icon, "\ue7f4")
+    assert.equal(m.gpuStyle(perfSaved, 1).color, "teal")
+    assert.equal(m.gpuStyle(perfSaved, 1).vramColor, "sky")
+    perfCfg.bars[0].settings.Performance.gpuStyles = { "9": { color: "sky" } }
+    assert.ok(m.validate(perfCfg))
 }
 console.log("Shell model tests passed")

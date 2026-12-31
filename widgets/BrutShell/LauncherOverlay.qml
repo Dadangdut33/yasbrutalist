@@ -18,12 +18,20 @@ Window {
     property string mode: "apps"
     property real reveal: 0
     property bool searchPulse: false
-    readonly property bool isSearching: !localApps && !!(search.loading || searchPulse)
+    property bool localApps: false
+    property bool localFiles: false
+    property string evPendingSeq: ""
+    property string evState: "unknown" // "connected" | "connected_15a" | "fallback" | "offline" | "disk" | "unknown"
+    property string evInstance: ""
+    property string evVersion: ""
+    property int evTotalHits: 0
+    property int evElapsedMs: 0
+    readonly property bool useLocalModel: localApps || localFiles
+    readonly property bool isSearching: !localApps && !!(search.loading || searchPulse || evPendingSeq !== "")
     // Keep the Start catalog alive between opens. Only rebuild normalized names
     // on install/removal, and only expose the top matches to the view.
     LaunchpadApps { id: catalog; objectName: "launcher-catalog" }
     ListModel { id: matches; objectName: "launcher-app-matches" }
-    property bool localApps: false
     readonly property var indexEntries: Array.from(catalog.apps ?? []).map(app => {
         const key = String(app.name).toLowerCase()
         const words = key.split(/[^a-z0-9]+/).filter(Boolean)
@@ -53,11 +61,69 @@ Window {
             }
         }
         if (matches.count > n) matches.remove(n, matches.count - n)
+        localFiles = false
         localApps = true
         resultList.currentIndex = n ? 0 : -1
         resultList.positionViewAtBeginning()
     }
+    function applyEverythingResult(seq, payload) {
+        if (seq && evPendingSeq && seq !== evPendingSeq) return
+        evPendingSeq = ""
+        searchPulse = false
+        pulseTimer.stop()
+        if (!payload || mode !== "files") return
+        evInstance = String(payload.instance || "")
+        evVersion = String(payload.version || "")
+        evTotalHits = Number(payload.total || 0)
+        evElapsedMs = Number(payload.ms || 0)
+        if (!payload.connected) {
+            if (everythingBackend === "auto") {
+                evState = "fallback"
+                localFiles = false
+                const term = queryField.text.replace(/^\s+/, "")
+                search.search("/ " + term)
+            } else {
+                evState = "offline"
+                localFiles = true
+                localApps = false
+                matches.clear()
+                resultList.currentIndex = -1
+            }
+            return
+        }
+        evState = String(payload.state || (evInstance === "1.5a" ? "connected_15a" : "connected"))
+        localApps = false
+        localFiles = true
+        const list = payload.items && payload.items.length !== undefined ? Array.from(payload.items) : []
+        let n = 0
+        for (const item of list) {
+            if (!item || !item.path) continue
+            const isDir = !!item.isDir
+            const row = {
+                title: String(item.name || item.path),
+                description: String(item.dir || item.path),
+                path: String(item.path),
+                icon: "",
+                iconText: isDir ? "📁" : "📄",
+                separator: false
+            }
+            if (n >= matches.count) matches.append(row)
+            else matches.set(n, row)
+            n++
+        }
+        if (matches.count > n) matches.remove(n, matches.count - n)
+        resultList.currentIndex = n ? 0 : -1
+        resultList.positionViewAtBeginning()
+    }
     function runRow(index) {
+        if (localFiles) {
+            if (index < 0 || index >= matches.count) return
+            const p = matches.get(index).path
+            if (!p) return
+            closeLauncher()
+            Qt.openUrlExternally("file:///" + p.replace(/\\/g, "/"))
+            return
+        }
         if (!localApps) { search.execute(index); return }
         if (index < 0 || index >= matches.count) return
         const id = matches.get(index).path
@@ -127,7 +193,33 @@ Window {
         onTriggered: launcher.searchPulse = false
     }
 
+    Timer {
+        id: evDebounce
+        interval: 45
+        repeat: false
+        onTriggered: {
+            if (launcher.mode !== "files" || !launcher.everythingEnabled || launcher.everythingBackend === "disk") return
+            const term = queryField.text.replace(/^\s+/, "")
+            const seq = Shell.searchEverything(term, 40)
+            if (seq) {
+                launcher.evPendingSeq = seq
+            } else {
+                launcher.localFiles = false
+                search.search("/ " + term)
+            }
+        }
+    }
+
+    Connections {
+        target: Shell
+        function onEverythingSearchResult(seq, payload) {
+            launcher.applyEverythingResult(seq, payload)
+        }
+    }
+
     function runSearch() {
+        evDebounce.stop()
+        evPendingSeq = ""
         searchPulse = true
         pulseTimer.restart()
         const raw = queryField.text.replace(/^\s+/, "")
@@ -164,7 +256,33 @@ Window {
             filterApps(term)
             return
         }
+        if (mode === "files" && everythingEnabled) {
+            if (everythingBackend === "disk") {
+                evState = "disk"
+                localApps = false
+                localFiles = false
+                search.search(query)
+                return
+            }
+            if (Shell.backdropDaemonReady) {
+                localApps = false
+                localFiles = true
+                if (!term.trim()) {
+                    matches.clear()
+                    evTotalHits = 0
+                    evElapsedMs = 0
+                    // Probe Everything status immediately when entering Files mode with empty input
+                    const probeSeq = Shell.searchEverything("", 1)
+                    if (probeSeq) evPendingSeq = probeSeq
+                    else { searchPulse = false; pulseTimer.stop() }
+                    return
+                }
+                evDebounce.restart()
+                return
+            }
+        }
         localApps = false
+        localFiles = false
         search.search(query)
     }
 
@@ -266,6 +384,7 @@ Window {
 
     // Context menu for right-clicking a launcher result
     property string ctxApp: ""
+    property string ctxFilePath: ""
     property int ctxRow: -1
     property var ctxActions: []
     BrutMenu {
@@ -278,6 +397,20 @@ Window {
                 look: launcher.kit
                 text: modelData.title ?? modelData.label ?? ""
                 onTriggered: {
+                    if (launcher.ctxFilePath) {
+                        const fp = launcher.ctxFilePath
+                        if (modelData.id === "copy_path") {
+                            Shell.copyPlainText(fp)
+                        } else if (modelData.id === "open_folder") {
+                            launcher.closeLauncher()
+                            const dir = fp.replace(/[\\/][^\\/]+$/, "")
+                            if (dir) Qt.openUrlExternally("file:///" + dir.replace(/\\/g, "/"))
+                        } else {
+                            launcher.closeLauncher()
+                            Qt.openUrlExternally("file:///" + fp.replace(/\\/g, "/"))
+                        }
+                        return
+                    }
                     if (!launcher.ctxApp) { search.runContextAction(launcher.ctxRow, modelData.id); return }
                     const id = launcher.ctxApp
                     launcher.closeLauncher()
@@ -508,6 +641,73 @@ Window {
                         }
                     }
 
+                    // Live Everything / File Search diagnostic status strip in Files mode
+                    Rectangle {
+                        id: filesStatusBar
+                        objectName: "launcher-files-status"
+                        visible: launcher.mode === "files" && launcher.everythingEnabled
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 34
+                        radius: 8
+                        color: launcher.kit.face
+                        border.width: 1.5; border.color: launcher.kit.ink
+
+                        readonly property bool isConnected: launcher.evState === "connected" || launcher.evState === "connected_15a"
+                        readonly property color pillTone: isConnected ? launcher.kit.green
+                            : launcher.evState === "disk" ? launcher.kit.sky
+                            : launcher.evState === "fallback" ? launcher.kit.yellow
+                            : launcher.evState === "offline" ? launcher.kit.coral
+                            : launcher.kit.inset
+                        readonly property string pillLabel: launcher.evState === "connected_15a" ? "Everything 1.5a · Connected"
+                            : launcher.evState === "connected" ? "Everything · Connected"
+                            : launcher.evState === "disk" ? "Disk search"
+                            : launcher.evState === "fallback" ? "Everything offline · Disk fallback"
+                            : launcher.evState === "offline" ? "Everything offline"
+                            : (launcher.everythingBackend === "disk" ? "Disk search" : "Checking Everything…")
+
+                        RowLayout {
+                            anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
+                            spacing: 8
+
+                            Rectangle {
+                                Layout.preferredHeight: 22
+                                Layout.preferredWidth: evPillTxt.implicitWidth + 14
+                                radius: 6
+                                color: filesStatusBar.pillTone
+                                border.width: 1; border.color: launcher.kit.ink
+                                Text {
+                                    id: evPillTxt
+                                    anchors.centerIn: parent
+                                    text: filesStatusBar.pillLabel
+                                    font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black
+                                    color: Skin.readable(parent.color, launcher.kit.text)
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                                font: launcher.kit.smallFont
+                                color: launcher.kit.secondary
+                                text: filesStatusBar.isConnected
+                                    ? (launcher.evTotalHits > 0
+                                        ? (launcher.evTotalHits + " matches · " + launcher.evElapsedMs + " ms" + (launcher.evVersion ? (" · v" + launcher.evVersion) : ""))
+                                        : (launcher.evVersion ? ("Ready · v" + launcher.evVersion + " · Type to search all indexed files") : "Ready · Type to search indexed files"))
+                                    : launcher.evState === "offline"
+                                    ? "Start Everything (1.4 or 1.5a) or switch backend to Automatic / Disk"
+                                    : launcher.evState === "fallback"
+                                    ? "Everything not running — searching folders directly"
+                                    : "Direct disk search active"
+                            }
+
+                            Raised {
+                                objectName: "launcher-files-settings-btn"
+                                look: launcher.kit; height: 24; label: "Diagnostics"
+                                onClicked: { launcher.closeLauncher(); Shell.openSettingsPage(15) }
+                            }
+                        }
+                    }
+
                     // ==================== 3. RESULTS LIST ====================
                     Rectangle {
                         Layout.fillWidth: true
@@ -524,7 +724,7 @@ Window {
                             spacing: 6
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
-                            model: launcher.localApps ? matches : search.results
+                            model: launcher.useLocalModel ? matches : search.results
                             ScrollBar.vertical: BrutScrollBar { look: launcher.kit }
                             SmoothWheel { flickable: resultList; step: 96 }
 
@@ -631,16 +831,31 @@ Window {
                                         onEntered: resultList.currentIndex = resRow.index
                                         onClicked: mouse => {
                                             resultList.currentIndex = resRow.index
-                                            if (mouse.button === Qt.RightButton && typeof search.contextActions === "function") {
-                                                launcher.ctxApp = launcher.localApps ? resRow.path : ""
-                                                const acts = launcher.ctxApp
-                                                    ? [{id:"open", title:"Open"}].concat(Array.from(catalog.actions(launcher.ctxApp))
-                                                        .map(id => ({id, title: String(id).replace(/_/g, " ")})))
-                                                    : search.contextActions(resRow.index) ?? []
-                                                if (acts.length > 0) {
+                                            if (mouse.button === Qt.RightButton) {
+                                                if (launcher.localFiles) {
+                                                    launcher.ctxApp = ""
+                                                    launcher.ctxFilePath = resRow.path
                                                     launcher.ctxRow = resRow.index
-                                                    launcher.ctxActions = acts
+                                                    launcher.ctxActions = [
+                                                        { id: "open", title: "Open" },
+                                                        { id: "open_folder", title: "Open containing folder" },
+                                                        { id: "copy_path", title: "Copy full path" }
+                                                    ]
                                                     resultMenu.popup()
+                                                    return
+                                                }
+                                                if (typeof search.contextActions === "function") {
+                                                    launcher.ctxFilePath = ""
+                                                    launcher.ctxApp = launcher.localApps ? resRow.path : ""
+                                                    const acts = launcher.ctxApp
+                                                        ? [{id:"open", title:"Open"}].concat(Array.from(catalog.actions(launcher.ctxApp))
+                                                            .map(id => ({id, title: String(id).replace(/_/g, " ")})))
+                                                        : search.contextActions(resRow.index) ?? []
+                                                    if (acts.length > 0) {
+                                                        launcher.ctxRow = resRow.index
+                                                        launcher.ctxActions = acts
+                                                        resultMenu.popup()
+                                                    }
                                                 }
                                                 return
                                             }
@@ -651,21 +866,40 @@ Window {
                             }
                         }
 
-                        // Empty state
+                        // Empty state (with rich Everything offline diagnostic card when applicable)
                         Column {
                             visible: resultList.count === 0
-                            anchors.centerIn: parent; spacing: 6
+                            anchors.centerIn: parent; spacing: 8
+                            width: Math.min(440, parent.width - 40)
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: launcher.isSearching ? "Searching…" : "No matching results"
+                                text: launcher.isSearching ? "Searching…"
+                                    : (launcher.mode === "files" && launcher.evState === "offline") ? "Everything is not connected"
+                                    : (launcher.mode === "files" && queryField.text.trim() === "") ? "Type to search files & folders"
+                                    : "No matching results"
                                 font: launcher.kit.strongFont; color: launcher.kit.text
                             }
                             Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: launcher.mode === "files"
-                                    ? "Type a file or folder name. See Launcher settings for file search options."
+                                width: parent.width; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
+                                text: launcher.mode === "files" && launcher.evState === "offline"
+                                    ? "Everything Only mode is active, but no Everything (1.4 or 1.5a) IPC window responded. Launch Everything or open File Search diagnostics."
+                                    : launcher.mode === "files"
+                                    ? "Search by filename or path (supports Everything 1.4 & 1.5a syntax)."
                                     : "Try typing an app name, filename, or = 2+2."
                                 font: launcher.kit.smallFont; color: launcher.kit.secondary
+                            }
+                            Row {
+                                visible: launcher.mode === "files" && launcher.evState === "offline"
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                spacing: 8
+                                Raised {
+                                    look: launcher.kit; height: 28; label: "Retry"; fill: launcher.kit.yellow
+                                    onClicked: launcher.runSearch()
+                                }
+                                Raised {
+                                    look: launcher.kit; height: 28; label: "Open diagnostics"; fill: launcher.kit.sky
+                                    onClicked: { launcher.closeLauncher(); Shell.openSettingsPage(15) }
+                                }
                             }
                         }
                     }

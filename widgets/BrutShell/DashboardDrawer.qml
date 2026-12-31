@@ -165,7 +165,15 @@ Window {
     }
 
     readonly property var tabItems: Model.dashboardTabs(Shell.state)
-    readonly property bool narrowTabs: cardWidth < 748 && tabItems.length > 4
+    readonly property bool narrowTabs: (cardWidth < 748 && tabItems.length > 4) || (reorderingTabs && tabItems.length > 4)
+    property bool reorderingTabs: false
+    function moveDashboardTab(index, delta) {
+        const ids = tabItems.map(t => t.id)
+        const target = index + delta
+        if (target < 0 || target >= ids.length) return
+        ids.splice(target, 0, ids.splice(index, 1)[0])
+        Shell.saveDashboardTabs(ids)
+    }
     function hasTab(num) { return tabItems.some(item => item.tab === num) }
     function ensureTab() {
         if (!hasTab(currentTab) && !(currentTab === 4 && hasTab(0))) currentTab = tabItems[0].tab
@@ -310,6 +318,7 @@ Window {
         hide()
         reveal = 0
         pinned = false
+        reorderingTabs = false
         if (currentTab === 4) currentTab = 0
     }
     NumberAnimation {
@@ -600,52 +609,111 @@ Window {
                 Item {
                     width: parent.width; height: 42
 
-                    // Segmented Tab Strip
+                    // Segmented Tab Strip (drag any tab left/right or toggle Arrange mode to reorder)
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         width: tabRow.implicitWidth + 8
                         height: 40; radius: 10
                         color: dash.kit.inset
-                        border.width: 2; border.color: dash.kit.ink
+                        border.width: 2; border.color: dash.reorderingTabs ? dash.kit.yellow : dash.kit.ink
                         Row {
                             id: tabRow
                             anchors.centerIn: parent
                             spacing: 4
                             Repeater {
                                 model: dash.tabItems
-                                delegate: AbstractButton {
-                                    id: tBtn
+                                delegate: Item {
+                                    id: tWrap
                                     required property var modelData
                                     required property int index
                                     readonly property bool active: dash.currentTab === modelData.tab
-                                    objectName: "dash-tab-" + modelData.id
+                                    readonly property bool showArrows: dash.reorderingTabs && active && dash.tabItems.length > 1
+                                    width: tBtn.width
                                     height: 32
-                                    width: tInner.implicitWidth + 20
-                                    Accessible.name: modelData.label
-                                    ToolTip.visible: dash.narrowTabs && hovered; ToolTip.text: modelData.label
-                                    onClicked: { dash.pinForInput(); dash.currentTab = modelData.tab }
-                                    background: Rectangle {
-                                        radius: 7
-                                        color: tBtn.active ? dash.kit.yellow : tBtn.hovered ? dash.kit.highlight : "transparent"
-                                        border.width: tBtn.active ? 2 : 0; border.color: dash.kit.ink
-                                    }
-                                    contentItem: Item {
-                                        anchors.fill: parent
-                                        Row {
-                                            id: tInner
-                                            anchors.centerIn: parent; spacing: 6
-                                            Text {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                text: tBtn.modelData.icon
-                                                font.family: dash.kit.iconFont.family; font.pixelSize: 13
-                                                color: tBtn.active ? Skin.readable(dash.kit.yellow) : dash.kit.text
+
+                                    AbstractButton {
+                                        id: tBtn
+                                        objectName: "dash-tab-" + tWrap.modelData.id
+                                        height: 32
+                                        width: tInner.implicitWidth + 20
+                                        Accessible.name: tWrap.modelData.label
+                                        ToolTip.visible: (dash.narrowTabs || dash.reorderingTabs) && hovered
+                                        ToolTip.text: dash.reorderingTabs ? (tWrap.modelData.label + " (Drag or click arrows to reorder)") : tWrap.modelData.label
+                                        background: Rectangle {
+                                            radius: 7
+                                            color: tWrap.active ? dash.kit.yellow : tBtn.hovered ? dash.kit.highlight : "transparent"
+                                            border.width: tWrap.active ? 2 : (dash.reorderingTabs ? 1 : 0)
+                                            border.color: dash.kit.ink
+                                        }
+                                        contentItem: Item {
+                                            anchors.fill: parent
+                                            Row {
+                                                id: tInner
+                                                anchors.centerIn: parent; spacing: 5
+                                                Text {
+                                                    visible: tWrap.showArrows && tWrap.index > 0
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: "‹"
+                                                    font.family: "Segoe UI"; font.pixelSize: 14; font.weight: Font.Black
+                                                    color: Skin.readable(dash.kit.yellow)
+                                                    MouseArea {
+                                                        objectName: "dash-tab-left-" + tWrap.modelData.id
+                                                        anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor
+                                                        onClicked: dash.moveDashboardTab(tWrap.index, -1)
+                                                    }
+                                                }
+                                                Text {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: tWrap.modelData.icon
+                                                    font.family: dash.kit.iconFont.family; font.pixelSize: 13
+                                                    color: tWrap.active ? Skin.readable(dash.kit.yellow) : dash.kit.text
+                                                }
+                                                Text {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    visible: !dash.narrowTabs || tWrap.active
+                                                    text: tWrap.modelData.label
+                                                    font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
+                                                    color: tWrap.active ? Skin.readable(dash.kit.yellow) : dash.kit.text
+                                                }
+                                                Text {
+                                                    visible: tWrap.showArrows && tWrap.index + 1 < dash.tabItems.length
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: "›"
+                                                    font.family: "Segoe UI"; font.pixelSize: 14; font.weight: Font.Black
+                                                    color: Skin.readable(dash.kit.yellow)
+                                                    MouseArea {
+                                                        objectName: "dash-tab-right-" + tWrap.modelData.id
+                                                        anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor
+                                                        onClicked: dash.moveDashboardTab(tWrap.index, 1)
+                                                    }
+                                                }
                                             }
-                                            Text {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                visible: !dash.narrowTabs || tBtn.active
-                                                text: tBtn.modelData.label
-                                                font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
-                                                color: tBtn.active ? Skin.readable(dash.kit.yellow) : dash.kit.text
+                                        }
+                                        onClicked: { dash.pinForInput(); dash.currentTab = tWrap.modelData.tab }
+
+                                        // Direct drag-to-reorder on the tab strip
+                                        DragHandler {
+                                            id: tabDrag
+                                            target: null
+                                            yAxis.enabled: false
+                                            property real startX: 0
+                                            onActiveChanged: {
+                                                if (active) {
+                                                    dash.pinForInput()
+                                                    dash.currentTab = tWrap.modelData.tab
+                                                    startX = centroid.scenePosition.x
+                                                }
+                                            }
+                                            onTranslationChanged: {
+                                                if (!active) return
+                                                const dx = centroid.scenePosition.x - startX
+                                                if (dx > 30 && tWrap.index + 1 < dash.tabItems.length) {
+                                                    startX = centroid.scenePosition.x
+                                                    dash.moveDashboardTab(tWrap.index, 1)
+                                                } else if (dx < -30 && tWrap.index > 0) {
+                                                    startX = centroid.scenePosition.x
+                                                    dash.moveDashboardTab(tWrap.index, -1)
+                                                }
                                             }
                                         }
                                     }
@@ -658,6 +726,16 @@ Window {
                     Row {
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         spacing: 6
+                        Raised {
+                            objectName: "dash-arrange-tabs"
+                            visible: dash.tabItems.length > 1
+                            look: dash.kit; width: 32; height: 32
+                            glyph: dash.reorderingTabs ? "\ue73e" : "\ue8ab"
+                            fill: dash.reorderingTabs ? dash.kit.yellow : dash.kit.face
+                            Accessible.name: dash.reorderingTabs ? "Done rearranging tabs" : "Rearrange dashboard tabs"
+                            ToolTip.visible: hovered; ToolTip.text: dash.reorderingTabs ? "Done rearranging tabs" : "Rearrange tabs"
+                            onClicked: { dash.pinForInput(); dash.reorderingTabs = !dash.reorderingTabs }
+                        }
                         Raised {
                             objectName: "dash-settings"
                             look: dash.kit; width: 32; height: 32
@@ -869,10 +947,14 @@ Window {
                             }
                         }
 
-                        // Quick launch buttons
-                        Row {
+                        // Quick launch buttons (auto-collapses to compact icon buttons when 4+ shortcuts or narrow)
+                        Flow {
                             id: dashboardButtons
+                            objectName: "dashboard-shortcuts"
                             readonly property var actions: Model.quickMenu(Shell.state, "dashboard")
+                            readonly property bool iconOnly: actions.length > 3 || ((width + 6) / Math.max(1, actions.length) - 6) < 88
+                            readonly property int perRow: iconOnly ? Math.min(actions.length, Math.max(4, Math.floor((width + 6) / 42))) : Math.max(1, actions.length)
+                            readonly property real btnW: (width + 6) / Math.max(1, perRow) - 6
                             visible: actions.length > 0
                             width: parent.width; spacing: 6
                             Repeater {
@@ -881,9 +963,11 @@ Window {
                                     required property var modelData
                                     objectName: "dashboard-" + modelData.id
                                     look: dash.kit
-                                    width: (dashboardButtons.width + 6) / Math.max(1, dashboardButtons.actions.length) - 6
+                                    width: Math.floor(dashboardButtons.btnW)
                                     height: 32
-                                    glyph: modelData.icon; label: width >= 78 ? modelData.name : ""
+                                    glyph: modelData.icon
+                                    glyphSize: dashboardButtons.iconOnly ? 14 : 13
+                                    label: dashboardButtons.iconOnly ? "" : modelData.name
                                     Accessible.name: modelData.name
                                     ToolTip.visible: hovered; ToolTip.text: modelData.name
                                     fill: dash.kit[modelData.tone]
