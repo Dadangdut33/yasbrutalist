@@ -205,7 +205,7 @@ Column {
         Column {
             width: parent.width; spacing: 8
             Text {
-                text: "Unpinned items · " + (page.cfg.maxAgeDays === 0 ? "Keep forever" : ("Expire unpinned after " + page.cfg.maxAgeDays + (page.cfg.maxAgeDays === 1 ? " day" : " days")))
+                text: "Unpinned items · " + (page.cfg.maxAgeDays === 0 ? "Keep forever" : ("Expire after " + page.cfg.maxAgeDays + (page.cfg.maxAgeDays === 1 ? " day" : " days")))
                 font: page.kit.strongFont; color: page.kit.text
             }
             Flow {

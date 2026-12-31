@@ -718,13 +718,19 @@ for page in range(22):
         app.sendEvent(editor, QWheelEvent(pt, pt, QPoint(), QPoint(0,-120), Qt.NoButton, Qt.NoModifier, Qt.ScrollUpdate, False))
         QTest.qWait(90)
         assert hours.property("currentIndex") == 1, hours.property("currentIndex")
-        lookup("wellbeing-wheel-mins").setProperty("currentIndex", 0)
-        QTest.qWait(30)
+        minutes = lookup("wellbeing-wheel-mins")
+        pt = minutes.mapToScene(QPointF(48, 63))
+        previous = minutes.property("currentIndex")
+        for _ in range(2):
+            app.sendEvent(editor, QWheelEvent(pt, pt, QPoint(0, 21), QPoint(0, 60), Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase, False))
+        QTest.qWait(400)
+        assert minutes.property("currentIndex") == (previous - 1) % 12
+        assert hours.property("currentIndex") == 1
         if os.environ.get("SHELL_PREVIEWS"):
             editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "wellbeing-timer-modal.png"))
         evaluate(lookup("wellbeing-timer-ok"), "clicked()")
         QTest.qWait(40)
-        assert evaluate(activity, "timers.chrome").toInt() == 60
+        assert evaluate(activity, "timers.chrome").toInt() == 60 + ((previous - 1) % 12) * 5
         evaluate(lookup("wellbeing-timer-info-close"), "clicked()")
         QTest.qWait(30)
         assert not info_card.isVisible()
@@ -1454,6 +1460,8 @@ assert evaluate(wp_item, 'contrastFor("#121216")').toString().lower() == "#f7f4e
 assert evaluate(wp_item, 'resolvedChipFg("BrutClock")').toString() != evaluate(wp_item, 'resolvedChipBg("BrutClock")').toString()
 scroll_to("widget-PowerMenu")
 hit("widget-PowerMenu")
+perf_loader = wp_item.findChild(QObject, "performance-editor-loader")
+assert perf_loader is not None and not perf_loader.property("active")
 scroll_to("slider-PowerMenu-iconSize")
 pm_slider = lookup("slider-PowerMenu-iconSize")
 pm_slider.setProperty("value", 18)
@@ -1486,6 +1494,7 @@ QTest.qWait(60)
 scroll_to("catalog-add-Performance")
 hit("catalog-add-Performance")
 QTest.qWait(80)
+assert perf_loader.property("active")
 scroll_to("setting-Performance-gpu")
 hit("setting-Performance-gpu")
 QTest.qWait(50)
