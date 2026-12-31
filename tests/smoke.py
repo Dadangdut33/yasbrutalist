@@ -602,6 +602,93 @@ for page in range(18):
         evaluate(lookup("lyrics-underline-line"), "clicked()")
         assert evaluate(editor, "draft.lyrics.underlineMode").toString() == "line"
         evaluate(lookup("lyrics-underline-word"), "clicked()")
+        # Verify Lyrics cache path display, disk persistence filtering, reload, and Clear cache UI
+        cache_comp = QQmlComponent(engine)
+        cache_comp.setData(
+            b'import QtQuick\nimport "widgets/Media"\nQtObject {\n'
+            b'  readonly property var store: LyricsStore\n'
+            b'  function seed() {\n'
+            b'    store._putCache("found-k", {status:"found",provider:"lrclib",providerLabel:"LRCLIB",syncedLyrics:"[00:01.00]Hello",plainLyrics:"",manual:false})\n'
+            b'    store._putCache("empty-k", {status:"empty",message:"No lyrics found",provider:"",providerLabel:"",syncedLyrics:"",plainLyrics:"",manual:false})\n'
+            b'  }\n'
+            b'  function testReload() {\n'
+            b'    store.loadCache()\n'
+            b'    return [store.cacheCount, store.manualCount, store.sessionCount]\n'
+            b'  }\n'
+            b'  function testArgs() {\n'
+            b'    return {\n'
+            b'      autoFb: store.buildSearchArgs("Song","Art",120,{source:"lrclib",fallback:true,providers:["lrclib","netease"],disabledProviders:[]},"auto"),\n'
+            b'      autoNoFb: store.buildSearchArgs("Song","Art",120,{source:"lrclib",fallback:false,providers:["lrclib","netease"],disabledProviders:[]},"auto"),\n'
+            b'      autoCached: store.buildSearchArgs("Song","Art",120,{source:"cached",fallback:true,providers:["lrclib","netease"],disabledProviders:[]},"auto"),\n'
+            b'      specific: store.buildSearchArgs("Song","Art",120,{source:"lrclib",fallback:true,providers:["lrclib","netease"],disabledProviders:[]},"netease"),\n'
+            b'      fetchSingle: store.buildFetchArgs({title:"Song",artist:"Art",album:"",duration:120,providers:"kugou",fallback:false,allowPlain:true,cachedOnly:false})\n'
+            b'    }\n'
+            b'  }\n'
+            b'  function testManualSwitchFinish() {\n'
+            b'    store.activeJob = {inFlightKey:"prov:sw-k",cKey:"sw-c",bKey:"sw-k",title:"T",artist:"A",album:"",duration:120,providers:"kugou",fallback:false,allowPlain:true,cachedOnly:false,isManualSwitch:true,providerId:"kugou"}\n'
+            b'    store._finishJob({ok:true,status:"empty",entry:null}, false)\n'
+            b'    var emptyMsg = store.manualOverrides["sw-k"] ? store.manualOverrides["sw-k"].message : ""\n'
+            b'    var emptyCount = store.manualCount\n'
+            b'    store.activeJob = {inFlightKey:"prov:sw-k2",cKey:"sw-c2",bKey:"sw-k2",title:"T2",artist:"A2",album:"",duration:120,providers:"netease",fallback:false,allowPlain:true,cachedOnly:false,isManualSwitch:true,providerId:"netease"}\n'
+            b'    store._finishJob({ok:true,status:"found",entry:{provider:"netease",providerLabel:"NetEase",syncedLyrics:"[00:01.00]Yo",plainLyrics:""}}, false)\n'
+            b'    return {emptyMsg: emptyMsg, emptyCount: emptyCount, foundCount: store.manualCount, foundLabel: store.manualOverrides["sw-k2"].providerLabel}\n'
+            b'  }\n'
+            b'}\n',
+            QUrl.fromLocalFile(str(root / "probe.qml"))
+        )
+        assert cache_comp.isReady(), cache_comp.errorString()
+        lprobe = cache_comp.create()
+        assert lprobe is not None
+        lstore = lprobe.property("store")
+        largs = evaluate(lprobe, "testArgs()").toVariant()
+        assert "-Fallback" in largs["autoFb"] and "-CachedOnly" not in largs["autoFb"], largs["autoFb"]
+        assert "-Fallback" not in largs["autoNoFb"] and largs["autoNoFb"][largs["autoNoFb"].index("-Providers") + 1] == "lrclib", largs["autoNoFb"]
+        assert "-CachedOnly" in largs["autoCached"] and "-Fallback" not in largs["autoCached"], largs["autoCached"]
+        assert largs["specific"][largs["specific"].index("-Providers") + 1] == "netease" and "-Fallback" not in largs["specific"] and "-CachedOnly" not in largs["specific"], largs["specific"]
+        assert largs["fetchSingle"][largs["fetchSingle"].index("-Providers") + 1] == "kugou" and "-Fallback" not in largs["fetchSingle"], largs["fetchSingle"]
+        sw_res = evaluate(lprobe, "testManualSwitchFinish()").toVariant()
+        assert sw_res["emptyMsg"] == "No lyrics found on Kugou" and sw_res["emptyCount"] == 0, sw_res
+        assert sw_res["foundCount"] == 1 and sw_res["foundLabel"] == "NetEase", sw_res
+        lstore.clearCache()
+        evaluate(lprobe, "seed()")
+        QTest.qWait(30)
+        assert "lyrics-cache.json" in lookup("lyrics-cache-path").property("text")
+        disk_payload = json.loads(store.data["lyrics-cache.json"])
+        assert "found-k" in disk_payload["entries"] and "empty-k" not in disk_payload["entries"], disk_payload
+        assert lstore.property("cacheCount") == 1 and lstore.property("cacheSizeBytes") > 0
+        assert lookup("lyrics-clear-cache").property("enabled") is True
+        if os.environ.get("SHELL_PREVIEWS"):
+            sc_win = lookup("lyrics-clear-cache")
+            flick = sc_win.parentItem()
+            while flick and flick.property("contentHeight") is None:
+                flick = flick.parentItem()
+            if flick:
+                old_cy = flick.property("contentY")
+                flick.setProperty("contentY", max(0, (flick.property("contentHeight") or 0) - flick.height()))
+                QTest.qWait(60)
+                editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "page-17-cache.png"))
+                flick.setProperty("contentY", old_cy or 0)
+        # Round-trip reload ignores negative entries stored on disk
+        store.data["lyrics-cache.json"] = json.dumps({
+            "version": 1,
+            "entries": {
+                "r-ok": {"status": "found", "provider": "lrclib", "providerLabel": "LRCLIB", "syncedLyrics": "[00:01.00]Hi"},
+                "r-miss": {"status": "empty", "message": "No lyrics found"}
+            },
+            "manual": {
+                "r-man": {"status": "found", "provider": "netease", "providerLabel": "NetEase", "syncedLyrics": "[00:01.00]Man", "manual": True}
+            }
+        })
+        counts = evaluate(lprobe, "testReload()").toVariant()
+        assert counts == [1, 1, 2], counts
+        evaluate(lookup("lyrics-clear-cache"), "clicked()")
+        QTest.qWait(40)
+        evaluate(lookup("confirm-accept"), "clicked()")
+        QTest.qWait(40)
+        assert lstore.property("cacheCount") == 0 and lstore.property("manualCount") == 0 and lstore.property("sessionCount") == 0
+        assert json.loads(store.data["lyrics-cache.json"]) == {"version": 1, "entries": {}, "manual": {}}
+        # Re-seed one entry briefly so page-17 preview shows non-zero path & clean state, then clear right after screenshot
+        lprobe.deleteLater()
     if page == 16:
         evaluate(lookup("remove-dashboard-notes"), "clicked()")
         evaluate(lookup("add-dashboard-notes"), "clicked()")
@@ -2276,6 +2363,40 @@ for panel in [bar, bar2]:
                 assert wt_found >= 6, f"Expected visible per-word underline tracks, found {wt_found}"
                 if os.environ.get("SHELL_PREVIEWS"):
                     mp_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "media-compact-lyrics.png"))
+                # Verify provider switcher button & dropdown menu on active lyrics
+                sw_btn = None
+                q_sw = [mp_lyr]
+                while q_sw:
+                    cur = q_sw.pop()
+                    if cur.objectName() == "lyrics-provider-switch": sw_btn = cur; break
+                    q_sw.extend(cur.childItems())
+                assert sw_btn is not None
+                evaluate(mp_lyr, "providerMenuOpen = true")
+                QTest.qWait(70)
+                if os.environ.get("SHELL_PREVIEWS"):
+                    mp_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "media-compact-lyrics-provider.png"))
+                evaluate(mp_lyr, "providerMenuOpen = false")
+                # Verify manual search does NOT auto-run on open and exposes provider dropdown defaulting to 'auto'
+                mp_lyr.openSearch()
+                QTest.qWait(70)
+                assert mp_lyr.property("searchOpen") is True
+                assert mp_lyr.property("searchProvider") == "auto"
+                sp_combo = None
+                q_sp = [mp_lyr]
+                while q_sp:
+                    cur = q_sp.pop()
+                    if cur.objectName() == "lyrics-search-provider": sp_combo = cur; break
+                    q_sp.extend(cur.childItems())
+                assert sp_combo is not None and sp_combo.property("currentIndex") == 0
+                assert lstore.property("searching") is False, "Opening lyrics search must not auto-search"
+                evaluate(sp_combo, "activated(2)")
+                QTest.qWait(30)
+                assert mp_lyr.property("searchProvider") == "netease" and sp_combo.property("currentIndex") == 2, (
+                    mp_lyr.property("searchProvider"), sp_combo.property("currentIndex"), sp_combo.property("displayText"))
+                if os.environ.get("SHELL_PREVIEWS"):
+                    mp_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "media-compact-lyrics-search.png"))
+                mp_lyr.closeSearch()
+                QTest.qWait(30)
                 item.togglePopup(item)
                 evaluate(item, 'settings.popupLayout = "classic"')
                 evaluate(item, 'settings.showLyrics = false')

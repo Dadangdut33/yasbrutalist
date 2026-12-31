@@ -7,8 +7,8 @@ import Yasb
 import "../BrutShell"
 import "../BrutShell/Model.js" as Model
 
-// Shared lyrics viewer with session caching, negative-result caching, collapse toggle,
-// compact/hide empty states, auto-wrapping, per-word underline progress, and manual search.
+// Shared lyrics viewer with persistent cache, session negative caching, collapse toggle,
+// compact/hide empty states, auto-wrapping, per-word underline progress, provider switcher, and manual search.
 Item {
     id: lyrics
     required property var player
@@ -18,11 +18,36 @@ Item {
     property bool inlineSearch: true
     property bool collapsed: false
     property bool searchOpen: false
+    property bool searchComboOpen: false
+    property bool providerMenuOpen: false
+    property string searchProvider: "auto"
     property bool prompted: false
     property var manualLines: null
     property string manualPlain: ""
     property string manualStatus: ""
     property bool usingLocalOverride: false
+
+    readonly property var providerOptions: ["auto", "lrclib", "netease", "petitlyrics", "kugou"]
+
+    function searchProviderLabel(id) {
+        return ({
+            auto: "Default (settings)",
+            lrclib: "LRCLIB",
+            netease: "NetEase",
+            petitlyrics: "PetitLyrics (JP)",
+            kugou: "Kugou"
+        })[id] ?? String(id || "")
+    }
+
+    function switchProviderLabel(id) {
+        return ({
+            auto: "Auto (settings)",
+            lrclib: "LRCLIB",
+            netease: "NetEase",
+            petitlyrics: "PetitLyrics (JP)",
+            kugou: "Kugou"
+        })[id] ?? String(id || "")
+    }
 
     signal inputFocused()
 
@@ -66,9 +91,18 @@ Item {
     readonly property string sourceBadge: {
         if (usingLocalOverride) return ""
         if (!storeEntry) return ""
+        if (storeEntry.providerLabel) return storeEntry.providerLabel
+        if (storeEntry.provider) return LyricsStore.providerLabel(storeEntry.provider)
         if (storeEntry.manual) return "Manual"
-        return storeEntry.providerLabel || LyricsStore.providerLabel(storeEntry.provider)
+        return ""
     }
+    readonly property string activeProviderId: {
+        if (usingLocalOverride || !storeEntry) return "auto"
+        const pid = String(storeEntry.provider || storeEntry.switchedProvider || "")
+        return LyricsStore.validProviders.indexOf(pid) >= 0 ? pid : "auto"
+    }
+    readonly property bool showProviderSwitch: !searchOpen && !needsPrompt
+        && (sourceBadge !== "" || hasLyrics || isEmptyResult)
 
     readonly property bool hasLyrics: lines.length > 0 || plain !== ""
     readonly property bool needsPrompt: config.manualOnly && !hasManual && !storeEntry && !loading
@@ -79,7 +113,7 @@ Item {
         || (config.emptyMode === "compact" && status !== "")
 
     readonly property int preferredHeight: {
-        if (searchOpen && inlineSearch) return Math.max(182, maxHeight)
+        if (searchOpen && inlineSearch) return Math.max(254, maxHeight)
         if (!shown) return 0
         if (needsPrompt) return 34
         if (collapsed && config.collapsible) return 30
@@ -175,23 +209,50 @@ Item {
         }
     }
 
+    function restoreLinesBinding() {
+        usingLocalOverride = false
+        manualLines = null
+        lines = Qt.binding(() => {
+            if (lyrics.usingLocalOverride && lyrics.manualLines !== null) return lyrics.manualLines
+            if (!lyrics.storeEntry || !lyrics.storeEntry.syncedLyrics) return []
+            return lyrics.parse(lyrics.storeEntry.syncedLyrics)
+        })
+    }
+
+    function switchProvider(providerId) {
+        providerMenuOpen = false
+        const pid = String(providerId || "auto")
+        if (!player?.title) return
+        restoreLinesBinding()
+        if (pid === "auto") {
+            LyricsStore.clearManual(bKey, cKey)
+            scheduleLookup(true)
+        } else {
+            prompted = true
+            LyricsStore.fetchFromProvider(player.title, player.artist, player.albumTitle, player.duration, config, pid, bKey)
+        }
+    }
+
     function openSearch() {
         searchTitle = String(player?.title || "")
         searchArtist = String(player?.artist || "")
+        searchProvider = "auto"
+        searchComboOpen = false
+        providerMenuOpen = false
         searchOpen = true
         collapsed = false
         LyricsStore.searchResults = []
         LyricsStore.searchError = ""
         inputFocused()
-        if (searchTitle || searchArtist) submitSearch()
     }
 
     function closeSearch() {
+        searchComboOpen = false
         searchOpen = false
     }
 
     function submitSearch() {
-        LyricsStore.runSearch(searchTitle, searchArtist, player?.duration || 0, config, bKey)
+        LyricsStore.runSearch(searchTitle, searchArtist, player?.duration || 0, config, bKey, searchProvider)
     }
 
     function fmtDur(sec) {
@@ -207,9 +268,12 @@ Item {
         usingLocalOverride = false
         manualLines = null
         searchOpen = false
+        searchComboOpen = false
+        providerMenuOpen = false
         prompted = false
         scheduleLookup(false)
     }
+    onVisibleChanged: if (!visible) { providerMenuOpen = false; searchComboOpen = false }
     onCKeyChanged: scheduleLookup(false)
     onFetchChanged: scheduleLookup(false)
     Component.onCompleted: scheduleLookup(false)
@@ -285,7 +349,7 @@ Item {
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(20, parent.width - (collapseBtn.visible ? 30 : 0) - (badgeBox.visible ? badgeBox.width + 6 : 0))
+                width: Math.max(20, parent.width - (collapseBtn.visible ? 30 : 0) - (badgeBtn.visible ? badgeBtn.width + 6 : 0))
                 text: {
                     if (lyrics.searchOpen) return "Search lyrics"
                     if (lyrics.hasLyrics && lyrics.collapsed)
@@ -298,19 +362,47 @@ Item {
                 color: lyrics.ink; opacity: lyrics.hasLyrics && !lyrics.collapsed ? 0.72 : 0.9
             }
 
-            Rectangle {
-                id: badgeBox
-                visible: !lyrics.searchOpen && lyrics.sourceBadge !== "" && (!lyrics.collapsed || width < 80)
+            AbstractButton {
+                id: badgeBtn
+                objectName: "lyrics-provider-switch"
+                visible: lyrics.showProviderSwitch && (!lyrics.collapsed || width < 96)
                 anchors.verticalCenter: parent.verticalCenter
-                width: badgeTxt.implicitWidth + 10; height: 18; radius: 5
-                color: lyrics.hasManual ? kit.yellow : Qt.alpha(lyrics.ink, 0.12)
-                border.width: lyrics.hasManual ? 1 : 0; border.color: kit.ink
-                Text {
-                    id: badgeTxt
-                    anchors.centerIn: parent
-                    text: lyrics.sourceBadge
-                    font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black
-                    color: lyrics.hasManual ? kit.onFill : lyrics.ink
+                width: badgeRow.implicitWidth + 12; height: 20
+                padding: 0
+                ToolTip.visible: hovered && !lyrics.providerMenuOpen
+                ToolTip.text: "Switch lyrics provider"
+                Accessible.name: "Switch lyrics provider, current: " + (lyrics.sourceBadge || "Auto")
+                onClicked: {
+                    lyrics.inputFocused()
+                    lyrics.providerMenuOpen = !lyrics.providerMenuOpen
+                }
+                background: Rectangle {
+                    radius: 5
+                    color: lyrics.hasManual ? kit.yellow
+                        : (badgeBtn.hovered || lyrics.providerMenuOpen) ? Qt.alpha(lyrics.ink, 0.22)
+                        : Qt.alpha(lyrics.ink, 0.12)
+                    border.width: lyrics.hasManual || lyrics.providerMenuOpen ? 1 : 0
+                    border.color: kit.ink
+                }
+                contentItem: Item {
+                    anchors.fill: parent
+                    Row {
+                        id: badgeRow
+                        anchors.centerIn: parent
+                        spacing: 4
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: lyrics.sourceBadge || "Provider"
+                            font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black
+                            color: lyrics.hasManual ? kit.onFill : lyrics.ink
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: lyrics.providerMenuOpen ? "\ue70e" : "\ue70d"
+                            font.family: kit.iconFont.family; font.pixelSize: 8
+                            color: lyrics.hasManual ? kit.onFill : lyrics.ink
+                        }
+                    }
                 }
             }
         }
@@ -537,10 +629,45 @@ Item {
                     onClicked: lyrics.submitSearch()
                 }
             }
+            Row {
+                width: parent.width; spacing: 8
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Provider"
+                    font: kit.smallFont; color: lyrics.ink; opacity: 0.82
+                }
+                BrutCombo {
+                    id: searchProviderCombo
+                    objectName: "lyrics-search-provider"
+                    look: kit
+                    width: Math.max(120, parent.width - 58)
+                    height: 28
+                    itemHeight: 28
+                    maxPopupHeight: 152
+                    model: lyrics.providerOptions
+                    currentIndex: Math.max(0, lyrics.providerOptions.indexOf(lyrics.searchProvider))
+                    labelFormatter: id => lyrics.searchProviderLabel(id)
+                    Accessible.name: "Lyrics search provider"
+                    onActivated: idx => {
+                        lyrics.searchProvider = lyrics.providerOptions[idx] ?? "auto"
+                        lyrics.inputFocused()
+                    }
+                    onActiveFocusChanged: if (activeFocus) lyrics.inputFocused()
+                    Connections {
+                        target: searchProviderCombo.popup
+                        function onVisibleChanged() {
+                            lyrics.searchComboOpen = searchProviderCombo.popup.visible
+                            if (searchProviderCombo.popup.visible) lyrics.inputFocused()
+                        }
+                    }
+                }
+            }
             Text {
                 visible: LyricsStore.searching || LyricsStore.searchError !== ""
                 width: parent.width; horizontalAlignment: Text.AlignHCenter
-                text: LyricsStore.searching ? "Searching enabled providers…" : LyricsStore.searchError
+                text: LyricsStore.searching
+                    ? ("Searching " + (lyrics.searchProvider === "auto" ? "configured providers…" : (LyricsStore.providerLabel(lyrics.searchProvider) + "…")))
+                    : LyricsStore.searchError
                 font: kit.smallFont; color: lyrics.ink; opacity: 0.78
             }
             ListView {
@@ -560,15 +687,10 @@ Item {
                     objectName: "lyrics-cand-" + index
                     width: resultList.width - 4; height: 34; padding: 0
                     onClicked: {
-                        lyrics.usingLocalOverride = false
-                        lyrics.manualLines = null
-                        lyrics.lines = Qt.binding(() => {
-                            if (lyrics.usingLocalOverride && lyrics.manualLines !== null) return lyrics.manualLines
-                            if (!lyrics.storeEntry || !lyrics.storeEntry.syncedLyrics) return []
-                            return lyrics.parse(lyrics.storeEntry.syncedLyrics)
-                        })
+                        lyrics.restoreLinesBinding()
                         LyricsStore.applyManualCandidate(lyrics.bKey, candBtn.modelData)
                         lyrics.searchOpen = false
+                        lyrics.searchComboOpen = false
                     }
                     background: Rectangle {
                         radius: 7
@@ -615,6 +737,140 @@ Item {
         }
     }
 
+    Component {
+        id: providerListComp
+        Column {
+            id: provCol
+            spacing: 4
+            Repeater {
+                model: lyrics.providerOptions
+                delegate: AbstractButton {
+                    id: provBtn
+                    required property string modelData
+                    readonly property bool selected: lyrics.hasManual
+                        ? (provBtn.modelData === lyrics.activeProviderId)
+                        : (provBtn.modelData === "auto")
+                    readonly property bool autoMatched: !lyrics.hasManual
+                        && provBtn.modelData !== "auto"
+                        && provBtn.modelData === lyrics.activeProviderId
+                    objectName: "lyrics-switch-opt-" + provBtn.modelData
+                    width: provCol.width; height: 28; padding: 0
+                    Accessible.name: "Use " + lyrics.switchProviderLabel(provBtn.modelData)
+                    onClicked: lyrics.switchProvider(provBtn.modelData)
+                    background: Rectangle {
+                        radius: 6
+                        color: provBtn.selected ? kit.yellow
+                            : provBtn.hovered ? kit.highlight
+                            : provBtn.autoMatched ? Qt.alpha(kit.ink, 0.08)
+                            : kit.face
+                        border.width: provBtn.selected ? 1 : 0; border.color: kit.ink
+                    }
+                    contentItem: Item {
+                        anchors.fill: parent
+                        Row {
+                            anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
+                            spacing: 6
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.max(20, parent.width - (provBtn.selected ? 18 : provBtn.autoMatched ? 38 : 0))
+                                elide: Text.ElideRight; textFormat: Text.PlainText
+                                text: lyrics.switchProviderLabel(provBtn.modelData)
+                                font.family: "Segoe UI"; font.pixelSize: 11; font.bold: true
+                                color: provBtn.selected ? kit.onFill : kit.text
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: provBtn.autoMatched
+                                text: "Active"
+                                font.family: "Segoe UI"; font.pixelSize: 9; font.bold: true
+                                color: kit.secondary
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: provBtn.selected
+                                text: "\ue73e"
+                                font.family: kit.iconFont.family; font.pixelSize: 10
+                                color: kit.onFill
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    function placeSwitchPopup() {
+        if (!badgeBtn.visible || !lyrics.visible) return
+        const bl = badgeBtn.mapToItem(lyrics, 0, 0).x
+        const bw = switchPopup.width
+        switchPopup.x = Math.round(Math.max(-bl, Math.min(lyrics.width - bw - bl, badgeBtn.width - bw)))
+        const wy = lyrics.Window.window ? badgeBtn.mapToItem(null, 0, 0).y : 0
+        const wh = lyrics.Window.window ? lyrics.Window.window.height : 9999
+        switchPopup.y = (wy + badgeBtn.height + 4 + switchPopup.height > wh - 6 && wy - switchPopup.height - 4 >= 6)
+            ? -switchPopup.height - 4
+            : badgeBtn.height + 4
+    }
+
+    Popup {
+        id: switchPopup
+        objectName: "lyrics-provider-menu"
+        parent: badgeBtn
+        visible: lyrics.providerMenuOpen && lyrics.inlineSearch && badgeBtn.visible
+        width: 178
+        height: switchLoader.implicitHeight + 12
+        padding: 6
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        onAboutToShow: lyrics.placeSwitchPopup()
+        onVisibleChanged: if (visible) { lyrics.placeSwitchPopup(); Qt.callLater(lyrics.placeSwitchPopup) }
+        onHeightChanged: if (visible) lyrics.placeSwitchPopup()
+        onClosed: if (lyrics.inlineSearch) lyrics.providerMenuOpen = false
+        background: Rectangle {
+            radius: 9; color: kit.paper; border.width: 2; border.color: kit.ink
+        }
+        contentItem: Loader {
+            id: switchLoader
+            active: switchPopup.visible
+            sourceComponent: providerListComp
+        }
+    }
+
+    // Floating provider switcher window for Desktop Music tiles (avoids clipping inside 398x300 tile).
+    Loader {
+        active: lyrics.providerMenuOpen && !lyrics.inlineSearch
+        sourceComponent: Window {
+            id: provWin
+            objectName: "lyrics-provider-float"
+            title: "Lyrics provider"
+            transientParent: null
+            flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
+            color: "transparent"
+            width: 184
+            height: provCard.implicitHeight + 4
+            visible: true
+            Component.onCompleted: {
+                const pos = badgeBtn.mapToGlobal(0, badgeBtn.height + 4)
+                const scr = lyrics.Window.window?.screen ?? Qt.application.screens[0]
+                if (scr) {
+                    x = Math.round(Math.max(scr.virtualX + 8, Math.min(pos.x, scr.virtualX + scr.width - width - 8)))
+                    y = Math.round(Math.max(scr.virtualY + 8, Math.min(pos.y, scr.virtualY + scr.height - height - 8)))
+                }
+                requestActivate()
+            }
+            onActiveChanged: if (!active) lyrics.providerMenuOpen = false
+            Shortcut { sequence: "Escape"; onActivated: lyrics.providerMenuOpen = false }
+            Rectangle {
+                id: provCard
+                width: parent.width; implicitHeight: provInner.implicitHeight + 16
+                radius: 10; color: kit.paper; border.width: 2; border.color: kit.ink
+                Loader {
+                    id: provInner
+                    x: 8; y: 8; width: parent.width - 16
+                    sourceComponent: providerListComp
+                }
+            }
+        }
+    }
+
     Loader {
         active: lyrics.searchOpen && lyrics.inlineSearch
         x: 0; y: headerBar.height + 4
@@ -632,7 +888,7 @@ Item {
             flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
             color: "transparent"
             width: 368
-            height: floatCard.implicitHeight + 8
+            height: floatCard.implicitHeight + (lyrics.searchComboOpen ? 162 : 8)
             visible: true
             Component.onCompleted: {
                 const pos = lyrics.mapToGlobal(0, 0)

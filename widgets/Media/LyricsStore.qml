@@ -3,17 +3,23 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Yasb
+import Yasb.Common
 
-// Shared per-session lyrics cache, negative-result tracker, manual overrides,
-// and multi-provider priority fetcher (LRCLIB -> NetEase -> PetitLyrics -> Kugou).
+// Shared persistent lyrics cache (found/instrumental + manual selections),
+// session-only negative-result tracker, and multi-provider priority fetcher
+// (LRCLIB -> NetEase -> PetitLyrics -> Kugou).
 QtObject {
     id: store
 
+    readonly property DataFolder dataFolder: DataFolder {}
+    readonly property string cachePath: dataFolder.file("lyrics-cache.json")
+    readonly property string displayCachePath: String(cachePath || "").replace(/^file:\/\/\//, "").replace(/\//g, "\\")
     readonly property string fetchScript: decodeURIComponent(Qt.resolvedUrl("lyrics_fetch.ps1").toString().replace("file:///", ""))
     readonly property string clientVersion: {
         try { return JSON.parse(FileStore.read(Qt.resolvedUrl("../../manifest.json"))).shellVersion || "1.0" }
         catch (_) { return "1.0" }
     }
+    readonly property var validProviders: ["lrclib", "netease", "petitlyrics", "kugou"]
 
     property int version: 0
     property var cache: ({})
@@ -21,14 +27,41 @@ QtObject {
     property var inFlightKeys: ({})
     property var queue: []
     property var activeJob: null
+    property int cacheSizeBytes: 0
 
     property bool searching: false
     property string searchError: ""
     property var searchResults: []
     property string searchTargetKey: ""
 
+    readonly property int cacheCount: {
+        void version
+        let n = 0
+        for (const k in cache) {
+            if (_isPersistentEntry(cache[k])) n += 1
+        }
+        return n
+    }
+    readonly property int manualCount: {
+        void version
+        let n = 0
+        for (const k in manualOverrides) {
+            if (_isPersistentEntry(manualOverrides[k])) n += 1
+        }
+        return n
+    }
+    readonly property int sessionCount: {
+        void version
+        return Object.keys(cache).length + Object.keys(manualOverrides).length
+    }
+    readonly property string cacheSizeLabel: {
+        if (cacheCount === 0 && manualCount === 0) return "0 B"
+        return _formatBytes(cacheSizeBytes)
+    }
+
     function providerLabel(id) {
         return ({
+            auto: "Auto",
             lrclib: "LRCLIB",
             netease: "NetEase",
             petitlyrics: "PetitLyrics",
@@ -38,16 +71,117 @@ QtObject {
         })[id] ?? String(id || "")
     }
 
+    function _isValidProvider(id) {
+        return validProviders.indexOf(String(id || "")) >= 0
+    }
+
+    function _isPersistentEntry(entry) {
+        if (!entry || typeof entry !== "object") return false
+        if (entry.provider === "local") return false
+        return entry.status === "found" || entry.status === "instrumental"
+    }
+
+    function _utf8Bytes(str) {
+        const s = String(str || "")
+        let bytes = 0
+        for (let i = 0; i < s.length; ++i) {
+            const c = s.charCodeAt(i)
+            if (c < 0x80) bytes += 1
+            else if (c < 0x800) bytes += 2
+            else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+                bytes += 4
+                i += 1
+            } else bytes += 3
+        }
+        return bytes
+    }
+
+    function _formatBytes(bytes) {
+        const n = Math.max(0, Number(bytes) || 0)
+        if (n < 1024) return n + " B"
+        if (n < 1048576) return (n / 1024).toFixed(1) + " KB"
+        return (n / 1048576).toFixed(2) + " MB"
+    }
+
+    function _buildDiskPayload() {
+        const persistedEntries = {}
+        for (const k in cache) {
+            if (_isPersistentEntry(cache[k])) persistedEntries[k] = cache[k]
+        }
+        const persistedManual = {}
+        for (const k in manualOverrides) {
+            if (_isPersistentEntry(manualOverrides[k])) persistedManual[k] = manualOverrides[k]
+        }
+        return JSON.stringify({
+            version: 1,
+            entries: persistedEntries,
+            manual: persistedManual
+        })
+    }
+
+    function saveCache() {
+        try {
+            const payload = _buildDiskPayload()
+            FileStore.write(cachePath, payload)
+            cacheSizeBytes = _utf8Bytes(payload)
+        } catch (_) {}
+    }
+
+    function loadCache() {
+        try {
+            const raw = FileStore.read(cachePath)
+            if (!raw) {
+                cacheSizeBytes = 0
+                return
+            }
+            const parsed = JSON.parse(raw)
+            if (!parsed || typeof parsed !== "object") return
+            const nextEntries = {}
+            if (parsed.entries && typeof parsed.entries === "object") {
+                for (const k in parsed.entries) {
+                    if (_isPersistentEntry(parsed.entries[k])) nextEntries[k] = parsed.entries[k]
+                }
+            }
+            const nextManual = {}
+            if (parsed.manual && typeof parsed.manual === "object") {
+                for (const k in parsed.manual) {
+                    if (_isPersistentEntry(parsed.manual[k])) nextManual[k] = parsed.manual[k]
+                }
+            }
+            cache = nextEntries
+            manualOverrides = nextManual
+            cacheSizeBytes = _utf8Bytes(raw)
+            version += 1
+        } catch (_) {}
+    }
+
+    function clearCache() {
+        cache = ({})
+        manualOverrides = ({})
+        searchResults = []
+        searchError = ""
+        searchTargetKey = ""
+        cacheSizeBytes = 0
+        try {
+            FileStore.write(cachePath, JSON.stringify({ version: 1, entries: {}, manual: {} }))
+        } catch (_) {}
+        version += 1
+    }
+
     function baseKey(title, artist, duration) {
         return JSON.stringify([String(title || "").trim(), String(artist || "").trim(), Math.round(duration || 0)])
     }
 
     function enabledProviders(cfg) {
-        const order = Array.isArray(cfg?.providers) && cfg.providers.length
+        const order = cfg?.providers && cfg.providers.length
             ? cfg.providers
             : ["lrclib", "netease", "petitlyrics", "kugou"]
-        const disabled = Array.isArray(cfg?.disabledProviders) ? cfg.disabledProviders : []
-        const active = order.filter(id => !disabled.includes(id))
+        const disabled = cfg?.disabledProviders && cfg.disabledProviders.length ? cfg.disabledProviders : []
+        const active = []
+        for (let i = 0; i < order.length; ++i) {
+            const id = order[i]
+            if (disabled.indexOf(id) < 0) active.push(id)
+        }
         const list = active.length ? active : ["lrclib"]
         return cfg?.fallback === false ? [list[0]] : list
     }
@@ -177,6 +311,8 @@ QtObject {
 
     function isLoading(title, artist, album, duration, cfg) {
         void version
+        const bKey = baseKey(title, artist, duration)
+        if (inFlightKeys["prov:" + bKey]) return true
         return !!inFlightKeys[cacheKey(title, artist, album, duration, cfg)]
     }
 
@@ -184,15 +320,66 @@ QtObject {
         const next = Object.assign({}, cache)
         next[cKey] = entry
         cache = next
+        if (_isPersistentEntry(entry)) saveCache()
         version += 1
     }
 
-    function _setInFlight(cKey, busy) {
+    function _putManual(bKey, entry) {
+        const next = Object.assign({}, manualOverrides)
+        next[bKey] = entry
+        manualOverrides = next
+        if (_isPersistentEntry(entry)) saveCache()
+        version += 1
+    }
+
+    function _setInFlight(key, busy) {
         const next = Object.assign({}, inFlightKeys)
-        if (busy) next[cKey] = true
-        else delete next[cKey]
+        if (busy) next[key] = true
+        else delete next[key]
         inFlightKeys = next
         version += 1
+    }
+
+    function buildFetchArgs(job) {
+        const args = [
+            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", fetchScript,
+            "-Mode", "fetch",
+            "-Title", job.title,
+            "-Artist", job.artist,
+            "-Album", job.album,
+            "-Duration", String(job.duration),
+            "-Providers", job.providers,
+            "-Version", clientVersion
+        ]
+        if (job.fallback) args.push("-Fallback")
+        if (job.allowPlain) args.push("-AllowPlain")
+        if (job.cachedOnly) args.push("-CachedOnly")
+        return args
+    }
+
+    function buildSearchArgs(queryTitle, queryArtist, duration, cfg, providerOverride) {
+        const qt = String(queryTitle || "").trim()
+        const qa = String(queryArtist || "").trim()
+        const specific = _isValidProvider(providerOverride) ? String(providerOverride) : ""
+        const src = cfg?.source || "lrclib"
+        const list = specific ? [specific] : (src === "cached" ? ["lrclib"] : enabledProviders(cfg))
+        const args = [
+            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", fetchScript,
+            "-Mode", "search",
+            "-Title", qt,
+            "-Artist", qa,
+            "-Duration", String(Math.round(duration || 0)),
+            "-Providers", list.join(","),
+            "-AllowPlain",
+            "-Version", clientVersion
+        ]
+        if (!specific) {
+            if (src !== "cached" && cfg?.fallback !== false) args.push("-Fallback")
+            if (src === "cached") args.push("-CachedOnly")
+        }
+        return args
     }
 
     function request(title, artist, album, duration, cfg, force) {
@@ -239,7 +426,8 @@ QtObject {
         if (!String(artist || "").trim()) return
         const list = src === "cached" ? ["lrclib"] : enabledProviders(cfg)
         _setInFlight(cKey, true)
-        queue = queue.filter(j => j.cKey !== cKey).concat([{
+        queue = queue.filter(j => j.inFlightKey !== cKey).concat([{
+            inFlightKey: cKey,
             cKey: cKey,
             bKey: bKey,
             title: cleanTitle,
@@ -249,8 +437,37 @@ QtObject {
             providers: list.join(","),
             fallback: src !== "cached" && cfg?.fallback !== false,
             allowPlain: cfg?.allowPlain !== false,
-            cachedOnly: src === "cached"
+            cachedOnly: src === "cached",
+            isManualSwitch: false,
+            providerId: ""
         }])
+        _pump()
+    }
+
+    function fetchFromProvider(title, artist, album, duration, cfg, providerId, targetBaseKey) {
+        const cleanTitle = String(title || "").trim()
+        const pid = String(providerId || "")
+        if (!cleanTitle || !_isValidProvider(pid)) return
+        const bKey = targetBaseKey || baseKey(title, artist, duration)
+        const inFlightKey = "prov:" + bKey
+        _setInFlight(inFlightKey, true)
+        const job = {
+            inFlightKey: inFlightKey,
+            cKey: cacheKey(title, artist, album, duration, cfg),
+            bKey: bKey,
+            title: cleanTitle,
+            artist: String(artist || "").trim(),
+            album: String(album || "").trim(),
+            duration: Math.round(duration || 0),
+            providers: pid,
+            fallback: false,
+            allowPlain: cfg?.allowPlain !== false,
+            cachedOnly: false,
+            isManualSwitch: true,
+            providerId: pid
+        }
+        // Put user-initiated provider switches ahead of background auto-fetches.
+        queue = [job].concat(queue.filter(j => j.inFlightKey !== inFlightKey))
         _pump()
     }
 
@@ -259,21 +476,7 @@ QtObject {
         const job = queue[0]
         queue = queue.slice(1)
         activeJob = job
-        const args = [
-            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-File", fetchScript,
-            "-Mode", "fetch",
-            "-Title", job.title,
-            "-Artist", job.artist,
-            "-Album", job.album,
-            "-Duration", String(job.duration),
-            "-Providers", job.providers,
-            "-Version", clientVersion
-        ]
-        if (job.fallback) args.push("-Fallback")
-        if (job.allowPlain) args.push("-AllowPlain")
-        if (job.cachedOnly) args.push("-CachedOnly")
-        fetchProc.command = args
+        fetchProc.command = buildFetchArgs(job)
         if (typeof fetchProc.run === "function") fetchProc.run()
         else if (typeof fetchProc.start === "function") fetchProc.start()
     }
@@ -282,38 +485,58 @@ QtObject {
         const job = activeJob
         activeJob = null
         if (job) {
-            _setInFlight(job.cKey, false)
+            _setInFlight(job.inFlightKey || job.cKey, false)
+            const pLabel = providerLabel(job.providerId)
             if (failed || !data || typeof data !== "object" || !data.ok) {
-                _putCache(job.cKey, {
+                const errEntry = {
                     status: "error",
-                    message: failed ? "Lyrics lookup failed" : "Lyrics unavailable",
-                    provider: "",
-                    providerLabel: "",
+                    message: job.isManualSwitch ? ("Failed to fetch from " + pLabel) : (failed ? "Lyrics lookup failed" : "Lyrics unavailable"),
+                    provider: job.isManualSwitch ? job.providerId : "",
+                    providerLabel: job.isManualSwitch ? pLabel : "",
                     syncedLyrics: "",
                     plainLyrics: "",
-                    manual: false
-                })
+                    manual: !!job.isManualSwitch,
+                    switchedProvider: job.isManualSwitch ? job.providerId : ""
+                }
+                if (job.isManualSwitch) _putManual(job.bKey, errEntry)
+                else _putCache(job.cKey, errEntry)
             } else if (data.status === "found" && data.entry) {
-                _putCache(job.cKey, Object.assign({ status: "found", manual: false }, data.entry))
+                const foundEntry = Object.assign({
+                    status: "found",
+                    manual: !!job.isManualSwitch,
+                    switchedProvider: job.isManualSwitch ? job.providerId : ""
+                }, data.entry)
+                if (job.isManualSwitch) _putManual(job.bKey, foundEntry)
+                else _putCache(job.cKey, foundEntry)
             } else if (data.status === "instrumental" && data.entry) {
-                _putCache(job.cKey, Object.assign({ status: "instrumental", message: "Instrumental", manual: false }, data.entry))
+                const instEntry = Object.assign({
+                    status: "instrumental",
+                    message: "Instrumental",
+                    manual: !!job.isManualSwitch,
+                    switchedProvider: job.isManualSwitch ? job.providerId : ""
+                }, data.entry)
+                if (job.isManualSwitch) _putManual(job.bKey, instEntry)
+                else _putCache(job.cKey, instEntry)
             } else {
-                // Negative cache: remember misses until song changes or user re-searches.
-                _putCache(job.cKey, {
+                // Negative cache: keep misses in memory for the current session only.
+                const emptyEntry = {
                     status: "empty",
-                    message: "No lyrics found",
-                    provider: "",
-                    providerLabel: "",
+                    message: job.isManualSwitch ? ("No lyrics found on " + pLabel) : "No lyrics found",
+                    provider: job.isManualSwitch ? job.providerId : "",
+                    providerLabel: job.isManualSwitch ? pLabel : "",
                     syncedLyrics: "",
                     plainLyrics: "",
-                    manual: false
-                })
+                    manual: !!job.isManualSwitch,
+                    switchedProvider: job.isManualSwitch ? job.providerId : ""
+                }
+                if (job.isManualSwitch) _putManual(job.bKey, emptyEntry)
+                else _putCache(job.cKey, emptyEntry)
             }
         }
         _pump()
     }
 
-    function runSearch(queryTitle, queryArtist, duration, cfg, targetBaseKey) {
+    function runSearch(queryTitle, queryArtist, duration, cfg, targetBaseKey, providerOverride) {
         const qt = String(queryTitle || "").trim()
         const qa = String(queryArtist || "").trim()
         if (!qt && !qa) return
@@ -324,22 +547,7 @@ QtObject {
         searchError = ""
         searchResults = []
         searchTargetKey = targetBaseKey || ""
-        const src = cfg?.source || "lrclib"
-        const list = src === "cached" ? ["lrclib"] : enabledProviders(cfg)
-        const args = [
-            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-File", fetchScript,
-            "-Mode", "search",
-            "-Title", qt,
-            "-Artist", qa,
-            "-Duration", String(Math.round(duration || 0)),
-            "-Providers", list.join(","),
-            "-Fallback",
-            "-AllowPlain",
-            "-Version", clientVersion
-        ]
-        if (src === "cached") args.push("-CachedOnly")
-        searchProc.command = args
+        searchProc.command = buildSearchArgs(qt, qa, duration, cfg, providerOverride)
         if (typeof searchProc.run === "function") searchProc.run()
         else if (typeof searchProc.start === "function") searchProc.start()
     }
@@ -352,20 +560,25 @@ QtObject {
             manual: true
         })
         manualOverrides = next
+        saveCache()
         version += 1
     }
 
     function clearManual(targetBaseKey, cKey) {
+        let changed = false
         if (targetBaseKey && manualOverrides[targetBaseKey]) {
             const nextM = Object.assign({}, manualOverrides)
             delete nextM[targetBaseKey]
             manualOverrides = nextM
+            changed = true
         }
         if (cKey && cache[cKey]) {
             const nextC = Object.assign({}, cache)
             delete nextC[cKey]
             cache = nextC
+            changed = true
         }
+        if (changed) saveCache()
         version += 1
     }
 
@@ -383,7 +596,7 @@ QtObject {
         timeout: 22000
         onFinished: {
             store.searching = false
-            if (data && data.ok && Array.isArray(data.candidates)) {
+            if (data && data.ok && data.candidates && data.candidates.length !== undefined) {
                 store.searchResults = data.candidates
                 store.searchError = data.candidates.length ? "" : "No matches found"
             } else {
@@ -397,4 +610,6 @@ QtObject {
             store.searchError = "Search timed out"
         }
     }
+
+    Component.onCompleted: loadCache()
 }

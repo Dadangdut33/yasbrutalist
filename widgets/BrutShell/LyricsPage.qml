@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Dialogs
 import "../BrutKit"
+import "../Media"
 import "Model.js" as Model
 
 Column {
@@ -9,7 +10,17 @@ Column {
     required property var win
     required property Look kit
     readonly property var config: Model.lyricsSettings(win.draft)
+    property bool pathCopied: false
     spacing: 16
+    TextEdit { id: copyHelper; visible: false }
+    Timer { id: copiedReset; interval: 1800; onTriggered: page.pathCopied = false }
+    function copyCachePath() {
+        copyHelper.text = LyricsStore.displayCachePath
+        copyHelper.selectAll()
+        copyHelper.copy()
+        page.pathCopied = true
+        copiedReset.restart()
+    }
     function change(key, value) {
         win.draft.lyrics = Object.assign({}, config, {[key]: value})
         win.refresh()
@@ -268,5 +279,62 @@ Column {
             Raised { id: reset; look: page.kit; label: "Reset"; onClicked: page.change("offset", 0) }
         }
         Hint { text: "Positive values show the next line earlier. Progress uses the time between lines." }
+    }
+    Section {
+        Heading { text: "Cache" }
+        Rectangle {
+            width: parent.width; height: 48; radius: 10
+            color: page.kit.inset; border.width: 2; border.color: page.kit.ink
+            Row {
+                x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+                Tag {
+                    look: page.kit; fill: page.kit.sky
+                    label: LyricsStore.cacheCount + " cached"
+                }
+                Tag {
+                    look: page.kit; fill: page.kit.yellow
+                    label: LyricsStore.manualCount + " selected"
+                }
+                Tag {
+                    look: page.kit; fill: page.kit.face
+                    label: LyricsStore.cacheSizeLabel
+                }
+            }
+            Raised {
+                objectName: "lyrics-clear-cache"
+                anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                look: page.kit; height: 30
+                glyph: "\ue74d"; label: "Clear cache"
+                fill: page.kit.coral
+                enabled: LyricsStore.sessionCount > 0 || LyricsStore.cacheSizeBytes > 0
+                Accessible.name: "Clear lyrics cache"
+                onClicked: page.win.askConfirm(
+                    "Clear lyrics cache?",
+                    "Delete all cached lyrics and saved track selections from disk and memory?",
+                    "Clear cache",
+                    () => LyricsStore.clearCache()
+                )
+            }
+        }
+        Row {
+            width: parent.width; spacing: 8
+            BrutField {
+                objectName: "lyrics-cache-path"
+                width: parent.width - copyBtn.width - 8
+                look: page.kit
+                readOnly: true
+                selectByMouse: true
+                text: LyricsStore.displayCachePath
+                Accessible.name: "Lyrics cache file location"
+            }
+            Raised {
+                id: copyBtn
+                objectName: "lyrics-cache-copy"
+                look: page.kit
+                label: page.pathCopied ? "Copied!" : "Copy path"
+                onClicked: page.copyCachePath()
+            }
+        }
+        Hint { text: "Found lyrics and manual track selections persist to disk across restarts. Failed or empty lookups stay in memory for the current session only." }
     }
 }
