@@ -705,6 +705,19 @@ function normalizeTabOrder(list) {
     return out
 }
 
+var lyricsSources = ["lrclib", "cached", "local"]
+function lyricsSettings(state) {
+    const l = state?.lyrics ?? {}
+    return {
+        source: lyricsSources.includes(l.source) ? l.source : "lrclib",
+        folder: typeof l.folder === "string" ? l.folder.trim() : "",
+        dashboard: l.dashboard === true,
+        underline: l.underline !== false,
+        allowPlain: l.allowPlain !== false,
+        offset: Number.isInteger(l.offset) ? Math.max(-5000, Math.min(5000, l.offset)) : 0
+    }
+}
+
 function clipboardSettings(state) {
     const c = state?.clipboard ?? {}
     const backdrop = backdropModeIds.includes(c.backdrop) ? c.backdrop : "blur"
@@ -721,6 +734,8 @@ function clipboardSettings(state) {
         maxWidth: Number.isInteger(c.maxWidth) ? Math.max(0, Math.min(3840, c.maxWidth)) : 0,
         maxHeight: Number.isInteger(c.maxHeight) ? Math.max(0, Math.min(2160, c.maxHeight)) : 0,
         clickOutsideToClose: c.clickOutsideToClose !== false,
+        pasteOnSelect: c.pasteOnSelect !== false,
+        initialFocus: clipboardTabZoneIds.includes(c.initialFocus) ? c.initialFocus : "history",
         tabOrder: normalizeTabOrder(c.tabOrder)
     }
 }
@@ -1770,8 +1785,18 @@ function validate(state, screens) {
         if (n.width !== undefined && (!Number.isInteger(n.width) || n.width < 260 || n.width > 480))
             return "Notification toast width must be between 260 and 480 px."
     }
+    if (state.lyrics !== undefined) {
+        const l = state.lyrics
+        if (!l || !lyricsSources.includes(l.source ?? "lrclib")) return "Choose a lyrics source."
+        if (l.folder !== undefined && typeof l.folder !== "string") return "Choose a folder for local lyrics."
+        if (l.offset !== undefined && (!Number.isInteger(l.offset) || Math.abs(l.offset) > 5000)) return "Lyrics timing must be within five seconds."
+        for (const k of ["dashboard", "allowPlain", "underline"])
+            if (l[k] !== undefined && typeof l[k] !== "boolean") return "Invalid lyrics preference."
+    }
     if (state.clipboard !== undefined) {
         const c = state.clipboard
+        if (c.initialFocus !== undefined && !clipboardTabZoneIds.includes(c.initialFocus)) return "Choose a Clipboard+ focus area."
+        if (c.pasteOnSelect !== undefined && typeof c.pasteOnSelect !== "boolean") return "Choose a Clipboard+ selection action."
         if (c.backdrop !== undefined && !backdropModeIds.includes(c.backdrop))
             return "Choose a valid Clipboard+ backdrop style."
         if (c.maxItems !== undefined && (!Number.isInteger(c.maxItems) || c.maxItems < 10 || c.maxItems > 500))

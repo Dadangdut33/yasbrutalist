@@ -10,8 +10,8 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ["QT_QUICK_BACKEND"] = "software"
 
 import yaml
-from PySide6.QtCore import QUrl, QObject, Slot, QPoint, QRect, Qt
-from PySide6.QtGui import QGuiApplication, QFontDatabase, QFont
+from PySide6.QtCore import QPointF, QUrl, QObject, Slot, QPoint, QRect, Qt
+from PySide6.QtGui import QWheelEvent, QGuiApplication, QFontDatabase, QFont
 from PySide6.QtQml import QQmlEngine, QQmlComponent, qmlRegisterSingletonType
 from PySide6.QtTest import QTest
 from PySide6.QtQuick import QQuickWindow
@@ -509,6 +509,7 @@ QtObject {
     function pushToastRaw(app, title, body) { Shell.showToast(app, title, body, "normal", "") }
     function clearAllToasts() { Shell.clearToasts() }
     property QtObject clipboardPlus: Shell.clipboardPlus
+    property var clipboardCopyArgs: ClipboardStore.copyRunner.command
     property QtObject shortcutService: Shell.hotkeyDaemon
     property QtObject adminLauncher: Shell.clipboardHelper
     property QtObject adminWindow: Shell.adminWindow
@@ -571,7 +572,7 @@ def lookup(name, window=None):
         queue.extend(item.childItems())
     raise AssertionError(name)
 
-for page in range(17):
+for page in range(18):
     editor.setProperty("page", page)
     if page == 2:
         evaluate(editor, f'draft.desktop.push({{kind:"Clock",screen:"primary",size:100,x:30,y:40,fill:"pink",format:"HH:mm"}}, {{kind:"Collage",screen:"primary",size:100,x:340,y:40,fill:"yellow",foreground:"onFill",preset:"scrapbook",images:["{wp_a}","{wp_b}"],gap:6,caption:"Memories"}})')
@@ -584,6 +585,10 @@ for page in range(17):
         evaluate(lookup("add-launcher-notes"), "clicked()")
         assert evaluate(editor, "draft.quickMenus.launcher.length").toInt() == 5
         evaluate(lookup("remove-launcher-notes"), "clicked()")
+    if page == 17:
+        evaluate(lookup("lyrics-source-local"), "clicked()")
+        assert evaluate(editor, "draft.lyrics.source").toString() == "local"
+        evaluate(lookup("lyrics-source-lrclib"), "clicked()")
     if page == 16:
         evaluate(lookup("remove-dashboard-notes"), "clicked()")
         evaluate(lookup("add-dashboard-notes"), "clicked()")
@@ -600,7 +605,7 @@ for page in range(17):
         image.save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"page-{page}.png"))
 
 # Reset the preview-only desktop tile so clean-state checks start clean
-evaluate(editor, "draft.desktop = []; delete subject.draft.launcher; delete subject.draft.quickMenus")
+evaluate(editor, "draft.desktop = []; delete subject.draft.launcher; delete subject.draft.quickMenus; delete subject.draft.lyrics")
 editor.refresh()
 QTest.qWait(60)
 assert not evaluate(editor, "hasChanges").toBool()
@@ -2235,6 +2240,26 @@ if os.environ.get("SHELL_PREVIEWS"):
 for t_idx in [1, 2, 3, 0]:
     dash_win.setProperty("currentTab", t_idx)
     QTest.qWait(60)
+    if t_idx == 1:
+        output = lookup("dashboard-output", dash_win)
+        assert output.property("count") == 2
+        assert output.property("currentText") == "Speakers"
+        vol = lookup("dash-media-volume", dash_win)
+        audio = dash_win.findChild(QObject, "dashboard-audio")
+        pt = vol.mapToScene(QPointF(vol.width()/2, vol.height()/2))
+        wheel = QWheelEvent(pt, pt, QPoint(), QPoint(0, 120), Qt.NoButton, Qt.NoModifier, Qt.ScrollUpdate, False)
+        app.sendEvent(dash_win, wheel)
+        assert audio.property("volume") == 72
+        evaluate(output, "popup.open()")
+        QTest.qWait(90)
+        assert evaluate(output, "popup.visible").toBool()
+        evaluate(output, "popup.close()")
+        if os.environ.get("SHELL_PREVIEWS"):
+            dash_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dashboard-media.png"))
+    if t_idx == 3:
+        assert lookup("weather-hour-scrub", dash_win).isVisible()
+        if os.environ.get("SHELL_PREVIEWS"):
+            dash_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dashboard-weather.png"))
     if t_idx == 2:
         # Verify multi-drive storage (C: and G:) + inline Performance customization picker!
         assert evaluate(dash_win, "shownDrives.length").toInt() == 2
@@ -2265,6 +2290,7 @@ for target in ("notes", "tasks", "walls"):
     if target == "walls":
         picker = next(w for w in app.topLevelWindows() if w.objectName() == "wallpaper-picker-overlay" and w.isVisible())
         assert picker.property("anchorEdge") == "right"
+        assert picker.property("expanded") and not picker.property("strip")
         picker.closePicker()
     else:
         assert ov_win.isVisible() and ov_win.property("kind") == target
@@ -2490,10 +2516,16 @@ QTest.qWait(160)
 cp_win = next(w for w in app.topLevelWindows() if w.objectName() == "clipboard-plus-overlay" and w.isVisible())
 # Verify pinned items are excluded from bottom history strip and render in compact pinned cards
 assert evaluate(cp_win, "filteredEntries.every(e => !e.pinned)").toBool(), "Pinned entries must not clutter bottom history strip"
+assert cp_win.property("focusZone") == "history"
+assert lookup("cp-history-keys", cp_win).hasActiveFocus()
+QTest.keyClick(cp_win, Qt.Key_Right)
+assert cp_win.property("historyIndex") == 1
+QTest.keyClick(cp_win, Qt.Key_Left)
+assert cp_win.property("historyIndex") == 0
 # Verify keyboard Tab navigation cycles through configured tabFlow
 cp_win.focusTabZone("search")
 QTest.qWait(30)
-assert cp_win.property("focusZone") == "search"
+assert cp_win.property("focusZone") == "search", (cp_win.property("focusZone"),cp_win.property("awaitingFocus"),errors[-5:])
 cp_win.stepTabZone(1)
 QTest.qWait(30)
 assert cp_win.property("focusZone") == "history"
@@ -2565,7 +2597,9 @@ cp_win2 = next((w for w in app.topLevelWindows() if w.objectName() == "clipboard
 assert cp_win2 is not None and cp_win2.property("reveal") > 0.5, f"2nd Clipboard+ open must succeed cleanly, got reveal={cp_win2.property('reveal') if cp_win2 else None}"
 assert cp_win2.property("backdropActive"), "Mica/blur backdrop must be active when selected"
 assert lookup("cp-note-body-0", cp_win2).property("text") == closing_text
-cp_win2.closeWorkspace()
+# The process stub records arguments without touching the Windows clipboard.
+QTest.keyClick(cp_win2, Qt.Key_Return)
+assert evaluate(host2, "clipboardCopyArgs.slice(-2).join(',')").toString() == "-PasteTo,1"
 QTest.qWait(90)
 assert host2.property("clipboardPlus") is None
 # Switch clipboard backdrop to 'none' (Off) via Shell.source and verify a fresh open has backdropActive == False
@@ -2574,6 +2608,7 @@ hdr_line = raw_cfg.splitlines()[0]
 hdr_obj = json.loads(hdr_line.removeprefix("# Yasbrutalist v1 "))
 hdr_obj["clipboard"]["backdrop"] = "none"
 hdr_obj["clipboard"]["coverBars"] = False
+hdr_obj["clipboard"]["pasteOnSelect"] = False
 store.data[path] = "# Yasbrutalist v1 " + json.dumps(hdr_obj, separators=(",", ":"), ensure_ascii=False) + "\n" + "\n".join(raw_cfg.splitlines()[1:]) + "\n"
 host2.refreshSource()
 if host2.property("editor"):
@@ -2588,6 +2623,9 @@ insets = evaluate(cp_win3, "insets").toVariant()
 assert sum(insets.values()) > 0
 assert cp_win3.geometry() == cp_win3.screen().geometry().adjusted(
     insets["left"], insets["top"], -insets["right"], -insets["bottom"])
+QTest.keyClick(cp_win3, Qt.Key_Enter)
+assert cp_win3.isVisible() and cp_win3.property("copiedUid")
+assert evaluate(host2, "clipboardCopyArgs.slice(-2).join(',')").toString() == "-PasteTo,0"
 cp_win3.closeWorkspace()
 QTest.qWait(90)
 assert host2.property("clipboardPlus") is None
@@ -3120,7 +3158,9 @@ panel = lookup("music-lyrics", mw)
 panel.setProperty("fetch", False)
 evaluate(panel, r'lines = subject.parse("[00:01.00]First line\n[00:20.10]Current line\n[00:41.50]Following line")')
 assert panel.property("current") == 1
-QTest.qWait(70)
+assert 0 < panel.property("fraction") < 1
+assert evaluate(panel, "localFileNames()[0]").toString() == "Test artist - Test track.lrc"
+QTest.qWait(350)
 if os.environ.get("SHELL_PREVIEWS"):
     mw.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-music-lyrics.png"))
 mw.hide()

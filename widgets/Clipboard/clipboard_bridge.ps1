@@ -2,6 +2,7 @@ param(
     [ValidateSet("capture", "copy", "open", "cleanup")]
     [string]$Action = "capture",
     [long]$LastSeq = -1,
+    [long]$PasteTo = 0,
     [string]$ImageDir = "",
     [string]$PayloadFile = "",
     [string]$Target = "",
@@ -17,6 +18,38 @@ using System.Runtime.InteropServices;
 public static class YbClipNative {
     [DllImport("user32.dll")]
     public static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] static extern uint SendInput(uint count, INPUT[] input, int size);
+
+    // INPUT's union must also accommodate a native MOUSEINPUT on both x86 and x64.
+    [StructLayout(LayoutKind.Sequential)]
+    struct INPUT {
+        public uint type;
+        public Keyboard keyboard;
+        public uint pad1, pad2;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Keyboard {
+        public ushort key, scan;
+        public uint flags, time;
+        public UIntPtr extra;
+    }
+    static INPUT Key(ushort key, bool up) {
+        return new INPUT { type = 1, keyboard = new Keyboard { key = key, flags = up ? 2u : 0u } };
+    }
+    public static bool Paste(long target, uint sequence) {
+        if (target <= 0) return false;
+        var keys = new [] { Key(17,false), Key(86,false), Key(86,true), Key(17,true) };
+        for (int i = 0; i < 20; i++) {
+            if (GetForegroundWindow().ToInt64() != target || GetClipboardSequenceNumber() != sequence) return false;
+            if (GetAsyncKeyState(16) >= 0 && GetAsyncKeyState(17) >= 0 && GetAsyncKeyState(18) >= 0 &&
+                GetAsyncKeyState(91) >= 0 && GetAsyncKeyState(92) >= 0 && GetAsyncKeyState(86) >= 0)
+                return SendInput(4, keys, Marshal.SizeOf(typeof(INPUT))) == 4;
+            System.Threading.Thread.Sleep(15);
+        }
+        return false;
+    }
 }
 "@ -ErrorAction SilentlyContinue
 
@@ -88,6 +121,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
 if ($Action -eq "copy") {
+    $ErrorActionPreference = "Stop"
     $pf = Clean-Path $PayloadFile
     if (-not $pf -or -not (Test-Path -LiteralPath $pf)) {
         Emit @{ ok = $false; error = "Missing payload file" }
@@ -110,14 +144,13 @@ if ($Action -eq "copy") {
             }
             if ($col.Count -gt 0) {
                 [System.Windows.Forms.Clipboard]::SetFileDropList($col)
-            } elseif ($payload.text) {
-                [System.Windows.Forms.Clipboard]::SetText([string]$payload.text)
-            }
-        } elseif ($payload.text) {
+            } else { throw "Files no longer available" }
+        } elseif ($kind -notin @("image","files") -and $payload.text) {
             [System.Windows.Forms.Clipboard]::SetText([string]$payload.text)
-        }
+        } else { throw "Missing clipboard content" }
         $newSeq = [long][YbClipNative]::GetClipboardSequenceNumber()
-        Emit @{ ok = $true; seq = $newSeq }
+        $pasted = [YbClipNative]::Paste($PasteTo, $newSeq)
+        Emit @{ ok = $true; seq = $newSeq; pasted = $pasted }
     } catch {
         Emit @{ ok = $false; error = $_.Exception.Message }
     }

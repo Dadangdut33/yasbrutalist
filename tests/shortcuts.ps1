@@ -10,6 +10,20 @@ foreach ($name in 'hotkey_daemon', 'backdrop_daemon', 'win_v_admin') {
     Add-Type -TypeDefinition $source.Substring($start, $end - $start)
 }
 
+# SendInput rejects an incorrect native union size, even if the key fields are correct.
+$bridge = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $widgets 'Clipboard\clipboard_bridge.ps1')
+$start = $bridge.IndexOf('using System;')
+$end = $bridge.IndexOf("`n}", $start) + 2
+Add-Type -TypeDefinition $bridge.Substring($start, $end - $start)
+$inputType = [YbClipNative].GetNestedType('INPUT', [Reflection.BindingFlags]::NonPublic)
+$size = [Runtime.InteropServices.Marshal]::SizeOf([Activator]::CreateInstance($inputType))
+$offset = [Runtime.InteropServices.Marshal]::OffsetOf($inputType, 'keyboard').ToInt32()
+$expected = if ([IntPtr]::Size -eq 8) { 40 } else { 28 }
+if ($size -ne $expected -or $offset -ne [IntPtr]::Size) { throw "Invalid INPUT layout ($size, $offset)" }
+if ([YbClipNative]::Paste(0, 0) -or [YbClipNative]::Paste([Int32]::MaxValue, 0)) {
+    throw 'Paste should reject a missing or mismatched foreground window'
+}
+
 function Assert-ShortcutEvent([uint32]$Key, [bool]$Down, [bool]$Consume, [string]$Action = '', [bool]$Mask = $false) {
     [string]$actualAction = ''
     [bool]$actualMask = $false

@@ -75,6 +75,9 @@ Column {
             objectName: tr.objName
             look: page.kit; anchors.verticalCenter: parent.verticalCenter
             checked: tr.checked
+            Accessible.name: tr.title
+            activeFocusOnTab: true
+            Keys.onSpacePressed: clicked()
             onClicked: tr.toggled(!tr.checked)
         }
     }
@@ -131,6 +134,14 @@ Column {
             desc: "Automatically records copied text, links, code, colors, images, and file drops in the background."
             checked: !!page.cfg.autoCapture
             onToggled: v => page.setClip("autoCapture", v)
+        }
+
+        ToggleRow {
+            objName: "clip-paste-on-select"
+            title: "Paste on click or Enter"
+            desc: "Close Clipboard+ and paste into the previous window. Turn off to copy and stay open."
+            checked: page.cfg.pasteOnSelect
+            onToggled: v => page.setClip("pasteOnSelect", v)
         }
 
         // Max stored entries
@@ -345,8 +356,22 @@ Column {
 
     // ==================== 4. KEYBOARD TAB NAVIGATION FLOW ====================
     CardBox {
-        heading: "Keyboard Tab Navigation Flow"
-        subtitle: "Arrange the exact order Clipboard+ moves focus when pressing Tab (and Shift+Tab in reverse)."
+        heading: "Keyboard navigation"
+        subtitle: "Choose where focus starts. Reorder the list below to change the Tab sequence."
+        Flow {
+            width: parent.width
+            spacing: 8
+            Repeater {
+                model: Model.clipboardTabZones
+                delegate: Raised {
+                    required property var modelData
+                    look: page.kit
+                    label: modelData.name
+                    fill: page.cfg.initialFocus === modelData.id ? page.kit.yellow : page.kit.face
+                    onClicked: page.setClip("initialFocus", modelData.id)
+                }
+            }
+        }
 
         Column {
             width: parent.width; spacing: 8

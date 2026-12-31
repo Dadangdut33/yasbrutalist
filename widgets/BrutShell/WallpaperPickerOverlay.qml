@@ -17,9 +17,9 @@ Window {
     property string targetScreen: "all" // "all" or exact screen name
     property string query: ""
     property int selectedIndex: 0
-    property bool expanded: false
+    property bool expanded: true
     readonly property int pageSize: Math.max(2, Math.floor((width - 45) / 154))
-    readonly property bool strip: !expanded || filteredImages.length <= pageSize
+    readonly property bool strip: !expanded
     onHeightChanged: if (visible) place()
     property bool opening: false
     property real reveal: 0
@@ -56,7 +56,7 @@ Window {
     }
 
     readonly property bool connected: Skin.popupConnected
-    readonly property int shadowSize: connected ? 0 : kit.shadow
+    readonly property int shadowSize: connected || Skin.popupOpacity < 1 ? 0 : kit.shadow
     readonly property var insets: Model.safeInsets(Shell.state, display?.name ?? "", Qt.application.screens[0]?.name ?? "")
     property string originEdge: ""
     readonly property string anchorEdge: {
@@ -74,7 +74,7 @@ Window {
     transientParent: null
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
     color: "transparent"
-    width: Math.min(900, Math.max(640, (display?.width ?? 1280) - 80)) + shadowSize
+    width: Math.min(900, (display?.width ?? 1280) - insets.left - insets.right - 32) + shadowSize
     height: Math.min(strip ? 310 : 576, (display?.height ?? 720) - insets.top - insets.bottom - 30) + shadowSize
     visible: false
 
@@ -105,8 +105,8 @@ Window {
         if (idx < 0) idx = 0
         display = scrs[idx] ?? scrs[0]
         targetScreen = display?.name || ("display-" + idx)
+        expanded = true
         place()
-        expanded = false
         query = ""
         selectedIndex = 0
         opening = true
@@ -114,9 +114,20 @@ Window {
         show()
         raise()
         requestActivate()
+        Qt.callLater(refreshBackdrop)
         revealAnim.restart()
         openGuard.restart()
         keyScope.forceActiveFocus()
+    }
+
+    readonly property string backdrop: Skin.backdropMode === "none" && Skin.blurEnabled ? "blur" : Skin.backdropMode
+    function refreshBackdrop() {
+        if (visible) Shell.applyWindowBackdrop(title, backdrop)
+    }
+    onBackdropChanged: refreshBackdrop()
+    Connections {
+        target: Shell
+        function onBackdropDaemonReadyChanged() { if (Shell.backdropDaemonReady) picker.refreshBackdrop() }
     }
 
     function closePicker() {
@@ -191,7 +202,7 @@ Window {
 
         // Offset shadow (floating mode only)
         Rectangle {
-            visible: !picker.connected
+            visible: picker.shadowSize > 0
             x: picker.kit.shadow; y: picker.kit.shadow
             width: picker.width - picker.shadowSize
             height: picker.height - picker.shadowSize
@@ -246,7 +257,7 @@ Window {
                         spacing: 8
                         Raised {
                             objectName: "wp-layout"
-                            visible: picker.filteredImages.length > picker.pageSize
+                            visible: picker.filteredImages.length > 0
                             look: picker.kit; height: 30; glyph: "\ue80a"
                             label: picker.expanded ? "Strip" : "Grid"
                             onClicked: {

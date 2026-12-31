@@ -27,6 +27,8 @@ QtObject {
     property Window launcherOverlay: null
     property Window wallpaperPicker: null
     property Window clipboardPlus: null
+    // Read the foreground HWND before creating a tool window changes focus.
+    readonly property ActiveWindowTracker pasteTarget: ActiveWindowTracker { monitorExclusive: false }
     property Window onboarding: null
     property QtObject osdOverlay: null
     property QtObject toastStack: null
@@ -653,7 +655,7 @@ QtObject {
                         }
                     }
                     if (msg.needsAdmin) shell.offerShortcutHelper(msg.needsAdmin, display, msg.adminPid, msg.adminApp)
-                    else shell.triggerAction(msg.action, display?.name ?? "")
+                    else shell.triggerAction(msg.action, display?.name ?? "", msg.target)
                 }
             } catch (_) {}
         }
@@ -1101,7 +1103,7 @@ QtObject {
         launcherOverlay.openLauncher(screenName || Qt.application.screens[0]?.name || "")
     }
 
-    function openClipboardPlus(screenName) {
+    function openClipboardPlus(screenName, target) {
         const themeObj = activeTheme
         if (!themeObj) return
         if (clipboardPlus) {
@@ -1112,9 +1114,10 @@ QtObject {
             try { clipboardPlus.destroy() } catch (_) {}
             clipboardPlus = null
         }
+        const destination = target ?? (pasteTarget.hasWindow ? Number(pasteTarget.window?.hwnd || 0) : 0)
         const comp = Qt.createComponent(Qt.resolvedUrl("../ClipboardPlus/ClipboardPlusOverlay.qml"))
         if (comp.status !== Component.Ready) { console.error(comp.errorString()); return }
-        clipboardPlus = comp.createObject(null, { theme: themeObj })
+        clipboardPlus = comp.createObject(null, { theme: themeObj, destination: destination })
         clipboardPlus?.openWorkspace(screenName || Qt.application.screens[0]?.name || "")
     }
 
@@ -1266,7 +1269,7 @@ QtObject {
         else openQuickOverlay(id, display, edge || (id === "dashboard" ? "top" : "right"), align || "center", true, rect)
     }
 
-    function triggerAction(actionId, screenName) {
+    function triggerAction(actionId, screenName, target) {
         if (typeof actionId === "string" && actionId.startsWith("custom:")) {
             const cid = actionId.slice("custom:".length)
             const hk = Model.hotkeySettings(shell.state)
@@ -1278,7 +1281,7 @@ QtObject {
         case "launcher": openLauncher(screenName); break
         case "dashboard": toggleQuickOverlay("dashboard", screenName); break
         case "wallpapers": openWallpaperPicker(screenName); break
-        case "clipboardPlus": openClipboardPlus(screenName); break
+        case "clipboardPlus": openClipboardPlus(screenName, target); break
         case "nextWallpaper":
             if (wallpaperPicker?.visible) wallpaperPicker.closePicker()
             wallpapers.nextFromShortcut(screenName)

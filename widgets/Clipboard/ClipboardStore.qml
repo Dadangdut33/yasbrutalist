@@ -305,25 +305,33 @@ QtObject {
         save()
     }
 
-    function copyEntry(entry) {
-        if (!entry) return false
-        lastCopiedUid = entry.uid || ""
-        if (entry.type !== "image" && entry.type !== "files") lastSeen = entry.text || ""
-        FileStore.write(payloadPath, JSON.stringify({
+    property bool pastePending: false
+
+    function copyEntry(entry, destination, paste) {
+        if (!entry || copyRunner.running) return false
+        if (!FileStore.write(payloadPath, JSON.stringify({
             type: entry.type || "text",
             text: entry.text || "",
             imagePath: entry.imagePath || "",
             files: entry.files || []
-        }))
-        if (!copyRunner.running) {
-            copyRunner.command = [
-                "powershell.exe", "-STA", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                "-File", bridgeScript, "-Action", "copy", "-PayloadFile", payloadPath
-            ]
-            if (typeof copyRunner.run === "function") copyRunner.run()
-            else if (typeof copyRunner.start === "function") copyRunner.start()
-        }
+        }))) return false
+        lastCopiedUid = entry.uid || ""
+        if (entry.type !== "image" && entry.type !== "files") lastSeen = entry.text || ""
+        pastePending = !!paste
+        copyRunner.command = [
+            "powershell.exe", "-STA", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", bridgeScript, "-Action", "copy", "-PayloadFile", payloadPath,
+            "-PasteTo", String(paste && destination > 0 ? destination : 0)
+        ]
+        copyRunner.run()
         return true
+    }
+
+    function copyResult(data) {
+        if (typeof data?.seq === "number") lastSeq = data.seq
+        if (pastePending && !data?.pasted)
+            Notifier.toast("Clipboard+", data?.ok ? "Copied. Switch to your app and press Ctrl+V." : "Could not copy this item.")
+        pastePending = false
     }
 
     function openTarget(target) {
@@ -381,10 +389,8 @@ QtObject {
         id: copyRunner
         format: "json"
         timeout: 6000
-        onFinished: {
-            if (data && typeof data === "object" && typeof data.seq === "number")
-                store.lastSeq = data.seq
-        }
+        onFinished: store.copyResult(data)
+        onFailed: store.copyResult(null)
     }
 
     readonly property Process openRunner: Process {

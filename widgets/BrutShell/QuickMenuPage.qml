@@ -119,6 +119,28 @@ Column {
         }
     }
     Card {
+        visible: !page.launcher
+        Heading { text: "Media" }
+        Row {
+            spacing: 12
+            BrutSwitch {
+                objectName: "dashboard-lyrics"
+                look: page.kit
+                checked: Model.lyricsSettings(page.win.draft).dashboard
+                Accessible.name: "Show dashboard lyrics"
+                activeFocusOnTab: true
+                Keys.onSpacePressed: clicked()
+                onClicked: {
+                    page.win.draft.lyrics = Object.assign({}, page.win.draft.lyrics, {dashboard: !checked})
+                    page.win.refresh()
+                }
+            }
+            Text { text: "Show lyrics in the Media tab"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+            Raised { look: page.kit; label: "Lyrics settings"; onClicked: page.win.page = 17 }
+        }
+        Hint { text: "Online sources send track details to LRCLIB while the Media tab is open." }
+    }
+    Card {
         Heading { text: page.launcher ? "Launcher quick menu" : "Dashboard shortcuts" }
         Hint { text: "Choose up to " + page.limit + " buttons " + (page.launcher ? "below the results." : "under the calendar.") + " Remove all to hide the row." }
         Repeater {

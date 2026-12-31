@@ -49,6 +49,9 @@ public static class YbHotkeyDaemon {
 
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(uint processId);
+    public static uint ShellProcessId;
 
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out int pid);
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint rights, bool inherit, int pid);
@@ -239,7 +242,12 @@ public static class YbHotkeyDaemon {
         if (review) {
             Console.WriteLine("{\"needsAdmin\":\"" + EscapeJson(act) + "\",\"adminPid\":" + adminPid + ",\"adminApp\":\"" + EscapeJson(adminApp) + "\",\"hasPt\":" + (hasPt ? "true" : "false") + ",\"x\":" + px + ",\"y\":" + py + "}");
         } else {
-            Console.WriteLine("{\"action\":\"" + EscapeJson(act) + "\",\"hasPt\":" + (hasPt ? "true" : "false") + ",\"x\":" + px + ",\"y\":" + py + "}");
+            // A cold first open may spend time loading QML. Remember the target before that.
+            long target = act == "clipboardPlus" ? GetForegroundWindow().ToInt64() : 0;
+            // When Windows grants the hotkey recipient activation rights, pass them
+            // to our parent, which owns the actual Qt window.
+            if (target != 0 && ShellProcessId != 0) AllowSetForegroundWindow(ShellProcessId);
+            Console.WriteLine("{\"action\":\"" + EscapeJson(act) + "\",\"target\":" + target + ",\"hasPt\":" + (hasPt ? "true" : "false") + ",\"x\":" + px + ",\"y\":" + py + "}");
         }
         Console.Out.Flush();
     }
@@ -557,6 +565,13 @@ public static class YbHotkeyDaemon {
     }
 }
 '@
+
+if ($Spec -match '(^|;)clipboardPlus=') {
+    $ownerId = (Get-CimInstance -ClassName Win32_Process -Filter "ProcessId=$PID").ParentProcessId
+    if ($ownerId -and (Get-Process -Id $ownerId).ProcessName -eq 'yasb') {
+        [YbHotkeyDaemon]::ShellProcessId = $ownerId
+    }
+}
 
 $entries = @($Spec -split ';' | Where-Object { $_ -and $_.Contains('=') })
 $blocks = @($BlockSpec -split ';' | Where-Object { $_ -and $_.Trim() -ne '' })

@@ -34,6 +34,29 @@ Window {
     property int topZ: 10
     property real reveal: 0
     property string focusZone: ""
+    property double destination: 0
+    property bool awaitingFocus: false
+
+    function finishOpening() {
+        if (!visible || !awaitingFocus || !active) return
+        awaitingFocus = false
+        activateRetry.stop()
+        focusTabZone(cfg.initialFocus)
+    }
+    onActiveChanged: if (active && awaitingFocus) Qt.callLater(finishOpening)
+    Timer {
+        id: activateRetry
+        property int attempts: 0
+        interval: 55
+        repeat: true
+        onTriggered: {
+            if (!workspace.visible || ++attempts > 5) {
+                stop()
+                workspace.awaitingFocus = false
+            } else if (workspace.active) workspace.finishOpening()
+            else workspace.requestActivate()
+        }
+    }
     property int historyIndex: 0
     property int pinnedIndex: 0
 
@@ -53,6 +76,8 @@ Window {
 
     function focusTabZone(zoneId) {
         if (!zoneId) return
+        awaitingFocus = false
+        activateRetry.stop()
         focusZone = zoneId
         if (zoneId === "search") {
             searchField.forceActiveFocus()
@@ -182,10 +207,14 @@ Window {
         historyIndex = 0
         pinnedIndex = 0
         ClipboardStore.pollWindowsClipboard()
+        focusTabZone(cfg.initialFocus)
+        awaitingFocus = true
         show()
         raise()
         requestActivate()
-        Qt.callLater(() => workspace.focusTabZone(workspace.tabFlow[0] ?? "search"))
+        activateRetry.attempts = 0
+        activateRetry.restart()
+        Qt.callLater(finishOpening)
         if (backdropActive) {
             applyBackdrop()
             if (!Shell.backdropDaemonReady) backdropRetry.restart()
@@ -196,6 +225,8 @@ Window {
 
     function closeWorkspace() {
         for (let i = 0; i < stickyNotes.count; ++i) stickyNotes.itemAt(i)?.flushText()
+        awaitingFocus = false
+        activateRetry.stop()
         backdropRetry.stop()
         previewEntry = null
         settingsOpen = false
@@ -216,20 +247,19 @@ Window {
         copiedEmojiReset.restart()
     }
 
+    function selectEntry(entry) {
+        if (!entry || previewEntry) return
+        if (!cfg.pasteOnSelect) {
+            copyEntry(entry)
+            return
+        }
+        if (ClipboardStore.copyEntry(entry, destination, true)) closeWorkspace()
+    }
+
     function copyEntry(entry) {
-        if (!entry) return
+        if (!ClipboardStore.copyEntry(entry)) return
         copiedUid = entry.uid || ""
         copiedReset.restart()
-        if (entry.type === "image" || entry.type === "files") {
-            ClipboardStore.copyEntry(entry)
-        } else {
-            // Instant native Qt text copy + update sequence tracking cleanly
-            ClipboardStore.lastSeen = entry.text || ""
-            textClip.text = entry.text || ""
-            textClip.selectAll()
-            textClip.copy()
-            ClipboardStore.copyEntry(entry)
-        }
     }
 
     function copyRawText(text) {
@@ -410,9 +440,10 @@ Window {
                                 workspace.pinnedIndex = Math.min(ClipboardStore.pinnedEntries.length - 1, workspace.pinnedIndex + 1)
                             event.accepted = true
                         }
+                        Keys.onEnterPressed: workspace.selectEntry(ClipboardStore.pinnedEntries[workspace.pinnedIndex])
                         Keys.onReturnPressed: event => {
                             const item = ClipboardStore.pinnedEntries[workspace.pinnedIndex]
-                            if (item) workspace.copyEntry(item)
+                            if (item) workspace.selectEntry(item)
                             event.accepted = true
                         }
                         Keys.onDeletePressed: event => {
@@ -540,7 +571,7 @@ Window {
                                                 onClicked: {
                                                     workspace.focusZone = "pinned"
                                                     workspace.pinnedIndex = pinCard.index
-                                                    workspace.copyEntry(pinCard.modelData)
+                                                    workspace.selectEntry(pinCard.modelData)
                                                 }
                                             }
 
@@ -1472,6 +1503,7 @@ Window {
                             Keys.onTabPressed: event => { workspace.stepTabZone(1); event.accepted = true }
                             Keys.onBacktabPressed: event => { workspace.stepTabZone(-1); event.accepted = true }
                             onTextEdited: { workspace.query = text; workspace.historyIndex = 0 }
+                            onAccepted: workspace.selectEntry(workspace.filteredEntries[workspace.historyIndex])
                         }
 
                         Tag {
@@ -1602,6 +1634,7 @@ Window {
                     // --- HORIZONTAL SCROLLABLE CLIPBOARD CARDS ---
                     Item {
                         id: historyKeyHost
+                        objectName: "cp-history-keys"
                         width: parent.width
                         height: 168
                         focus: workspace.focusZone === "history"
@@ -1621,9 +1654,10 @@ Window {
                             }
                             event.accepted = true
                         }
+                        Keys.onEnterPressed: workspace.selectEntry(workspace.filteredEntries[workspace.historyIndex])
                         Keys.onReturnPressed: event => {
                             const item = workspace.filteredEntries[workspace.historyIndex]
-                            if (item) workspace.copyEntry(item)
+                            if (item) workspace.selectEntry(item)
                             event.accepted = true
                         }
                         Keys.onDeletePressed: event => {
@@ -1787,7 +1821,7 @@ Window {
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: workspace.copyEntry(hCard.modelData)
+                                        onClicked: workspace.selectEntry(hCard.modelData)
                                     }
 
                                     // 1. IMAGE THUMBNAIL CARD

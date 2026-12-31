@@ -8,6 +8,8 @@ import "../BrutKit"
 import "../BrutSkin"
 import "../Notes"
 import "../Tasks"
+import "../Weather"
+import "../Media"
 import "../Agenda"
 import "../Clipboard"
 import "Model.js" as Model
@@ -33,7 +35,6 @@ Window {
     property int closeDelay: 280
     property int outsideCount: 0
     property date now: new Date()
-    property bool citySearchOpen: false
     property bool perfCustomizeOpen: false
     property var netDownHist: []
     property var netUpHist: []
@@ -97,8 +98,8 @@ Window {
     }
     readonly property var insets: Model.safeInsets(Shell.state, display?.name ?? "", Qt.application.screens[0]?.name ?? "")
     readonly property int cardWidth: Math.min(824, Math.max(540, (display?.width ?? 1280) - insets.left - insets.right - 36))
-    readonly property int cardHeight: Math.min(Math.max(360, bodyCol.implicitHeight + 34),
-        Math.max(360, (display?.height ?? 800) - insets.top - insets.bottom - (connected ? 20 : 56)))
+    readonly property int availableHeight: Math.max(360, (display?.height ?? 800) - insets.top - insets.bottom - (connected ? 20 : 56))
+    readonly property int cardHeight: Math.min(Math.max(360, bodyCol.implicitHeight + 34), availableHeight)
     readonly property int shadowSize: connected ? 0 : kit.shadow
     readonly property bool hovered: bodyHover.hovered
     readonly property string cursorScript: decodeURIComponent(Qt.resolvedUrl("cursor_watch.ps1").toString().replace("file:///", ""))
@@ -245,7 +246,6 @@ Window {
         hide()
         reveal = 0
         pinned = false
-        citySearchOpen = false
     }
 
     function maybeRelease() {
@@ -379,30 +379,43 @@ Window {
     }
 
     // Services (monitors only stay active while dashboard is open to keep idle CPU at 0%)
-    AudioOutput { id: audio }
+    readonly property var lyricsConfig: Model.lyricsSettings(Shell.state)
+    AudioOutput { id: audio; objectName: "dashboard-audio" }
+    component VolumeWheel: WheelHandler {
+        property real accumulated: 0
+        onWheel: event => {
+            const delta = event.angleDelta.y || event.angleDelta.x
+            if (!delta) return
+            event.accepted = true
+            accumulated += delta
+            const steps = Math.trunc(accumulated / 120)
+            accumulated -= steps * 120
+            if (steps) audio.setVolume(Math.max(0, Math.min(100, audio.volume + steps * 2)))
+        }
+    }
     NowPlaying {
-        id: player
-        positionInterval: dash.visible ? 1000 : 0
+        id: playerService
+        positionInterval: !dash.visible ? 0 : dash.currentTab === 1 && dash.lyricsConfig.dashboard ? 200 : 1000
         onTitleChanged: dash.refreshMediaArt(false)
         onArtistChanged: dash.refreshMediaArt(false)
         onAppIdChanged: dash.refreshMediaArt(false)
     }
-    readonly property bool hasMedia: player.available && !!(player.title || player.artist || player.playing)
+    readonly property bool hasMedia: playerService.available && !!(playerService.title || playerService.artist || playerService.playing)
     property bool mediaArtRefreshing: false
     property string lastMediaArtKey: ""
     property int mediaProbeRem: 0
     property int mediaProbeSteps: 0
     function refreshMediaArt(force) {
-        const key = (player.title || "") + "|" + (player.artist || "") + "|" + (player.appId || "") + "|" + (player.thumbnail || "")
+        const key = (playerService.title || "") + "|" + (playerService.artist || "") + "|" + (playerService.appId || "") + "|" + (playerService.thumbnail || "")
         if (!force && key === lastMediaArtKey) return
         lastMediaArtKey = key
         mediaArtRefreshing = true
         dashArtTimer.restart()
     }
     function probePlayingSession() {
-        if (typeof player.switchSession !== "function") return
-        const count = player.sessionCount ?? 0
-        if (count <= 1 || (player.playing && (player.title || player.artist))) return
+        if (typeof playerService.switchSession !== "function") return
+        const count = playerService.sessionCount ?? 0
+        if (count <= 1 || (playerService.playing && (playerService.title || playerService.artist))) return
         mediaProbeRem = Math.min(count - 1, 6)
         mediaProbeSteps = 0
         dashSessionProbe.restart()
@@ -413,16 +426,16 @@ Window {
         interval: 70
         repeat: false
         onTriggered: {
-            if (typeof player.switchSession !== "function") return
-            if (player.playing && (player.title || player.artist)) {
+            if (typeof playerService.switchSession !== "function") return
+            if (playerService.playing && (playerService.title || playerService.artist)) {
                 dash.mediaProbeRem = 0; dash.mediaProbeSteps = 0; return
             }
             if (dash.mediaProbeRem > 0) {
                 dash.mediaProbeRem -= 1; dash.mediaProbeSteps += 1
-                player.switchSession(1); dashSessionProbe.restart()
+                playerService.switchSession(1); dashSessionProbe.restart()
             } else if (dash.mediaProbeSteps > 0) {
                 const back = -dash.mediaProbeSteps; dash.mediaProbeSteps = 0
-                if (player.title || player.artist) player.switchSession(back)
+                if (playerService.title || playerService.artist) playerService.switchSession(back)
             }
         }
     }
@@ -827,7 +840,7 @@ Window {
                                 x: 10; y: parent.height - 8; radius: 2; height: 4; width: parent.width - 20; color: Qt.alpha(dashMiniMedia.cardFg,0.15)
                                 Rectangle {
                                     height: 4; radius: 2; color: dashMiniMedia.cardFg
-                                    width: player.duration > 0 ? Math.min(1, Math.max(0, player.position/player.duration))*parent.width : 0
+                                    width: playerService.duration > 0 ? Math.min(1, Math.max(0, playerService.position/playerService.duration))*parent.width : 0
                                     Behavior on width { NumberAnimation { duration: Motion.ms(240) } }
                                 }
                             }
@@ -835,8 +848,8 @@ Window {
                             WheelHandler {
                                 onWheel: event => {
                                     const delta = event.angleDelta.y || event.angleDelta.x
-                                    if (delta !== 0 && typeof player.switchSession === "function")
-                                        player.switchSession(delta > 0 ? -1 : 1)
+                                    if (delta !== 0 && typeof playerService.switchSession === "function")
+                                        playerService.switchSession(delta > 0 ? -1 : 1)
                                 }
                             }
                             Row {
@@ -850,7 +863,7 @@ Window {
                                         cache: false
                                         // Keep YASB media art on the GUI thread to avoid a Qt image lock / Python GIL deadlock.
                                         asynchronous: false
-                                        source: dash.hasMedia && !dash.mediaArtRefreshing ? player.thumbnail : ""
+                                        source: dash.hasMedia && !dash.mediaArtRefreshing ? playerService.thumbnail : ""
                                         fillMode: Image.PreserveAspectCrop
                                         Text {
                                             visible: parent.status !== Image.Ready; anchors.centerIn: parent
@@ -862,13 +875,13 @@ Window {
                                     width: parent.width - 196; anchors.verticalCenter: parent.verticalCenter; spacing: 2
                                     Text {
                                         width: parent.width; elide: Text.ElideRight
-                                        text: dash.hasMedia ? (player.title || player.appName) : "Nothing playing"
+                                        text: dash.hasMedia ? (playerService.title || playerService.appName) : "Nothing playing"
                                         textFormat: Text.PlainText
                                         font: dash.kit.strongFont; color: dashMiniMedia.cardFg
                                     }
                                     Text {
                                         width: parent.width; elide: Text.ElideRight
-                                        text: dash.hasMedia ? (player.artist || player.appName) : "Open a media player to control playback here"
+                                        text: dash.hasMedia ? (playerService.artist || playerService.appName) : "Open a media player to control playback here"
                                         textFormat: Text.PlainText
                                         font: dash.kit.smallFont; color: dashMiniMedia.cardSub
                                     }
@@ -876,13 +889,15 @@ Window {
                                 Row {
                                     visible: dash.hasMedia
                                     anchors.verticalCenter: parent.verticalCenter; spacing: 6
-                                    Raised { look: dash.kit; width: 34; height: 34; glyph: "\uf8ac"; enabled: player.canPrevious; onClicked: player.previous() }
-                                    Raised { look: dash.kit; width: 38; height: 34; glyph: player.playing ? "\uf8ae" : "\uf5b0"; fill: dash.kit.yellow; enabled: player.canPlayPause; onClicked: player.playPause() }
-                                    Raised { look: dash.kit; width: 34; height: 34; glyph: "\uf8ad"; enabled: player.canNext; onClicked: player.next() }
+                                    Raised { look: dash.kit; width: 34; height: 34; glyph: "\uf8ac"; enabled: playerService.canPrevious; onClicked: playerService.previous() }
+                                    Raised { look: dash.kit; width: 38; height: 34; glyph: playerService.playing ? "\uf8ae" : "\uf5b0"; fill: dash.kit.yellow; enabled: playerService.canPlayPause; onClicked: playerService.playPause() }
+                                    Raised { look: dash.kit; width: 34; height: 34; glyph: "\uf8ad"; enabled: playerService.canNext; onClicked: playerService.next() }
                                 }
                             }
                         }
                         Rectangle {
+                            objectName: "dash-overview-volume"
+                            VolumeWheel {}
                             visible: (dash.display?.height ?? 0) >= 620
                             width: parent.width; height: 50; radius: 10; color: dash.kit.face
                             border.width: 2; border.color: dash.kit.ink
@@ -921,8 +936,8 @@ Window {
                         WheelHandler {
                             onWheel: event => {
                                 const delta = event.angleDelta.y || event.angleDelta.x
-                                if (delta !== 0 && typeof player.switchSession === "function")
-                                    player.switchSession(delta > 0 ? -1 : 1)
+                                if (delta !== 0 && typeof playerService.switchSession === "function")
+                                    playerService.switchSession(delta > 0 ? -1 : 1)
                             }
                         }
                         Row {
@@ -936,7 +951,7 @@ Window {
                                     cache: false
                                     // Keep YASB media art on the GUI thread to avoid a Qt image lock / Python GIL deadlock.
                                     asynchronous: false
-                                    source: dash.hasMedia && !dash.mediaArtRefreshing ? player.thumbnail : ""
+                                    source: dash.hasMedia && !dash.mediaArtRefreshing ? playerService.thumbnail : ""
                                     fillMode: Image.PreserveAspectCrop
                                     Text {
                                         visible: parent.status !== Image.Ready; anchors.centerIn: parent
@@ -948,85 +963,140 @@ Window {
                                 width: parent.width - 140; anchors.verticalCenter: parent.verticalCenter; spacing: 7
                                 Text {
                                     width: parent.width; elide: Text.ElideRight
-                                    text: dash.hasMedia ? (player.title || player.appName) : "No active media session"
+                                    text: dash.hasMedia ? (playerService.title || playerService.appName) : "No active media session"
                                     textFormat: Text.PlainText
                                     font.family: "Segoe UI"; font.pixelSize: 18; font.weight: Font.Black
                                     color: dashBigMedia.cardFg
                                 }
                                 Text {
                                     width: parent.width; elide: Text.ElideRight
-                                    text: dash.hasMedia ? ((player.artist || "Unknown artist") + (player.appName ? ("  ·  " + player.appName) : "")) : "Play music or video to see artwork and controls"
+                                    text: dash.hasMedia ? ((playerService.artist || "Unknown artist") + (playerService.appName ? ("  ·  " + playerService.appName) : "")) : "Play music or video to see artwork and controls"
                                     textFormat: Text.PlainText
                                     font: dash.kit.strongFont
                                     color: dashBigMedia.cardSub
                                 }
                                 // Progress bar
                                 Column {
-                                    visible: dash.hasMedia && player.duration > 0
+                                    visible: dash.hasMedia && playerService.duration > 0
                                     width: parent.width; spacing: 3
                                     Rectangle {
                                         width: parent.width; height: 8; radius: 4
                                         color: dash.kit.paper; border.width: 2; border.color: dash.kit.ink
                                         Rectangle {
                                             height: parent.height - 4; y: 2; x: 2; radius: 2
-                                            width: Math.max(0, (parent.width - 4) * Math.min(1, Math.max(0, player.position || 0) / Math.max(1, player.duration || 1)))
+                                            width: Math.max(0, (parent.width - 4) * Math.min(1, Math.max(0, playerService.position || 0) / Math.max(1, playerService.duration || 1)))
                                             color: dash.kit.yellow
                                         }
                                     }
                                     Item {
                                         width: parent.width; height: 14
-                                        Text { text: dash.fmtTime(player.position); font: dash.kit.smallFont; color: dashBigMedia.cardSub }
-                                        Text { anchors.right: parent.right; text: dash.fmtTime(player.duration); font: dash.kit.smallFont; color: dashBigMedia.cardSub }
+                                        Text { text: dash.fmtTime(playerService.position); font: dash.kit.smallFont; color: dashBigMedia.cardSub }
+                                        Text { anchors.right: parent.right; text: dash.fmtTime(playerService.duration); font: dash.kit.smallFont; color: dashBigMedia.cardSub }
                                     }
                                 }
                                 Row {
                                     visible: dash.hasMedia; spacing: 8
-                                    Raised { look: dash.kit; width: 40; height: 34; glyph: "\uf8ac"; enabled: player.canPrevious; onClicked: player.previous() }
-                                    Raised { look: dash.kit; height: 34; glyph: player.playing ? "\uf8ae" : "\uf5b0"; label: player.playing ? "Pause" : "Play"; fill: dash.kit.yellow; enabled: player.canPlayPause; onClicked: player.playPause() }
-                                    Raised { look: dash.kit; width: 40; height: 34; glyph: "\uf8ad"; enabled: player.canNext; onClicked: player.next() }
+                                    Raised { look: dash.kit; width: 40; height: 34; glyph: "\uf8ac"; enabled: playerService.canPrevious; onClicked: playerService.previous() }
+                                    Raised { look: dash.kit; height: 34; glyph: playerService.playing ? "\uf8ae" : "\uf5b0"; label: playerService.playing ? "Pause" : "Play"; fill: dash.kit.yellow; enabled: playerService.canPlayPause; onClicked: playerService.playPause() }
+                                    Raised { look: dash.kit; width: 40; height: 34; glyph: "\uf8ad"; enabled: playerService.canNext; onClicked: playerService.next() }
                                     Raised {
-                                        visible: (player.sessionCount ?? 0) > 1
+                                        visible: (playerService.sessionCount ?? 0) > 1
                                         look: dash.kit; height: 34; glyph: "\ue8ab"; label: "Source"
-                                        onClicked: if (typeof player.switchSession === "function") player.switchSession(1)
+                                        onClicked: if (typeof playerService.switchSession === "function") playerService.switchSession(1)
                                     }
                                 }
                             }
                         }
                     }
 
-                    // Audio Volume + Quick Output Device Switcher
                     Rectangle {
-                        width: parent.width; height: volBox.implicitHeight + 24; radius: 12
+                        width: parent.width; height: 58; radius: 12
                         color: dash.kit.face; border.width: 2; border.color: dash.kit.ink
-                        Column {
-                            id: volBox
-                            x: 14; y: 12; width: parent.width - 28; spacing: 10
-                            Row {
-                                width: parent.width; spacing: 10
-                                Raised { look: dash.kit; width: 38; height: 32; glyph: audio.muted ? "\ue74f" : "\ue767"; onClicked: audio.toggleMute() }
+                        Row {
+                            x: 14; y: 12; width: parent.width - 28; spacing: 12
+                            Item {
+                                objectName: "dash-media-volume"
+                                width: parent.width - output.width - 12; height: 34
+                                VolumeWheel {}
+                                Raised {
+                                    look: dash.kit; width: 38; height: 34
+                                    glyph: audio.muted ? "\ue74f" : "\ue767"
+                                    Accessible.name: "Toggle mute"; onClicked: audio.toggleMute()
+                                }
                                 BrutSlider {
-                                    width: parent.width - 104; anchors.verticalCenter: parent.verticalCenter
+                                    x: 50; width: parent.width - 108; anchors.verticalCenter: parent.verticalCenter
                                     look: dash.kit; from: 0; to: 100; stepSize: 1; value: audio.volume
-                                    onMoved: audio.setVolume(Math.round(value))
+                                    Accessible.name: "Volume"; onMoved: audio.setVolume(Math.round(value))
                                 }
                                 Text {
-                                    width: 46; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight
+                                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                                     text: audio.volume + "%"; font: dash.kit.strongFont; color: dash.kit.text
                                 }
                             }
-                            Flow {
-                                width: parent.width; spacing: 8
-                                Repeater {
-                                    model: audio.devices.slice(0, 6)
-                                    delegate: Raised {
-                                        required property var modelData
-                                        look: dash.kit; height: 28
-                                        label: (modelData.current ? "✓ " : "") + (modelData.name ?? "")
-                                        fill: modelData.current ? dash.kit.green : dash.kit.paper
-                                        onClicked: audio.setDevice(modelData.id)
+                            ComboBox {
+                                id: output
+                                objectName: "dashboard-output"
+                                width: Math.min(298, parent.width * 0.42); height: 34
+                                Accessible.name: "Output device"
+                                model: Array.from(audio.devices ?? [])
+                                textRole: "name"
+                                enabled: count > 0
+                                currentIndex: model.findIndex(d => d.current)
+                                onActivated: index => { if (model[index]) audio.setDevice(model[index].id) }
+                                onPressedChanged: if (pressed) dash.pinForInput()
+                                leftPadding: 12; rightPadding: 30
+                                background: Rectangle {
+                                    color: output.hovered || output.visualFocus ? dash.kit.highlight : dash.kit.paper
+                                    radius: 9; border.width: 2; border.color: dash.kit.ink
+                                }
+                                contentItem: Text {
+                                    text: output.currentText || audio.deviceName || "Select output"
+                                    font: dash.kit.strongFont; color: dash.kit.text; elide: Text.ElideRight
+                                    verticalAlignment: Text.AlignVCenter; textFormat: Text.PlainText
+                                }
+                                indicator: Text {
+                                    x: output.width - 23; anchors.verticalCenter: parent.verticalCenter
+                                    text: output.popup.visible ? "\ue70e" : "\ue70d"
+                                    font.family: dash.kit.iconFont.family; color: dash.kit.text
+                                }
+                                delegate: ItemDelegate {
+                                    required property int index
+                                    required property var modelData
+                                    width: output.width - 12; height: 36
+                                    highlighted: output.highlightedIndex === index
+                                    contentItem: Text {
+                                        text: modelData.name; elide: Text.ElideRight; textFormat: Text.PlainText
+                                        color: modelData.current ? dash.kit.onFill : dash.kit.text; font: dash.kit.strongFont
+                                    }
+                                    background: Rectangle {
+                                        radius: 6
+                                        color: parent.modelData.current ? dash.kit.green : parent.highlighted ? dash.kit.highlight : dash.kit.paper
+                                    }
+                                }
+                                popup: Popup {
+                                    y: -height - 4; width: output.width; padding: 6
+                                    height: Math.min(5, output.count) * 36 + 12
+                                    contentItem: ListView {
+                                        clip: true; model: output.delegateModel
+                                        currentIndex: output.highlightedIndex
+                                        ScrollBar.vertical: BrutScrollBar { look: dash.kit }
+                                    }
+                                    background: Rectangle {
+                                        radius: 10; border.width: 2; border.color: dash.kit.ink; color: dash.kit.paper
                                     }
                                 }
                             }
+                        }
+                    }
+                    Rectangle {
+                        visible: dash.lyricsConfig.dashboard
+                        width: parent.width; height: Math.min(164, Math.max(88, dash.availableHeight - 338))
+                        radius: 12; color: dash.kit.face; border.width: 2; border.color: dash.kit.ink
+                        LyricsPanel {
+                            objectName: "dashboard-lyrics-panel"
+                            anchors.fill: parent; anchors.margins: 10
+                            player: playerService; ink: dash.kit.text
+                            fetch: dash.visible && dash.currentTab === 1 && dash.lyricsConfig.dashboard && dash.hasMedia
                         }
                     }
                 }
@@ -1252,81 +1322,24 @@ Window {
                     }
                 }
 
-                // ==================== TAB 3: WEATHER ====================
-                Column {
+                Flickable {
                     visible: dash.currentTab === 3
                     objectName: "dash-page-weather"
                     width: parent.width
-                    spacing: 12
-
-                    Rectangle {
-                        width: parent.width; height: wHero.implicitHeight + 24; radius: 12
-                        color: dash.kit.sky; border.width: 2; border.color: dash.kit.ink
-                        Column {
-                            id: wHero
-                            x: 16; y: 12; width: parent.width - 32; spacing: 10
-                            Item {
-                                width: parent.width; height: 64
-                                Row {
-                                    anchors.verticalCenter: parent.verticalCenter; spacing: 14
-                                    Image { width: 58; height: 58; sourceSize: Qt.size(116, 116); source: dash.weatherIcon(weather.condition); anchors.verticalCenter: parent.verticalCenter }
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: weather.ready ? (weather.values.temp ?? "--") : "--"
-                                        font.family: "Segoe UI"; font.pixelSize: 40; font.weight: Font.Black; color: dash.kit.onFill
-                                    }
-                                    Column {
-                                        anchors.verticalCenter: parent.verticalCenter; spacing: 2
-                                        Text { text: weather.hasLocation ? (weather.location.name + (weather.location.country ? ", " + weather.location.country : "")) : "Choose a city"; font: dash.kit.titleFont; color: dash.kit.onFill }
-                                        Text {
-                                            text: weather.ready ? ((weather.values.condition_text ?? "") + "  ·  Humidity " + (weather.values.humidity ?? "-") + "  ·  Wind " + (weather.values.wind ?? "-")) : "Search below to configure location"
-                                            font: dash.kit.smallFont; color: dash.kit.onFill; opacity: 0.9
-                                        }
-                                    }
-                                }
-                                Raised {
-                                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                    look: dash.kit; height: 30; label: dash.citySearchOpen ? "Done" : "Change city"
-                                    fill: dash.kit.paper
-                                    onClicked: { dash.pinForInput(); dash.citySearchOpen = !dash.citySearchOpen; if (dash.citySearchOpen) dashCityField.forceActiveFocus() }
-                                }
-                            }
-                            Column {
-                                visible: dash.citySearchOpen; width: parent.width; spacing: 6
-                                BrutField {
-                                    id: dashCityField; width: parent.width; look: dash.kit
-                                    placeholderText: "Search city name…"
-                                    onTextChanged: weather.search(text)
-                                }
-                                Repeater {
-                                    model: weather.searchResults.slice(0, 4)
-                                    delegate: Raised {
-                                        required property var modelData
-                                        look: dash.kit; width: parent.width - 3; height: 28
-                                        label: modelData.country ? modelData.name + ", " + modelData.country : modelData.name
-                                        onClicked: { weather.setLocation(modelData); dash.citySearchOpen = false; dashCityField.text = "" }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Row {
-                        width: parent.width; spacing: 8
-                        Repeater {
-                            model: Array.from(weather.upcoming ?? []).slice(0, 5)
-                            delegate: Rectangle {
-                                required property var modelData
-                                width: Math.floor((parent.width - 32) / 5); height: 108; radius: 11
-                                color: modelData.now ? dash.kit.yellow : dash.kit.face
-                                border.width: 2; border.color: dash.kit.ink
-                                Column {
-                                    anchors.centerIn: parent; spacing: 6
-                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.timeText ?? ""; font: dash.kit.smallFont; color: modelData.now ? dash.kit.onFill : dash.kit.secondary }
-                                    Image { anchors.horizontalCenter: parent.horizontalCenter; width: 34; height: 34; sourceSize: Qt.size(68, 68); source: dash.weatherIcon(modelData.condition) }
-                                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.temperatureText ?? "--"; font: dash.kit.strongFont; color: modelData.now ? dash.kit.onFill : dash.kit.text }
-                                }
-                            }
+                    height: Math.min(forecastLoader.height, Math.max(210, dash.availableHeight - 96))
+                    contentHeight: forecastLoader.height
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: BrutScrollBar { look: dash.kit }
+                    Loader {
+                        id: forecastLoader
+                        active: dash.visible && dash.currentTab === 3
+                        width: parent.width - 10
+                        sourceComponent: ForecastPanel {
+                            look: dash.kit
+                            forecast: weather
+                            picture: dash.weatherIcon
+                            onPickingChanged: if (picking) dash.pinForInput()
                         }
                     }
                 }
