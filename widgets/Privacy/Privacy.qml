@@ -63,7 +63,14 @@ Item {
         const norm = arr => {
             if (!arr) return []
             if (typeof arr === "string") return arr ? [arr] : []
-            if (Array.isArray(arr)) return arr.filter(Boolean).map(String)
+            if (Array.isArray(arr) || typeof arr.length === "number") {
+                const out = []
+                for (let i = 0; i < arr.length; ++i) {
+                    const v = arr[i]
+                    if (v) out.push(String(v))
+                }
+                return out
+            }
             return []
         }
         screenshot = String(obj.screenshot || "")

@@ -223,17 +223,163 @@ namespace Yasbrutalist.Privacy
         public volatile bool HasCaptureBorder = false;
         string lastKey = "";
 
+        sealed class DiscordLogTracker
+        {
+            public string ProcessName;
+            public string FolderName;
+            public string Label;
+            public long Offset = -1;
+            public bool Sharing = false;
+            public long ProcStartTicks = 0;
+        }
+
+        readonly DiscordLogTracker[] discordTrackers = new[] {
+            new DiscordLogTracker { ProcessName = "Discord", FolderName = "discord", Label = "Discord" },
+            new DiscordLogTracker { ProcessName = "DiscordPTB", FolderName = "discordptb", Label = "Discord PTB" },
+            new DiscordLogTracker { ProcessName = "DiscordCanary", FolderName = "discordcanary", Label = "Discord Canary" }
+        };
+
         public void Start(bool watch)
         {
             ScanOnce();
             if (!watch) return;
             var loop = new Thread(() => {
                 while (true) {
-                    Thread.Sleep(1500);
+                    Thread.Sleep(1000);
                     try { ScanOnce(); } catch (Exception) { }
                 }
             }) { IsBackground = true };
             loop.Start();
+        }
+
+        // Pure state-machine transition for Discord's renderer_js.log stream lines.
+        // Only "capturing desktop (" triggers sharing=true, so watching someone else's
+        // stream never causes a false positive.
+        public static bool ApplyDiscordLogLine(bool currentSharing, string line, DateTime minLocalTime)
+        {
+            if (String.IsNullOrEmpty(line)) return currentSharing;
+            bool isStart = line.IndexOf("[Connection(stream)] capturing desktop", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isStop =
+                (line.IndexOf(", stream)] Destroy RTCConnection", StringComparison.OrdinalIgnoreCase) >= 0) ||
+                (line.IndexOf("[RTCControlSocket(stream)] CLOSE", StringComparison.OrdinalIgnoreCase) >= 0) ||
+                (line.IndexOf("[Connection(stream)] Connection state change:", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                 line.IndexOf("=> DISCONNECTED", StringComparison.OrdinalIgnoreCase) >= 0) ||
+                (line.IndexOf("[Connection(stream)]", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                 (line.IndexOf("stop capturing", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                  line.IndexOf("stopped capturing", StringComparison.OrdinalIgnoreCase) >= 0));
+            if (!isStart && !isStop) return currentSharing;
+
+            // Ignore log entries written before the currently running Discord process started.
+            if (minLocalTime != DateTime.MinValue && line.Length >= 21 && line[0] == '[') {
+                DateTime ts;
+                if (DateTime.TryParseExact(
+                        line.Substring(1, 19), "yyyy-MM-dd HH:mm:ss",
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.None, out ts)) {
+                    if (ts < minLocalTime) return currentSharing;
+                }
+            }
+            if (isStart) return true;
+            if (isStop) return false;
+            return currentSharing;
+        }
+
+        static bool TryEarliestProcessStart(string processName, out DateTime startLocal)
+        {
+            startLocal = DateTime.MinValue;
+            Process[] procs = null;
+            try {
+                procs = Process.GetProcessesByName(processName);
+                if (procs == null || procs.Length == 0) return false;
+                DateTime earliest = DateTime.MaxValue;
+                foreach (var p in procs) {
+                    try {
+                        DateTime st = p.StartTime;
+                        if (st < earliest) earliest = st;
+                    } catch { }
+                }
+                startLocal = earliest == DateTime.MaxValue ? DateTime.MinValue : earliest;
+                return true;
+            } catch {
+                return false;
+            } finally {
+                if (procs != null) {
+                    foreach (var p in procs) { try { p.Dispose(); } catch { } }
+                }
+            }
+        }
+
+        void UpdateDiscordTracker(DiscordLogTracker t, HashSet<string> found)
+        {
+            DateTime procStart;
+            if (!TryEarliestProcessStart(t.ProcessName, out procStart)) {
+                t.Sharing = false;
+                t.Offset = -1;
+                t.ProcStartTicks = 0;
+                return;
+            }
+
+            long startTicks = procStart.Ticks;
+            if (t.ProcStartTicks != 0 && Math.Abs(startTicks - t.ProcStartTicks) > TimeSpan.TicksPerSecond * 5) {
+                t.Sharing = false;
+                t.Offset = -1;
+            }
+            t.ProcStartTicks = startTicks;
+
+            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            if (String.IsNullOrEmpty(appData)) return;
+            string logPath = Path.Combine(appData, t.FolderName, "logs", "renderer_js.log");
+            if (!File.Exists(logPath)) {
+                t.Sharing = false;
+                t.Offset = -1;
+                return;
+            }
+
+            try {
+                var fi = new FileInfo(logPath);
+                long len = fi.Length;
+                if (t.Offset >= 0 && len == t.Offset) {
+                    if (t.Sharing) found.Add(t.Label);
+                    return;
+                }
+
+                DateTime minTime = procStart == DateTime.MinValue ? DateTime.MinValue : procStart.AddSeconds(-5);
+                bool initial = (t.Offset < 0 || len < t.Offset);
+                long readFrom = initial ? Math.Max(0, len - 524288) : t.Offset;
+                if (initial) t.Sharing = false;
+
+                long bytesToRead = len - readFrom;
+                if (bytesToRead <= 0) {
+                    if (t.Sharing) found.Add(t.Label);
+                    return;
+                }
+                byte[] buf = new byte[bytesToRead];
+                int got = 0;
+                using (var fs = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+                    if (readFrom > 0) fs.Seek(readFrom, SeekOrigin.Begin);
+                    got = fs.Read(buf, 0, buf.Length);
+                }
+                if (got > 0) {
+                    int lastNl = Array.LastIndexOf(buf, (byte)'\n', got - 1);
+                    if (lastNl >= 0) {
+                        string text = System.Text.Encoding.UTF8.GetString(buf, 0, lastNl + 1);
+                        int startIdx = 0;
+                        if (initial && readFrom > 0) {
+                            int firstNl = text.IndexOf('\n');
+                            startIdx = firstNl >= 0 ? (firstNl + 1) : text.Length;
+                        }
+                        if (startIdx < text.Length) {
+                            foreach (string rawLine in text.Substring(startIdx).Split('\n')) {
+                                string ln = rawLine.TrimEnd('\r');
+                                if (ln.Length > 0) t.Sharing = ApplyDiscordLogLine(t.Sharing, ln, minTime);
+                            }
+                        }
+                        t.Offset = readFrom + lastNl + 1;
+                    }
+                }
+            } catch { }
+
+            if (t.Sharing) found.Add(t.Label);
         }
 
         static string FriendlyName(string processName)
@@ -350,6 +496,10 @@ namespace Yasbrutalist.Privacy
                 else if (matched.Length > 0) found.Add(matched);
                 return true;
             }, IntPtr.Zero);
+
+            foreach (var tracker in discordTrackers) {
+                UpdateDiscordTracker(tracker, found);
+            }
 
             var sorted = new List<string>(found);
             sorted.Sort(StringComparer.OrdinalIgnoreCase);
