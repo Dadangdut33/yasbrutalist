@@ -3537,7 +3537,8 @@ QTest.qWait(80)
 evaluate(vol_item, "settings.showValue = true")
 QTest.qWait(40)
 assert "%" in evaluate(vol_item, "barText").toString()
-# Item 6: Clipboard popup has NO Live/Pause button
+# Copied markup must never trigger image loading in a hidden color preview.
+clip_item.recordText('<img src="assets/screenshots/clipboard-preview-test.png">')
 clip_item.togglePopup()
 QTest.qWait(100)
 clip_pop = clip_item.findChild(QObject, "clipboard-popup")

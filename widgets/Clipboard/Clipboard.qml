@@ -380,7 +380,8 @@ Item {
                                         }
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
-                                            text: row.modelData.text
+                                            text: row.modelData.type === "color" ? row.modelData.text : ""
+                                            textFormat: Text.PlainText
                                             font.family: "Cascadia Mono"; font.pixelSize: 12; font.bold: true
                                             color: row.copied ? root.look.onFill : root.look.text
                                         }
