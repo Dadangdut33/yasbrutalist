@@ -3320,19 +3320,10 @@ if setup_editor:
     disk_before_setup = store.data[path]
     evaluate(setup_editor, "setValue(subject.draft, 'colorfulWidgets', !subject.draft.colorfulWidgets)")
     evaluate(lookup("welcome-screenTime",ob_win),"clicked()")
-    QTest.qWait(40)
-    au_sw = lookup("welcome-autoUpdateCheck", ob_win)
-    assert au_sw.property("checked")
-    evaluate(au_sw, "clicked()")
-    QTest.qWait(40)
-    assert not evaluate(ob_win, "currentState.autoUpdateCheck").toBool()
-    evaluate(au_sw, "clicked()")
-    QTest.qWait(40)
-    assert evaluate(ob_win, "currentState.autoUpdateCheck").toBool()
     assert setup_editor.property("hasChanges") and store.data[path] == disk_before_setup
     assert "Save or discard" in ob_win.property("statusMsg")
     setup_editor.reloadFile()
-for option in ("screenTime","networkHistory"):
+for option in ("screenTime","networkHistory","autoUpdateCheck"):
     switch=lookup("welcome-"+option,ob_win)
     assert switch.property("checked")
     evaluate(switch,"clicked()")
