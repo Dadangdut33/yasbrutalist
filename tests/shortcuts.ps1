@@ -20,8 +20,9 @@ $size = [Runtime.InteropServices.Marshal]::SizeOf([Activator]::CreateInstance($i
 $offset = [Runtime.InteropServices.Marshal]::OffsetOf($inputType, 'keyboard').ToInt32()
 $expected = if ([IntPtr]::Size -eq 8) { 40 } else { 28 }
 if ($size -ne $expected -or $offset -ne [IntPtr]::Size) { throw "Invalid INPUT layout ($size, $offset)" }
-if ([YbClipNative]::Paste(0, 0) -or [YbClipNative]::Paste([Int32]::MaxValue, 0)) {
-    throw 'Paste should reject a missing or mismatched foreground window'
+# Exercise clipboard_bridge.ps1's Paste overload and backdrop_daemon.ps1's C# compilation
+if ([YbClipNative]::Paste(0, 0, 25) -or [YbClipNative]::Paste([Int32]::MaxValue, 0, 25)) {
+    throw 'Paste(delay) should reject a missing or mismatched foreground window'
 }
 
 function Assert-ShortcutEvent([uint32]$Key, [bool]$Down, [bool]$Consume, [string]$Action = '', [bool]$Mask = $false) {

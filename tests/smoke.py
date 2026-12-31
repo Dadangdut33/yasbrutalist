@@ -589,6 +589,19 @@ for page in range(18):
         evaluate(lookup("lyrics-source-local"), "clicked()")
         assert evaluate(editor, "draft.lyrics.source").toString() == "local"
         evaluate(lookup("lyrics-source-lrclib"), "clicked()")
+        evaluate(lookup("lyrics-prov-up-netease"), "clicked()")
+        assert evaluate(editor, "draft.lyrics.providers[0]").toString() == "netease"
+        evaluate(lookup("lyrics-prov-down-netease"), "clicked()")
+        assert evaluate(editor, "draft.lyrics.providers[0]").toString() == "lrclib"
+        evaluate(lookup("lyrics-empty-hide"), "clicked()")
+        assert evaluate(editor, "draft.lyrics.emptyMode").toString() == "hide"
+        evaluate(lookup("lyrics-empty-compact"), "clicked()")
+        evaluate(lookup("lyrics-manualOnly"), "clicked()")
+        assert evaluate(editor, "draft.lyrics.manualOnly").toBool() is True
+        evaluate(lookup("lyrics-manualOnly"), "clicked()")
+        evaluate(lookup("lyrics-underline-line"), "clicked()")
+        assert evaluate(editor, "draft.lyrics.underlineMode").toString() == "line"
+        evaluate(lookup("lyrics-underline-word"), "clicked()")
     if page == 16:
         evaluate(lookup("remove-dashboard-notes"), "clicked()")
         evaluate(lookup("add-dashboard-notes"), "clicked()")
@@ -1005,8 +1018,10 @@ assert evaluate(wp_item, 'contrastFor("#121216")').toString().lower() == "#f7f4e
 assert evaluate(wp_item, 'resolvedChipFg("BrutClock")').toString() != evaluate(wp_item, 'resolvedChipBg("BrutClock")').toString()
 scroll_to("widget-PowerMenu")
 hit("widget-PowerMenu")
-scroll_to("pill-PowerMenu-iconSize-18")
-hit("pill-PowerMenu-iconSize-18")
+scroll_to("slider-PowerMenu-iconSize")
+pm_slider = lookup("slider-PowerMenu-iconSize")
+pm_slider.setProperty("value", 18)
+evaluate(pm_slider, "moved()")
 QTest.qWait(60)
 assert evaluate(editor, "bar.settings.PowerMenu.iconSize").toInt() == 18
 for key, color in [("foreground", "#102030"), ("background", "#abcdef")]:
@@ -1056,15 +1071,23 @@ hit("group-builder")
 scroll_to("combine")
 hit("combine")
 assert evaluate(editor, "bar.groups[0].join(',')").toString() == "Media,Visualizer"
+scroll_to("widget-Media")
+hit("widget-Media")
+scroll_to("slider-Media-popupWidth")
+assert lookup("slider-Media-maxLabelWidth").isVisible()
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "widgets-media.png"))
 editor.setProperty("openWidget", "Visualizer")
 QTest.qWait(100)
 scroll_to("visual-slider-sensitivity")
 QTest.qWait(60)
 if os.environ.get("SHELL_PREVIEWS"):
     editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "visual-controls.png"))
-evaluate(lookup("visual-rate-144"), "clicked()")
+vr_combo = lookup("visual-rate-combo")
+assert vr_combo.property("count") == 13
+evaluate(vr_combo, "activated(9)")
 assert evaluate(editor, "bar.settings.Visualizer.framerate").toInt() == 144
-evaluate(lookup("visual-rate-0"), "clicked()")
+evaluate(vr_combo, "activated(0)")
 assert evaluate(editor, "bar.settings.Visualizer.framerate").toInt() == 0
 editor.setProperty("page", 6)
 QTest.qWait(80)
@@ -2060,7 +2083,7 @@ for panel in [bar, bar2]:
                 assert item.implicitWidth() <= 34, (name, mode, item.implicitWidth())
             else:
                 assert item.implicitHeight() <= 26, (name, mode, item.implicitHeight())
-    for name in ["Media", "SpeakerWave", "Visualizer", "ControlCenter", "Clipboard", "Notes", "Tasks", "Weather", "WallpaperChooser"]:
+    for name in ["Media", "Lyrics", "SpeakerWave", "Visualizer", "ControlCenter", "Clipboard", "Notes", "Tasks", "Weather", "WallpaperChooser"]:
         item = create(f"widgets/{name}/{name}.qml", bar=panel)
         items.append(item)
         item.setParentItem(surface.contentItem())
@@ -2113,8 +2136,17 @@ for panel in [bar, bar2]:
             item.openChooser()
             QTest.qWait(100)
             wp_win = next(w for w in app.topLevelWindows() if w.title() == "Wallpaper chooser" and w.isVisible())
+            assert wp_win.property("expanded") and not wp_win.property("strip")
+            wp_grid = find_w(wp_win.contentItem(), "wp-picker-grid")
+            assert wp_grid is not None
+            cw = wp_grid.property("cardW")
+            ch = wp_grid.property("cardH")
+            assert abs((cw - 20) / max(1, ch - 20) - (16.0 / 9.0)) < 0.12, (cw, ch)
             if os.environ.get("SHELL_PREVIEWS"):
                 wp_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "wallpaper-picker.png"))
+            evaluate(find_w(wp_win.contentItem(), "wp-aspect"), "clicked()")
+            assert wp_win.property("fitImage") is True
+            evaluate(find_w(wp_win.contentItem(), "wp-aspect"), "clicked()")
             wp_win.closePicker()
             QTest.qWait(40)
         if name == "Clipboard" and panel is bar:
@@ -2153,6 +2185,16 @@ for panel in [bar, bar2]:
                     break
                 q.extend(cur.childItems())
             assert t_in is not None
+            assert item.property("settings").property("showPomodoro") is False
+            focus_btn = None
+            qf = [t_win.contentItem()]
+            while qf:
+                cur = qf.pop()
+                if cur.objectName() == "tasks-focus-toggle":
+                    focus_btn = cur
+                    break
+                qf.extend(cur.childItems())
+            assert focus_btn is None or not focus_btn.isVisible(), "Pomodoro card must be hidden in Tasks by default"
             t_in.setProperty("text", "Ship Yasbrutalist update")
             item.setProperty("newPriority", 2)
             item.submitTask()
@@ -2183,12 +2225,61 @@ for panel in [bar, bar2]:
             evaluate(item, "settings.hideNoMedia = false")
             QTest.qWait(20)
             assert item.implicitWidth() > 0 and item.implicitHeight() > 0
+        if name == "Lyrics":
+            evaluate(item, "settings.maxWidth = 220")
+            evaluate(item, "settings.fixedWidth = true")
+            QTest.qWait(30)
+            if panel is bar:
+                assert abs(item.implicitWidth() - 220) <= 2
+                item.togglePopup()
+                QTest.qWait(70)
+                lp_win = next(w for w in app.topLevelWindows() if w.title() == "Lyrics" and w.isVisible())
+                if os.environ.get("SHELL_PREVIEWS"):
+                    lp_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "bar-lyrics-popup.png"))
+                item.togglePopup()
+            evaluate(item, "settings.hideEmpty = true")
+            assert not item.property("shown"), (item.property("hasTrack"), item.property("loading"), item.property("currentLine"), item.property("needsPrompt"))
+            evaluate(item, "settings.hideEmpty = false")
         if name == "Media":
             evaluate(item, 'settings.controls = "all"')
             evaluate(item, 'settings.verticalTitle = true')
             QTest.qWait(60)
             if panel is bar2:
                 assert item.implicitHeight() > 82 and item.implicitWidth() < 32
+            if panel is bar:
+                evaluate(item, 'settings.popupLayout = "compact"')
+                evaluate(item, 'settings.showLyrics = true')
+                evaluate(item, 'settings.popupWidth = 360')
+                item.togglePopup(item)
+                QTest.qWait(100)
+                mp_win = next(w for w in app.topLevelWindows() if w.title() == "Now playing" and w.isVisible())
+                q_mp = [mp_win.contentItem()]
+                mp_vol = None; mp_lyr = None; mp_cmp = None
+                while q_mp:
+                    cur = q_mp.pop()
+                    if cur.objectName() == "media-volume-row": mp_vol = cur
+                    elif cur.objectName() == "media-popup-lyrics": mp_lyr = cur
+                    elif cur.objectName() == "media-compact-layout": mp_cmp = cur
+                    q_mp.extend(cur.childItems())
+                assert mp_cmp is not None and mp_cmp.isVisible(), "Compact Media popup layout must be visible"
+                assert mp_vol is not None and mp_lyr is not None
+                evaluate(mp_lyr, r'lines = subject.parse("[00:01.00]First line\n[00:20.00]<00:20.00>This <00:20.80>is <00:21.40>a <00:22.00>very <00:22.70>long <00:23.40>wrapped <00:24.20>lyric <00:25.00>line <00:26.00>with <00:27.00>real <00:28.00>word-by-word <00:29.50>underline <00:31.00>timing<00:33.00>\n[00:35.00]Following line")')
+                QTest.qWait(140)
+                assert mp_lyr.mapToScene(QPointF(0, 0)).y() > mp_vol.mapToScene(QPointF(0, 0)).y(), "Lyrics must render below volume row"
+                wt_found = 0
+                qw = [mp_lyr]
+                while qw:
+                    cur = qw.pop()
+                    if cur.objectName() == "lyrics-word-track" and cur.isVisible():
+                        wt_found += 1
+                    qw.extend(cur.childItems())
+                assert wt_found >= 6, f"Expected visible per-word underline tracks, found {wt_found}"
+                if os.environ.get("SHELL_PREVIEWS"):
+                    mp_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "media-compact-lyrics.png"))
+                item.togglePopup(item)
+                evaluate(item, 'settings.popupLayout = "classic"')
+                evaluate(item, 'settings.showLyrics = false')
+                evaluate(item, 'settings.popupWidth = 280')
             bar_thumb = item.findChild(QObject, "media-bar-thumb")
             assert bar_thumb is not None and bar_thumb.property("cache") is False, "Media bar thumbnail must disable Qt cache"
             assert bar_thumb.property("asynchronous") is False, "Python media provider must stay on the UI thread"
@@ -3132,6 +3223,14 @@ for style in ("bars", "spectrum", "wave", "dots", "steps", "mirror", "ribbon", "
         assert vi.property("silent") and audio.property("running")
         audio.setProperty("playing", True)
         assert not vi.property("silent")
+        evaluate(vi, "spec = Object.assign({},subject.spec,{hideIdle:false,hideNoMedia:true})")
+        QTest.qWait(30)
+        d_media = vi.findChild(QObject, "desktop-visualizer-media")
+        assert d_media is not None
+        d_media.setProperty("playing", False)
+        assert vi.property("silent"), "Desktop visualizer with hideNoMedia must fade when no media session is playing"
+        d_media.setProperty("playing", True)
+        assert not vi.property("silent"), "Desktop visualizer with hideNoMedia must show when media is playing"
     if os.environ.get("SHELL_PREVIEWS"):
         vw.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"desktop-{style}.png"))
     vw.hide()
@@ -3154,15 +3253,50 @@ if os.environ.get("SHELL_PREVIEWS"):
     mw.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-music.png"))
 music.setHeight(300)
 music.setProperty("spec", dict(music_spec,showLyrics=True))
-panel = lookup("music-lyrics", mw)
+q_ml = [mw.contentItem()]
+panel = None
+while q_ml:
+    cur = q_ml.pop()
+    if cur.objectName() == "music-lyrics":
+        panel = cur
+        break
+    q_ml.extend(cur.childItems())
+assert panel is not None
 panel.setProperty("fetch", False)
-evaluate(panel, r'lines = subject.parse("[00:01.00]First line\n[00:20.10]Current line\n[00:41.50]Following line")')
-assert panel.property("current") == 1
+evaluate(panel, r'lines = subject.parse("[00:01.00]First line\n[00:20.10]<00:20.10>Current <00:21.50>word <00:22.60>by <00:23.60>word <00:25.00>line<00:41.50>\n[00:41.50]Following line")')
+assert panel.isVisible() and panel.property("current") == 1
+assert evaluate(panel, "lines[1].wordSynced").toBool() is True
 assert 0 < panel.property("fraction") < 1
+assert evaluate(panel, "wordProgress(subject.lines[1].words[0])").toNumber() == 1.0
+assert 0 < evaluate(panel, "wordProgress(subject.lines[1].words[2])").toNumber() < 1
 assert evaluate(panel, "localFileNames()[0]").toString() == "Test artist - Test track.lrc"
 QTest.qWait(350)
 if os.environ.get("SHELL_PREVIEWS"):
     mw.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-music-lyrics.png"))
+# Exercise collapse/expand and compact empty mode
+collapse_btn = lookup("lyrics-collapse", mw)
+evaluate(collapse_btn, "clicked()")
+assert panel.property("collapsed") is True and panel.property("preferredHeight") == 30
+evaluate(collapse_btn, "clicked()")
+assert panel.property("collapsed") is False and panel.property("preferredHeight") == 148
+evaluate(panel, "lines = []")
+assert panel.property("preferredHeight") in (0, 30)
+# Exercise manualOnly prompt button visibility on an uncached track without hitting network
+raw_lcfg = store.data[path]
+hl = raw_lcfg.splitlines()[0]
+ho = json.loads(hl.removeprefix("# Yasbrutalist v1 "))
+ho.setdefault("lyrics", {})["manualOnly"] = True
+store.data[path] = "# Yasbrutalist v1 " + json.dumps(ho, separators=(",", ":"), ensure_ascii=False) + "\n" + "\n".join(raw_lcfg.splitlines()[1:]) + "\n"
+host2.refreshSource()
+media_player.setProperty("title", "Prompt test track")
+QTest.qWait(30)
+assert panel.property("needsPrompt") is True and panel.property("preferredHeight") == 34, (
+    panel.property("needsPrompt"), panel.property("preferredHeight"), panel.property("config"), panel.property("storeEntry"), panel.property("loading"))
+prompt_btn = lookup("lyrics-prompt-btn", mw)
+assert prompt_btn.isVisible()
+store.data[path] = raw_lcfg
+host2.refreshSource()
+QTest.qWait(30)
 mw.hide()
 mw.deleteLater()
 
