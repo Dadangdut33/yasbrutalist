@@ -69,8 +69,7 @@ Item {
             return lower.toUpperCase();
         return clean.length === 1 ? clean.toUpperCase() : clean;
     }
-    readonly property string rawShortcut: shortcut || (shortcutCount === 1 ? Shell.formatAdminShortcutCode(Shell.adminKeys) : "")
-    readonly property var keycaps: rawShortcut ? rawShortcut.split("+").map(formatKeyPart).filter(Boolean) : []
+    readonly property var keycaps: shortcut ? shortcut.split("+").map(formatKeyPart).filter(Boolean) : []
     readonly property string displayShortcut: keycaps.join("+")
     readonly property string headerTitle: active
         ? "Admin helper active"
@@ -215,7 +214,7 @@ Item {
                     }
                     spacing: 5
                     Repeater {
-                        model: card.keycaps.length > 0 ? card.keycaps : [card.shortcutCount + " keys"]
+                        model: card.keycaps
                         delegate: Row {
                             required property string modelData
                             required property int index

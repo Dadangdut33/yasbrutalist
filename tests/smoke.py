@@ -1752,14 +1752,14 @@ evaluate(host, """shortcutService.received('{"ready":true,"clipboardOwner":123}'
 evaluate(host, """shortcutService.received('{"adminKeys":"524374"}')""")
 scroll_to("hk-admin-clipboard")
 hit("hk-admin-clipboard")
-admin_screen("Use Win+V in administrator apps?", "review")
+admin_screen("Use shell shortcuts in administrator apps?", "review")
 assert host.property("adminPromptOpen"), "adminPromptOpen must be true while Settings prompt is open"
 QTest.keyClick(editor, Qt.Key_Escape)
 QTest.qWait(60)
 assert not host.property("adminPromptOpen"), "adminPromptOpen must reset after Settings prompt closes"
 assert evaluate(host, "adminLauncher.command").toString() == ""
 hit("hk-admin-clipboard")
-admin_screen("Use Win+V in administrator apps?")
+admin_screen("Use shell shortcuts in administrator apps?")
 hit("admin-continue")
 assert evaluate(host, "adminLauncher.command.slice(-6).join(' ')").toString() == "-Keys 524374 -OwnerId 123 -Mode Start"
 admin_screen("Waiting for Windows")
@@ -1770,13 +1770,13 @@ assert lookup("admin-countdown").property("text").startswith("Closing in ")
 hit("admin-continue")
 evaluate(host, "adminLauncher.received('approved')")
 evaluate(host, "adminLauncher.finished(1)")
-admin_screen("Couldn’t confirm Win+V", "failed")
+admin_screen("Couldn’t confirm shortcuts", "failed")
 hit("admin-continue")
 evaluate(host, "adminLauncher.received('approved')")
 evaluate(host, "adminLauncher.finished(0)")
 admin_screen("Checking the shortcut")
 evaluate(host, """shortcutService.received('{"clipboardAdmin":true}')""")
-admin_screen("Win+V is ready", "active")
+admin_screen("Shortcuts are ready", "active")
 assert lookup("admin-countdown").property("text").startswith("Closing in ")
 QTest.qWait(5150)
 assert not host.property("adminPromptOpen"), "completed helper prompt should close automatically"

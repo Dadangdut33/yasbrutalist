@@ -583,30 +583,6 @@ QtObject {
         }
         return Model.hotkeyActions.find(a => a.id === id)?.name || "Shell shortcut"
     }
-    function formatAdminShortcutCode(rawCode) {
-        const code = parseInt(String(rawCode ?? "").trim(), 10)
-        if (!Number.isFinite(code) || code <= 0) return ""
-        const mods = code >> 16
-        const vk = code & 0xFFFF
-        const parts = []
-        if (mods & 8) parts.push("Win")
-        if (mods & 2) parts.push("Ctrl")
-        if (mods & 1) parts.push("Alt")
-        if (mods & 4) parts.push("Shift")
-        const special = {
-            8: "Backspace", 9: "Tab", 13: "Enter", 27: "Esc", 32: "Space",
-            33: "PageUp", 34: "PageDown", 35: "End", 36: "Home",
-            37: "Left", 38: "Up", 39: "Right", 40: "Down", 45: "Insert", 46: "Delete",
-            186: ";", 187: "=", 188: ",", 189: "-", 190: ".", 191: "/",
-            192: "`", 219: "[", 220: "\\", 221: "]", 222: "'"
-        }
-        let key = special[vk] || ""
-        if (!key && ((vk >= 65 && vk <= 90) || (vk >= 48 && vk <= 57))) key = String.fromCharCode(vk)
-        else if (!key && vk >= 0x70 && vk <= 0x87) key = "F" + (vk - 0x70 + 1)
-        if (!key) return ""
-        parts.push(key)
-        return parts.join("+")
-    }
     function offerShortcutHelper(action, display, adminPid, adminApp) {
         if (ignoreAdminPrompts || adminPromptOpen || adminWindow || clipboardAdmin || !clipboardOwner
             || !adminKeys || clipboardHelperBusy || shuttingDown) return
