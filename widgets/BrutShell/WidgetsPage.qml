@@ -1317,7 +1317,7 @@ Column {
                 visible: page.activeWidget === "GlazewmWorkspaces" || page.activeWidget === "GlazeWmControl"
                 width: parent.width; wrapMode: Text.WordWrap
                 font: page.kit.smallFont; color: page.kit.secondary
-                text: "Connects to GlazeWM v3 or any GlazeWM v3-compatible WebSocket IPC server (default ws://localhost:6123). Middle-click GlazeWM control on the bar to flip split direction instantly."
+                text: "Detects GlazeWM or MotionWM on the configured WebSocket. For MotionWM, trust the full path to yasb.exe under bar_compat and restart MotionWM."
             }
             Text {
                 visible: page.activeWidget === "KomorebiWorkspaces" || page.activeWidget === "KomorebiControl"

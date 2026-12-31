@@ -94,6 +94,22 @@ temp = tempfile.TemporaryDirectory()
 base = Path(temp.name)
 yasb = base / "Yasb"
 installed = Path(os.environ["ProgramFiles"]) / "YASB/core/qml/Yasb"
+# Simulate the Qt WebSockets plugin packaged by YASB without connecting to a live WM.
+ws_stub = base / "QtWebSockets"
+ws_stub.mkdir()
+(ws_stub / "qmldir").write_text("module QtWebSockets\nWebSocket 1.0 WebSocket.qml\n")
+(ws_stub / "WebSocket.qml").write_text("""import QtQuick
+QtObject {
+    enum Status { Connecting, Open, Closing, Closed, Error }
+    property int status: WebSocket.Open
+    property bool active: false
+    property url url
+    property string errorString
+    property string sent
+    signal textMessageReceived(string message)
+    function sendTextMessage(text) { sent = text }
+}
+""")
 for name in ["Themes", "Common", "Bar"]:
     shutil.copytree(installed / name, yasb / name)
 (yasb / "qmldir").write_text("module Yasb\nProcess 1.0 Process.qml\nBarContext 1.0 BarContext.qml\nWallpaperLibrary 1.0 WallpaperLibrary.qml\nsingleton PowerPlans 1.0 PowerPlans.qml\nsingleton PowerModes 1.0 PowerModes.qml\nsingleton Notifier 1.0 Notifier.qml\n")
@@ -4284,11 +4300,17 @@ for panel in [bar, bar2]:
         assert gc.property("activeDirection") == "vertical"
         if os.environ.get("SHELL_PREVIEWS"):
             g_pop.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "glazewm-control.png"))
-        evaluate(gc, "settings.motionWM = true")
+        socket = gc.findChild(QObject, "wm-connection")
+        socket.receive(json.dumps({"clientMessage":"query app-metadata","data":{"version":"motionwm-1.0"}}))
         QTest.qWait(50)
         assert g_pop.title() == "MotionWM control"
         assert lookup("motionwm-layout-next", g_pop).isEnabled()
         assert lookup("motionwm-toggle-monocle", g_pop).isVisible()
+        evaluate(lookup("motionwm-layout-next", g_pop), "clicked()")
+        assert socket.property("sent") == "command layout next"
+        socket.receive(json.dumps({"clientMessage":"command layout next","success":True}))
+        socket.receive(json.dumps({"clientMessage":"query app-metadata","data":{"version":"3.8.0"}}))
+        assert g_pop.title() == "GlazeWM control"
         gc.togglePopup()
         QTest.qWait(80)
 

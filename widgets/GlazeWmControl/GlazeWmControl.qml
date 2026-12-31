@@ -12,7 +12,7 @@ import "../BrutShell"
 
 // Neo-brutalist GlazeWM v3 control widget & workspace/window controller.
 // Uses YASB's native GlazewmTiling, GlazewmBindingModes and GlazewmWorkspaceList for instant state
-// plus widgets/BrutShell/glazewm_ipc.ps1 for full WebSocket IPC commands against any GlazeWM v3-compatible server.
+// The companion socket handles commands that the native services do not expose.
 Item {
     id: control
 
@@ -36,16 +36,17 @@ Item {
         theme: control.theme
     }
     readonly property Look look: Look { theme: control.theme }
-    readonly property string wmTitle: settings.motionWM ? qsTr("MotionWM control") : qsTr("GlazeWM control")
+    readonly property bool isMotion: ipc.version ? /^motionwm[- ]/i.test(ipc.version) : settings.motionWM
+    readonly property string wmTitle: isMotion ? qsTr("MotionWM control") : qsTr("GlazeWM control")
     readonly property bool vertical: bar.vertical
 
     readonly property string effectiveUri: (settings.serverUri || "ws://localhost:6123").trim() || "ws://localhost:6123"
-    readonly property bool connected: tiling.connected || workspaceList.connected || bindingModes.connected || ipcConnected
+    readonly property bool connected: tiling.connected || workspaceList.connected || bindingModes.connected || ipc.online
     readonly property bool shown: connected || !settings.hideIfOffline
     readonly property bool popupOpen: popup.visible
 
     readonly property string activeDirection: {
-        const d = String(tiling.direction || ipcDirection || "horizontal").toLowerCase()
+        const d = String((tiling.connected && tiling.direction) || ipc.direction || "horizontal").toLowerCase()
         return d === "vertical" ? "vertical" : "horizontal"
     }
     readonly property bool modeActive: !!bindingModes.active
@@ -54,13 +55,11 @@ Item {
         ? Array.from(workspaceList.workspaces) : []
     readonly property var activeWorkspace: workspacesList.find(w => !!w.focused) ?? workspacesList.find(w => !!w.displayed) ?? null
 
-    property bool ipcConnected: false
-    property bool ipcPaused: false
-    property string ipcDirection: ""
-    property string focusedTitle: ""
-    property string focusedProcess: ""
-    property string focusedState: ""
-    property string statusNote: ""
+    readonly property bool ipcPaused: ipc.paused
+    readonly property string focusedTitle: ipc.focusedTitle
+    readonly property string focusedProcess: ipc.focusedProcess
+    readonly property string focusedState: ipc.focusedState
+    readonly property string statusNote: ipc.issue
 
     readonly property string stateText: !connected ? qsTr("Offline")
         : ipcPaused ? qsTr("Paused")
@@ -70,53 +69,17 @@ Item {
     readonly property color iconTint: !connected ? look.coral
         : (ipcPaused || modeActive) ? look.yellow : settings.textColor
 
-    readonly property string ipcScript: decodeURIComponent(
-        Qt.resolvedUrl("../BrutShell/glazewm_ipc.ps1").toString().replace("file:///", "")
-    ).replace(/\//g, "\\")
-
     implicitWidth: shown ? barRow.implicitWidth : 0
     implicitHeight: shown ? Math.max(settings.iconSize + 4, barRow.implicitHeight) : 0
     visible: shown
 
-    function parseIpcOutput(raw) {
-        let data = raw
-        if (typeof data === "string") {
-            const text = data.trim()
-            if (!text) return
-            const lines = text.split(/\r?\n/).filter(l => l.trim().startsWith("{"))
-            if (!lines.length) return
-            try { data = JSON.parse(lines[lines.length - 1]) } catch (_) { return }
-        }
-        if (!data || typeof data !== "object") return
-        ipcConnected = !!data.connected
-        if (data.paused !== undefined) ipcPaused = !!data.paused
-        if (data.direction) ipcDirection = String(data.direction)
-        if (data.focusedTitle !== undefined) focusedTitle = String(data.focusedTitle || "")
-        if (data.focusedProcess !== undefined) focusedProcess = String(data.focusedProcess || "")
-        if (data.focusedState !== undefined) focusedState = String(data.focusedState || "")
-        statusNote = data.ok === false && data.error ? String(data.error) : ""
-    }
-
-    function queryState() {
-        if (ipcProc.running) return
-        statusNote = ""
-        ipcProc.command = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-            "-File", ipcScript, "-Uri", effectiveUri, "-QueryState"]
-        ipcProc.run()
-    }
-
-    function runIpcCommand(cmd: string) {
-        if (ipcProc.running) return
-        statusNote = ""
-        ipcProc.command = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-            "-File", ipcScript, "-Uri", effectiveUri, "-Command", cmd, "-QueryAfter"]
-        ipcProc.run()
-    }
+    function queryState() { ipc.refresh() }
+    function runIpcCommand(cmd: string) { ipc.command(cmd) }
 
     function setDirection(dir: string) {
         if (activeDirection === dir) return
         if (tiling.connected) tiling.toggleTilingDirection()
-        else runIpcCommand(settings.motionWM ? "toggle-tiling-direction" : "set-tiling-direction " + dir)
+        else runIpcCommand(isMotion ? "toggle-tiling-direction" : "set-tiling-direction " + dir)
     }
 
     function placePopup() {
@@ -186,15 +149,10 @@ Item {
         monitorExclusive: control.settings.monitorExclusive
     }
 
-    Process {
-        id: ipcProc
-        format: "json"
-        timeout: 6000
-        onFinished: {
-            const payload = (data && typeof data === "object" && data.connected !== undefined) ? data : output
-            control.parseIpcOutput(payload)
-        }
-        onFailed: msg => { control.statusNote = msg || "IPC helper failed" }
+    WmConnection {
+        id: ipc
+        objectName: "wm-connection"
+        url: control.effectiveUri
     }
 
     Process {
@@ -307,7 +265,7 @@ Item {
                     Layout.fillWidth: true
                     spacing: 1
                     Text {
-                        text: control.settings.motionWM ? "MotionWM" : qsTr("GlazeWM v3")
+                        text: control.isMotion ? "MotionWM" : qsTr("GlazeWM v3")
                         font: control.look.titleFont
                         color: control.look.text
                     }
@@ -545,7 +503,7 @@ Item {
                         width: Math.floor((parent.width - 8) / 2); height: 32
                         label: qsTr("Toggle Float")
                         fill: control.focusedState === "floating" ? control.look.yellow : control.look.paper
-                        enabled: !ipcProc.running
+                        enabled: ipc.online && !ipc.running
                         onClicked: control.runIpcCommand("toggle-floating")
                     }
                     Raised {
@@ -554,7 +512,7 @@ Item {
                         width: Math.floor((parent.width - 8) / 2); height: 32
                         label: qsTr("Fullscreen")
                         fill: control.focusedState === "fullscreen" ? control.look.sky : control.look.paper
-                        enabled: !ipcProc.running
+                        enabled: ipc.online && !ipc.running
                         onClicked: control.runIpcCommand("toggle-fullscreen")
                     }
                     Raised {
@@ -563,17 +521,17 @@ Item {
                         width: Math.floor((parent.width - 8) / 2); height: 32
                         label: qsTr("Minimize")
                         fill: control.look.paper
-                        enabled: !ipcProc.running
+                        enabled: ipc.online && !ipc.running
                         onClicked: control.runIpcCommand("toggle-minimized")
                     }
                     Raised {
                         objectName: "glazewm-set-tiling"
                         look: control.look
                         width: Math.floor((parent.width - 8) / 2); height: 32
-                        label: control.settings.motionWM ? qsTr("Toggle pin") : qsTr("Force Tiling")
+                        label: control.isMotion ? qsTr("Toggle pin") : qsTr("Force Tiling")
                         fill: control.look.paper
-                        enabled: !ipcProc.running
-                        onClicked: control.runIpcCommand(control.settings.motionWM ? "toggle-pin" : "set-tiling")
+                        enabled: ipc.online && !ipc.running
+                        onClicked: control.runIpcCommand(control.isMotion ? "toggle-pin" : "set-tiling")
                     }
                 }
             }
@@ -584,7 +542,7 @@ Item {
                 spacing: 6
 
                 Text {
-                    text: control.settings.motionWM ? qsTr("LAYOUT") : qsTr("SERVER CONTROLS")
+                    text: control.isMotion ? qsTr("LAYOUT") : qsTr("SERVER CONTROLS")
                     font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black; font.letterSpacing: 0.7
                     color: control.look.secondary
                 }
@@ -596,7 +554,7 @@ Item {
                     rowSpacing: 8
 
                     Repeater {
-                        model: control.settings.motionWM ? [
+                        model: control.isMotion ? [
                             {label:qsTr("Previous layout"), cmd:"layout previous"},
                             {label:qsTr("Next layout"), cmd:"layout next"},
                             {label:qsTr("Monocle"), cmd:"toggle-monocle"},
@@ -609,43 +567,43 @@ Item {
                             width: Math.floor((parent.width - 8) / 2); height: 32
                             label: modelData.label
                             fill: control.look.paper
-                            enabled: control.connected && !ipcProc.running
+                            enabled: ipc.online && !ipc.running
                             onClicked: control.runIpcCommand(modelData.cmd)
                         }
                     }
                     Raised {
                         objectName: "glazewm-toggle-pause"
-                        visible: !control.settings.motionWM
+                        visible: !control.isMotion
                         look: control.look
                         width: Math.floor((parent.width - 8) / 2); height: 32
                         label: control.ipcPaused ? qsTr("Resume WM") : qsTr("Pause WM")
                         fill: control.ipcPaused ? control.look.yellow : control.look.paper
-                        enabled: control.connected && !ipcProc.running
+                        enabled: ipc.online && !ipc.running
                         onClicked: control.runIpcCommand("wm-toggle-pause")
                     }
                     Raised {
                         objectName: "glazewm-reload-config"
-                        visible: !control.settings.motionWM
+                        visible: !control.isMotion
                         look: control.look
                         width: Math.floor((parent.width - 8) / 2); height: 32
                         label: qsTr("Reload Config")
                         fill: control.look.paper
-                        enabled: control.connected && !ipcProc.running
+                        enabled: ipc.online && !ipc.running
                         onClicked: control.runIpcCommand("wm-reload-config")
                     }
                     Raised {
                         objectName: "glazewm-redraw"
-                        visible: !control.settings.motionWM
+                        visible: !control.isMotion
                         look: control.look
                         width: Math.floor((parent.width - 8) / 2); height: 32
                         label: qsTr("Redraw")
                         fill: control.look.paper
-                        enabled: control.connected && !ipcProc.running
+                        enabled: ipc.online && !ipc.running
                         onClicked: control.runIpcCommand("wm-redraw")
                     }
                     Raised {
                         objectName: "glazewm-mode-or-start"
-                        visible: !control.settings.motionWM
+                        visible: !control.isMotion
                         look: control.look
                         width: Math.floor((parent.width - 8) / 2); height: 32
                         label: control.connected
@@ -653,7 +611,7 @@ Item {
                             : qsTr("Start GlazeWM")
                         fill: !control.connected ? control.look.green
                             : control.modeActive ? control.look.yellow : control.look.paper
-                        enabled: !ipcProc.running
+                        enabled: !ipc.running
                         onClicked: {
                             if (!control.connected) {
                                 startWmProc.start()
@@ -680,7 +638,8 @@ Item {
                     x: 10; y: 8; width: parent.width - 20; spacing: 4
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
-                        text: qsTr("Waiting for the window manager at %1. Check the IPC WebSocket URI in widget settings.").arg(control.effectiveUri)
+                        textFormat: Text.PlainText
+                        text: control.statusNote || qsTr("Waiting for the window manager at %1. Check the IPC WebSocket URI in widget settings.").arg(control.effectiveUri)
                         font: control.look.smallFont
                         color: control.look.secondary
                     }
@@ -688,7 +647,7 @@ Item {
                         look: control.look; height: 26
                         label: qsTr("Retry Connection")
                         fill: control.look.paper
-                        enabled: !ipcProc.running
+                        enabled: !ipc.running
                         onClicked: control.queryState()
                     }
                 }

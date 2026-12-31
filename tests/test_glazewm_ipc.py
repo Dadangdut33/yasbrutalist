@@ -218,5 +218,39 @@ class GlazeWmIpcTests(unittest.TestCase):
         self.assertFalse(res["connected"])
 
 
+class InProcessConnectionTests(unittest.TestCase):
+    def test_qt_client_reuses_socket_and_refreshes_after_command(self):
+        try:
+            from PyQt6.QtCore import QUrl
+            from PyQt6.QtQml import QQmlComponent, QQmlEngine
+            from PyQt6.QtTest import QTest
+            from PyQt6.QtWidgets import QApplication
+        except ImportError:
+            self.skipTest("Qt WebSockets test needs PyQt6")
+        app = QApplication.instance() or QApplication([])
+        server = MockGlazeWmV3Server()
+        self.addCleanup(server.stop)
+        engine = QQmlEngine()
+        path = ROOT / "widgets/GlazeWmControl/WmConnection.qml"
+        component = QQmlComponent(engine, QUrl.fromLocalFile(str(path)))
+        self.assertTrue(component.isReady(), component.errorString())
+        client = component.createWithInitialProperties({"url": QUrl(server.uri)})
+
+        def wait_for(key, expected):
+            for _ in range(100):
+                if client.property(key) == expected:
+                    return
+                QTest.qWait(20)
+            self.fail(f"{key} did not reach {expected}: {client.property('issue')}")
+
+        wait_for("focusedState", "tiling")
+        self.assertTrue(client.property("online"))
+        client.command("toggle-floating")
+        wait_for("focusedState", "floating")
+        self.assertEqual(server.received.count("query app-metadata"), 1)
+        self.assertEqual(server.received.count("command toggle-floating"), 1)
+        client.setProperty("active", False)
+
+
 if __name__ == "__main__":
     unittest.main()

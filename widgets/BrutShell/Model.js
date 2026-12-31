@@ -486,7 +486,7 @@ var optionMeta = {
     iconSize: {label: "Icon size", unit: "px", control: "slider", min: 12, max: 28, step: 1},
     squareSize: {label: "Tile size", unit: "px", control: "slider", min: 14, max: 32, step: 1},
     scrollSwitching: {label: "Scroll to switch desktops"},
-    motionWM: {label: "MotionWM controls"},
+    motionWM: {label: "Assume MotionWM if the server reports no version"},
     serverUri: {label: "IPC WebSocket URI", control: "text", placeholder: "ws://localhost:6123"},
     hideIfOffline: {label: "Hide when WM is offline"},
     hideEmptyWorkspaces: {label: "Hide empty workspaces"},
