@@ -971,7 +971,7 @@ function osdSettings(state) {
         soundStyle: osdSoundStyleIds.includes(o.soundStyle) ? o.soundStyle : "pop",
         soundVolume: o.soundVolume !== false,
         soundBrightness: o.soundBrightness !== false,
-        soundMedia: o.soundMedia !== false,
+        soundMedia: o.soundMedia === true,
         soundDnd: o.soundDnd !== false,
         soundLocks: o.soundLocks !== false,
         volume: o.volume !== false,
@@ -982,7 +982,7 @@ function osdSettings(state) {
         numlock: o.numlock !== false,
         scrolllock: o.scrolllock !== false,
         insertKey: o.insertKey !== false,
-        hideWindowsOsd: !!o.hideWindowsOsd
+        hideWindowsOsd: o.hideWindowsOsd !== false
     }
 }
 
@@ -1006,7 +1006,7 @@ function notificationSettings(state) {
         showProgress: n.showProgress !== false,
         connectToFrame: n.connectToFrame !== false,
         hideOnFullscreen: n.hideOnFullscreen !== false,
-        hideWindowsToasts: !!n.hideWindowsToasts,
+        hideWindowsToasts: n.hideWindowsToasts !== false,
         clickAction: (n.clickAction === "dismiss" || n.clickAction === "openCenter" || n.clickAction === "openApp") ? n.clickAction : "openApp",
         sound: notificationSoundIds.includes(n.sound) ? n.sound : "none"
     }

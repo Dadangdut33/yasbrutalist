@@ -673,7 +673,7 @@ def lookup(name, window=None):
     raise AssertionError(name)
 
 assert evaluate(host, 'skin.readable("#004965","#121016")').toString() == "#ffffff"
-for page in range(22):
+for page in range(23):
     editor.setProperty("page", page)
     if page == 2:
         evaluate(editor, f'draft.desktop.push({{kind:"Clock",screen:"primary",size:100,x:30,y:40,fill:"pink",format:"HH:mm"}}, {{kind:"Collage",screen:"primary",size:100,x:340,y:40,fill:"yellow",foreground:"onFill",preset:"scrapbook",images:["{wp_a}","{wp_b}"],gap:6,caption:"Memories"}})')
@@ -1910,11 +1910,11 @@ if os.environ.get("SHELL_PREVIEWS"):
     QTest.qWait(80)
     editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "hotkeys-populated.png"))
 
-# Verify OSD & Notification Toasts page (page 11): All displays, lock-key triggers, sounds, native suppression, joined stack & backdrop
+# Verify OSD page (page 11): All displays, lock-key triggers, sounds, native suppression on by default
 editor.setProperty("page", 11)
 QTest.qWait(100)
-# Item 4, 5, 6, 7 (OSD): All displays, lock keys & opt-in Hide original Windows OSD
-assert not evaluate(editor, "draft.osd?.hideWindowsOsd ?? false").toBool()
+# OSD defaults: hideWindowsOsd is ON by default, soundMedia is OFF by default
+assert evaluate(editor, "draft.osd?.hideWindowsOsd ?? true").toBool()
 scroll_to("osd-screen-all")
 hit("osd-screen-all")
 QTest.qWait(40)
@@ -1931,6 +1931,7 @@ scroll_to("osd-sound-marimba")
 hit("osd-sound-marimba")
 QTest.qWait(40)
 assert evaluate(editor, "draft.osd.soundStyle").toString() == "marimba"
+assert not evaluate(editor, "draft.osd?.soundMedia ?? false").toBool()
 scroll_to("osd-snd-ev-soundVolume")
 hit("osd-snd-ev-soundVolume")
 QTest.qWait(40)
@@ -1943,15 +1944,15 @@ hit("osd-opt-sound")
 scroll_to("osd-opt-hideWindowsOsd")
 hit("osd-opt-hideWindowsOsd")
 QTest.qWait(40)
+assert not evaluate(editor, "draft.osd.hideWindowsOsd").toBool()
+hit("osd-opt-hideWindowsOsd")
+QTest.qWait(40)
 assert evaluate(editor, "draft.osd.hideWindowsOsd").toBool()
 initial_volume = evaluate(host, "osdOverlay.audio.volume").toInt()
 evaluate(host, 'osdOverlay.handleVolumeKey("down")')
 assert evaluate(host, "osdOverlay.audio.volume").toInt() == initial_volume - 2
 evaluate(host, 'osdOverlay.handleVolumeKey("up")')
 assert evaluate(host, "osdOverlay.audio.volume").toInt() == initial_volume
-hit("osd-opt-hideWindowsOsd")
-QTest.qWait(40)
-assert not evaluate(editor, "draft.osd.hideWindowsOsd").toBool()
 lookup("settings-scroll").setProperty("contentY", 0)
 QTest.qWait(50)
 hit("osd-style-card")
@@ -1982,10 +1983,11 @@ if os.environ.get("SHELL_PREVIEWS"):
     osd_off_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "osd-lock-off.png"))
 hit("osd-style-pill")
 hit("osd-pos-bottom-center")
-hit("osd-tab-notifications")
-QTest.qWait(80)
-# Item 2, 3, 4, 5, 6 (Toasts): All displays, backdrop material, connected multi-toast stack, Hide Windows toasts & Connect to frame
-assert not evaluate(editor, "draft.notifications?.hideWindowsToasts ?? false").toBool()
+# Separate Notifications page (page 22)
+editor.setProperty("page", 22)
+QTest.qWait(100)
+# Notifications defaults: hideWindowsToasts ON by default, connectToFrame & connectedStack ON
+assert evaluate(editor, "draft.notifications?.hideWindowsToasts ?? true").toBool()
 assert evaluate(editor, "draft.notifications?.connectToFrame ?? true").toBool()
 assert evaluate(editor, "draft.notifications?.connectedStack ?? true").toBool()
 scroll_to("notif-screen-all")
@@ -2021,10 +2023,10 @@ QTest.qWait(40)
 scroll_to("notif-opt-hideWindowsToasts")
 hit("notif-opt-hideWindowsToasts")
 QTest.qWait(40)
-assert evaluate(editor, "draft.notifications.hideWindowsToasts").toBool()
+assert not evaluate(editor, "draft.notifications.hideWindowsToasts").toBool()
 hit("notif-opt-hideWindowsToasts")
 QTest.qWait(40)
-assert not evaluate(editor, "draft.notifications.hideWindowsToasts").toBool()
+assert evaluate(editor, "draft.notifications.hideWindowsToasts").toBool()
 # First test FLOATING connected multi-toast stack (connectToFrame = false, connectedStack = true)
 scroll_to("notif-opt-connectToFrame")
 hit("notif-opt-connectToFrame")

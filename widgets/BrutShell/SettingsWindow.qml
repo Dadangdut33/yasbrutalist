@@ -47,11 +47,11 @@ Window {
     }
     readonly property var monitors: ["**", "primary"].concat(Qt.application.screens.map(s => s.name).filter(Boolean))
     readonly property bool vertical: ["left", "right"].includes(bar.edge)
-    readonly property var pages: ["Bars", "Bar widgets", "Desktop widgets", "Dock", "Appearance", "Updates", "Control center", "Wallpapers", "Hotzones", "Hotkeys", "Clipboard", "OSD & Toasts", "Diagnostics", "About", "Bar menu", "Launcher", "Dashboard", "Lyrics", "Calendar", "Network", "Screen time", "File shelf"]
+    readonly property var pages: ["Bars", "Bar widgets", "Desktop widgets", "Dock", "Appearance", "Updates", "Control center", "Wallpapers", "Hotzones", "Hotkeys", "Clipboard", "OSD", "Diagnostics", "About", "Bar menu", "Launcher", "Dashboard", "Lyrics", "Calendar", "Network", "Screen time", "File shelf", "Notifications"]
     readonly property var details: ["Position, style & frame", "Modules, order & colors", "Monitors, clocks & galleries",
-        "Taskbar, launcher & Windhawk", "Themes, backdrop & motion", "Version, CLI & releases", "Quick settings & tiles", "Folders, effects & timers", "Edge, corner & free zones", "Global shortcuts", "Limits, blur & Clip+", "Custom OSD & notifications", "Health, tools & paths", "Version, credits & support", "Right-click actions & custom items", "Apps, files & quick menu", "Tabs & quick buttons", "Source, timing & display", "Events, reminders & sync", "Usage, speed & retention", "Digital wellbeing & limits", "Folders, categories & tags"]
-    readonly property var icons: ["\ue7f4","\ueca5","\ue8a9","\ue8a1","\ue790","\ue895","\ue9e9","\ue91b","\ue740","\ue765","\ue77f","\uea8f","\ue9d9","\ue946","\ue700","\ue721","\ue8a9","\ue8d6","\ue787","\ueda3","\ue916","\ue8b7"]
-    readonly property var accents: [kit.yellow,kit.pink,kit.green,kit.accent,kit.purple,kit.coral,kit.accent,kit.teal,kit.orange,kit.sky,kit.teal,kit.coral,kit.sky,kit.pink,kit.orange,kit.teal,kit.yellow,kit.sky,kit.green,kit.teal,kit.orange,kit.sky]
+        "Taskbar, launcher & Windhawk", "Themes, backdrop & motion", "Version, CLI & releases", "Quick settings & tiles", "Folders, effects & timers", "Edge, corner & free zones", "Global shortcuts", "Limits, blur & Clip+", "Volume, brightness & lock keys", "Health, tools & paths", "Version, credits & support", "Right-click actions & custom items", "Apps, files & quick menu", "Tabs & quick buttons", "Source, timing & display", "Events, reminders & sync", "Usage, speed & retention", "Digital wellbeing & limits", "Folders, categories & tags", "Alerts, stack, sounds & suppression"]
+    readonly property var icons: ["\ue7f4","\ueca5","\ue8a9","\ue8a1","\ue790","\ue895","\ue9e9","\ue91b","\ue740","\ue765","\ue77f","\ue767","\ue9d9","\ue946","\ue700","\ue721","\ue8a9","\ue8d6","\ue787","\ueda3","\ue916","\ue8b7","\uea8f"]
+    readonly property var accents: [kit.yellow,kit.pink,kit.green,kit.accent,kit.purple,kit.coral,kit.accent,kit.teal,kit.orange,kit.sky,kit.teal,kit.coral,kit.sky,kit.pink,kit.orange,kit.teal,kit.yellow,kit.sky,kit.green,kit.teal,kit.orange,kit.sky,kit.yellow]
     readonly property var pageTerms: [
         "display screen radius frame join priority order hide gap islands thickness rename padding margin spacing border outline line auto color",
         Object.values(Model.labels).join(" ") + " widget group combine " + " " + Object.values(Model.options).map(o => Object.keys(o).join(" ")).join(" "),
@@ -64,7 +64,7 @@ Window {
         "hotzone mouse hover edge corner dashboard volume brightness control center notes tasks clipboard plus launcher",
         "hotkey shortcut keybind global keyboard clipboard plus dashboard launcher wallpaper chooser record",
         "clipboard history max items retention days size blur backdrop acrylic mica opacity cover bars click outside close emoji chooser",
-        "osd on screen display notification toast popup volume brightness media dnd sound timeout position monitor preview test fullscreen games",
+        "osd on screen display volume brightness media dnd sound timeout position monitor preview test lock keys caps num scroll insert hide windows",
         "diagnostics health doctor dependencies install missing matugen uvx pipx python git fonts storage paths config log crash hotkeys monitors",
         "about support me donate funding kofi ko-fi paypal sponsor author credits attribution github version",
         "bar menu right click context menu custom entry command url shortcut header divider order",
@@ -74,7 +74,8 @@ Window {
         "agenda events ics webcal local calendars subscriptions reminders recurring",
         "network traffic download upload speed history usage retention storage wifi ethernet",
         "digital wellbeing screen time activity idle tracking goal history",
-        "file shelf recent media downloads screenshots folders subfolder tags grouped"
+        "file shelf recent media downloads screenshots folders subfolder tags grouped",
+        "notification notifications toast alerts popup stack dnd sound timeout position monitor preview test fullscreen games backdrop opacity hide windows"
     ]
     property bool grouping: false
     property int pendingSubTab: -1
@@ -822,7 +823,7 @@ Window {
             ScrollBar.vertical: BrutScrollBar { look: win.kit }
             SmoothWheel { flickable: nav; step: 92 }
             readonly property var terms: win.pageTerms
-            readonly property var matches: [0,1,14,2,16,18,19,20,21,17,15,7,8,9,10,11,3,6,4,12,5,13].filter(i => (win.pages[i]+" "+win.details[i]+" "+(terms[i]||""))
+            readonly property var matches: [0,1,14,2,16,18,19,20,21,17,15,7,8,9,10,11,22,3,6,4,12,5,13].filter(i => (win.pages[i]+" "+win.details[i]+" "+(terms[i]||""))
                 .toLowerCase().replace(/\s/g,"").includes(search.text.toLowerCase().replace(/\s/g,"")))
             Column {
                 id: links
@@ -1067,7 +1068,7 @@ Window {
                 from: 0.35; to: 1; duration: Motion.ms(140)
                 easing.type: Easing.OutCubic
             }
-            sourceComponent: [bars, widgets, desktop, dock, palettePage, updatesPage, quickPage, wallpapersPage, hotzonesPage, hotkeysPage, clipboardPage, osdNotificationsPage, diagnosticsPage, aboutPage, barMenuPage, launcherPage, dashboardPage, lyricsPage, calendarPage, networkPage, screenTimePage, fileShelfPage][win.page]
+            sourceComponent: [bars, widgets, desktop, dock, palettePage, updatesPage, quickPage, wallpapersPage, hotzonesPage, hotkeysPage, clipboardPage, osdPage, diagnosticsPage, aboutPage, barMenuPage, launcherPage, dashboardPage, lyricsPage, calendarPage, networkPage, screenTimePage, fileShelfPage, notificationsPage][win.page]
         }
     }
 
@@ -1272,10 +1273,20 @@ Window {
     }
 
     Component {
-        id: osdNotificationsPage
+        id: osdPage
         OsdNotificationsPage {
             win: win
             kit: win.kit
+            section: "osd"
+        }
+    }
+
+    Component {
+        id: notificationsPage
+        OsdNotificationsPage {
+            win: win
+            kit: win.kit
+            section: "notifications"
         }
     }
 

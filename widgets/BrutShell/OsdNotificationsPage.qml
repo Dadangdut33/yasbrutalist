@@ -6,14 +6,17 @@ import "../BrutKit"
 import "../BrutSkin"
 import "Model.js" as Model
 
-// Dedicated Neo-Brutalist OSD & Notification Toasts settings page with live preview/test actions.
+// Dedicated Neo-Brutalist OSD / Notifications settings page with live preview/test actions.
 Column {
     id: page
 
     required property var win
     required property Look kit
 
-    property int subTab: 0 // 0 = On-Screen Display (OSD), 1 = Notification Toasts
+    property string section: "" // "osd", "notifications", or "" (legacy tabbed)
+    property int subTab: section === "notifications" ? 1 : 0
+    readonly property bool showOsdSection: section === "osd" || (section === "" && subTab === 0)
+    readonly property bool showNotifSection: section === "notifications" || (section === "" && subTab === 1)
     readonly property var osd: Model.osdSettings(win.draft)
     readonly property var notif: Model.notificationSettings(win.draft)
     readonly property var monitorChoices: [
@@ -60,8 +63,9 @@ Column {
         }
     }
 
-    // Sub-tab switcher header
+    // Sub-tab switcher header (only shown when rendered in legacy combined mode)
     Row {
+        visible: page.section === ""
         width: parent.width; spacing: 10
         Raised {
             objectName: "osd-tab-osd"
@@ -73,15 +77,15 @@ Column {
         Raised {
             objectName: "osd-tab-notifications"
             look: page.kit; height: 38
-            glyph: "\uea8f"; label: "Notification Toasts"
+            glyph: "\uea8f"; label: "Notifications"
             fill: page.subTab === 1 ? page.kit.yellow : page.kit.face
             onClicked: page.subTab = 1
         }
     }
 
-    // ==================== TAB 0: ON-SCREEN DISPLAY (OSD) ====================
+    // ==================== SECTION: ON-SCREEN DISPLAY (OSD) ====================
     Column {
-        visible: page.subTab === 0
+        visible: page.showOsdSection
         width: parent.width; spacing: 16
 
         // Master + Live Test Bar
@@ -398,7 +402,7 @@ Column {
                             ]
                             delegate: Raised {
                                 required property var modelData
-                                readonly property bool active: page.osd[modelData.key] !== false
+                                readonly property bool active: !!page.osd[modelData.key]
                                 objectName: "osd-snd-ev-" + modelData.key
                                 look: page.kit; height: 28
                                 glyph: active ? "\ue73e" : modelData.icon
@@ -413,9 +417,9 @@ Column {
         }
     }
 
-    // ==================== TAB 1: NOTIFICATION TOASTS ====================
+    // ==================== SECTION: NOTIFICATIONS ====================
     Column {
-        visible: page.subTab === 1
+        visible: page.showNotifSection
         width: parent.width; spacing: 16
 
         // Master + Live Test Bar
@@ -429,12 +433,12 @@ Column {
                         objectName: "notif-master-enable"
                         look: page.kit; anchors.verticalCenter: parent.verticalCenter
                         checked: page.notif.enabled
-                        Accessible.name: "Enable custom Notification Toasts"
+                        Accessible.name: "Enable custom Notifications"
                         onClicked: page.setNotif("enabled", !checked)
                     }
                     Column {
                         width: parent.width - 62; anchors.verticalCenter: parent.verticalCenter; spacing: 2
-                        Text { text: "Enable Notification Toasts"; font: page.kit.strongFont; color: page.kit.text }
+                        Text { text: "Enable Notifications"; font: page.kit.strongFont; color: page.kit.text }
                         Text {
                             width: parent.width; elide: Text.ElideRight
                             text: "Displays incoming Windows & shell alerts in a customizable stack with hover-pause and sounds."
@@ -450,7 +454,7 @@ Column {
                 }
             }
 
-            // Live Test Toasts
+            // Live Test Notifications
             Rectangle {
                 width: parent.width; height: testToastCol.implicitHeight + 20; radius: 10
                 color: page.kit.inset; border.width: 2; border.color: page.kit.ink
@@ -462,17 +466,17 @@ Column {
                         width: parent.width; spacing: 8
                         Raised {
                             objectName: "notif-test-normal"
-                            look: page.kit; height: 30; glyph: "\uea8f"; label: "Info toast"; fill: page.kit.accent
+                            look: page.kit; height: 30; glyph: "\uea8f"; label: "Info notification"; fill: page.kit.accent
                             onClicked: Shell.showToast("Yasbrutalist", "Build complete", "Your desktop notification stack is live.", "normal", "\uea8f")
                         }
                         Raised {
                             objectName: "notif-test-warning"
-                            look: page.kit; height: 30; glyph: "\ue7ba"; label: "Warning toast"; fill: page.kit.yellow
+                            look: page.kit; height: 30; glyph: "\ue7ba"; label: "Warning notification"; fill: page.kit.yellow
                             onClicked: Shell.showToast("System Monitor", "High memory usage", "RAM climbed past 85%. Click to inspect or dismiss.", "warning", "\ue7ba")
                         }
                         Raised {
                             objectName: "notif-test-critical"
-                            look: page.kit; height: 30; glyph: "\ue783"; label: "Critical toast"; fill: page.kit.coral
+                            look: page.kit; height: 30; glyph: "\ue783"; label: "Critical notification"; fill: page.kit.coral
                             onClicked: Shell.showToast("Power", "Battery critically low", "Plug in your charger soon to avoid sleep.", "critical", "\ue783")
                         }
                         Raised {
@@ -555,12 +559,12 @@ Column {
                     Text {
                         id: fullscreenLabel
                         width: parent.width; wrapMode: Text.WordWrap
-                        text: "Hide toasts on fullscreen displays"
+                        text: "Hide notifications on fullscreen displays"
                         font: page.kit.strongFont; color: page.kit.text
                     }
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
-                        text: "When an app or game fills a screen, toasts still appear on other selected displays."
+                        text: "When an app or game fills a screen, notifications still appear on other selected displays."
                         font: page.kit.smallFont; color: page.kit.secondary
                     }
                 }
@@ -594,9 +598,9 @@ Column {
             }
             Row {
                 width: parent.width; height: 32; spacing: 12
-                Text { width: 196; text: "Max stacked toasts · " + page.notif.maxVisible; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                Text { width: 210; text: "Max stacked notifications · " + page.notif.maxVisible; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
                 BrutSlider {
-                    width: parent.width - 210; anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 224; anchors.verticalCenter: parent.verticalCenter
                     look: page.kit; from: 1; to: 8; stepSize: 1
                     value: page.notif.maxVisible
                     onMoved: page.setNotif("maxVisible", Math.round(value))
@@ -604,9 +608,9 @@ Column {
             }
             Row {
                 width: parent.width; height: 32; spacing: 12
-                Text { width: 196; text: "Toast width · " + page.notif.width + " px"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                Text { width: 210; text: "Notification width · " + page.notif.width + " px"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
                 BrutSlider {
-                    width: parent.width - 210; anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 224; anchors.verticalCenter: parent.verticalCenter
                     look: page.kit; from: 260; to: 480; stepSize: 8
                     value: page.notif.width
                     onMoved: page.setNotif("width", Math.round(value))
@@ -614,9 +618,9 @@ Column {
             }
             Row {
                 width: parent.width; height: 32; spacing: 12
-                Text { width: 196; text: "Screen offset · " + page.notif.offset + " px"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                Text { width: 210; text: "Screen offset · " + page.notif.offset + " px"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
                 BrutSlider {
-                    width: parent.width - 210; anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 224; anchors.verticalCenter: parent.verticalCenter
                     look: page.kit; from: 8; to: 120; stepSize: 4
                     value: page.notif.offset
                     onMoved: page.setNotif("offset", Math.round(value))
@@ -625,9 +629,9 @@ Column {
             Row {
                 visible: !page.notif.connectedStack
                 width: parent.width; height: 32; spacing: 12
-                Text { width: 196; text: "Gap between toasts · " + page.notif.spacing + " px"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                Text { width: 210; text: "Gap between notifications · " + page.notif.spacing + " px"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
                 BrutSlider {
-                    width: parent.width - 210; anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 224; anchors.verticalCenter: parent.verticalCenter
                     look: page.kit; from: 4; to: 28; stepSize: 2
                     value: page.notif.spacing
                     onMoved: page.setNotif("spacing", Math.round(value))
@@ -635,14 +639,14 @@ Column {
             }
         }
 
-        // Toast Backdrop & Surface Opacity Card
+        // Notification Backdrop & Surface Opacity Card
         CardBox {
-            heading: "Toast Backdrop & Opacity"
-            subtitle: "Give notification toasts their own translucent material and surface opacity independently of the bar."
+            heading: "Notification Backdrop & Opacity"
+            subtitle: "Give notifications their own translucent material and surface opacity independently of the bar."
 
             Column {
                 width: parent.width; spacing: 8
-                Text { text: "Toast backdrop material"; font: page.kit.strongFont; color: page.kit.text }
+                Text { text: "Notification backdrop material"; font: page.kit.strongFont; color: page.kit.text }
                 Flow {
                     width: parent.width; spacing: 8
                     Repeater {
@@ -661,10 +665,10 @@ Column {
 
             Row {
                 width: parent.width; height: 32; spacing: 12
-                Text { width: 196; text: "Toast surface opacity · " + page.notif.opacity + "%"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                Text { width: 210; text: "Notification surface opacity · " + page.notif.opacity + "%"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
                 BrutSlider {
                     objectName: "notif-opacity-slider"
-                    width: parent.width - 210; anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 224; anchors.verticalCenter: parent.verticalCenter
                     look: page.kit; from: 50; to: 100; stepSize: 2
                     value: page.notif.opacity
                     onMoved: page.setNotif("opacity", Math.round(value))
@@ -701,13 +705,13 @@ Column {
 
             Column {
                 width: parent.width; spacing: 8
-                Text { text: "When clicking a toast"; font: page.kit.strongFont; color: page.kit.text }
+                Text { text: "When clicking a notification"; font: page.kit.strongFont; color: page.kit.text }
                 Row {
                     spacing: 8
                     Repeater {
                         model: [
                             { id: "openApp", label: "Open sending app" },
-                            { id: "dismiss", label: "Dismiss toast" },
+                            { id: "dismiss", label: "Dismiss notification" },
                             { id: "openCenter", label: "Open Notification Center" }
                         ]
                         delegate: Raised {
@@ -726,9 +730,9 @@ Column {
                 width: parent.width; columns: 2; columnSpacing: 12; rowSpacing: 10
                 Repeater {
                     model: [
-                        { key: "connectedStack", label: "Connect multiple toasts together" },
+                        { key: "connectedStack", label: "Connect multiple notifications together" },
                         { key: "connectToFrame", label: "Connect to frame when enabled" },
-                        { key: "hideWindowsToasts", label: "Hide original Windows toasts" },
+                        { key: "hideWindowsToasts", label: "Hide original Windows notifications" },
                         { key: "respectDnd", label: "Respect Windows Do Not Disturb" },
                         { key: "pauseOnHover", label: "Pause countdown while hovered" },
                         { key: "showProgress", label: "Show countdown progress bar" }

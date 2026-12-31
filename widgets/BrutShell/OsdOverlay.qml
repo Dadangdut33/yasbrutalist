@@ -143,7 +143,7 @@ QtObject {
         if (!cfg.sound) return false
         if (k === "volume") return cfg.soundVolume !== false
         if (k === "brightness") return cfg.soundBrightness !== false
-        if (k === "media") return cfg.soundMedia !== false
+        if (k === "media") return !!cfg.soundMedia
         if (k === "dnd") return cfg.soundDnd !== false
         if (k === "lock-on" || k === "lock-off") return cfg.soundLocks !== false
         return true
