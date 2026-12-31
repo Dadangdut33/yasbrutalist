@@ -282,20 +282,33 @@ Item {
     }
 
     function dismissItem(item, callback) {
-        if (Motion.speed === 0 || Motion.popupEffect === "none") { callback(); return }
+        if (Motion.popupMs(200) <= 0) { callback(); return }
         if (clearAnimation.running) return
-        clearAnimation.target = item
+        clearAnimation.item = item
         clearAnimation.callback = callback
         clearAnimation.start()
     }
-    NumberAnimation {
+    ParallelAnimation {
         id: clearAnimation
+        property Item item
         property var callback
-        property: "opacity"; to: 0; duration: Motion.ms(155); easing.type: Easing.InOutCubic
+        NumberAnimation {
+            target: clearAnimation.item; property: "x"
+            to: clearAnimation.item?.width ?? 0
+            duration: Motion.popupMs(200); easing.type: Easing.InCubic
+        }
+        NumberAnimation {
+            target: clearAnimation.item; property: "opacity"; to: 0
+            duration: Motion.popupMs(200); easing.type: Easing.InQuad
+        }
         onFinished: {
             const fn = callback
             callback = null
-            if (target) { fn(); if (target) target.opacity = 1 }
+            if (item) {
+                fn()
+                if (item) { item.x = 0; item.opacity = 1 }
+            }
+            item = null
         }
     }
 
@@ -427,6 +440,7 @@ Item {
 
                         Column {
                             id: column
+                            objectName: "notification-list-body"
 
                             width: list.width - 4
                             spacing: 14

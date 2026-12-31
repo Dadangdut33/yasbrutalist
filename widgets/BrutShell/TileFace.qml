@@ -32,7 +32,18 @@ Item {
     readonly property bool isVisualizer: spec.kind === "Visualizer"
     readonly property bool isFrameless: (isGallery || isCollage || isVisualizer) && !!spec.frameless
     readonly property string weatherStyle: isWeather && Model.desktopWeatherStyleIds.includes(spec.weatherStyle) ? spec.weatherStyle : "classic"
-    readonly property color fgColor: Model.resolvedColor(paletteSet, spec.foreground, isGallery || spec.kind === "Music" ? "text" : "onFill")
+    function luminance(c) {
+        const linear = x => x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)
+        return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+    }
+    readonly property color fgColor: {
+        const chosen = Qt.color(Model.resolvedColor(paletteSet, spec.foreground, isGallery || spec.kind === "Music" ? "text" : "onFill"))
+        if (!isWeather) return chosen
+        const bg = luminance(Qt.color(Model.resolvedColor(paletteSet, spec.fill, "sky")))
+        const fg = luminance(chosen)
+        if ((Math.max(bg,fg) + 0.05) / (Math.min(bg,fg) + 0.05) >= 4.5) return chosen
+        return bg > 0.179 ? "#000000" : "#ffffff"
+    }
     readonly property string mediaFolder: (isGallery || isCollage)
         ? Model.photoPath(spec.folder).replace(/%(\w+)%/g, (match, key) => Environment.value(key) || match).replace(/\//g, "\\") : ""
     property string scannedFolder: ""
@@ -283,6 +294,7 @@ Item {
                 return tile.forecast?.location?.name || "Weather"
             }
             readonly property string tempText: tile.forecast?.ready ? (tile.forecast.values.temp ?? "--") : "--"
+            readonly property string feels: tile.forecast?.ready ? String(tile.forecast.values.feelslike ?? tile.forecast.values.apparent_temperature ?? "") : ""
             readonly property string condText: tile.forecast?.ready
                 ? (tile.forecast.values.condition_text ?? "")
                 : (tile.forecast?.hasLocation ? "Loading forecast…" : "Right-click to set city")
@@ -371,7 +383,7 @@ Item {
                     textFormat: Text.PlainText
                     text: tile.forecast?.ready
                         ? ("H " + (tile.forecast.values.max_temp ?? "") + " · L " + (tile.forecast.values.min_temp ?? "")
-                            + "   |   " + (tile.forecast.values.humidity ?? ""))
+                            + (weatherRoot.feels ? "   ·   Feels " + weatherRoot.feels : "   ·   " + (tile.forecast.values.humidity ?? "")))
                         : (tile.spec.units === "imperial" ? "Imperial (°F)" : "Metric (°C)")
                     font.family: "Segoe UI"
                     font.pixelSize: Math.max(10, Math.round(11 * tile.factor))
@@ -407,14 +419,14 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 0
                             Text {
-                                text: weatherRoot.cityText
+                                width: Math.round(145 * tile.factor); elide: Text.ElideRight; text: weatherRoot.cityText
                                 font.family: "Segoe UI"; font.pixelSize: Math.max(10, Math.round(11 * tile.factor)); font.weight: Font.Bold
-                                color: tile.fgColor; opacity: 0.88
+                                color: tile.fgColor
                             }
                             Text {
-                                text: weatherRoot.condText
+                                width: Math.round(145 * tile.factor); elide: Text.ElideRight; text: weatherRoot.condText + (weatherRoot.feels ? " · Feels " + weatherRoot.feels : "")
                                 font.family: "Segoe UI"; font.pixelSize: Math.max(9, Math.round(11 * tile.factor)); font.weight: Font.DemiBold
-                                color: tile.fgColor; opacity: 0.78
+                                color: tile.fgColor
                             }
                         }
                     }
@@ -604,8 +616,8 @@ Item {
                         }
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            Text { text: weatherRoot.cityText; font.family: "Segoe UI"; font.pixelSize: Math.max(10, Math.round(12 * tile.factor)); font.weight: Font.Black; color: tile.fgColor }
-                            Text { text: weatherRoot.condText; font.family: "Segoe UI"; font.pixelSize: Math.max(9, Math.round(10 * tile.factor)); font.weight: Font.Bold; color: tile.fgColor; opacity: 0.82 }
+                            Text { width: Math.round(145 * tile.factor); elide: Text.ElideRight; text: weatherRoot.cityText; font.family: "Segoe UI"; font.pixelSize: Math.max(10, Math.round(12 * tile.factor)); font.weight: Font.Black; color: tile.fgColor }
+                            Text { width: Math.round(145 * tile.factor); elide: Text.ElideRight; text: weatherRoot.condText + (weatherRoot.feels ? " · Feels " + weatherRoot.feels : ""); font.family: "Segoe UI"; font.pixelSize: Math.max(9, Math.round(10 * tile.factor)); font.weight: Font.Bold; color: tile.fgColor }
                         }
                     }
                     Text {

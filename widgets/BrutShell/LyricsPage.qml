@@ -79,6 +79,28 @@ Column {
         onAccepted: page.change("folder", decodeURIComponent(selectedFolder.toString().replace("file:///", "")).replace(/\//g, "\\"))
     }
     Section {
+        Heading { text: "Playback source" }
+        Hint { text: "Enter a Windows media app name, process or app ID. Leave blank for automatic selection." }
+        Row {
+            width: parent.width; spacing: 12
+            Repeater {
+                model: ["mediaApp", "lyricsApp"]
+                delegate: Column {
+                    required property string modelData
+                    width: (parent.width - 12) / 2; spacing: 6
+                    Heading { text: modelData === "mediaApp" ? "Media player" : "Lyrics" }
+                    BrutField {
+                        objectName: "source-" + parent.modelData
+                        width: parent.width; look: page.kit
+                        placeholderText: parent.modelData === "mediaApp" ? "Auto" : "Follow media player"
+                        text: page.config[parent.modelData]
+                        onEditingFinished: page.change(parent.modelData, text.trim())
+                    }
+                }
+            }
+        }
+    }
+    Section {
         Heading { text: "Lyrics source" }
         Flow {
             width: parent.width; spacing: 8
@@ -116,6 +138,8 @@ Column {
     Section {
         visible: page.config.source === "lrclib"
         Heading { text: "Provider priority & fallback" }
+        Option { field: "romanization"; title: "NetEase · Show romanization below the current line" }
+        Hint { text: "Available when NetEase supplies timed readings. Refresh older matches from the provider menu." }
         Option { field: "fallback"; title: "Enable automatic fallback across providers" }
         Column {
             width: parent.width; spacing: 8
@@ -310,7 +334,7 @@ Column {
                 Accessible.name: "Clear lyrics cache"
                 onClicked: page.win.askConfirm(
                     "Clear lyrics cache?",
-                    "Delete all cached lyrics and saved track selections from disk and memory?",
+                    "Delete cached lyrics, timing adjustments and saved track selections from disk and memory?",
                     "Clear cache",
                     () => LyricsStore.clearCache()
                 )
@@ -335,6 +359,10 @@ Column {
                 onClicked: page.copyCachePath()
             }
         }
-        Hint { text: "Found lyrics and manual track selections persist to disk across restarts. Failed or empty lookups stay in memory for the current session only." }
+        Raised {
+            label: "Open cache folder"; look: page.kit
+            onClicked: Qt.openUrlExternally("file:///" + LyricsStore.displayCachePath.replace(/\\/g, "/").replace(/[^/]+$/, ""))
+        }
+        Hint { text: "Lyrics, song offsets and manual selections persist here. Clearing the cache removes all three." }
     }
 }

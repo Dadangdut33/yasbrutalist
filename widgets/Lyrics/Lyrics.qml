@@ -33,6 +33,8 @@ Item {
         property bool showIcon: true
         property bool showProgress: true
         property bool scrollLong: true
+        property string missingText: "track"
+        property string idleText: "icon"
         property bool hideEmpty: false
         property bool hidePaused: false
         property string verticalMode: "icon"
@@ -42,8 +44,9 @@ Item {
 
     NowPlaying {
         id: player
+        readonly property PreferredPlayer selection: PreferredPlayer { sourcePlayer: player; forLyrics: true }
         objectName: "bar-lyrics-player"
-        positionInterval: (root.shown && (playing || popup.visible)) ? 200 : 0
+        positionInterval: (playing || popup.visible) ? 200 : 0
     }
 
     readonly property var cfg: Model.lyricsSettings(Shell.state)
@@ -56,7 +59,7 @@ Item {
         && !LyricsStore.hasManualOverride(player.title, player.artist, player.duration) && hasTrack
 
     readonly property var lines: storeEntry?.syncedLyrics ? LyricsStore.parseLyrics(storeEntry.syncedLyrics) : []
-    readonly property real playhead: (player.position || 0) + cfg.offset / 1000
+    readonly property real playhead: (player.position || 0) + (cfg.offset + (LyricsStore.offsets[bKey] || 0)) / 1000
     readonly property int currentIndex: {
         let lo = 0, hi = lines.length
         while (lo < hi) {
@@ -68,8 +71,7 @@ Item {
     }
     readonly property string currentLine: {
         if (!hasTrack) return ""
-        if (needsPrompt) return "Fetch lyrics"
-        if (loading) return "Loading lyrics…"
+        if (needsPrompt || loading) return ""
         if (lines.length > 0) {
             return lines[Math.max(0, currentIndex)]?.value ?? ""
         }
@@ -85,18 +87,16 @@ Item {
         return Math.min(1, Math.max(0, (playhead - start) / (end - start)))
     }
 
-    readonly property bool hasDisplayText: currentLine !== ""
-    readonly property bool verticalIconOnly: bar.vertical
-    readonly property bool shown: {
-        if (bar.vertical && settings.verticalMode === "hide") return false
-        if (settings.hidePaused && !player.playing) return false
-        if (settings.hideEmpty && (!hasTrack || (!hasDisplayText && !needsPrompt))) return false
-        if (settings.hideEmpty && !lines.length && !(storeEntry?.plainLyrics && cfg.allowPlain) && !needsPrompt) return false
-        return true
-    }
-
+    readonly property bool idle: !hasTrack || !player.playing
+    readonly property string fallback: idle ? settings.idleText : !currentLine ? settings.missingText : ""
+    readonly property bool verticalIconOnly: bar.vertical || (fallback === "icon" && !loading)
+    readonly property bool shown: popup.visible || (!(bar.vertical && settings.verticalMode === "hide")
+        && !(settings.hidePaused && idle) && !(settings.hideEmpty && !currentLine)
+        && (loading || fallback !== "hide"))
     readonly property bool popupOpen: popup.visible
-    readonly property string displayText: currentLine || (hasTrack ? (player.title || "Lyrics") : "Lyrics")
+    readonly property string displayText: loading ? "Loading lyrics…" : !fallback ? currentLine
+        : fallback === "track" && hasTrack ? (player.title || player.artist)
+        : fallback === "message" ? (idle ? "Nothing playing" : "No lyrics") : ""
     readonly property real textBudget: Math.max(36, settings.maxWidth - (settings.showIcon ? settings.iconSize + 10 : 0))
     readonly property real contentWidth: verticalIconOnly
         ? Math.max(settings.iconSize, 18)
@@ -114,7 +114,7 @@ Item {
         id: autoFetchDelay
         interval: 450
         onTriggered: {
-            if (!root.shown || !root.hasTrack || root.cfg.manualOnly) return
+            if (!root.hasTrack || player.selection.selecting || root.cfg.manualOnly) return
             if (root.storeEntry || root.loading || LyricsStore.hasManualOverride(player.title, player.artist, player.duration)) return
             LyricsStore.request(player.title, player.artist, player.albumTitle, player.duration, root.cfg, false)
         }
@@ -122,11 +122,12 @@ Item {
 
     function maybeFetch() {
         autoFetchDelay.stop()
-        if (!shown || !hasTrack || cfg.manualOnly) return
+        if (!hasTrack || player.selection.selecting || cfg.manualOnly) return
         if (storeEntry || loading || LyricsStore.hasManualOverride(player.title, player.artist, player.duration)) return
         autoFetchDelay.restart()
     }
 
+    Connections { target: player.selection; function onSelectingChanged() { root.maybeFetch() } }
     onBKeyChanged: maybeFetch()
     onCKeyChanged: maybeFetch()
     onShownChanged: maybeFetch()
@@ -178,37 +179,40 @@ Item {
             Layout.preferredHeight: Math.max(root.theme.bar.font.pixelSize + 4, 18)
             clip: true
 
-            readonly property real overflow: Math.max(0, barText.implicitWidth - width)
-            readonly property bool marquee: root.settings.scrollLong && overflow > 6 && player.playing
+            readonly property real overflow: Math.max(0, lineMeasure.advanceWidth + 2 - width)
+            property real distance: 0
+            readonly property bool marquee: root.settings.scrollLong && overflow > 0
 
             Text {
                 id: barText
                 objectName: "bar-lyrics-text"
                 y: Math.round((parent.height - height) / 2)
-                x: textClip.marquee ? marqueeAnim.running ? x : 0
+                x: textClip.marquee ? -textClip.distance
                     : root.settings.align === "right" ? Math.max(0, parent.width - implicitWidth)
                     : root.settings.align === "center" ? Math.max(0, (parent.width - implicitWidth) / 2)
                     : 0
-                width: textClip.marquee ? implicitWidth : Math.min(implicitWidth, parent.width)
+                width: root.settings.scrollLong ? Math.ceil(lineMeasure.advanceWidth) + 2 : Math.min(implicitWidth, parent.width)
                 text: root.displayText
                 textFormat: Text.PlainText
                 font: root.theme.bar.font
                 color: root.settings.textColor
-                elide: textClip.marquee ? Text.ElideNone : Text.ElideRight
+                elide: root.settings.scrollLong ? Text.ElideNone : Text.ElideRight
 
-                SequentialAnimation on x {
+                onTextChanged: if (marqueeAnim.running) marqueeAnim.restart()
+                SequentialAnimation {
+                    onStarted: textClip.distance = 0
                     id: marqueeAnim
                     running: textClip.marquee && root.visible && root.shown
                     loops: Animation.Infinite
                     PauseAnimation { duration: 1100 }
                     NumberAnimation {
-                        to: -textClip.overflow
+                        target: textClip; property: "distance"; from: 0; to: textClip.overflow
                         duration: Math.max(1200, Math.round(textClip.overflow * 28))
                         easing.type: Easing.InOutSine
                     }
                     PauseAnimation { duration: 1100 }
                     NumberAnimation {
-                        to: 0
+                        target: textClip; property: "distance"; to: 0
                         duration: 600
                         easing.type: Easing.OutCubic
                     }
@@ -313,7 +317,7 @@ Item {
                     maxHeight: 220
                     height: preferredHeight
                     visible: shown || searchOpen
-                    player: player; ink: root.look.text
+                    mediaPlayer: player; ink: root.look.text
                     fetch: popup.visible && root.hasTrack
                 }
             }

@@ -10,6 +10,7 @@ Column {
     property bool remindersOnly: false
     property date dateValue: new Date()
     property bool feeds: false
+    property bool feedsOnly: false
     property int recurrence: 0
     property int advance: 0
     property string problem: ""
@@ -38,6 +39,7 @@ Column {
     }
     spacing: 10
     Row {
+        visible: !view.feedsOnly
         width: parent.width; spacing: 8
         Raised { look: view.kit; label: "‹"; width: 34; Accessible.name: "Previous day"; onClicked: view.shift(-1) }
         Raised {
@@ -115,7 +117,7 @@ Column {
     }
     Column {
         visible: view.feeds; width: parent.width; spacing: 9
-        BrutField { id: feedName; look: view.kit; width: parent.width; placeholderText: "Calendar name" }
+        BrutField { id: feedName; objectName: "calendar-name"; look: view.kit; width: parent.width; placeholderText: "Calendar name" }
         BrutField { id: url; look: view.kit; width: parent.width; placeholderText: "HTTPS iCalendar URL or local .ics file" }
         Row {
             spacing: 8
@@ -143,7 +145,7 @@ Column {
         color: view.kit.text; font: view.kit.smallFont; textFormat: Text.PlainText
     }
     Raised {
-        visible: !view.remindersOnly; look: view.kit; fill: view.kit.yellow
+        visible: !view.remindersOnly && !view.feedsOnly; look: view.kit; fill: view.kit.yellow
         label: view.feeds ? "Back to events" : "Manage calendars"
         onClicked: view.feeds = !view.feeds
     }

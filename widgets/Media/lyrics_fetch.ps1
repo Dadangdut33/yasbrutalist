@@ -470,6 +470,7 @@ function Query-NetEase([string]$t, [string]$a, [double]$d, [bool]$isSearch) {
             $isSynced = Has-SyncedTimestamps $lrcText
             $albumName = if ($row.song.album) { [string]$row.song.album.name } else { "" }
             $cand = Make-Candidate "netease" "$($row.song.id)" "$($row.song.name)" $row.artist $albumName $row.dur $(if ($isSynced) { $lrcText } else { "" }) $(if (-not $isSynced) { $lrcText } else { "" }) $false
+            if ($ldata.romalrc.lyric) { $cand.romanizedLyrics = [string]$ldata.romalrc.lyric }
             if ($cand.hasSynced -or $cand.hasPlain) {
                 if ($isSearch) {
                     $results.Add($cand)

@@ -9,8 +9,7 @@ import "../BrutSkin"
 import "../BrutMenu"
 import "Model.js" as Model
 
-// Neo-brutalist App & Everything File Launcher powered by YASB 3's native QuickLaunchSearch.
-// Supports instant app launch, voidtools Everything indexed file search, calculator, window switcher & shell actions.
+// Match apps locally. QuickLaunchSearch handles recent items and the other search modes.
 Window {
     id: launcher
 
@@ -19,7 +18,52 @@ Window {
     property string mode: "apps"
     property real reveal: 0
     property bool searchPulse: false
-    readonly property bool isSearching: !!(search.loading || searchPulse)
+    readonly property bool isSearching: !localApps && !!(search.loading || searchPulse)
+    // Keep the Start catalog alive between opens. Only rebuild normalized names
+    // on install/removal, and only expose the top matches to the view.
+    LaunchpadApps { id: catalog; objectName: "launcher-catalog" }
+    ListModel { id: matches; objectName: "launcher-app-matches" }
+    property bool localApps: false
+    readonly property var indexEntries: Array.from(catalog.apps ?? []).map(app => {
+        const key = String(app.name).toLowerCase()
+        const words = key.split(/[^a-z0-9]+/).filter(Boolean)
+        return {id: String(app.id), name: app.name, icon: app.icon || "", key,
+                compact: words.join(""), initials: words.map(w => w[0]).join("")}
+    })
+    onIndexEntriesChanged: if (visible && mode === "apps") Qt.callLater(runSearch)
+    function filterApps(term) {
+        const key = term.toLowerCase().trim()
+        const tokens = key.split(/\s+/)
+        const buckets = [[], [], [], [], []]
+        for (const app of indexEntries) {
+            const rank = app.key === key ? 0 : app.key.startsWith(key) ? 1
+                : app.key.includes(" " + key) || app.initials === key ? 2
+                : app.key.includes(key) || app.compact.includes(key) ? 3
+                : tokens.length > 1 && tokens.every(t => app.key.includes(t)) ? 4 : -1
+            if (rank >= 0 && buckets[rank].length < 40) buckets[rank].push(app)
+        }
+        let n = 0
+        for (const bucket of buckets) {
+            for (const app of bucket) {
+                if (n >= 40) break
+                if (n >= matches.count || matches.get(n).path !== app.id || matches.get(n).title !== app.name)
+                    matches.set(n, {title:app.name, description:"Application", path:app.id,
+                                    icon:app.icon, iconText:"", separator:false})
+                n++
+            }
+        }
+        if (matches.count > n) matches.remove(n, matches.count - n)
+        localApps = true
+        resultList.currentIndex = n ? 0 : -1
+        resultList.positionViewAtBeginning()
+    }
+    function runRow(index) {
+        if (!localApps) { search.execute(index); return }
+        if (index < 0 || index >= matches.count) return
+        const id = matches.get(index).path
+        closeLauncher()
+        catalog.launch(id)
+    }
 
     readonly property Look kit: Look {
         theme: launcher.theme
@@ -114,6 +158,13 @@ Window {
         const pfx = currentModeMeta.prefix || ""
         // Keep the trailing space after every prefix so YASB QuickLaunchSearch always triggers the provider!
         const query = pfx ? (pfx + " " + term) : term
+        if (mode === "apps" && term.trim() && indexEntries.length) {
+            searchPulse = false
+            pulseTimer.stop()
+            filterApps(term)
+            return
+        }
+        localApps = false
         search.search(query)
     }
 
@@ -133,7 +184,7 @@ Window {
         if (resultList.count <= 0) return
         let idx = resultList.currentIndex
         if (idx < 0 || idx >= resultList.count) idx = 0
-        search.execute(idx)
+        runRow(idx)
     }
 
     NumberAnimation {
@@ -201,6 +252,7 @@ Window {
     Connections {
         target: search.results
         function onModelReset() {
+            if (launcher.localApps) return
             launcher.searchPulse = false
             resultList.currentIndex = 0
             Qt.callLater(() => launcher.moveSelection(0))
@@ -213,6 +265,7 @@ Window {
     }
 
     // Context menu for right-clicking a launcher result
+    property string ctxApp: ""
     property int ctxRow: -1
     property var ctxActions: []
     BrutMenu {
@@ -224,7 +277,13 @@ Window {
                 required property var modelData
                 look: launcher.kit
                 text: modelData.title ?? modelData.label ?? ""
-                onTriggered: search.runContextAction(launcher.ctxRow, modelData.id)
+                onTriggered: {
+                    if (!launcher.ctxApp) { search.runContextAction(launcher.ctxRow, modelData.id); return }
+                    const id = launcher.ctxApp
+                    launcher.closeLauncher()
+                    if (modelData.id === "open") catalog.launch(id)
+                    else catalog.run(id, modelData.id)
+                }
             }
         }
     }
@@ -465,7 +524,7 @@ Window {
                             spacing: 6
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
-                            model: search.results
+                            model: launcher.localApps ? matches : search.results
                             ScrollBar.vertical: BrutScrollBar { look: launcher.kit }
                             SmoothWheel { flickable: resultList; step: 96 }
 
@@ -519,7 +578,7 @@ Window {
                                             Image {
                                                 anchors { fill: parent; margins: 4 }
                                                 visible: resRow.icon !== ""
-                                                source: resRow.icon
+                                                source: launcher.localApps ? resRow.icon.replace(/\/\d+$/, "/" + catalog.iconRevision) : resRow.icon
                                                 sourceSize: Qt.size(48, 48)
                                                 fillMode: Image.PreserveAspectFit
                                                 asynchronous: !resRow.icon.startsWith("image://")
@@ -573,7 +632,11 @@ Window {
                                         onClicked: mouse => {
                                             resultList.currentIndex = resRow.index
                                             if (mouse.button === Qt.RightButton && typeof search.contextActions === "function") {
-                                                const acts = search.contextActions(resRow.index) ?? []
+                                                launcher.ctxApp = launcher.localApps ? resRow.path : ""
+                                                const acts = launcher.ctxApp
+                                                    ? [{id:"open", title:"Open"}].concat(Array.from(catalog.actions(launcher.ctxApp))
+                                                        .map(id => ({id, title: String(id).replace(/_/g, " ")})))
+                                                    : search.contextActions(resRow.index) ?? []
                                                 if (acts.length > 0) {
                                                     launcher.ctxRow = resRow.index
                                                     launcher.ctxActions = acts
@@ -581,7 +644,7 @@ Window {
                                                 }
                                                 return
                                             }
-                                            search.execute(resRow.index)
+                                            launcher.runRow(resRow.index)
                                         }
                                     }
                                 }
@@ -594,7 +657,7 @@ Window {
                             anchors.centerIn: parent; spacing: 6
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: search.loading ? "Searching…" : "No matching results"
+                                text: launcher.isSearching ? "Searching…" : "No matching results"
                                 font: launcher.kit.strongFont; color: launcher.kit.text
                             }
                             Text {

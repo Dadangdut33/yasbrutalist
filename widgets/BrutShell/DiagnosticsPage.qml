@@ -6,6 +6,7 @@ import Yasb
 import Yasb.Common
 import "../BrutKit"
 import "../BrutSkin"
+import "../Media"
 import "Model.js" as Model
 
 // System Diagnostics & Storage Inspector page in Shell Settings.
@@ -26,7 +27,11 @@ Column {
     readonly property string scriptPath: decodeURIComponent(Qt.resolvedUrl("diagnostics.ps1").toString().replace("file:///", ""))
     readonly property string dataRootHint: Shell.onboardingFile
     readonly property var deps: report?.dependencies ?? []
-    readonly property var storageRows: report?.storage ?? []
+    readonly property var storageRows: (report?.storage ?? []).concat([{
+        id: "lyrics-cache", label: "Lyrics cache and song timing", kind: "file",
+        path: LyricsStore.displayCachePath, exists: FileStore.exists(LyricsStore.cachePath),
+        info: LyricsStore.cacheSizeLabel
+    }])
     readonly property var hotkeyProbes: report?.hotkeyProbes ?? []
     readonly property var logHealth: report?.logHealth ?? null
     readonly property int okCount: deps.filter(d => d.status === "ok").length

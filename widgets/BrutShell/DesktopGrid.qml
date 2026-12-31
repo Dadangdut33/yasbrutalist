@@ -16,6 +16,7 @@ Window {
     readonly property var insets: Model.safeInsets(Shell.state, safeScreen?.name ?? "", Qt.application.screens[0]?.name)
     readonly property int safeMargin: 16
     readonly property bool shown: Shell.gridVisible && !Shell.shuttingDown
+        && (Shell.gridPinned || !Shell.gridAutoShow || !Shell.dragScreen || Shell.dragScreen === safeScreen)
     readonly property bool activeSurface: shown || opacity > 0.01
     readonly property int safeX: (safeScreen?.virtualX ?? 0) + Math.max(0, insets.left)
     readonly property int safeY: (safeScreen?.virtualY ?? 0) + Math.max(0, insets.top)
@@ -43,7 +44,11 @@ Window {
     onWidthChanged: if (shown) canvas.requestPaint()
     onHeightChanged: if (shown) canvas.requestPaint()
     onPaletteSetChanged: if (shown) canvas.requestPaint()
-    onShownChanged: if (shown) canvas.requestPaint()
+    onShownChanged: if (shown) {
+        // Resizing an always-bottom window can otherwise put the mesh over the tiles.
+        lower()
+        canvas.requestPaint()
+    }
 
     Canvas {
         id: canvas

@@ -457,12 +457,13 @@ QtObject {
                                 }
                                 Behavior on visState {
                                     enabled: Motion.speed > 0
-                                    NumberAnimation { duration: Motion.popupMs(195); easing.type: Easing.OutCubic }
+                                    NumberAnimation { duration: Motion.popupMs(195); easing.type: cardWrap.isLeaving ? Easing.InCubic : Easing.OutCubic }
                                 }
 
-                                readonly property real slideX: Motion.popupEffect !== "slide" ? 0 : win.isRight ? (1 - visState) * 44
+                                readonly property real slideX: isLeaving ? (win.isLeft ? -1 : 1) * (1 - visState) * width
+                                    : Motion.popupEffect !== "slide" ? 0 : win.isRight ? (1 - visState) * 44
                                     : win.isLeft ? (1 - visState) * -44 : 0
-                                readonly property real slideY: Motion.popupEffect === "slide" && win.isCenter
+                                readonly property real slideY: !isLeaving && Motion.popupEffect === "slide" && win.isCenter
                                     ? (win.isTop ? (1 - visState) * -28 : (1 - visState) * 28)
                                     : 0
 

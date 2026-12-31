@@ -30,6 +30,23 @@ Window {
     property bool pinned: false
     property bool opening: false
     property int currentTab: 0
+    property bool feeds: false
+    property int months: 1
+    readonly property var upcoming: {
+        const rev = AgendaStore.revision
+        const from = AgendaStore.lastCheck
+        const end = new Date(from)
+        end.setMonth(end.getMonth() + (currentTab === 4 ? months : 1))
+        const midnight = new Date(from)
+        midnight.setHours(0,0,0,0)
+        return AgendaStore.occurrences(midnight.getTime(), end.getTime())
+            .filter(e => e.end > from || e.start >= from).sort((a,b) => a.start - b.start)
+    }
+    function calendar(sync) {
+        pinForInput()
+        feeds = sync
+        currentTab = 4
+    }
     property real reveal: 0
     property rect triggerRect: Qt.rect(0, 0, 0, 0)
     property int closeDelay: 280
@@ -207,7 +224,12 @@ Window {
         y = Math.round(Math.max(minY, Math.min(ty, maxY)))
     }
 
+    readonly property bool closing: exitAnim.running
     function openDashboard(targetScreen, newEdge, newAlign, shouldPin, trigRect, customCloseDelay) {
+        if (closing) {
+            exitAnim.stop()
+            revealAnim.restart()
+        }
         closeTimer.stop()
         graceTimer.stop()
         outsideCount = 0
@@ -256,12 +278,25 @@ Window {
     }
 
     function closeDashboard() {
+        if (!visible || closing) return
         closeTimer.stop()
         graceTimer.stop()
         stopCursorWatch()
+        revealAnim.stop()
+        if (Motion.popupMs(155) <= 0) finishClose()
+        else exitAnim.start()
+    }
+    function finishClose() {
         hide()
         reveal = 0
         pinned = false
+        if (currentTab === 4) currentTab = 0
+    }
+    NumberAnimation {
+        id: exitAnim
+        target: dash; property: "reveal"; to: 0
+        duration: Motion.popupMs(155); easing.type: Easing.InCubic
+        onFinished: dash.finishClose()
     }
 
     function maybeRelease() {
@@ -385,7 +420,7 @@ Window {
     NumberAnimation {
         id: revealAnim
         target: dash; property: "reveal"
-        from: 0; to: 1; duration: Motion.popupMs(195); easing.type: Easing.OutCubic
+        to: 1; duration: Motion.popupMs(195); easing.type: Easing.OutCubic
     }
 
     Shortcut {
@@ -411,6 +446,7 @@ Window {
     }
     NowPlaying {
         id: playerService
+        readonly property PreferredPlayer selection: PreferredPlayer { sourcePlayer: playerService }
         positionInterval: !dash.visible ? 0 : dash.currentTab === 1 && dash.lyricsConfig.dashboard ? 200 : 1000
         onTitleChanged: dash.refreshMediaArt(false)
         onArtistChanged: dash.refreshMediaArt(false)
@@ -429,7 +465,7 @@ Window {
         dashArtTimer.restart()
     }
     function probePlayingSession() {
-        if (typeof playerService.switchSession !== "function") return
+        if (playerService.selection.preferred || typeof playerService.switchSession !== "function") return
         const count = playerService.sessionCount ?? 0
         if (count <= 1 || (playerService.playing && (playerService.title || playerService.artist))) return
         mediaProbeRem = Math.min(count - 1, 6)
@@ -442,7 +478,7 @@ Window {
         interval: 70
         repeat: false
         onTriggered: {
-            if (typeof playerService.switchSession !== "function") return
+            if (playerService.selection.preferred || typeof playerService.switchSession !== "function") return
             if (playerService.playing && (playerService.title || playerService.artist)) {
                 dash.mediaProbeRem = 0; dash.mediaProbeSteps = 0; return
             }
@@ -601,25 +637,6 @@ Window {
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         spacing: 6
                         Raised {
-                            objectName: "dash-open-clipplus"
-                            look: dash.kit; height: 32
-                            glyph: "\uf0e3"; label: "Clip+"
-                            fill: dash.kit.sky
-                            onClicked: { dash.closeDashboard(); Shell.openClipboardPlus(dash.display?.name ?? "") }
-                        }
-                        Raised {
-                            objectName: "dash-pin"
-                            look: dash.kit; width: 32; height: 32
-                            glyph: "\ue718"
-                            fill: dash.pinned ? dash.kit.yellow : dash.kit.face
-                            Accessible.name: dash.pinned ? "Unpin dashboard" : "Pin dashboard"
-                            onClicked: {
-                                dash.pinned = !dash.pinned
-                                if (dash.pinned) { dash.stopCursorWatch(); dash.requestActivate() }
-                                else dash.startCursorWatch()
-                            }
-                        }
-                        Raised {
                             objectName: "dash-settings"
                             look: dash.kit; width: 32; height: 32
                             glyph: "\ue713"
@@ -633,6 +650,55 @@ Window {
                             fill: dash.kit.coral
                             Accessible.name: "Close dashboard"
                             onClicked: dash.closeDashboard()
+                        }
+                    }
+                }
+
+                Column {
+                    width: parent.width; spacing: 12
+                    visible: dash.currentTab === 4
+                    Row {
+                        spacing: 8
+                        Raised { look: dash.kit; label: "Overview"; onClicked: dash.currentTab = 0 }
+                        Raised { look: dash.kit; label: "Upcoming"; fill: !dash.feeds ? dash.kit.yellow : dash.kit.face; onClicked: dash.feeds = false }
+                        Raised { look: dash.kit; label: "Sync calendars"; fill: dash.feeds ? dash.kit.yellow : dash.kit.face; onClicked: dash.feeds = true }
+                    }
+                    Flickable {
+                        visible: dash.feeds
+                        width: parent.width; height: Math.min(feedPanel.implicitHeight, dash.availableHeight - 160)
+                        contentHeight: feedPanel.implicitHeight; clip: true
+                        ScrollBar.vertical: BrutScrollBar { look: dash.kit }
+                        AgendaPanel { id: feedPanel; width: parent.width - 14; kit: dash.kit; feeds: true; feedsOnly: true }
+                    }
+                    ListView {
+                        objectName: "dash-upcoming"
+                        visible: !dash.feeds
+                        width: parent.width; height: Math.min(348, dash.availableHeight - 160)
+                        model: visible ? dash.upcoming : []
+                        clip: true; spacing: 6
+                        ScrollBar.vertical: BrutScrollBar { look: dash.kit }
+                        delegate: Rectangle {
+                            required property var modelData
+                            width: ListView.view.width - 14; height: 58; color: dash.kit.face
+                            border.width: 2; border.color: dash.kit.ink; radius: 9
+                            Column {
+                                x: 12; width: parent.width - 24; anchors.verticalCenter: parent.verticalCenter; spacing: 4
+                                Text {
+                                    width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                                    text: modelData.title; font: dash.kit.strongFont; color: dash.kit.text
+                                }
+                                Text {
+                                    width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                                    text: Qt.formatDateTime(new Date(modelData.start), modelData.allDay ? "ddd, d MMM · 'All day'" : "ddd, d MMM · HH:mm")
+                                        + "    " + (AgendaStore.calendars.find(c => c.id === modelData.source)?.name || "Local calendar")
+                                    font: dash.kit.smallFont; color: dash.kit.secondary
+                                }
+                            }
+                        }
+                        footer: Raised {
+                            look: dash.kit; height: 30
+                            label: (dash.upcoming.length ? "Showing " : "No events in ") + dash.months + (dash.months === 1 ? " month" : " months") + " · Show more"
+                            onClicked: dash.months += 3
                         }
                     }
                 }
@@ -697,6 +763,11 @@ Window {
                             border.width: 2; border.color: dash.kit.ink
                             Column {
                                 id: calCol
+                                Row {
+                                    spacing: 6
+                                    Raised { objectName: "dashboard-sync"; look: dash.kit; label: "Sync calendars"; height: 26; onClicked: dash.calendar(true) }
+                                    Raised { objectName: "dashboard-events"; look: dash.kit; label: "Upcoming"; height: 26; onClicked: dash.calendar(false) }
+                                }
                                 x: 12; y: 10; width: parent.width - 24; spacing: 6
                                 Row {
                                     width: parent.width
@@ -736,18 +807,19 @@ Window {
 
                         Rectangle {
                             visible: (dash.display?.height ?? 0) >= 620
-                            width: parent.width; height: 63; radius: 10
+                            width: parent.width; height: 53; radius: 10
+                            TapHandler { onTapped: dash.calendar(false) }
                             color: dash.kit.face; border.width: 2; border.color: dash.kit.ink
                             Column {
                                 x: 13; anchors.verticalCenter: parent.verticalCenter; width: parent.width-26; spacing: 4
                                 Text {
                                     color: dash.kit.secondary; font: dash.kit.smallFont
-                                    text: AgendaStore.next ? "UP NEXT   ·   " + Qt.formatDateTime(new Date(AgendaStore.next.start), "ddd HH:mm") : "UP NEXT   ·   " + TasksStore.openCount + " OPEN"
+                                    text: dash.upcoming.length ? "Up next   ·   " + Qt.formatDateTime(new Date(dash.upcoming[0].start), dash.upcoming[0].allDay ? "ddd d MMM" : "ddd d MMM HH:mm") : "Up next"
                                 }
                                 Text {
                                     width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
                                     color: dash.kit.text; font: dash.kit.strongFont
-                                    text: AgendaStore.next?.title || TasksStore.tasks.find(t => !t.done)?.text || "Nothing scheduled"
+                                    text: dash.upcoming[0]?.title || "No events in the next month"
                                 }
                             }
                         }
@@ -786,6 +858,7 @@ Window {
 
                         // Weather summary card
                         Rectangle {
+                            id: weatherSummary
                             width: parent.width; height: 84; radius: 12
                             color: dash.kit.sky
                             border.width: 2; border.color: dash.kit.ink
@@ -800,12 +873,14 @@ Window {
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
+                                    id: summaryTemp
                                     text: weather.ready ? (weather.values.temp ?? "--") : "--"
                                     font.family: "Segoe UI"; font.pixelSize: 32; font.weight: Font.Black
                                     color: dash.kit.onFill
                                 }
                                 Column {
-                                    anchors.verticalCenter: parent.verticalCenter; width: 170; spacing: 2
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.max(40, weatherSummary.width - summaryTemp.width - 100); spacing: 2
                                     Text {
                                         width: parent.width; elide: Text.ElideRight
                                         text: weather.hasLocation ? (weather.location.name || "Weather") : "Set location"
@@ -813,7 +888,13 @@ Window {
                                     }
                                     Text {
                                         width: parent.width; elide: Text.ElideRight
-                                        text: weather.ready ? ((weather.values.condition_text ?? "") + " · H " + (weather.values.max_temp ?? "") + " L " + (weather.values.min_temp ?? "")) : "Click for forecast"
+                                        text: weather.ready ? (weather.values.condition_text ?? "") : "Click for forecast"
+                                        font: dash.kit.smallFont; color: dash.kit.onFill
+                                    }
+                                    Text {
+                                        width: parent.width; elide: Text.ElideRight; visible: weather.ready
+                                        text: (weather.values.feelslike ? "Feels " + weather.values.feelslike + "  ·  " : "")
+                                            + "H " + (weather.values.max_temp ?? "—") + "  L " + (weather.values.min_temp ?? "—")
                                         font: dash.kit.smallFont; color: dash.kit.onFill; opacity: 0.9
                                     }
                                 }
@@ -876,7 +957,7 @@ Window {
                                 onWheel: event => {
                                     const delta = event.angleDelta.y || event.angleDelta.x
                                     if (delta !== 0 && typeof playerService.switchSession === "function")
-                                        playerService.switchSession(delta > 0 ? -1 : 1)
+                                        playerService.selection.choose(delta > 0 ? -1 : 1)
                                 }
                             }
                             Row {
@@ -964,7 +1045,7 @@ Window {
                             onWheel: event => {
                                 const delta = event.angleDelta.y || event.angleDelta.x
                                 if (delta !== 0 && typeof playerService.switchSession === "function")
-                                    playerService.switchSession(delta > 0 ? -1 : 1)
+                                    playerService.selection.choose(delta > 0 ? -1 : 1)
                             }
                         }
                         Row {
@@ -1029,7 +1110,7 @@ Window {
                                     Raised {
                                         visible: (playerService.sessionCount ?? 0) > 1
                                         look: dash.kit; height: 34; glyph: "\ue8ab"; label: "Source"
-                                        onClicked: if (typeof playerService.switchSession === "function") playerService.switchSession(1)
+                                        onClicked: playerService.selection.choose(1)
                                     }
                                 }
                             }
@@ -1125,7 +1206,7 @@ Window {
                             objectName: "dashboard-lyrics-panel"
                             anchors { fill: parent; margins: 7 }
                             maxHeight: Math.min(164, Math.max(96, dash.availableHeight - 338))
-                            player: playerService; ink: dash.kit.text
+                            mediaPlayer: playerService; ink: dash.kit.text
                             fetch: dash.visible && dash.currentTab === 1 && dash.lyricsConfig.dashboard && dash.hasMedia
                             onInputFocused: dash.pinForInput()
                         }

@@ -100,7 +100,7 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 | Calendar & Reminders | Add a one-time or repeating event and choose when to be reminded. **Manage calendars** accepts a local `.ics` file or an HTTPS or Webcal subscription. Subscriptions are read-only and refresh every 30 minutes. |
 | Recording | Enable the WebSocket server in OBS Studio. The widget connects to localhost on port 4455 by default. Set the `OBS_PASSWORD` environment variable before starting YASB if authentication is enabled. |
 | Privacy | Shows microphone, camera, location and capture activity reported by Windows. Some screen sharing and recording tools do not register capture activity with Windows. |
-| Music & Media player | Enable lyrics per bar, desktop tile or dashboard. **Settings → Lyrics** selects offline LRC files or [LRCLIB](https://lrclib.net/docs). Online lookup sends the title, artist, album and duration. Lyrics are off by default. |
+| Music & Media player | Enable lyrics per bar, desktop tile or dashboard. **Settings → Lyrics** sets the preferred player, lyrics source and providers. Leave both app fields empty to follow Windows playback. The music note in the player overrides those choices for the session. The clock beside a synced line adjusts timing for that song. Online lookup sends track metadata to the enabled providers. Local LRC files also work offline. |
 
 ---
 

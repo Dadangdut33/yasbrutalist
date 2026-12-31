@@ -9,7 +9,12 @@ Item {
     required property bool showLyrics
     required property color ink
     Look { id: kit }
-    NowPlaying { id: playback; positionInterval: 500; objectName: "music-session" }
+    NowPlaying {
+        id: playback
+        readonly property PreferredPlayer selection: PreferredPlayer { sourcePlayer: playback }
+        positionInterval: 500
+        objectName: "music-session"
+    }
     function clock(v) {
         const n = Math.max(0, Math.floor(v || 0))
         return Math.floor(n/60) + ":" + String(n%60).padStart(2,"0")
@@ -80,6 +85,6 @@ Item {
         height: preferredHeight
         inlineSearch: false
         visible: music.showLyrics && (shown || searchOpen)
-        player: playback; ink: music.ink; fetch: music.showLyrics && music.visible
+        mediaPlayer: playback; ink: music.ink; fetch: music.showLyrics && music.visible
     }
 }

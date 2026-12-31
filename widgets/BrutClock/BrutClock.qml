@@ -155,6 +155,7 @@ Label {
         popup.year = now.getFullYear()
         popup.selectedDate = new Date(now.getFullYear(), now.getMonth(), now.getDate())
         popup.picking = false
+        popup.syncingCalendar = false
         placePopup()
         popup.open()
         Qt.callLater(() => {
@@ -265,7 +266,8 @@ Label {
         anchor: root
         theme: root.theme
         font: root.settings.popupFont
-        backdropItem: null
+        backdropItem: surface
+        property bool syncingCalendar: false
         onHeightChanged: if (visible) root.placePopup()
         onWidthChanged: if (visible) root.placePopup()
         onVisibleChanged: {
@@ -493,7 +495,7 @@ Label {
                                     }
                                     Text {
                                         Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
-                                        text: `H ${forecast.values.max_temp}  L ${forecast.values.min_temp}`
+                                        text: (forecast.values.feelslike ? qsTr("Feels %1  ").arg(forecast.values.feelslike) : "") + `H ${forecast.values.max_temp}  L ${forecast.values.min_temp}`
                                         font: root.settings.smallFont; color: root.settings.secondaryColor
                                     }
                                 }
@@ -563,6 +565,18 @@ Label {
                                 }
                             }
 
+                            Raised {
+                                objectName: "clock-calendar-sync"
+                                look: root.look; width: parent.width; height: 28
+                                label: popup.syncingCalendar ? "Close calendar sync" : "Sync calendars"
+                                onClicked: popup.syncingCalendar = !popup.syncingCalendar
+                            }
+                            Loader {
+                                active: popup.syncingCalendar
+                                visible: active
+                                width: parent.width
+                                sourceComponent: AgendaPanel { kit: root.look; feeds: true; feedsOnly: true }
+                            }
                             DayOfWeekRow {
                                 width: parent.width
                                 locale: root.shownLocale
@@ -783,7 +797,7 @@ Label {
                                         Text {
                                             Layout.fillWidth: true
                                             horizontalAlignment: Text.AlignRight
-                                            text: `H ${forecast.values.max_temp}  L ${forecast.values.min_temp}`
+                                            text: (forecast.values.feelslike ? qsTr("Feels %1  ").arg(forecast.values.feelslike) : "") + `H ${forecast.values.max_temp}  L ${forecast.values.min_temp}`
                                             font: root.settings.smallFont
                                             color: root.settings.secondaryColor
                                         }

@@ -233,6 +233,14 @@ services = {
         property var recording: ({active:true,paused:false,duration:83000})
         property var streaming: ({active:false,duration:0})
     """,
+    "LaunchpadApps": """
+        property var apps: [{id:"pad",name:"Notepad",icon:""}, {id:"code",name:"Visual Studio Code",icon:""}]
+        property int iconRevision: 0
+        property string launched
+        function launch(id) { launched = id }
+        function actions(id) { return ["location"] }
+        function run(id, action) {}
+    """,
     "NowPlaying": """
         property bool available: true; property bool playing: true; property int sessionCount: 1
         property string title: "Test track"; property string artist: "Test artist"; property string albumTitle: ""
@@ -653,6 +661,10 @@ for page in range(18):
         evaluate(lprobe, "seed()")
         QTest.qWait(30)
         assert "lyrics-cache.json" in lookup("lyrics-cache-path").property("text")
+        lstore.adjust("track-a", 250)
+        lstore.loadCache()
+        assert evaluate(lstore, 'offsets["track-a"]').toInt() == 250
+        assert evaluate(lstore, 'romanized({romanizedLyrics:"[00:01.00]reading"}, 1.1)').toString() == "reading"
         disk_payload = json.loads(store.data["lyrics-cache.json"])
         assert "found-k" in disk_payload["entries"] and "empty-k" not in disk_payload["entries"], disk_payload
         assert lstore.property("cacheCount") == 1 and lstore.property("cacheSizeBytes") > 0
@@ -1973,6 +1985,11 @@ bar2.setParentItem(surface.contentItem())
 surface.show()
 QTest.qWait(100)
 host2 = create(bridge, bar=bar2)
+# The cache singleton belongs to the replacement engine after reload.
+cache_comp = QQmlComponent(engine)
+cache_comp.setData(b'import QtQuick\nimport "widgets/Media"\nQtObject { readonly property var store: LyricsStore }', QUrl.fromLocalFile(str(root / "probe.qml")))
+lprobe = cache_comp.create()
+lstore = lprobe.property("store")
 assert evaluate(host2, "editor.draft.dock.enabled").toBool()
 assert evaluate(host2, "editor.draft.desktop[0].x").toInt() == 77
 assert host2.property("tileCount") == 1
@@ -2060,14 +2077,17 @@ avail_h = scr.availableGeometry().height()
 pop_y = clock_popup.property("y")
 pop_h = clock_popup.property("height")
 assert pop_y >= virt_y and (pop_y + pop_h) <= virt_y + avail_h, (pop_y, pop_h, virt_y, avail_h)
-# Item 8 & 9: Multi-card Clock popup must NOT blur transparent background gaps and must NOT show seconds pill or world clocks
-assert clock_popup.property("backdropItem") is None
+# The backdrop must cover the visible surface even when the calendar scrolls.
+assert clock_popup.property("backdropItem") is not None
 assert clock_popup.findChild(QObject, "clock-world-grid") is None
 # Item 2: Verify long custom format ("hh:mm AP [dd/MM/yy]") fits cleanly and NEVER bleeds behind the analog clock dial!
 evaluate(fresh_clock, 'settings.format = "hh:mm AP [dd/MM/yy]"')
 QTest.qWait(90)
 cpop_win = next((w for w in app.topLevelWindows() if w.title() == "Clock" and w.isVisible()), None)
 assert cpop_win is not None, "Clock popup window should be capturable"
+evaluate(lookup("clock-calendar-sync", cpop_win), "clicked()")
+assert lookup("calendar-name", cpop_win)
+evaluate(lookup("clock-calendar-sync", cpop_win), "clicked()")
 hero_time = None
 analog_dial = None
 q_clk = [cpop_win.contentItem()]
@@ -2324,9 +2344,30 @@ for panel in [bar, bar2]:
                 if os.environ.get("SHELL_PREVIEWS"):
                     lp_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "bar-lyrics-popup.png"))
                 item.togglePopup()
+                QTest.qWait(240)
             evaluate(item, "settings.hideEmpty = true")
             assert not item.property("shown"), (item.property("hasTrack"), item.property("loading"), item.property("currentLine"), item.property("needsPrompt"))
             evaluate(item, "settings.hideEmpty = false")
+            if panel is bar:
+                item.setWidth(180)
+                item.setHeight(32)
+                bar_player = item.findChild(QObject, "bar-lyrics-player")
+                bar_player.setProperty("title", "Scrolling demo")
+                lstore._putManual(item.property("bKey"), {"status":"found", "syncedLyrics":"[00:00.00]" + "Unbroken" * 8})
+                QTest.qWait(50)
+                bartext = item.findChild(QObject, "bar-lyrics-text")
+                clip = item.findChild(QObject, "bar-lyrics-clip")
+                assert clip.property("marquee"), (clip.width(), item.property("displayText"))
+                assert not bartext.property("truncated")
+                QTest.qWait(1400)
+                assert bartext.x() < 0, (item.property('displayText'), bartext.x())
+                bar_player.setProperty("title", "No lyrics yet")
+                assert item.property("displayText") == "No lyrics yet"
+                evaluate(item, 'settings.missingText = "hide"')
+                assert not item.property("shown")
+                evaluate(item, 'settings.missingText = "track"')
+                bar_player.setProperty("playing", False)
+                assert item.property("verticalIconOnly")
         if name == "Media":
             evaluate(item, 'settings.controls = "all"')
             evaluate(item, 'settings.verticalTitle = true')
@@ -2350,6 +2391,29 @@ for panel in [bar, bar2]:
                     q_mp.extend(cur.childItems())
                 assert mp_cmp is not None and mp_cmp.isVisible(), "Compact Media popup layout must be visible"
                 assert mp_vol is not None and mp_lyr is not None
+                src_btn = lookup("media-source-picker", mp_win)
+                evaluate(src_btn, "clicked()")
+                QTest.qWait(70)
+                lookup("runtime-media-source", mp_win).setProperty("text", "Audio.exe")
+                lookup("runtime-lyrics-source", mp_win).setProperty("text", "Other")
+                evaluate(lookup("apply-media-source", mp_win), "clicked()")
+                QTest.qWait(80)
+                session = item.findChild(QObject, "media-source")
+                selection = session.findChild(QObject, "player-selection")
+                assert selection.property("preferred") == "audio.exe" and selection.property("matches")
+                assert evaluate(mp_lyr, "player.selection.preferred").toString() == "other"
+                session.setProperty("sessionCount", 2)
+                session.setProperty("appName", "Other")
+                selection.selectPreferred()
+                QTest.qWait(350)
+                assert session.property("switchCalls") == 2 and not selection.property("selecting")
+                session.setProperty("sessionCount", 1)
+                session.setProperty("appName", "Audio")
+                evaluate(src_btn, "clicked()")
+                QTest.qWait(70)
+                evaluate(lookup("reset-media-source", mp_win), "clicked()")
+                QTest.qWait(70)
+                assert not selection.property("preferred") and not selection.property("lyricsApp")
                 evaluate(mp_lyr, r'lines = subject.parse("[00:01.00]First line\n[00:20.00]<00:20.00>This <00:20.80>is <00:21.40>a <00:22.00>very <00:22.70>long <00:23.40>wrapped <00:24.20>lyric <00:25.00>line <00:26.00>with <00:27.00>real <00:28.00>word-by-word <00:29.50>underline <00:31.00>timing<00:33.00>\n[00:35.00]Following line")')
                 QTest.qWait(140)
                 assert mp_lyr.mapToScene(QPointF(0, 0)).y() > mp_vol.mapToScene(QPointF(0, 0)).y(), "Lyrics must render below volume row"
@@ -2480,11 +2544,18 @@ for t_idx in [1, 2, 3, 0]:
         if os.environ.get("SHELL_PREVIEWS"):
             dash_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dashboard-perf.png"))
         dash_win.setProperty("perfCustomizeOpen", False)
+evaluate(lookup("dashboard-sync", dash_win), "clicked()")
+assert lookup("calendar-name", dash_win)
+dash_win.calendar(False)
+assert lookup("dash-upcoming", dash_win)
+dash_win.setProperty("currentTab", 0)
 # Simulate unpinned hover dashboard closing reliably when cursor moves outside
 dash_win.setProperty("pinned", False)
 for _ in range(3):
     dash_win.handleCursorPoint("-9999 -9999")
 QTest.qWait(40)
+assert dash_win.isVisible() and dash_win.property("closing")
+QTest.qWait(210)
 assert not dash_win.isVisible(), "Top Dashboard failed to auto-close when cursor left bounds"
 side_clock = create("widgets/BrutClock/BrutClock.qml", bar=bar2)
 side_clock.setParentItem(surface.contentItem())
@@ -2498,7 +2569,7 @@ for target in ("notes", "tasks", "walls"):
     action = lookup("dashboard-" + ("wallpapers" if target == "walls" else target), dash_win)
     assert action is not None, target
     evaluate(action, "clicked()")
-    QTest.qWait(90)
+    QTest.qWait(220)
     if target == "walls":
         picker = next(w for w in app.topLevelWindows() if w.objectName() == "wallpaper-picker-overlay" and w.isVisible())
         assert picker.property("anchorEdge") == "right"
@@ -2588,6 +2659,13 @@ if os.environ.get("SHELL_PREVIEWS"):
     ln_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "launcher.png"))
 assert ln_win.property("mode") == "apps"
 assert lookup("launcher-quick-dashboard", ln_win)
+query = lookup("launcher-search", ln_win)
+query.setProperty("text", "vsc")
+ln_win.runSearch()
+QTest.qWait(25)
+assert ln_win.property("localApps") and not ln_win.property("isSearching")
+assert lookup("launcher-result-0", ln_win).property("title") == "Visual Studio Code"
+query.setProperty("text", "")
 for m_id in ["files", "windows", "winsettings", "system", "calc", "apps"]:
     ln_win.setProperty("mode", m_id)
     ln_win.runSearch()
@@ -2635,7 +2713,9 @@ nw = next(w for w in app.topLevelWindows() if w.title() == "Notifications" and w
 assert notes.property("popupOpen")
 evaluate(lookup("notifications-clear", nw), "clicked()")
 assert nc.property("count") == 1
-QTest.qWait(235)
+QTest.qWait(115)
+assert lookup("notification-list-body", nw).x() > 0
+QTest.qWait(155)
 assert nc.property("count") == 0
 notes.togglePopup()
 QTest.qWait(190)
@@ -2855,6 +2935,7 @@ if diag_ed:
     QTest.qWait(90)
     diag_page = diag_ed.findChild(QObject, "diagnostics-page")
     assert diag_page is not None
+    assert evaluate(diag_page, 'storageRows.some(r => r.id === "lyrics-cache" && r.path.endsWith("lyrics-cache.json"))').toBool()
     diag_page.setProperty("loading", False)
     diag_page.setProperty("report", {
         "ok": True, "os": "Windows 11 26H2 (Build 26300)", "build": 26300, "checkedAt": "13:55:00",
@@ -3312,8 +3393,10 @@ for wstyle, w_w, w_h in [("graph", 344, 216), ("forecast", 336, 224), ("minimal"
     wf_win.setColor(Qt.transparent)
     wf_win.resize(w_w, w_h)
     wf_item = create("widgets/BrutShell/TileFace.qml", width=w_w, height=w_h, spec={
-        "kind": "Weather", "size": 100, "fill": "sky", "units": "metric", "weatherStyle": wstyle
+        "kind": "Weather", "size": 100, "fill": "#004965" if wstyle == "graph" else "sky", "foreground": "#101010", "units": "metric", "weatherStyle": wstyle
     })
+    if wstyle == "graph":
+        assert wf_item.property("fgColor").name() == "#ffffff"
     wf_item.setParentItem(wf_win.contentItem())
     wf_win.show()
     QTest.qWait(90)

@@ -24,7 +24,7 @@ Item {
     implicitHeight: body.implicitHeight + 2 * inset
 
     Rectangle {
-        visible: !card.connected
+        visible: !card.connected && Skin.popupOpacity >= 1
         x: card.look.shadow
         y: card.look.shadow
         width: card.width

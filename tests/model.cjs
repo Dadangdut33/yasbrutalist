@@ -836,7 +836,10 @@ assert.ok(m.validate({...m.defaults(), clipboard: {initialFocus:"invalid"}}))
 assert.ok(m.validate({...m.defaults(), clipboard: {pasteDelayMs: 1500}}))
 const extras = m.defaults()
 extras.clipboard = {initialFocus:"notes", pasteOnSelect:false, pasteDelayMs:125}
-extras.lyrics = {source:"local", folder:"C:\\Lyrics", dashboard:true, offset:300, underline:false, underlineMode:"line", fallback:false, providers:["netease","lrclib","kugou","petitlyrics"], disabledProviders:["kugou"], emptyMode:"hide", collapsible:false, manualOnly:true}
+assert.equal(m.lyricsSettings({}).mediaApp, "")
+assert.equal(m.lyricsSettings({}).lyricsApp, "")
+assert.ok(m.validate({...m.defaults(),lyrics:{lyricsApp:false}}))
+extras.lyrics = {mediaApp:"Player A", lyricsApp:"Player B", romanization:true, source:"local", folder:"C:\\Lyrics", dashboard:true, offset:300, underline:false, underlineMode:"line", fallback:false, providers:["netease","lrclib","kugou","petitlyrics"], disabledProviders:["kugou"], emptyMode:"hide", collapsible:false, manualOnly:true}
 extras.bars[0].left.push("Battery", "Recording", "ActiveKeys", "Reminder", "Agenda", "Lyrics")
 extras.bars[0].settings.Media = {popupWidth:360, popupLayout:"compact", showLyrics:true}
 extras.bars[0].settings.Lyrics = {maxWidth:320, fixedWidth:true, align:"left"}
@@ -851,6 +854,9 @@ for (const effect of m.popupEffects) {
     assert.equal(m.clipboardSettings(roundTrip).pasteOnSelect, false)
     assert.equal(m.clipboardSettings(roundTrip).pasteDelayMs, 125)
     assert.equal(m.lyricsSettings(roundTrip).offset, 300)
+    assert.equal(m.lyricsSettings(roundTrip).mediaApp, "Player A")
+    assert.equal(m.lyricsSettings(roundTrip).lyricsApp, "Player B")
+    assert.equal(m.lyricsSettings(roundTrip).romanization, true)
     assert.equal(m.lyricsSettings(roundTrip).source, "local")
     assert.equal(m.lyricsSettings(roundTrip).underline, false)
     assert.equal(m.lyricsSettings(roundTrip).underlineMode, "line")

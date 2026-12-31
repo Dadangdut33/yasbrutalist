@@ -8,7 +8,11 @@ Window {
     id: tile
     required property var modelData
     readonly property var safeScreen: modelData?.display ?? Qt.application.screens[0]
-    property var spec: Model.copy(modelData.tile)
+    property var spec: ({ size: 100, kind: 'Clock', x: 0, y: 0 })
+    onModelDataChanged: {
+        if (modelData && JSON.stringify(spec) !== JSON.stringify(modelData.tile))
+            spec = Model.copy(modelData.tile)
+    }
     readonly property real factor: spec.size / 100
     readonly property bool locked: !!spec.clickThrough
     property string problem: ""
@@ -91,7 +95,7 @@ Window {
             if (!moved && Math.abs(dx) + Math.abs(dy) < 4) return
             if (!moved) {
                 moved = true
-                if (!resizeMode) Shell.startDesktopDrag()
+                if (!resizeMode) Shell.startDesktopDrag(tile.safeScreen)
             }
             const next = Model.copy(original)
             const bw = Model.tileBaseWidth(next.kind, next) / 100

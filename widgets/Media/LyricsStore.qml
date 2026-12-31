@@ -13,7 +13,7 @@ QtObject {
 
     readonly property DataFolder dataFolder: DataFolder {}
     readonly property string cachePath: dataFolder.file("lyrics-cache.json")
-    readonly property string displayCachePath: String(cachePath || "").replace(/^file:\/\/\//, "").replace(/\//g, "\\")
+    readonly property string displayCachePath: String(FileStore.resolve(cachePath) || cachePath || "").replace(/^file:\/\/\//, "").replace(/\//g, "\\")
     readonly property string fetchScript: decodeURIComponent(Qt.resolvedUrl("lyrics_fetch.ps1").toString().replace("file:///", ""))
     readonly property string clientVersion: {
         try { return JSON.parse(FileStore.read(Qt.resolvedUrl("../../manifest.json"))).shellVersion || "1.0" }
@@ -21,6 +21,24 @@ QtObject {
     }
     readonly property var validProviders: ["lrclib", "netease", "petitlyrics", "kugou"]
 
+    // null follows the saved preference. Empty strings explicitly select Auto / Follow.
+    property var runtimeMedia: null
+    property var runtimeLyrics: null
+    property var offsets: ({})
+    function adjust(key, ms) {
+        if (!key) return
+        const next = Object.assign({}, offsets)
+        const value = Math.max(-30000, Math.min(30000, Math.round(ms)))
+        if (value) next[key] = value
+        else delete next[key]
+        offsets = next
+        saveCache()
+    }
+    function romanized(entry, at) {
+        if (!entry?.romanizedLyrics) return ""
+        const line = parseLyrics(entry.romanizedLyrics).find(line => Math.abs(line.at - at) < 0.25)
+        return line?.value ?? ""
+    }
     property int version: 0
     property var cache: ({})
     property var manualOverrides: ({})
@@ -55,7 +73,7 @@ QtObject {
         return Object.keys(cache).length + Object.keys(manualOverrides).length
     }
     readonly property string cacheSizeLabel: {
-        if (cacheCount === 0 && manualCount === 0) return "0 B"
+        if (cacheCount === 0 && manualCount === 0 && !Object.keys(offsets).length) return "0 B"
         return _formatBytes(cacheSizeBytes)
     }
 
@@ -115,6 +133,7 @@ QtObject {
         return JSON.stringify({
             version: 1,
             entries: persistedEntries,
+            offsets: offsets,
             manual: persistedManual
         })
     }
@@ -149,6 +168,7 @@ QtObject {
                 }
             }
             cache = nextEntries
+            offsets = parsed.offsets ?? {}
             manualOverrides = nextManual
             cacheSizeBytes = _utf8Bytes(raw)
             version += 1
@@ -156,6 +176,7 @@ QtObject {
     }
 
     function clearCache() {
+        offsets = ({})
         cache = ({})
         manualOverrides = ({})
         searchResults = []
@@ -484,7 +505,8 @@ QtObject {
     function _finishJob(data, failed) {
         const job = activeJob
         activeJob = null
-        if (job) {
+        // A newer provider selection supersedes the response still in flight.
+        if (job && !job.discard && !queue.some(next => next.inFlightKey === job.inFlightKey)) {
             _setInFlight(job.inFlightKey || job.cKey, false)
             const pLabel = providerLabel(job.providerId)
             if (failed || !data || typeof data !== "object" || !data.ok) {
@@ -565,6 +587,11 @@ QtObject {
     }
 
     function clearManual(targetBaseKey, cKey) {
+        // Switching back to Auto must also discard late manual responses.
+        const key = "prov:" + targetBaseKey
+        if (activeJob?.inFlightKey === key) activeJob.discard = true
+        queue = queue.filter(job => job.inFlightKey !== key)
+        _setInFlight(key, false)
         let changed = false
         if (targetBaseKey && manualOverrides[targetBaseKey]) {
             const nextM = Object.assign({}, manualOverrides)

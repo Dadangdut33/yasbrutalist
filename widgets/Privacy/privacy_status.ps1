@@ -2,42 +2,35 @@ param([switch]$Watch)
 $ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
+$keyPath = 'Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore'
+
 function Get-ActivePrivacyApps([string]$capability) {
-    $apps = [System.Collections.Generic.List[string]]::new()
-    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $roots = @(
-        "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$capability",
-        "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$capability\NonPackaged"
-    )
-    foreach ($root in $roots) {
-        if (-not (Test-Path $root)) { continue }
-        Get-ChildItem -Path $root -ErrorAction SilentlyContinue | ForEach-Object {
-            if ($_.PSChildName -eq 'NonPackaged') { return }
-            $props = Get-ItemProperty -Path $_.PSPath -ErrorAction SilentlyContinue
-            if (-not $props) { return }
-            $start = 0L; $stop = 0L
-            try { $start = [int64]$props.LastUsedTimeStart } catch {}
-            try { $stop = [int64]$props.LastUsedTimeStop } catch {}
-            if ($start -gt 0 -and $stop -eq 0) {
-                $raw = $_.PSChildName
-                $friendly = $raw
-                if ($raw -like '*#*') {
-                    $leaf = ($raw -split '#')[-1]
-                    $friendly = [System.IO.Path]::GetFileNameWithoutExtension($leaf)
-                } elseif ($raw -like '*_*') {
-                    $friendly = ($raw -split '_')[0]
-                    $dot = $friendly.LastIndexOf('.')
-                    if ($dot -ge 0 -and $dot -lt $friendly.Length - 1) {
-                        $friendly = $friendly.Substring($dot + 1)
-                    }
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($hive in @([Microsoft.Win32.Registry]::CurrentUser, [Microsoft.Win32.Registry]::LocalMachine)) {
+        foreach ($tail in @('', '\NonPackaged')) {
+            $root = $null
+            try {
+                $root = $hive.OpenSubKey("$keyPath\$capability$tail")
+                if (!$root) { continue }
+                foreach ($name in $root.GetSubKeyNames()) {
+                    if ($name -eq 'NonPackaged') { continue }
+                    $app = $null
+                    try {
+                        # Literal registry names can include brackets and other wildcard characters.
+                        $app = $root.OpenSubKey($name)
+                        if (!$app) { continue }
+                        $start = [long]$app.GetValue('LastUsedTimeStart',0)
+                        $stop = [long]$app.GetValue('LastUsedTimeStop',0)
+                        if ($start -le 0 -or $stop -ge $start) { continue }
+                        $label = if ($name.Contains('#')) {
+                            [IO.Path]::GetFileNameWithoutExtension(($name -split '#')[-1])
+                        } else { (($name -split '_')[0] -split '\.')[-1] }
+                        if ($label -and $seen.Add($label)) { $label }
+                    } catch { continue } finally { if ($app) { $app.Dispose() } }
                 }
-                if ($friendly -and $seen.Add($friendly)) {
-                    $apps.Add($friendly)
-                }
-            }
+            } catch { continue } finally { if ($root) { $root.Dispose() } }
         }
     }
-    return @($apps)
 }
 
 function Send-PrivacySnapshot {
@@ -67,22 +60,32 @@ public static class ConsentWatch {
         int flags, SafeWaitHandle signal, bool async);
 }
 '@
-$root = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore')
-$signal = [Threading.AutoResetEvent]::new($false)
+$roots = @([Microsoft.Win32.Registry]::CurrentUser, [Microsoft.Win32.Registry]::LocalMachine)
+$signals = @([Threading.AutoResetEvent]::new($false), [Threading.AutoResetEvent]::new($false))
+$handles = @($null, $null)
 try {
     do {
-        # Arm before scanning so writes during a scan trigger a fresh snapshot.
-        $armed = $root -and ([ConsentWatch]::RegNotifyChangeKeyValue($root.Handle, $true, 5, $signal.SafeWaitHandle, $true) -eq 0)
+        for ($i=0; $i -lt $roots.Count; $i++) {
+            if ($handles[$i]) { continue }
+            try {
+                $handles[$i] = $roots[$i].OpenSubKey($keyPath)
+                if ($handles[$i] -and [ConsentWatch]::RegNotifyChangeKeyValue(
+                    $handles[$i].Handle, $true, 5, $signals[$i].SafeWaitHandle, $true) -ne 0) {
+                    $handles[$i].Dispose()
+                    $handles[$i] = $null
+                }
+            } catch { $handles[$i] = $null }
+        }
         Send-PrivacySnapshot
-        if ($armed) {
-            $null = $signal.WaitOne()
-            Start-Sleep -Milliseconds 180
-        } else {
-            # Fallback for accounts without registry notifications.
-            Start-Sleep -Seconds 60
+        # Recover missed writes after suspend without adding duplicate registry watches.
+        $changed = [Threading.WaitHandle]::WaitAny([Threading.WaitHandle[]]$signals, 30000)
+        if ($changed -ne [Threading.WaitHandle]::WaitTimeout) {
+            $handles[$changed].Dispose()
+            $handles[$changed] = $null
+            Start-Sleep -Milliseconds 100
         }
     } while ($true)
 } finally {
-    $signal.Dispose()
-    if ($root) { $root.Dispose() }
+    foreach ($handle in $handles) { if ($handle) { $handle.Dispose() } }
+    foreach ($signal in $signals) { $signal.Dispose() }
 }

@@ -159,10 +159,11 @@ Item {
     function stepSession(delta) {
         noteManualSession()
         if (typeof player.switchSession === "function")
-            player.switchSession(delta)
+            player.selection.choose(delta)
     }
 
     function probeActiveSession(forceEmptyOnly) {
+        if (player.selection.preferred) return
         if (typeof player.switchSession !== "function") return
         const count = player.sessionCount ?? 0
         if (count <= 1) return
@@ -226,6 +227,7 @@ Item {
 
     NowPlaying {
         id: player
+        readonly property PreferredPlayer selection: PreferredPlayer { sourcePlayer: player }
         objectName: "media-source"
         positionInterval: popup.visible ? 250 : 1000
         onTitleChanged: media.refreshArtwork(false)
@@ -257,7 +259,7 @@ Item {
         interval: 75
         repeat: false
         onTriggered: {
-            if (typeof player.switchSession !== "function") return
+            if (player.selection.preferred || typeof player.switchSession !== "function") return
             if (player.playing && (player.title || player.artist)) {
                 media.probeRemaining = 0
                 media.probeStepsTaken = 0
@@ -509,12 +511,13 @@ Item {
                     spacing: 12
 
                     Item {
+                        id: mediaHeader
                         width: parent.width
                         height: 32
 
                         Raised {
                             look: media.look
-                            width: Math.min(implicitWidth, parent.width - ((player.sessionCount ?? 0) > 1 ? 116 : 48))
+                            width: Math.min(implicitWidth, Math.max(38, parent.width - sessionActions.width - 10))
                             enabled: media.hasTrack
                             image: media.hasTrack ? (media.app?.icon ?? "") : ""
                             label: media.hasTrack ? (player.appName || "Media") : "Nothing playing"
@@ -525,9 +528,68 @@ Item {
                         }
 
                         Row {
+                            id: sessionActions
                             anchors.right: parent.right
                             anchors.rightMargin: 3
                             spacing: 6
+
+                            Raised {
+                                objectName: "media-source-picker"
+                                look: media.look; width: 30; height: 32
+                                glyph: "\ue8d6"; glyphSize: 13
+                                Accessible.name: "Playback and lyrics sources for this session"
+                                onClicked: sourceMenu.open()
+                                Popup {
+                                    id: sourceMenu
+                                    objectName: "media-source-menu"
+                                    y: parent.height + 4; padding: 12
+                                    width: Math.min(310, mediaHeader.width); height: fields.implicitHeight + 24
+                                    onAboutToShow: {
+                                        x = (mediaHeader.width - width) / 2 - parent.mapToItem(mediaHeader, 0, 0).x
+                                        mediaField.text = player.selection.mediaApp
+                                        lyricsField.text = player.selection.lyricsApp
+                                    }
+                                    background: Rectangle { radius: 10; color: media.look.paper; border.width: 2; border.color: media.look.ink }
+                                    contentItem: Column {
+                                        id: fields; spacing: 8
+                                        Text { text: "Playback · this session"; font: media.look.strongFont; color: media.look.text }
+                                        BrutField {
+                                            id: mediaField; objectName: "runtime-media-source"; width: parent.width; look: media.look
+                                            placeholderText: "Auto"; Accessible.name: "Preferred player"
+                                        }
+                                        Text { text: "Lyrics"; font: media.look.strongFont; color: media.look.text }
+                                        BrutField {
+                                            id: lyricsField; objectName: "runtime-lyrics-source"; width: parent.width; look: media.look
+                                            placeholderText: "Follow media player"; Accessible.name: "Preferred lyrics source"
+                                        }
+                                        Raised {
+                                            visible: !!player.appName
+                                            label: "Use " + player.appName + " for lyrics"
+                                            width: parent.width; look: media.look
+                                            onClicked: lyricsField.text = player.appName
+                                        }
+                                        Row {
+                                            spacing: 6
+                                            Raised {
+                                                objectName: "apply-media-source"; label: "Apply"; look: media.look; fill: media.look.yellow
+                                                onClicked: {
+                                                    LyricsStore.runtimeLyrics = lyricsField.text.trim()
+                                                    LyricsStore.runtimeMedia = mediaField.text.trim()
+                                                    sourceMenu.close()
+                                                }
+                                            }
+                                            Raised {
+                                                objectName: "reset-media-source"; label: "Use saved"; look: media.look
+                                                onClicked: {
+                                                    LyricsStore.runtimeMedia = null
+                                                    LyricsStore.runtimeLyrics = null
+                                                    sourceMenu.close()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
 
                             Raised {
                                 objectName: "media-prev-session"
@@ -941,7 +1003,7 @@ Item {
                         height: preferredHeight
                         visible: media.settings.showLyrics && (shown || searchOpen)
                         fetch: media.settings.showLyrics && popup.visible && media.hasTrack
-                        player: media.currentPlayer; ink: media.look.text
+                        mediaPlayer: media.currentPlayer; ink: media.look.text
                     }
                 }
             }

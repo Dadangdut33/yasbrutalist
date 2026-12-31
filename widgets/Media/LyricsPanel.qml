@@ -11,7 +11,19 @@ import "../BrutShell/Model.js" as Model
 // compact/hide empty states, auto-wrapping, per-word underline progress, provider switcher, and manual search.
 Item {
     id: lyrics
-    required property var player
+    required property var mediaPlayer
+    // Follow the host, including a manually selected session, until overridden.
+    readonly property string preferredApp: LyricsStore.runtimeLyrics ?? config.lyricsApp
+    readonly property var player: otherSession.item ?? mediaPlayer
+    Loader {
+        id: otherSession
+        active: lyrics.fetch && !!lyrics.preferredApp && !lyrics.mediaPlayer?.selection?.forLyrics
+        sourceComponent: NowPlaying {
+            id: alternate
+            readonly property PreferredPlayer selection: PreferredPlayer { sourcePlayer: alternate; forLyrics: true }
+            positionInterval: 200
+        }
+    }
     required property color ink
     required property bool fetch
     property int maxHeight: 148
@@ -116,13 +128,17 @@ Item {
         if (searchOpen && inlineSearch) return Math.max(254, maxHeight)
         if (!shown) return 0
         if (needsPrompt) return 34
+        if (loading && !hasLyrics) return 30
         if (collapsed && config.collapsible) return 30
         if (!hasLyrics && config.emptyMode === "compact") return 30
         if (!hasLyrics && config.emptyMode === "hide") return 0
         return maxHeight
     }
 
-    readonly property real playhead: (player?.position || 0) + config.offset / 1000
+    readonly property int trackOffset: LyricsStore.offsets[bKey] || 0
+    readonly property real playhead: (player?.position || 0) + (config.offset + trackOffset) / 1000
+    readonly property string reading: config.romanization && current >= 0
+        ? LyricsStore.romanized(storeEntry, lines[current]?.at) : ""
     readonly property real fraction: {
         const start = lines[current]?.at
         const end = lines[current + 1]?.at ?? lines[current]?.end ?? player?.duration
@@ -197,6 +213,7 @@ Item {
         stop()
         if (!fetch && !force) return
         if (!player?.available || !player?.title) return
+        if (player?.selection?.selecting) return
         if (!force && (config.manualOnly && !prompted)) return
         if (!force && (hasManual || storeEntry || loading)) return
         if (force) {
@@ -280,7 +297,12 @@ Item {
     Component.onDestruction: stop()
 
     Connections {
+        target: lyrics.player?.selection ?? null
+        function onSelectingChanged() { lyrics.scheduleLookup(false) }
+    }
+    Connections {
         target: lyrics.player ?? null
+        ignoreUnknownSignals: true
         function onAvailableChanged() { lyrics.scheduleLookup(false) }
     }
 
@@ -295,6 +317,23 @@ Item {
 
     implicitHeight: preferredHeight
     clip: true
+
+    Rectangle {
+        id: progressStrip
+        objectName: "lyrics-loading"
+        visible: lyrics.loading || delay.running || !!lyrics.player?.selection?.selecting || (lyrics.searchOpen && LyricsStore.searching)
+        anchors.top: parent.top; width: parent.width; height: 3; radius: 1
+        color: Qt.alpha(lyrics.ink, 0.16)
+        Rectangle {
+            width: parent.width / 3; height: 3; radius: 1; color: lyrics.ink
+            SequentialAnimation on x {
+                running: progressStrip.visible && Motion.speed > 0
+                loops: Animation.Infinite
+                NumberAnimation { to: lyrics.width * 2 / 3; duration: 600; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 0; duration: 600; easing.type: Easing.InOutSine }
+            }
+        }
+    }
 
     // Compact header bar (also serves as the collapsed row, prompt row, and compact empty status row)
     Item {
@@ -351,6 +390,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(20, parent.width - (collapseBtn.visible ? 30 : 0) - (badgeBtn.visible ? badgeBtn.width + 6 : 0))
                 text: {
+                    if (lyrics.loading) return "Loading…"
                     if (lyrics.searchOpen) return "Search lyrics"
                     if (lyrics.hasLyrics && lyrics.collapsed)
                         return lyrics.lines[lyrics.current]?.value || lyrics.plain.split(/\r?\n/)[0] || "Lyrics"
@@ -411,6 +451,37 @@ Item {
             id: actionsRow
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             spacing: 4
+
+            AbstractButton {
+                objectName: "lyrics-timing"
+                width: 24; height: 24; padding: 0
+                visible: lyrics.lines.length > 0 && !lyrics.searchOpen
+                Accessible.name: "Adjust timing for this song"
+                ToolTip.visible: hovered; ToolTip.text: Accessible.name
+                background: Rectangle { radius: 6; color: parent.hovered ? Qt.alpha(lyrics.ink, 0.14) : "transparent" }
+                contentItem: Text {
+                    text: "\ue823"; font.family: kit.iconFont.family; font.pixelSize: 13; color: lyrics.ink
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: { lyrics.inputFocused(); timing.open() }
+                Popup {
+                    id: timing
+                    width: Math.min(266, lyrics.width); height: 108; padding: 10
+                    x: parent.width - width; y: 26
+                    background: Rectangle { color: kit.paper; border.color: kit.ink; border.width: 2; radius: 10 }
+                    contentItem: Column {
+                        spacing: 6
+                        Text { text: "This song   " + lyrics.trackOffset + " ms"; color: kit.text; font: kit.strongFont }
+                        Row {
+                            spacing: 6
+                            Raised { look: kit; label: "−100"; onClicked: LyricsStore.adjust(lyrics.bKey, lyrics.trackOffset - 100) }
+                            Raised { look: kit; label: "+100"; onClicked: LyricsStore.adjust(lyrics.bKey, lyrics.trackOffset + 100) }
+                            Raised { look: kit; label: "Reset"; onClicked: LyricsStore.adjust(lyrics.bKey, 0) }
+                        }
+                        Text { text: "Positive values show lines earlier."; color: kit.secondary; font: kit.smallFont }
+                    }
+                }
+            }
 
             AbstractButton {
                 id: resetAutoBtn
@@ -485,13 +556,23 @@ Item {
                 readonly property bool useWordFlow: activeLine && lyrics.wordUnderline && !!(modelData.words && modelData.words.length > 0)
                 readonly property var wrappedRows: useWordFlow ? lyrics.wrapWords(modelData.words, Math.max(80, timeline.width - 12)) : []
                 width: timeline.width
-                height: Math.max(28, (useWordFlow ? wordCol.implicitHeight : lineText.implicitHeight) + (activeLine ? 12 : 8))
+                readonly property int readingHeight: activeLine && lyrics.reading ? readingText.implicitHeight + 3 : 0
+                Text {
+                    id: readingText
+                    visible: row.activeLine && !!lyrics.reading
+                    anchors.bottom: parent.bottom; width: parent.width
+                    horizontalAlignment: Text.AlignHCenter; textFormat: Text.PlainText
+                    text: visible ? lyrics.reading : ""; color: lyrics.ink; opacity: 0.82
+                    font.pixelSize: 12; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+                }
+                height: readingHeight + Math.max(28, (useWordFlow ? wordCol.implicitHeight : lineText.implicitHeight) + (activeLine ? 12 : 8))
                 opacity: activeLine ? 1 : 0.50
                 Behavior on opacity { NumberAnimation { duration: Motion.ms(180) } }
 
                 // Standard wrapped line (inactive lines, underline disabled, or whole-line underline mode)
                 Text {
                     id: lineText
+                    anchors.verticalCenterOffset: -row.readingHeight / 2
                     visible: !row.useWordFlow
                     anchors.centerIn: parent
                     width: parent.width - 4
@@ -519,6 +600,7 @@ Item {
                 Column {
                     id: wordCol
                     objectName: row.activeLine ? "lyrics-active-words" : ""
+                    anchors.verticalCenterOffset: -row.readingHeight / 2
                     visible: row.useWordFlow
                     anchors.centerIn: parent
                     spacing: 4

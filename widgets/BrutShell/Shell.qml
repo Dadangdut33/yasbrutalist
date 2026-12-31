@@ -359,7 +359,10 @@ QtObject {
     }
     readonly property Process privacyWatcher: Process {
         format: "lines"; timeout: 0
-        onReceived: line => { if (String(line).startsWith("{")) shell.privacySnapshot = String(line) }
+        onReceived: line => {
+            const snapshot = String(line).trim()
+            if (snapshot.startsWith("{")) shell.privacySnapshot = snapshot
+        }
         onFinished: if (!shell.shuttingDown && shell.privacyUsers > 0) shell.privacyRetry.restart()
         onFailed: if (!shell.shuttingDown && shell.privacyUsers > 0) shell.privacyRetry.restart()
     }
@@ -418,6 +421,7 @@ QtObject {
     property int liveGridSize: Model.defaultGridSize
     property bool liveGridAutoShow: true
     property bool draggingDesktop: false
+    property var dragScreen: null
     property bool gridLinger: false
     property bool gridPinned: false
     property var gridHudHovers: ({})
@@ -1039,7 +1043,7 @@ QtObject {
         }
         if (!dashboardDrawer) return
         const targetScreen = display ?? Qt.application.screens[0]
-        if (pinned && dashboardDrawer.visible && dashboardDrawer.pinned
+        if (pinned && dashboardDrawer.visible && !dashboardDrawer.closing && dashboardDrawer.pinned
                 && dashboardDrawer.display === targetScreen && dashboardDrawer.edge === edge) {
             dashboardDrawer.closeDashboard()
             return
@@ -1332,7 +1336,8 @@ QtObject {
         if (!draggingDesktop && !gridHudHovered && !gridPinned) gridHideTimer.restart()
     }
 
-    function startDesktopDrag() {
+    function startDesktopDrag(display) {
+        dragScreen = display ?? null
         draggingDesktop = true
         gridLinger = false
         gridHideTimer.stop()
@@ -1345,6 +1350,7 @@ QtObject {
     }
 
     function dismissGrid() {
+        dragScreen = null
         gridPinned = false
         gridLinger = false
         draggingDesktop = false
@@ -1566,7 +1572,7 @@ QtObject {
 
     // Floating clickable grid controls shown when not mid-drag, kept clear of bars and frames.
     readonly property Instantiator gridHuds: Instantiator {
-        model: shell.gridHudActive ? Qt.application.screens : []
+        model: shell.gridHudActive ? (shell.dragScreen && shell.gridLinger && !shell.gridPinned ? [shell.dragScreen] : Qt.application.screens) : []
         delegate: DesktopGridHud {}
     }
 
@@ -1592,22 +1598,26 @@ QtObject {
         onObjectAdded: shell.raiseHotzones()
     }
 
-    // A single owner across all bars. A tile can live on a monitor with no bar.
-    readonly property Instantiator tiles: Instantiator {
-        model: {
-            const instances = []
-            const screens = Qt.application.screens
-            const items = shell.state?.desktop ?? []
-            for (let index = 0; index < items.length; index++) {
-                const tile = items[index]
-                for (const display of screens) {
-                    if (tile.screen === "**" || tile.screen === display.name ||
-                        (tile.screen === "primary" && display === screens[0]))
-                        instances.push({ tile, display, index, baseline: shell.source })
-                }
+    // Keep window identity when a drag only changes coordinates in config.yaml.
+    readonly property var tileInstances: {
+        const instances = []
+        const screens = Qt.application.screens
+        const items = shell.state?.desktop ?? []
+        for (let index = 0; index < items.length; index++) {
+            const tile = items[index]
+            for (const display of screens) {
+                if (tile.screen === "**" || tile.screen === display.name ||
+                    (tile.screen === "primary" && display === screens[0]))
+                    instances.push({ tile, display, index, baseline: shell.source })
             }
-            return instances
         }
-        delegate: DesktopTile {}
+        return instances
+    }
+    readonly property Instantiator tiles: Instantiator {
+        model: shell.tileInstances.length
+        delegate: DesktopTile {
+            required property int index
+            modelData: shell.tileInstances[index]
+        }
     }
 }

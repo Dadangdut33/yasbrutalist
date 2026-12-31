@@ -282,6 +282,7 @@ var options = {
         controls: ["play", "all", "none"], verticalTitle: [false, true], maxLabelWidth: [220, 100, 160, 280]},
     Lyrics: {maxWidth: [240, 140, 200, 320, 420], fixedWidth: [false, true], align: ["center", "left", "right"],
         showIcon: toggles, showProgress: toggles, scrollLong: toggles, hideEmpty: [false, true],
+        missingText: ["track", "icon", "message", "hide"], idleText: ["icon", "track", "message", "hide"],
         hidePaused: [false, true], verticalMode: ["icon", "hide"], iconSize: [15, 18, 20, 22]},
     Visualizer: {style: spectrumStyles, length: [84], barCount: [21], autoStretch: [false, true],
         sensitivity: [65], smoothness: [32], autoGain: toggles, hideIdle: toggles, hideNoMedia: [false, true],
@@ -406,6 +407,8 @@ var optionMeta = {
     fixedWidth: {label: "Keep fixed width"},
     align: {label: "Text alignment", choices: {left: "Left", center: "Center", right: "Right"}, order: ["left", "center", "right"]},
     scrollLong: {label: "Scroll long lyric lines"},
+    missingText: {label:"No lyrics", choices:{track:"Track title", icon:"Icon only", message:"No lyrics", hide:"Hide"}},
+    idleText: {label:"Paused or idle", choices:{track:"Track title", icon:"Icon only", message:"Nothing playing", hide:"Hide"}},
     verticalMode: {label: "On vertical bar", choices: {icon: "Icon only", hide: "Hide"}},
     port: {label: "Local OBS WebSocket port", control: "number", min: 1024, max: 65535},
     iconSize: {label: "Icon size", unit: "px", control: "slider", min: 12, max: 28, step: 1},
@@ -798,6 +801,9 @@ function lyricsSettings(state) {
         disabledProviders: disabled,
         emptyMode: lyricsEmptyModes.includes(l.emptyMode) ? l.emptyMode : "compact",
         collapsible: l.collapsible !== false,
+        mediaApp: typeof l.mediaApp === "string" ? l.mediaApp.trim() : "",
+        lyricsApp: typeof l.lyricsApp === "string" ? l.lyricsApp.trim() : "",
+        romanization: !!l.romanization,
         manualOnly: l.manualOnly === true
     }
 }
@@ -1875,6 +1881,9 @@ function validate(state, screens) {
         if (!l || !lyricsSources.includes(l.source ?? "lrclib")) return "Choose a lyrics source."
         if (l.folder !== undefined && typeof l.folder !== "string") return "Choose a folder for local lyrics."
         if (l.offset !== undefined && (!Number.isInteger(l.offset) || Math.abs(l.offset) > 5000)) return "Lyrics timing must be within five seconds."
+        for (const key of ["mediaApp","lyricsApp"])
+            if (l[key] !== undefined && typeof l[key] !== "string") return "Choose a media session by app name."
+        if (l.romanization !== undefined && typeof l.romanization !== "boolean") return "Choose whether to display romanization."
         if (l.emptyMode !== undefined && !lyricsEmptyModes.includes(l.emptyMode)) return "Choose how to display missing lyrics."
         if (l.underlineMode !== undefined && !lyricsUnderlineModes.includes(l.underlineMode)) return "Choose a lyrics underline style."
         if (l.providers !== undefined && (!Array.isArray(l.providers) || l.providers.some(id => !lyricsProviderIds.includes(id))))

@@ -216,8 +216,16 @@ Column {
                 }
             }
 
-            Row {
+            Flow {
+                width: parent.width
                 spacing: 8
+                Tag {
+                    objectName: "weather-feels-like"
+                    readonly property string apparent: String(forecast.values.feelslike ?? forecast.values.apparent_temperature ?? "")
+                    visible: forecast.ready && apparent !== ""
+                    look: popup.look; fill: popup.look.yellow
+                    label: "Feels like " + apparent
+                }
                 Tag {
                     look: popup.look
                     fill: popup.look.sky
@@ -580,7 +588,7 @@ Column {
                 rowSpacing: 8
                 Repeater {
                     model: [
-                        { k: "Feels like", v: forecast.values.feelslike || forecast.values.temp || "—" },
+                        { k: "Feels like", v: forecast.values.feelslike ?? forecast.values.apparent_temperature ?? "—" },
                         { k: "Rain", v: forecast.values.rain_chance || forecast.values.precipitation_probability || "0%" },
                         { k: "UV Index", v: forecast.values.uv || "—" },
                         { k: "Humidity", v: forecast.values.humidity || "—" },
