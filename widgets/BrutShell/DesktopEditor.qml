@@ -998,19 +998,35 @@ Window {
                 }
                 Caption { text: "Use HH:mm:ss, h:mm AP or ddd, d MMM yyyy"; color: edit.kit.secondary }
             }
-            Caption {
+            Column {
                 visible: !["Gallery", "Collage", "Visualizer", "Music"].includes(edit.draft.kind)
-                text: edit.draft.kind === "Weather" ? "Custom header (optional)" : "Header format"
-            }
-            BrutField {
-                visible: !["Gallery", "Collage", "Visualizer", "Music"].includes(edit.draft.kind)
-                objectName: "desktop-caption"
-                look: edit.kit; width: parent.width
-                Accessible.name: "Header format"
-                maximumLength: 96
-                placeholderText: edit.draft.kind === "Weather" ? "Leave empty to show city name" : "Leave empty to hide the header"
-                text: Model.desktopCaption(edit.draft)
-                onTextEdited: edit.update("captionFormat", text)
+                width: parent.width; spacing: 6
+                Caption {
+                    text: edit.draft.kind === "Clock" || edit.draft.kind === "Date" ? "Top date format"
+                        : edit.draft.kind === "Weather" ? "Custom header (optional)"
+                        : edit.draft.kind === "Pomodoro" ? "Custom title (optional)"
+                        : "Card title (optional)"
+                }
+                BrutField {
+                    objectName: "desktop-caption"
+                    look: edit.kit; width: parent.width
+                    Accessible.name: edit.draft.kind === "Clock" || edit.draft.kind === "Date" ? "Top date format"
+                        : edit.draft.kind === "Pomodoro" ? "Custom title" : "Card header"
+                    maximumLength: 96
+                    placeholderText: edit.draft.kind === "Clock" || edit.draft.kind === "Date" ? "e.g. ddd, d MMM (leave empty to hide)"
+                        : edit.draft.kind === "Weather" ? "Leave empty to show city name"
+                        : edit.draft.kind === "Pomodoro" ? "Leave empty to show Focus / Break mode"
+                        : "Leave empty to hide card title"
+                    text: Model.desktopCaption(edit.draft)
+                    onTextEdited: edit.update("captionFormat", text)
+                }
+                Caption {
+                    visible: edit.draft.kind === "Clock" || edit.draft.kind === "Date" || edit.draft.kind === "Pomodoro"
+                    color: edit.kit.secondary
+                    text: edit.draft.kind === "Pomodoro"
+                        ? "Replaces the FOCUS / BREAK label on top of the timer card."
+                        : "Qt date pattern shown above the main readout (e.g. ddd, d MMM or dddd)."
+                }
             }
             PaintRow { visible: !edit.draft.frameless; label: "Background"; key: "fill"; fallback: "paper" }
             PaintRow { label: edit.draft.kind === "Visualizer" ? "Signal" : "Text"; key: "foreground"; fallback: edit.draft.kind === "Music" ? "text" : "onFill" }

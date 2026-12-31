@@ -329,7 +329,12 @@ Item {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 visible: text !== ""
-                text: Model.desktopCaption(tile.spec) ? Qt.formatDateTime(tile.now, Model.desktopCaption(tile.spec)) : ""
+                text: {
+                    const cap = Model.desktopCaption(tile.spec)
+                    if (!cap) return ""
+                    if (tile.spec.kind === "Note") return String(cap).replace(/^'(.*)'$/, "$1")
+                    return Qt.formatDateTime(tile.now, cap)
+                }
                 font.pixelSize: 14 * tile.factor
                 font.bold: true
                 font.letterSpacing: 1
@@ -357,8 +362,8 @@ Item {
             visible: tile.isWeather
 
             readonly property string cityText: {
-                const custom = Model.desktopCaption(tile.spec)
-                if (custom) return Qt.formatDateTime(tile.now, custom)
+                const custom = String(Model.desktopCaption(tile.spec) ?? "").trim()
+                if (custom) return custom.replace(/^'(.*)'$/, "$1")
                 return tile.forecast?.location?.name || "Weather"
             }
             readonly property string tempText: tile.forecast?.ready ? (tile.forecast.values.temp ?? "--") : "--"
@@ -819,16 +824,22 @@ Item {
         // Pomodoro focus timer card layout
         Item {
             anchors.fill: parent
-            anchors.margins: 14
+            anchors.margins: Math.max(10, Math.round(14 * tile.factor))
             visible: tile.isPomodoro
 
             Item {
                 id: pomoTop
-                width: parent.width; height: Math.round(22 * tile.factor)
+                width: parent.width; height: Math.max(18, Math.round(22 * tile.factor))
                 Text {
+                    id: pomoHead
                     objectName: "desktop-pomo-heading"
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: PomodoroStore.modeLabel.toUpperCase() + (PomodoroStore.running ? " · LIVE" : "")
+                    anchors { left: parent.left; right: pomoDone.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    text: {
+                        const custom = String(Model.desktopCaption(tile.spec) ?? "").trim().replace(/^'(.*)'$/, "$1")
+                        return custom !== "" ? custom : (PomodoroStore.modeLabel.toUpperCase() + (PomodoroStore.running ? " · LIVE" : ""))
+                    }
                     font.family: "Segoe UI"
                     font.pixelSize: Math.max(10, Math.round(12 * tile.factor))
                     font.weight: Font.Black
@@ -836,6 +847,7 @@ Item {
                     color: tile.fgColor
                 }
                 Text {
+                    id: pomoDone
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     text: "Done: " + PomodoroStore.completedSessions
                     font.family: "Segoe UI"
@@ -848,18 +860,25 @@ Item {
 
             Text {
                 objectName: "desktop-pomo-time"
-                anchors { top: pomoTop.bottom; topMargin: 4; left: parent.left; right: parent.right }
-                height: Math.round(52 * tile.factor)
+                anchors {
+                    top: pomoTop.bottom; topMargin: 2
+                    bottom: pomoBar.top; bottomMargin: Math.max(4, Math.round(6 * tile.factor))
+                    left: parent.left; right: parent.right
+                }
                 verticalAlignment: Text.AlignVCenter
                 text: PomodoroStore.displayTime
-                font.pixelSize: Math.max(26, Math.round(44 * tile.factor))
+                textFormat: Text.PlainText
+                font.pixelSize: Math.max(22, Math.round(44 * tile.factor))
+                minimumPixelSize: 16
                 font.weight: Font.Black
                 fontSizeMode: Text.Fit
+                elide: Text.ElideRight
                 color: tile.fgColor
             }
 
             Rectangle {
-                anchors { left: parent.left; right: parent.right; bottom: pomoBtns.top; bottomMargin: 8 }
+                id: pomoBar
+                anchors { left: parent.left; right: parent.right; bottom: pomoBtns.top; bottomMargin: Math.max(6, Math.round(8 * tile.factor)) }
                 height: Math.max(6, Math.round(8 * tile.factor))
                 radius: height / 2
                 color: tile.paletteSet.paper
@@ -876,7 +895,7 @@ Item {
             Row {
                 id: pomoBtns
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                height: Math.round(28 * tile.factor)
+                height: Math.max(24, Math.round(28 * tile.factor))
                 spacing: 8
                 Rectangle {
                     width: (parent.width - 8) * 0.56; height: parent.height; radius: 7
