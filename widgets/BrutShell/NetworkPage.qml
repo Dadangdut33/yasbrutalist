@@ -218,9 +218,16 @@ Column {
     Box {
         Row {
             width: parent.width; spacing: 8
-            Title { text: "Local history"; height: 30; verticalAlignment: Text.AlignVCenter }
+            BrutSwitch {
+                objectName: "record-network"; look: page.kit; activeFocusOnTab: true
+                checked: page.config.mode !== "off"; Accessible.name: "Record network history"
+                anchors.verticalCenter: parent.verticalCenter
+                Keys.onSpacePressed: clicked()
+                onClicked: page.change("mode",checked ? "off" : "always")
+            }
+            Title { id: historyLabel; text: "Record network history"; height: 30; verticalAlignment: Text.AlignVCenter }
             Rectangle {
-                width: badge.implicitWidth+18; height: 26; radius: 7
+                id: recordBadge; width: badge.implicitWidth+18; height: 26; radius: 7
                 anchors.verticalCenter: parent.verticalCenter
                 color: page.log.recording ? page.kit.green : page.kit.inset
                 Text {
@@ -228,7 +235,7 @@ Column {
                     font: page.kit.smallFont; color: Skin.readable(parent.color, page.log.recording ? page.kit.onFill : page.kit.text)
                 }
             }
-            Item { width: parent.width - parent.children[0].width - parent.children[1].width - clearButton.width - 30; height: 1 }
+            Item { width: parent.width - historyLabel.width - recordBadge.width - clearButton.width - 86; height: 1 }
             Raised {
                 id: clearButton; objectName: "network-clear"; label: "Clear history"; look: page.kit; fill: page.kit.coral
                 enabled: page.log.diskBytes > 0 || page.log.dirty || page.log.unreadable
@@ -240,10 +247,11 @@ Column {
             spacing: 10; width: parent.width
             BrutCombo {
                 objectName: "network-mode"; look: page.kit; width: Math.min(320,parent.width*0.5)
-                model: ["When the traffic widget is configured","Always while YASB runs","Off"]
-                currentIndex: ["widget","always","off"].indexOf(page.config.mode)
+                enabled: page.config.mode !== "off"
+                model: ["When the traffic widget is configured","Always while YASB runs"]
+                currentIndex: page.config.mode === "widget" ? 0 : 1
                 Accessible.name: "Record local history"
-                onActivated: idx => page.change("mode",["widget","always","off"][idx])
+                onActivated: idx => page.change("mode",idx === 0 ? "widget" : "always")
             }
             Title {
                 anchors.verticalCenter: parent.verticalCenter

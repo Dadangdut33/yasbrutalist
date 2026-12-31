@@ -72,6 +72,33 @@ Column {
     }
 
     Card {
+        visible: !page.launcher
+        Heading { text: "Dashboard tabs" }
+        Hint { text: "Choose which tabs appear at the top. Keep at least one. New tabs go to the end." }
+        Flow {
+            width: parent.width; spacing: 9
+            Repeater {
+                model: Model.dashboardChoices
+                delegate: Raised {
+                    id: tab
+                    required property var modelData
+                    readonly property var ids: Model.dashboardTabs(page.win.draft).map(t => t.id)
+                    readonly property bool chosen: ids.includes(modelData.id)
+                    objectName: "show-dash-" + modelData.id
+                    look: page.kit; height: 34; label: (chosen ? "✓ " : "+ ") + modelData.label
+                    fill: chosen ? page.kit.teal : page.kit.inset
+                    enabled: !chosen || ids.length > 1
+                    onClicked: page.win.setValue(page.win.draft,"dashboardTabs",chosen ?
+                        ids.filter(id => id !== modelData.id) : ids.concat(modelData.id))
+                }
+            }
+        }
+        Raised {
+            label: "Restore all tabs"; look: page.kit; fill: page.kit.yellow; height: 30
+            onClicked: { delete page.win.draft.dashboardTabs; page.win.refresh() }
+        }
+    }
+    Card {
         visible: page.launcher
         Heading { text: "App search" }
         Hint { text: "Start in Apps. Use / for files, w for windows, @ for settings, > for commands or = for calculations." }

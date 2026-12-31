@@ -34,6 +34,7 @@ Window {
     }
     TileFace {
         id: face
+        objectName: "desktop-tile-face"
         anchors.fill: parent
         spec: tile.spec
         opacity: pointer.pressed && pointer.moved ? 0.86 : face.silent ? 0 : 1
@@ -121,8 +122,8 @@ Window {
                 if (tile.spec.kind === "Pomodoro" && mouse.button === Qt.LeftButton && mouse.y > height - Math.round(48 * tile.factor)) {
                     if (mouse.x < width * 0.56) PomodoroStore.toggle()
                     else PomodoroStore.reset()
-                } else if (tile.spec.kind === "Gallery" && mouse.button === Qt.LeftButton && face.mediaImages.length > 1) {
-                    face.stepGallery(mouse.x < width * 0.35 ? -1 : 1)
+                } else if (["Gallery","Collage"].includes(tile.spec.kind) && mouse.button === Qt.LeftButton && face.mediaImages.length > 1) {
+                    face.advancePhoto(mouse.x < width * 0.35 ? -1 : 1)
                 }
                 return
             }

@@ -111,9 +111,9 @@ Item {
         switch (phase) {
         case "review":
             if (adminApp && !shortcut) {
-                return "Enable the optional shortcut helper for yasbrutalist so " + (displayShortcut || (shortcutCount > 1 ? "your " + shortcutCount + " intercepted shortcuts" : "your intercepted shortcut")) + (shortcutCount > 1 && !displayShortcut ? " work" : " works") + " inside this window. Windows will ask for permission first. YASB keeps its usual permissions.";
+                return "Windows can limit shortcuts and other shell interactions in administrator windows. Enable the helper for your configured shortcuts? Windows will ask for permission. YASB keeps its usual permissions."
             }
-            return (shortcutCount > 1 ? "Windows will ask to run a PowerShell helper as administrator. It handles your " + shortcutCount + " blocked or intercepted shortcuts in elevated apps and games. " : "Windows will ask to run a PowerShell helper as administrator. It handles only " + (displayShortcut || "your intercepted shortcut") + " in elevated apps and games. ") + "YASB keeps its usual permissions.";
+            return "Windows can limit shortcuts and other shell interactions in administrator apps and games. The PowerShell helper handles " + (shortcutCount > 1 ? "your " + shortcutCount + " configured shortcuts" : (displayShortcut || "your configured shortcut")) + ". Only the helper runs as administrator."
         case "requesting":
             return "Look for Windows PowerShell in the User Account Control prompt. Choose Yes to continue or No to keep the helper off.";
         case "starting":

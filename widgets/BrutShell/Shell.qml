@@ -20,7 +20,20 @@ QtObject {
     property string source: FileStore.read(path)
     readonly property var state: Model.parse(source)
     // One writer across all bars, dashboards, and displays.
-    readonly property NetworkHistory networkLog: NetworkHistory { policy: Model.networkSettings(shell.state) }
+    property bool historyReady: {
+        try { return !!JSON.parse(FileStore.read(shellData.file("onboarding.json")) || "{}").completed }
+        catch (_) { return false }
+    }
+    readonly property NetworkHistory networkLog: NetworkHistory {
+        policy: Model.networkSettings(shell.state)
+        ready: shell.historyReady
+    }
+    readonly property ScreenTimeLog screenTime: ScreenTimeLog {
+        policy: Model.screenTimeSettings(shell.state)
+        ready: shell.historyReady && shell.backdropDaemonReady && !shell.shuttingDown
+        onRecordingChanged: if (!shell.shuttingDown && shell.backdropDaemonReady)
+            shell.enqueueDaemonCmd({action:"screenTime",enabled:recording})
+    }
     readonly property var bars: Model.surfaces(state ?? Model.defaults())
     property Window editor: null
     property var center: null
@@ -135,6 +148,7 @@ QtObject {
             if (shell.shuttingDown) return
             AgendaStore.start()
             shell.networkLog.start()
+            shell.screenTime.start()
             shell.syncLockKeysWatcher()
             shell.syncNativeSuppression()
         }
@@ -144,6 +158,7 @@ QtObject {
         if (shuttingDown) return
         shuttingDown = true
         networkLog.flush()
+        screenTime.flush()
         startupStage1.stop()
         startupStage2.stop()
         startupStage3.stop()
@@ -271,6 +286,7 @@ QtObject {
             try {
                 const msg = JSON.parse(text)
                 if (msg.ready === true) shell.backdropDaemonReady = true
+                if (Number.isFinite(msg.idleMs)) shell.screenTime.capture(msg.idleMs, Date.now())
                 if (Array.isArray(msg.covered)) shell.coveredScreens = msg.covered
                 if (msg.action === "copyPaste") ClipboardStore.copyResult({ ok: msg.ok, seq: msg.clipSeq, pasted: msg.pasted })
             } catch (_) {

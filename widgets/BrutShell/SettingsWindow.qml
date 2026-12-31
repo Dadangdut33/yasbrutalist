@@ -47,11 +47,11 @@ Window {
     }
     readonly property var monitors: ["**", "primary"].concat(Qt.application.screens.map(s => s.name).filter(Boolean))
     readonly property bool vertical: ["left", "right"].includes(bar.edge)
-    readonly property var pages: ["Bars", "Bar widgets", "Desktop widgets", "Dock", "Appearance", "Updates", "Control center", "Wallpapers", "Hotzones", "Hotkeys", "Clipboard", "OSD & Toasts", "Diagnostics", "About", "Bar menu", "Launcher", "Dashboard", "Lyrics", "Calendar", "Network"]
+    readonly property var pages: ["Bars", "Bar widgets", "Desktop widgets", "Dock", "Appearance", "Updates", "Control center", "Wallpapers", "Hotzones", "Hotkeys", "Clipboard", "OSD & Toasts", "Diagnostics", "About", "Bar menu", "Launcher", "Dashboard", "Lyrics", "Calendar", "Network", "Screen time"]
     readonly property var details: ["Position, style & frame", "Modules, order & colors", "Monitors, clocks & galleries",
-        "Taskbar, launcher & Windhawk", "Themes, backdrop & motion", "Version, CLI & releases", "Quick settings & tiles", "Folders, effects & timers", "Edge, corner & free zones", "Global shortcuts", "Limits, blur & Clip+", "Custom OSD & notifications", "Health, tools & paths", "Version, credits & support", "Right-click actions & custom items", "Apps, files & quick menu", "Quick buttons & order", "Source, timing & display", "Events, reminders & sync", "Usage, speed & retention"]
-    readonly property var icons: ["\ue7f4","\ueca5","\ue8a9","\ue8a1","\ue790","\ue895","\ue9e9","\ue91b","\ue740","\ue765","\ue77f","\uea8f","\ue9d9","\ue946","\ue700","\ue721","\ue8a9","\ue8d6","\ue787","\ueda3"]
-    readonly property var accents: [kit.yellow,kit.pink,kit.green,kit.accent,kit.purple,kit.coral,kit.accent,kit.teal,kit.orange,kit.sky,kit.teal,kit.coral,kit.sky,kit.pink,kit.orange,kit.teal,kit.yellow,kit.sky,kit.green,kit.teal]
+        "Taskbar, launcher & Windhawk", "Themes, backdrop & motion", "Version, CLI & releases", "Quick settings & tiles", "Folders, effects & timers", "Edge, corner & free zones", "Global shortcuts", "Limits, blur & Clip+", "Custom OSD & notifications", "Health, tools & paths", "Version, credits & support", "Right-click actions & custom items", "Apps, files & quick menu", "Tabs & quick buttons", "Source, timing & display", "Events, reminders & sync", "Usage, speed & retention", "Digital wellbeing & limits"]
+    readonly property var icons: ["\ue7f4","\ueca5","\ue8a9","\ue8a1","\ue790","\ue895","\ue9e9","\ue91b","\ue740","\ue765","\ue77f","\uea8f","\ue9d9","\ue946","\ue700","\ue721","\ue8a9","\ue8d6","\ue787","\ueda3","\ue916"]
+    readonly property var accents: [kit.yellow,kit.pink,kit.green,kit.accent,kit.purple,kit.coral,kit.accent,kit.teal,kit.orange,kit.sky,kit.teal,kit.coral,kit.sky,kit.pink,kit.orange,kit.teal,kit.yellow,kit.sky,kit.green,kit.teal,kit.orange]
     property bool grouping: false
     property string primaryWidget: "Media"
     property string secondaryWidget: "Visualizer"
@@ -728,9 +728,10 @@ Window {
                 "dashboard walls notes tasks quick actions clock media lyrics",
                 "lyrics sync music lrclib local lrc timing offset underline playback",
                 "agenda events ics webcal local calendars subscriptions reminders recurring",
-                "network traffic download upload speed history usage retention storage wifi ethernet"
+                "network traffic download upload speed history usage retention storage wifi ethernet",
+                "digital wellbeing screen time activity idle tracking goal history"
             ]
-            readonly property var matches: [0,1,14,2,16,18,19,17,15,7,8,9,10,11,3,6,4,12,5,13].filter(i => (win.pages[i]+" "+win.details[i]+" "+terms[i])
+            readonly property var matches: [0,1,14,2,16,18,19,20,17,15,7,8,9,10,11,3,6,4,12,5,13].filter(i => (win.pages[i]+" "+win.details[i]+" "+terms[i])
                 .toLowerCase().replace(/\s/g,"").includes(search.text.toLowerCase().replace(/\s/g,"")))
             Column {
                 id: links
@@ -859,11 +860,12 @@ Window {
                 from: 0.35; to: 1; duration: Motion.ms(140)
                 easing.type: Easing.OutCubic
             }
-            sourceComponent: [bars, widgets, desktop, dock, palettePage, updatesPage, quickPage, wallpapersPage, hotzonesPage, hotkeysPage, clipboardPage, osdNotificationsPage, diagnosticsPage, aboutPage, barMenuPage, launcherPage, dashboardPage, lyricsPage, calendarPage, networkPage][win.page]
+            sourceComponent: [bars, widgets, desktop, dock, palettePage, updatesPage, quickPage, wallpapersPage, hotzonesPage, hotkeysPage, clipboardPage, osdNotificationsPage, diagnosticsPage, aboutPage, barMenuPage, launcherPage, dashboardPage, lyricsPage, calendarPage, networkPage, screenTimePage][win.page]
         }
     }
 
     Component { id: launcherPage; QuickMenuPage { win: win; kit: win.kit; panel: "launcher" } }
+    Component { id: screenTimePage; ScreenTimePage { win: win; kit: win.kit } }
     Component { id: networkPage; NetworkPage { win: win; kit: win.kit } }
     Component { id: calendarPage; CalendarPage { win: win; kit: win.kit } }
     Component { id: lyricsPage; LyricsPage { win: win; kit: win.kit } }

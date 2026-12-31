@@ -160,7 +160,10 @@ Window {
 
     function update(key, value) {
         problem = ""
-        draft = Object.assign({}, draft, { [key]: value })
+        const patch = { [key]: value }
+        if (key === "interval" && value && (draft.minInterval ?? 2) >= value)
+            patch.minInterval = Math.max(1,value-1)
+        draft = Object.assign({}, draft, patch)
     }
     function commit(remove) {
         if (remove) {
@@ -295,6 +298,11 @@ Window {
             TileFace {
                 id: preview
                 objectName: "desktop-edit-preview"
+                TapHandler {
+                    enabled: (preview.isGallery || preview.isCollage) && preview.mediaImages.length > 1
+                    cursorShape: Qt.PointingHandCursor
+                    onTapped: eventPoint => preview.advancePhoto(eventPoint.position.x < preview.width * 0.35 ? -1 : 1)
+                }
                 anchors.horizontalCenter: parent.horizontalCenter
                 readonly property real baseWidth: Model.tileBaseWidth(edit.draft.kind, edit.draft)
                 readonly property real previewScale: Math.min(0.82, body.width / baseWidth, 290 / Model.tileBaseHeight(edit.draft.kind, edit.draft))
@@ -684,14 +692,40 @@ Window {
                         width: parent.width; spacing: 6
                         Caption { width: 84; text: "Auto change"; anchors.verticalCenter: parent.verticalCenter }
                         Repeater {
-                            model: [{ v: 0, l: "Off" }, { v: 5, l: "5s" }, { v: 15, l: "15s" }, { v: 30, l: "30s" }, { v: 60, l: "60s" }]
+                            model: [{ v: 0, l: "Off" }, { v: 5, l: "5s" }, { v: 10, l: "10s" }, { v: 15, l: "15s" }, { v: 30, l: "30s" }, { v: 60, l: "60s" }]
                             delegate: Tool {
                                 required property var modelData
                                 objectName: "desktop-media-interval-" + modelData.v
-                                label: modelData.l; height: 28
+                                label: modelData.l; width: 44; height: 28
                                 fill: (edit.draft.interval ?? 0) === modelData.v ? edit.kit.yellow : edit.kit.face
                                 onClicked: edit.update("interval", modelData.v)
                             }
+                        }
+                    }
+                    Row {
+                        visible: edit.draft.interval > 2; spacing: 8; width: parent.width
+                        BrutSwitch {
+                            objectName: "desktop-media-random-interval"; look: edit.kit
+                            anchors.verticalCenter: parent.verticalCenter
+                            checked: !!edit.draft.randomInterval
+                            Accessible.name: "Random delay"; activeFocusOnTab: true
+                            Keys.onSpacePressed: clicked()
+                            onClicked: edit.update("randomInterval", !checked)
+                        }
+                        Caption { text: "Random delay"; anchors.verticalCenter: parent.verticalCenter }
+                        BrutSlider {
+                            visible: !!edit.draft.randomInterval; width: Math.max(72,parent.width-250)
+                            objectName: "desktop-media-min-interval"; look: edit.kit
+                            anchors.verticalCenter: parent.verticalCenter
+                            from: 1; to: Math.max(2, (edit.draft.interval ?? 0) - 1)
+                            stepSize: 1; value: edit.draft.minInterval ?? 2
+                            Accessible.name: "Minimum seconds between photos"
+                            onMoved: edit.update("minInterval",Math.round(value))
+                        }
+                        Caption {
+                            visible: !!edit.draft.randomInterval
+                            text: (edit.draft.minInterval ?? 2) + "–" + edit.draft.interval + " s"
+                            anchors.verticalCenter: parent.verticalCenter
                         }
                     }
                     Text {
@@ -706,6 +740,8 @@ Window {
                             objectName: "desktop-media-random"
                             look: edit.kit; anchors.verticalCenter: parent.verticalCenter
                             checked: !!edit.draft.random
+                            activeFocusOnTab: true; Accessible.name: "Random order"
+                            Keys.onSpacePressed: clicked()
                             onClicked: edit.update("random", !checked)
                         }
                     }

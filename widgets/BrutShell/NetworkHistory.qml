@@ -8,6 +8,7 @@ import "NetworkLog.js" as Log
 QtObject {
     id: log
     required property var policy
+    required property bool ready
     property bool started: false
     property bool inspecting: false
     readonly property DataFolder folder: DataFolder {}
@@ -21,7 +22,7 @@ QtObject {
     property bool unreadable: false
     property string problem: ""
     property real now: Date.now()
-    readonly property bool recording: started && policy.enabled && !unreadable
+    readonly property bool recording: started && ready && policy.enabled && !unreadable
     readonly property var monitor: source.object
     readonly property Instantiator source: Instantiator {
         model: log.started && (log.recording || log.inspecting) ? 1 : 0

@@ -581,7 +581,7 @@ def lookup(name, window=None):
     raise AssertionError(name)
 
 assert evaluate(host, 'skin.readable("#004965","#121016")').toString() == "#ffffff"
-for page in range(20):
+for page in range(21):
     editor.setProperty("page", page)
     if page == 2:
         evaluate(editor, f'draft.desktop.push({{kind:"Clock",screen:"primary",size:100,x:30,y:40,fill:"pink",format:"HH:mm"}}, {{kind:"Collage",screen:"primary",size:100,x:340,y:40,fill:"yellow",foreground:"onFill",preset:"scrapbook",images:["{wp_a}","{wp_b}"],gap:6,caption:"Memories"}})')
@@ -591,9 +591,30 @@ for page in range(20):
         evaluate(lookup("colorful-widgets"),"clicked()")
         assert evaluate(editor,"draft.colorfulWidgets").toBool()
         evaluate(lookup("colorful-widgets"),"clicked()")
+    if page == 20:
+        activity = lookup("screen-time-page").property("log")
+        activity.start()
+        activity.setProperty("ready",True)
+        activity.clear()
+        now = int(time.time()*1000)
+        for i, idle in enumerate([0,100,301000,0,-1,0,50]):
+            evaluate(activity, "capture(%d,%d)" % (idle,now-(6-i)*5000))
+        assert activity.property("session")==5000 and evaluate(activity,"hours.reduce((s,r)=>s+r[1],0)").toNumber()==10000
+        activity.setProperty("ready",False)
+        evaluate(activity,"capture(0,%d)" % (now+5000))
+        assert activity.property("session")==0 and not activity.property("recording")
+        activity.setProperty("hours",[[start-i*3600000,1000000+(i*72366)%2500000] for i in range(720,0,-1) if (i%24)<(i//24%9+4)])
+        evaluate(lookup("record-screen-time"),"clicked()")
+        assert not evaluate(editor,"draft.screenTime.enabled").toBool()
+        evaluate(lookup("record-screen-time"),"clicked()")
+        evaluate(lookup("usage-days-30"),"clicked()")
+        QTest.qWait(90)
     if page == 19:
         import time
         network = lookup("network-page")
+        evaluate(lookup("record-network"),"clicked()")
+        assert evaluate(editor,"draft.networkHistory.mode").toString()=="off"
+        evaluate(lookup("record-network"),"clicked()")
         traffic_log = network.property("log")
         now = int(time.time()*1000)
         start = now // 3600000 * 3600000
@@ -742,6 +763,9 @@ for page in range(20):
         # Re-seed one entry briefly so page-17 preview shows non-zero path & clean state, then clear right after screenshot
         lprobe.deleteLater()
     if page == 16:
+        evaluate(lookup("show-dash-network"), "clicked()")
+        assert not evaluate(editor,"draft.dashboardTabs.includes('network')").toBool()
+        evaluate(lookup("show-dash-network"), "clicked()")
         evaluate(lookup("remove-dashboard-notes"), "clicked()")
         evaluate(lookup("add-dashboard-notes"), "clicked()")
         assert evaluate(editor, "draft.quickMenus.dashboard.join(',')").toString() == "wallpapers,tasks,notes"
@@ -757,7 +781,7 @@ for page in range(20):
         image.save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"page-{page}.png"))
 
 # Reset the preview-only desktop tile so clean-state checks start clean
-evaluate(editor, "draft.desktop = []; delete subject.draft.launcher; delete subject.draft.quickMenus; delete subject.draft.lyrics; delete subject.draft.colorfulWidgets")
+evaluate(editor, "draft.desktop = []; delete subject.draft.launcher; delete subject.draft.quickMenus; delete subject.draft.lyrics; delete subject.draft.colorfulWidgets; delete subject.draft.networkHistory; delete subject.draft.screenTime; delete subject.draft.dashboardTabs")
 editor.refresh()
 QTest.qWait(60)
 assert not evaluate(editor, "hasChanges").toBool()
@@ -937,6 +961,11 @@ evaluate(editor, "launchDesktop(-1, 'Gallery')")
 QTest.qWait(100)
 gdlg = next(w for w in app.topLevelWindows() if w.title()=="Add desktop widget" and w.isVisible())
 evaluate(gdlg, f'addPhotos(["{wp_a}", "{wp_b}"])')
+evaluate(lookup("desktop-media-interval-10",gdlg),"clicked()")
+evaluate(lookup("desktop-media-random-interval",gdlg),"clicked()")
+evaluate(lookup("desktop-media-min-interval",gdlg),"value=4; subject.moved()")
+assert evaluate(gdlg,"draft.minInterval").toInt()==4
+evaluate(lookup("desktop-media-interval-0",gdlg),"clicked()")
 evaluate(lookup("gallery-canvas", gdlg), "clicked()")
 QTest.qWait(140)
 cw=next(w for w in app.topLevelWindows() if w.title()=="Gallery canvas" and w.isVisible())
@@ -2626,9 +2655,13 @@ QTest.qWait(140)
 dash_win = next(w for w in app.topLevelWindows() if w.objectName() == "top-dashboard-drawer" and w.isVisible())
 if os.environ.get("SHELL_PREVIEWS"):
     dash_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dashboard.png"))
-for t_idx in [1, 2, 3, 0]:
+for t_idx in [1, 2, 3, 5, 6, 0]:
     dash_win.setProperty("currentTab", t_idx)
     QTest.qWait(60)
+    if t_idx in (5,6):
+        assert lookup("usage-settings",dash_win)
+        if os.environ.get("SHELL_PREVIEWS"):
+            dash_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / ("dashboard-wellbeing.png" if t_idx==5 else "dashboard-network.png")))
     if t_idx == 1:
         output = lookup("dashboard-output", dash_win)
         assert output.property("count") == 2
@@ -2797,6 +2830,13 @@ QTest.qWait(100)
 ob_win = next(w for w in app.topLevelWindows() if w.objectName() == "onboarding-window" and w.isVisible())
 if os.environ.get("SHELL_PREVIEWS"):
     ob_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "onboarding-welcome.png"))
+for option in ("screenTime","networkHistory"):
+    switch=lookup("welcome-"+option,ob_win)
+    assert switch.property("checked")
+    evaluate(switch,"clicked()")
+    assert not switch.property("checked"),ob_win.property("statusMsg")
+    evaluate(switch,"clicked()")
+    assert switch.property("checked")
 ob_win.setProperty("tab", 1)
 QTest.qWait(80)
 if os.environ.get("SHELL_PREVIEWS"):
@@ -2853,7 +2893,7 @@ QTest.qWait(190)
 
 # Exercise native widgets + Privacy Indicator + ClipboardPlus in horizontal + vertical bars
 for panel in [bar, bar2]:
-    for name in ("Battery", "ActiveKeys", "Recording", "Agenda", "Reminder"):
+    for name in ("Battery", "ActiveKeys", "Recording", "Agenda", "Reminder", "ScreenTime"):
         chip = create(f"widgets/{name}/{name}.qml", bar=panel)
         items.append(chip)
         chip.setParentItem(surface.contentItem())
@@ -3505,7 +3545,7 @@ for window, face, spec in photo_windows:
         face.setProperty("spec", dict(spec, interval=0, random=True))
         for _ in range(10):
             first = face.collageImageAt(0)
-            face.stepCollage()
+            face.advancePhoto(1)
             assert first != face.collageImageAt(0)
     face.setProperty("spec", dict(spec, folder=str(base / "missing")))
 QTest.qWait(400)
@@ -3518,6 +3558,36 @@ for window, face, spec in photo_windows:
     window.hide()
     window.deleteLater()
 QTest.qWait(30)
+
+# Exercise the actual desktop MouseArea with auto change off, then a randomized timer.
+for kind in ("Gallery","Collage"):
+    spec = dict(kind=kind, images=[str(p) for p in sorted(photo_folder.glob("*.png"))],
+                random=True, interval=0, transition="none",x=0,y=0,size=100,frameless=True)
+    tile = create("widgets/BrutShell/DesktopTile.qml",modelData=dict(tile=spec,index=-1))
+    QTest.qWait(80)
+    face = tile.findChild(QObject,"desktop-tile-face")
+    assert evaluate(face, "mediaImages.length").toInt() == 6
+    def first_photo():
+        return face.collageImageAt(0)
+    seen = {first_photo()}
+    for i in range(5):
+        before = first_photo()
+        QTest.mouseClick(tile,Qt.LeftButton,Qt.NoModifier,QPoint(125,80))
+        assert before != first_photo(), kind
+        seen.add(first_photo())
+    if kind == "Gallery":
+        assert len(seen)==6, seen
+    last = first_photo()
+    tile.setProperty("spec",dict(spec,interval=2,minInterval=1,randomInterval=True))
+    timer=face.findChild(QObject,"photo-timer")
+    assert timer.property("running") and 1000 <= timer.property("interval") <= 2000
+    for _ in range(50):
+        QTest.qWait(50)
+        if first_photo() != last:
+            break
+    assert first_photo() != last
+    tile.hide()
+    tile.deleteLater()
 
 # Verify Desktop Weather Looks (classic / graph / forecast / minimal) and Frameless Gallery
 for wstyle, w_w, w_h in [("graph", 344, 216), ("forecast", 336, 224), ("minimal", 216, 124)]:

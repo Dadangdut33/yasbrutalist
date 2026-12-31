@@ -52,6 +52,7 @@ Window {
 
     onClosing: {
         markSeen()
+        Shell.historyReady = true
         if (Shell.onboarding === guide) Shell.onboarding = null
         destroy()
     }
@@ -187,6 +188,50 @@ Window {
                             text: "A modular Windows shell for YASB 3. Pick your starter palette, bar & popup style, and optional overlays below—or jump straight into Shell Settings."
                             font: guide.kit.strongFont
                             color: guide.kit.onFill
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: parent.width; height: choices.implicitHeight + 28
+                    radius: 12; color: guide.kit.face; border.width: 2; border.color: guide.kit.ink
+                    Column {
+                        id: choices; x: 18; y: 14; width: parent.width - 36; spacing: 10
+                        Text { text: "Local history"; font: guide.kit.titleFont; color: guide.kit.text }
+                        Text {
+                            width: parent.width; wrapMode: Text.Wrap; color: guide.kit.secondary; font: guide.kit.smallFont
+                            text: "Keep hourly totals on this PC for 30 days. You can pause or clear each history in Settings."
+                        }
+                        Row {
+                            width: parent.width; spacing: 14
+                            Repeater {
+                                model: ["screenTime","networkHistory"]
+                                Row {
+                                    id: option
+                                    required property string modelData
+                                    readonly property bool screen: modelData === "screenTime"
+                                    width: (choices.width - 14)/2; spacing: 10
+                                    BrutSwitch {
+                                        objectName: "welcome-" + option.modelData
+                                        look: guide.kit; activeFocusOnTab: true
+                                        checked: option.screen ? Model.screenTimeSettings(guide.currentState).enabled
+                                                               : Model.networkSettings(guide.currentState).mode !== "off"
+                                        Accessible.name: option.screen ? "Screen time" : "Network history"
+                                        Keys.onSpacePressed: clicked()
+                                        onClicked: {
+                                            const enabled = !checked
+                                            guide.applyQuickPatch(s => {
+                                                if (option.screen) s.screenTime = Object.assign({},s.screenTime,{enabled})
+                                                else s.networkHistory = Object.assign({},s.networkHistory,{mode:enabled ? "always" : "off"})
+                                            }, Accessible.name + (enabled ? " enabled." : " paused."))
+                                        }
+                                    }
+                                    Column {
+                                        Text { text: option.screen ? "Screen time" : "Network history"; font: guide.kit.strongFont; color: guide.kit.text }
+                                        Text { text: option.screen ? "Active time, no app names" : "Transfer totals and peak speeds"; font: guide.kit.smallFont; color: guide.kit.secondary }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

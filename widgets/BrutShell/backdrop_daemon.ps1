@@ -494,13 +494,40 @@ public static class YbBackdropDaemon {
         return "";
     }
 
+    // Only send elapsed idle time for the current unlocked interactive session.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInput { public uint size, tick; }
+    [DllImport("user32.dll")]
+    private static extern bool GetLastInputInfo(ref LastInput input);
+    [DllImport("wtsapi32.dll")]
+    private static extern bool WTSQuerySessionInformationW(IntPtr server, int session, int infoClass, out IntPtr data, out int bytes);
+    [DllImport("wtsapi32.dll")]
+    private static extern void WTSFreeMemory(IntPtr data);
+    private static bool trackActivity;
+    public static long IdleMilliseconds() {
+        IntPtr data;
+        int bytes;
+        // WTSInfoEx, WTS_CURRENT_SESSION. The 8-byte aligned LEVEL1 union
+        // starts with SessionId, SessionState and SessionFlags.
+        if (!WTSQuerySessionInformationW(IntPtr.Zero, -1, 25, out data, out bytes)) return -2;
+        try {
+            if (bytes < 20 || Marshal.ReadInt32(data) != 1) return -2;
+            if (Marshal.ReadInt32(data, 12) != 0 || Marshal.ReadInt32(data, 16) != 1) return -1;
+        } finally { WTSFreeMemory(data); }
+        LastInput input = new LastInput { size = (uint)Marshal.SizeOf(typeof(LastInput)) };
+        if (!GetLastInputInfo(ref input)) return -2;
+        return unchecked((uint)Environment.TickCount - input.tick);
+    }
+
     private static void DispatchCmd(string raw, ref string lastSeq, bool checkDup) {
         if (string.IsNullOrEmpty(raw)) return;
         string seq = JsonString(raw, "seq");
         if (checkDup && !string.IsNullOrEmpty(seq) && seq == lastSeq) return;
         if (!string.IsNullOrEmpty(seq)) lastSeq = seq;
         string action = JsonString(raw, "action");
-        if (action == "sound") {
+        if (action == "screenTime") {
+            trackActivity = JsonBool(raw, "enabled");
+        } else if (action == "sound") {
             string wav = JsonString(raw, "wav");
             bool noStop = JsonBool(raw, "noStop");
             bool okS = PlayWav(wav, noStop);
@@ -540,7 +567,7 @@ public static class YbBackdropDaemon {
 
         string lastSeq = "";
         string lastScreens = null;
-        long lastFsCheck = 0;
+        long lastFsCheck = 0, lastActivityCheck = 0;
 
         using (var signal = new AutoResetEvent(false))
         using (var watcher = new FileSystemWatcher(dir, "bdq_*.json"))
@@ -609,6 +636,11 @@ public static class YbBackdropDaemon {
                     }
                 }
 
+                if (trackActivity && nowMs - lastActivityCheck >= 5000) {
+                    lastActivityCheck = nowMs;
+                    Console.WriteLine("{\"idleMs\":" + IdleMilliseconds() + "}");
+                    Console.Out.Flush();
+                }
                 signal.WaitOne(160);
             }
         }

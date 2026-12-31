@@ -82,8 +82,26 @@ Item {
         return out
     }
     property int galleryIndex: 0
-    property int collageOffset: 0
-    property var collageOrder: []
+    property var deck: []
+    readonly property bool shuffle: !!spec.random
+    readonly property string photoSet: JSON.stringify(mediaImages)
+    readonly property string timing: [spec.interval, spec.randomInterval, spec.minInterval].join("/")
+    readonly property var playback: shuffle && deck.length === mediaImages.length ? deck : mediaImages
+    onPhotoSetChanged: resetPhotos()
+    onShuffleChanged: resetPhotos()
+    onTimingChanged: schedulePhoto()
+    function resetPhotos() {
+        galleryIndex = 0
+        deck = shuffle ? Model.shuffledPhotos(mediaImages) : []
+        schedulePhoto()
+    }
+    function schedulePhoto() {
+        if (!photoTimer) return
+        photoTimer.stop()
+        if (!(isGallery || isCollage) || mediaImages.length < 2 || !spec.interval) return
+        photoTimer.interval = Model.photoDelay(spec)
+        photoTimer.start()
+    }
     property real mediaReveal: 1
     property int slideDir: 1
     property date now: new Date()
@@ -100,55 +118,24 @@ Item {
         mediaRevealAnim.start()
     }
 
-    function stepGallery(delta) {
+    function advancePhoto(delta) {
         const n = mediaImages.length
-        if (n <= 1) return
-        if (spec.random) {
-            let pick = Math.floor(Math.random() * n)
-            if (pick === galleryIndex) pick = (pick + 1) % n
-            galleryIndex = pick
+        if (n < 2) return
+        const next = (galleryIndex + delta + n) % n
+        if (shuffle && isCollage) {
+            deck = Model.shuffledPhotos(mediaImages, playback)
         } else {
-            galleryIndex = (galleryIndex + delta + n) % n
+            if (shuffle && (delta > 0 ? next === 0 : next === n-1)) {
+                const previous = mediaImages.map((_, i) => playback[(i + galleryIndex - next + n) % n])
+                deck = Model.shuffledPhotos(mediaImages, previous)
+            }
+            galleryIndex = next
         }
         runMediaTransition(delta)
+        schedulePhoto()
     }
-
-    function stepCollage() {
-        const n = mediaImages.length
-        if (n <= 1) return
-        if (spec.random) {
-            const idxs = []
-            for (let i = 0; i < n; ++i) idxs.push(i)
-            for (let i = idxs.length - 1; i > 0; --i) {
-                const j = Math.floor(Math.random() * (i + 1))
-                const tmp = idxs[i]; idxs[i] = idxs[j]; idxs[j] = tmp
-            }
-            // Even a two-photo shuffle must visibly change the first slot.
-            const first = collageOrder.length === n ? collageOrder[0] : collageOffset
-            if (idxs[0] === first) [idxs[0], idxs[1]] = [idxs[1], idxs[0]]
-            collageOrder = idxs
-        } else {
-            collageOrder = []
-            collageOffset = (collageOffset + 1) % n
-        }
-        runMediaTransition(1)
-    }
-
     function collageImageAt(slotIdx) {
-        const n = mediaImages.length
-        if (n === 0) return ""
-        if (collageOrder.length === n) {
-            if (slotIdx < n) return Model.photoUrl(mediaImages[collageOrder[slotIdx]])
-            return ""
-        }
-        if (slotIdx >= n) return ""
-        return Model.photoUrl(mediaImages[(collageOffset + slotIdx) % n])
-    }
-
-    onMediaImagesChanged: {
-        if (galleryIndex >= mediaImages.length) galleryIndex = 0
-        if (collageOffset >= mediaImages.length) collageOffset = 0
-        collageOrder = []
+        return slotIdx >= playback.length ? "" : Model.photoUrl(playback[(galleryIndex + slotIdx) % playback.length])
     }
 
     NumberAnimation {
@@ -168,13 +155,10 @@ Item {
     }
 
     Timer {
-        running: (tile.isGallery || tile.isCollage) && tile.mediaImages.length > 1 && (tile.spec.interval ?? 0) > 0
-        interval: Math.max(2, Number(tile.spec.interval ?? 10)) * 1000
-        repeat: true
-        onTriggered: {
-            if (tile.isGallery) tile.stepGallery(1)
-            else tile.stepCollage()
-        }
+        id: photoTimer
+        objectName: "photo-timer"
+        onTriggered: tile.advancePhoto(1)
+        Component.onCompleted: tile.schedulePhoto()
     }
 
     Instantiator {
@@ -838,7 +822,7 @@ Item {
 
             readonly property bool canvas: tile.isGallery && tile.spec.galleryLayout === "canvas"
             readonly property string currentSrc: tile.isGallery && !canvas && tile.mediaImages.length > 0
-                ? Model.photoUrl(tile.mediaImages[tile.galleryIndex % tile.mediaImages.length]) : ""
+                ? Model.photoUrl(tile.playback[tile.galleryIndex % tile.mediaImages.length]) : ""
             readonly property string captionTxt: String(tile.spec.caption ?? "").trim()
 
             Rectangle {
@@ -875,7 +859,7 @@ Item {
                     anchors.fill: parent
                     visible: galleryBox.canvas
                     frames: visible ? Model.galleryFrames(tile.spec) : []
-                    spec: tile.spec; photos: tile.mediaImages
+                    spec: tile.spec; photos: tile.playback
                     offset: tile.galleryIndex; reveal: tile.mediaReveal; direction: tile.slideDir
                 }
                 // Empty state placeholder

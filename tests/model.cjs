@@ -960,4 +960,46 @@ assert.ok(cal.parseIcs("invalid").error)
     assert.equal(week.buckets.at(-1).down,16*30000)
     assert.equal(log.period(log.nativeRows([{stamp:hour,downloaded:3,uploaded:7}]),now,1).up,7)
 }
+{
+    const state = m.defaults()
+    assert.equal(m.networkSettings(state).enabled,true)
+    assert.equal(m.screenTimeSettings(state).enabled,true)
+    state.bars[0].right.push("ScreenTime")
+    state.screenTime = {enabled:false,idle:2,goal:5}
+    state.dashboardTabs = ["network","wellbeing","media"]
+    state.desktop.push({...m.newTile("Gallery"),interval:10,random:true,randomInterval:true,minInterval:3})
+    assert.equal(m.validate(state),"")
+    const again = m.parse(m.render(state))
+    assert.equal(m.screenTimeSettings(again).enabled,false)
+    assert.equal(again.desktop[0].minInterval,3)
+    assert.deepEqual(Array.from(m.dashboardTabs(again),t => t.tab),[6,5,1])
+    assert.ok(again.bars[0].right.includes("ScreenTime"))
+    for (const ids of [[],["weather","weather"],["unknown"]]) {
+        assert.ok(m.validate({...state,dashboardTabs:ids}))
+    }
+    assert.ok(m.validate({...state,screenTime:{goal:0}}))
+    for (let i=0;i<100;++i) {
+        const ms=m.photoDelay(again.desktop[0])
+        assert.ok(ms >= 3000 && ms <= 10000)
+        const photos = ["a","b","c","d","e"]
+        const next = m.shuffledPhotos(photos,photos)
+        assert.ok(next.every((v,i) => v !== photos[i]))
+        assert.equal(new Set(next).size,5)
+    }
+    assert.equal(m.photoDelay({interval:0,randomInterval:true}),0)
+    assert.equal(m.photoDelay({interval:10}),10000)
+    state.desktop[0].minInterval=10
+    assert.ok(m.validate(state))
+    const activity=vm.createContext({})
+    vm.runInContext(fs.readFileSync("widgets/BrutShell/Activity.js","utf8"),activity)
+    const midnight=+new Date(2026,11,31)
+    const split=activity.add([],midnight+1000,5000)
+    assert.equal(split[0][1],4000)
+    assert.equal(activity.days(split,midnight+1000)[29].ms,1000)
+    assert.equal(activity.trim(split,activity.startDay(midnight,29)).length,1)
+    assert.equal(activity.elapsed(midnight,midnight+5000,true),5000)
+    assert.equal(activity.elapsed(midnight,midnight+5000,false),0)
+    assert.equal(activity.elapsed(midnight,midnight+300000,true),0)
+    assert.throws(()=>activity.decode('{"version":1,"hours":[[10,-1]]}'))
+}
 console.log("Shell model tests passed")

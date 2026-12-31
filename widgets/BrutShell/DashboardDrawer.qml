@@ -14,12 +14,7 @@ import "../Agenda"
 import "../Clipboard"
 import "Model.js" as Model
 
-// Neo-brutalist Top-Section Hover / Hotzone Dashboard drawer:
-// Drops down smoothly from the top edge (or assigned hotzone corner/edge) with 4 live tabs:
-// Overview (Clock, Calendar, Weather, Meters, Now Playing, Quick Launchers),
-// Media (Artwork, Progress, Controls, Volume & Devices),
-// Performance (CPU, RAM, GPU, Storage, Network sparklines),
-// Weather (Current, Hourly Forecast & City Search).
+// Tab IDs stay stable when the menu is customized. Page 4 is the calendar detail view.
 Window {
     id: dash
 
@@ -152,12 +147,14 @@ Window {
         return align || "center"
     }
 
-    readonly property var tabItems: [
-        { id: "overview", icon: "\ue8a9", label: "Overview" },
-        { id: "media", icon: "\ue8d6", label: "Media" },
-        { id: "perf", icon: "\ue9d9", label: "Performance" },
-        { id: "weather", icon: "\ue753", label: "Weather" }
-    ]
+    readonly property var tabItems: Model.dashboardTabs(Shell.state)
+    readonly property bool narrowTabs: cardWidth < 748 && tabItems.length > 4
+    function hasTab(num) { return tabItems.some(item => item.tab === num) }
+    function ensureTab() {
+        if (!hasTab(currentTab) && !(currentTab === 4 && hasTab(0))) currentTab = tabItems[0].tab
+    }
+    onTabItemsChanged: ensureTab()
+    Component.onCompleted: ensureTab()
 
     title: "Yasbrutalist · Dashboard"
     objectName: "top-dashboard-drawer"
@@ -593,12 +590,13 @@ Window {
                                     id: tBtn
                                     required property var modelData
                                     required property int index
-                                    readonly property bool active: dash.currentTab === index
+                                    readonly property bool active: dash.currentTab === modelData.tab
                                     objectName: "dash-tab-" + modelData.id
                                     height: 32
                                     width: tInner.implicitWidth + 20
                                     Accessible.name: modelData.label
-                                    onClicked: { dash.pinForInput(); dash.currentTab = index }
+                                    ToolTip.visible: dash.narrowTabs && hovered; ToolTip.text: modelData.label
+                                    onClicked: { dash.pinForInput(); dash.currentTab = modelData.tab }
                                     background: Rectangle {
                                         radius: 7
                                         color: tBtn.active ? dash.kit.yellow : tBtn.hovered ? dash.kit.highlight : "transparent"
@@ -617,6 +615,7 @@ Window {
                                             }
                                             Text {
                                                 anchors.verticalCenter: parent.verticalCenter
+                                                visible: !dash.narrowTabs || tBtn.active
                                                 text: tBtn.modelData.label
                                                 font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
                                                 color: tBtn.active ? Skin.readable(dash.kit.yellow) : dash.kit.text
@@ -636,8 +635,8 @@ Window {
                             objectName: "dash-settings"
                             look: dash.kit; width: 32; height: 32
                             glyph: "\ue713"
-                            Accessible.name: "Shell Settings"
-                            onClicked: { dash.closeDashboard(); Shell.openSettingsPage(0) }
+                            Accessible.name: "Dashboard settings"
+                            onClicked: { dash.closeDashboard(); Shell.openSettingsPage(16) }
                         }
                         Raised {
                             objectName: "dash-close"
@@ -882,7 +881,7 @@ Window {
                             width: parent.width; height: 84; radius: 12
                             color: dash.kit.sky
                             border.width: 2; border.color: dash.kit.ink
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { dash.pinForInput(); dash.currentTab = 3 } }
+                            MouseArea { enabled: dash.hasTab(3); anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { dash.pinForInput(); dash.currentTab = 3 } }
                             Row {
                                 anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
                                 spacing: 12
@@ -953,7 +952,7 @@ Window {
                                     }
                                 }
                             }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { dash.pinForInput(); dash.currentTab = 2 } }
+                            MouseArea { enabled: dash.hasTab(2); anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { dash.pinForInput(); dash.currentTab = 2 } }
                         }
 
                         // Now Playing mini-card
@@ -1463,6 +1462,24 @@ Window {
                     }
                 }
 
+                Flickable {
+                    visible: dash.currentTab === 5 || dash.currentTab === 6
+                    objectName: "dash-page-usage"
+                    width: parent.width
+                    height: Math.min(usageLoader.height, Math.max(210, dash.availableHeight - 96))
+                    contentHeight: usageLoader.height
+                    clip: true; boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: BrutScrollBar { look: dash.kit }
+                    Loader {
+                        id: usageLoader
+                        active: dash.visible && (dash.currentTab === 5 || dash.currentTab === 6)
+                        width: parent.width-10
+                        sourceComponent: UsageSummary {
+                            kit: dash.kit; network: dash.currentTab === 6
+                            onManage: { dash.closeDashboard(); Shell.openSettingsPage(network ? 19 : 20) }
+                        }
+                    }
+                }
                 Flickable {
                     visible: dash.currentTab === 3
                     objectName: "dash-page-weather"

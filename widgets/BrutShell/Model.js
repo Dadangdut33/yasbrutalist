@@ -272,6 +272,7 @@ var options = {
     Recording: {hideWhenIdle: toggles, showStreaming: toggles, showDuration: toggles, port: [4455, 4444]},
     Reminder: {showLabel: toggles, hideWhenIdle: [false, true]},
     Agenda: {showLabel: toggles},
+    ScreenTime: {showLabel: toggles, hideWhenIdle: [false, true]},
     PowerMenu: {iconSize: [15, 18, 20, 22]},
     WindowsDesktops: {squareSize: [20, 16, 18, 22], scrollSwitching: toggles},
     ActiveWindow: {maxLength: [32, 16, 24, 48], monitorExclusive: [false, true],
@@ -337,7 +338,7 @@ var options = {
 }
 
 var labels = {
-    Recording: "Recording · OBS", ActiveKeys: "Lock keys", Battery: "Battery", Reminder: "Reminders", Agenda: "Calendar",
+    Recording: "Recording · OBS", ActiveKeys: "Lock keys", Battery: "Battery", Reminder: "Reminders", Agenda: "Calendar", ScreenTime: "Screen time",
     PowerMenu: "Power menu", WindowsDesktops: "Workspaces", ActiveWindow: "Active window",
     Media: "Media player", Lyrics: "Lyrics", Visualizer: "Audio visualizer", ControlCenter: "Control center",
     Cpu: "CPU", Memory: "Memory", Gpu: "GPU", Disk: "Storage", Performance: "System monitor",
@@ -352,6 +353,7 @@ var widgetMeta = {
     ActiveKeys: {icon: "\ue765", tone: "sky", desc: "Caps, Num, Scroll and Insert key status"},
     Recording: {icon: "\ue7c8", tone: "coral", desc: "OBS recording and stream timer via local WebSocket. Set OBS_PASSWORD if required."},
     Reminder: {icon: "\uea8f", tone: "yellow", desc: "Schedule one-off or repeating reminders"},
+    ScreenTime: {icon: "\ue916", tone: "teal", desc: "Active computer time, daily goal and weekly trend"},
     Agenda: {icon: "\ue787", tone: "sky", desc: "Your schedule, recurring events and iCalendar feeds"},
     PowerMenu: {icon: "\ue7e8", tone: "yellow", desc: "Shutdown, restart, sleep and lock actions"},
     WindowsDesktops: {icon: "\ue7f4", tone: "face", desc: "Switch and rename virtual desktops"},
@@ -1607,9 +1609,27 @@ function newBar(id, edge) {
         reserve: true, left: ["PowerMenu"], center: ["BrutClock"], right: ["Volume"], settings: {}}
 }
 
+var dashboardChoices = [
+    {id:"overview", tab:0, icon:"\ue8a9", label:"Overview"},
+    {id:"media", tab:1, icon:"\ue8d6", label:"Media"},
+    {id:"perf", tab:2, icon:"\ue9d9", label:"Performance"},
+    {id:"weather", tab:3, icon:"\ue753", label:"Weather"},
+    {id:"wellbeing", tab:5, icon:"\ue916", label:"Wellbeing"},
+    {id:"network", tab:6, icon:"\ueda3", label:"Network"}
+]
+function dashboardTabs(state) {
+    const ids = state?.dashboardTabs
+    if (!Array.isArray(ids)) return dashboardChoices
+    const tabs = ids.map(id => dashboardChoices.find(t => t.id === id)).filter(Boolean)
+    return tabs.length ? tabs : dashboardChoices
+}
+function screenTimeSettings(state) {
+    const cfg = state?.screenTime ?? {}
+    return {enabled:cfg.enabled !== false, idle:cfg.idle ?? 5, goal:cfg.goal ?? 8}
+}
 function networkSettings(state) {
     const cfg = state?.networkHistory ?? {}
-    const mode = ["widget","always","off"].includes(cfg.mode) ? cfg.mode : "widget"
+    const mode = ["widget","always","off"].includes(cfg.mode) ? cfg.mode : "always"
     const installed = (state?.bars ?? []).some(b => placed(b).some(name => widgetId(name) === "NetworkTraffic"))
     return {mode, enabled: mode === "always" || (mode === "widget" && installed),
         days: Number.isInteger(cfg.days) ? Math.max(1,Math.min(730,cfg.days)) : 30,
@@ -1659,6 +1679,30 @@ function desktopCaption(tile) {
 }
 // Canvas boxes use thousandths of the photo area, independent of widget DPI and scale.
 var maxGalleryFrames = 36
+// Rotate through one shuffled deck for single photos and canvas slots.
+// A collage reshuffles all slots, repairing fixed points to avoid static pictures.
+function shuffledPhotos(photos, previous) {
+    const out = photos.slice()
+    for (let i = out.length - 1; i > 0; --i) {
+        const j = Math.floor(Math.random() * (i + 1))
+        const p = out[i]; out[i] = out[j]; out[j] = p
+    }
+    if (previous && out.length > 1) {
+        for (let i = 0; i < out.length; ++i) {
+            if (out[i] !== previous[i]) continue
+            const j = (i + 1) % out.length
+            const p = out[i]; out[i] = out[j]; out[j] = p
+        }
+    }
+    return out
+}
+function photoDelay(spec) {
+    const max = spec.interval ?? 0
+    if (!max) return 0
+    const min = spec.randomInterval ? Math.min(max, spec.minInterval ?? 2) : max
+    return Math.round(1000 * (min + Math.random() * (max - min)))
+}
+
 function galleryFrames(spec) {
     return spec?.frames?.length ? spec.frames : [
         {x:0, y:0, w:590, h:1000, photo:0},
@@ -1818,6 +1862,17 @@ function newTile(kind) {
 }
 
 function validate(state, screens) {
+    if (state.dashboardTabs !== undefined && (!Array.isArray(state.dashboardTabs) || !state.dashboardTabs.length ||
+            state.dashboardTabs.some((id,i,a) => a.indexOf(id) !== i || !dashboardChoices.some(t => t.id === id))))
+        return "Keep at least one dashboard tab and use each tab once."
+    if (state.screenTime !== undefined) {
+        const cfg = screenTimeSettings(state)
+        if (!state.screenTime || typeof state.screenTime !== "object" || Array.isArray(state.screenTime)
+                || (state.screenTime.enabled !== undefined && typeof state.screenTime.enabled !== "boolean")
+                || !Number.isInteger(cfg.idle) || cfg.idle < 1 || cfg.idle > 30
+                || !Number.isInteger(cfg.goal) || cfg.goal < 1 || cfg.goal > 24)
+            return "Choose a daily goal of 1–24 hours and an idle timeout of 1–30 minutes."
+    }
     if (state.networkHistory !== undefined) {
         const cfg = state.networkHistory
         if (!cfg || typeof cfg !== "object" || Array.isArray(cfg) || !["widget","always","off"].includes(cfg.mode ?? "widget"))
@@ -1832,6 +1887,13 @@ function validate(state, screens) {
     if (!popupEffects.includes(state.popupEffect ?? "slide")) return "Choose a popup animation."
     if (!speeds.includes(state.animation ?? "Normal")) return "Choose an animation speed."
     for (const tile of state.desktop ?? []) {
+        if (["Gallery","Collage"].includes(tile.kind)) {
+            if (tile.interval !== undefined && (!Number.isInteger(tile.interval) || tile.interval < 0 || tile.interval > 86400))
+                return "Choose an auto change interval of up to 24 hours."
+            if (tile.randomInterval && tile.interval > 0 && (!Number.isInteger(tile.minInterval ?? 2)
+                    || (tile.minInterval ?? 2) < 1 || (tile.minInterval ?? 2) >= tile.interval))
+                return "Choose a minimum delay below the auto change interval."
+        }
         if (tile.kind === "Gallery" && tile.showCounter !== undefined && typeof tile.showCounter !== "boolean")
             return "Choose whether to show the Gallery counter."
         if (tile.kind === "Gallery") {
