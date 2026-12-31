@@ -68,11 +68,11 @@ Window {
     }
     readonly property var monitors: ["**", "primary"].concat(Qt.application.screens.map(s => s.name).filter(Boolean))
     readonly property bool vertical: ["left", "right"].includes(bar.edge)
-    readonly property var pages: ["Bars", "Bar widgets", "Desktop widgets", "Dock", "Appearance", "Updates", "Control center", "Wallpapers", "Hotzones", "Hotkeys", "Clipboard", "OSD", "Diagnostics", "About", "Bar menu", "Launcher", "Dashboard", "Lyrics", "Calendar", "Network", "Screen time", "File shelf", "Notifications"]
+    readonly property var pages: ["Bars", "Bar widgets", "Desktop widgets", "Dock", "Appearance", "Updates", "Control center", "Wallpapers", "Hotzones", "Hotkeys", "Clipboard", "OSD", "Diagnostics", "About", "Bar menu", "Launcher", "Dashboard", "Lyrics", "Calendar", "Network", "Screen time", "File shelf", "Notifications", "Quick control"]
     readonly property var details: ["Position, style & frame", "Modules, order & colors", "Monitors, clocks & galleries",
-        "Taskbar, launcher & Windhawk", "Themes, backdrop & motion", "Version, CLI & releases", "Quick settings & tiles", "Folders, effects & timers", "Edge, corner & free zones", "Global shortcuts", "Limits, blur & Clip+", "Volume, brightness & lock keys", "Health, tools & paths", "Version, credits & support", "Right-click actions & custom items", "Apps, files & quick menu", "Tabs & quick buttons", "Source, timing & display", "Events, reminders & sync", "Usage, speed & retention", "Digital wellbeing & limits", "Folders, categories & tags", "Alerts, stack, sounds & suppression"]
-    readonly property var icons: ["\ue7f4","\ueca5","\ue8a9","\ue8a1","\ue790","\ue895","\ue9e9","\ue91b","\ue740","\ue765","\ue77f","\ue767","\ue9d9","\ue946","\ue700","\ue721","\ue8a9","\ue8d6","\ue787","\ueda3","\ue916","\ue8b7","\uea8f"]
-    readonly property var accents: [kit.yellow,kit.pink,kit.green,kit.accent,kit.purple,kit.coral,kit.accent,kit.teal,kit.orange,kit.sky,kit.teal,kit.coral,kit.sky,kit.pink,kit.orange,kit.teal,kit.yellow,kit.sky,kit.green,kit.teal,kit.orange,kit.sky,kit.yellow]
+        "Taskbar, launcher & Windhawk", "Themes, backdrop & motion", "Version, CLI & releases", "Quick settings & tiles", "Folders, effects & timers", "Edge, corner & free zones", "Global shortcuts", "Limits, blur & Clip+", "Volume, brightness & lock keys", "Health, tools & paths", "Version, credits & support", "Right-click actions & custom items", "Apps, files & quick menu", "Tabs & quick buttons", "Source, timing & display", "Events, reminders & sync", "Usage, speed & retention", "Digital wellbeing & limits", "Folders, categories & tags", "Alerts, stack, sounds & suppression", "Sliders, app mixer & quick toggles"]
+    readonly property var icons: ["\ue7f4","\ueca5","\ue8a9","\ue8a1","\ue790","\ue895","\ue9e9","\ue91b","\ue740","\ue765","\ue77f","\ue767","\ue9d9","\ue946","\ue700","\ue721","\ue8a9","\ue8d6","\ue787","\ueda3","\ue916","\ue8b7","\uea8f","\ue9e9"]
+    readonly property var accents: [kit.yellow,kit.pink,kit.green,kit.accent,kit.purple,kit.coral,kit.accent,kit.teal,kit.orange,kit.sky,kit.teal,kit.coral,kit.sky,kit.pink,kit.orange,kit.teal,kit.yellow,kit.sky,kit.green,kit.teal,kit.orange,kit.sky,kit.yellow,kit.purple]
     readonly property var pageTerms: [
         "display screen radius frame join priority order hide gap islands thickness rename padding margin spacing border outline line auto color",
         Object.values(Model.labels).join(" ") + " widget group combine " + " " + Object.values(Model.options).map(o => Object.keys(o).join(" ")).join(" "),
@@ -96,7 +96,8 @@ Window {
         "network traffic download upload speed history usage retention storage wifi ethernet",
         "digital wellbeing screen time activity idle tracking goal history",
         "file shelf recent media downloads screenshots folders subfolder tags grouped",
-        "notification notifications toast alerts popup stack dnd sound timeout position monitor preview test fullscreen games backdrop opacity hide windows"
+        "notification notifications toast alerts popup stack dnd sound timeout position monitor preview test fullscreen games backdrop opacity hide windows",
+        "quick control deck app volume mixer per app audio mic brightness media toggles backdrop scrim click outside"
     ]
     property bool grouping: false
     property int pendingSubTab: -1
@@ -112,7 +113,7 @@ Window {
             { title: "Desktop Snap Grid", desc: "Grid size, auto-show during drag and snap-all controls", page: 2, subTab: 2, icon: "\uf0e2", tag: "Desktop widgets", tone: "green", keywords: "grid snap drag hud overlay align pixels" },
             { title: "Windhawk Taskbar Styler", desc: "Windows 11 floating dock presets, Tray/Search/Widgets toggles & JSON", page: 3, subTab: 4, icon: "\ue8a1", tag: "Dock", tone: "accent", keywords: "windhawk styler docklike taskbar tray widgets search json" },
             { title: "Dashboard Tabs & Quick Buttons", desc: "Choose which tabs appear in Dashboard (Wellbeing, Network, Files…)", page: 16, subTab: -1, icon: "\ue8a9", tag: "Dashboard", tone: "yellow", keywords: "dashboard tabs overview media performance weather wellbeing network files shortcuts" },
-            { title: "Quick Controls · App Volume Mixer & Deck", desc: "Keybind-openable popup for per-app volume, mic, brightness, media & toggles", page: 9, subTab: -1, icon: "\ue9e9", tag: "Hotkeys", tone: "purple", keywords: "quick controls deck app volume mixer per app audio mic brightness media hotkey keybind" },
+            { title: "Quick Control · Sliders, App Mixer & Toggles", desc: "Customize backdrop, click-outside close, sections & quick action tiles", page: 23, subTab: -1, icon: "\ue9e9", tag: "Quick control", tone: "purple", keywords: "quick control deck app volume mixer per app audio mic brightness media hotkey keybind backdrop" },
             { title: "Custom Shortcuts & Block Windows Keys", desc: "Launch apps via global hotkeys or block Win+V, Win+W and more", page: 9, subTab: -1, icon: "\ue765", tag: "Hotkeys", tone: "sky", keywords: "hotkey shortcut keybind custom app block windows admin helper" },
             { title: "Network Usage History & Retention", desc: "Hourly/daily/monthly charts, unlimited retention & disk usage", page: 19, subTab: -1, icon: "\ueda3", tag: "Network", tone: "teal", keywords: "network traffic speed history retention unlimited days size limit" },
             { title: "Screen Time & Digital Wellbeing", desc: "Daily goal, idle timeout, unlimited history & 30-day chart", page: 20, subTab: -1, icon: "\ue916", tag: "Screen time", tone: "orange", keywords: "screen time digital wellbeing active idle goal unlimited history" },
@@ -847,7 +848,7 @@ Window {
             readonly property var terms: win.pageTerms
             readonly property var navGroups: [
                 { id: "layout", title: "BARS & LAYOUT", items: [0, 1, 14, 3, 2] },
-                { id: "panels", title: "PANELS & HUBS", items: [16, 6, 15, 18, 19, 20, 21, 17] },
+                { id: "panels", title: "PANELS & HUBS", items: [16, 23, 6, 15, 18, 19, 20, 21, 17] },
                 { id: "input", title: "INPUT & SHORTCUTS", items: [9, 8, 10] },
                 { id: "alerts", title: "ALERTS & LOOKS", items: [11, 22, 4, 7] },
                 { id: "system", title: "SYSTEM", items: [5, 12, 13] }
@@ -1152,12 +1153,13 @@ Window {
                 from: 0.35; to: 1; duration: Motion.ms(140)
                 easing.type: Easing.OutCubic
             }
-            sourceComponent: [bars, widgets, desktop, dock, palettePage, updatesPage, quickPage, wallpapersPage, hotzonesPage, hotkeysPage, clipboardPage, osdPage, diagnosticsPage, aboutPage, barMenuPage, launcherPage, dashboardPage, lyricsPage, calendarPage, networkPage, screenTimePage, fileShelfPage, notificationsPage][win.page]
+            sourceComponent: [bars, widgets, desktop, dock, palettePage, updatesPage, quickPage, wallpapersPage, hotzonesPage, hotkeysPage, clipboardPage, osdPage, diagnosticsPage, aboutPage, barMenuPage, launcherPage, dashboardPage, lyricsPage, calendarPage, networkPage, screenTimePage, fileShelfPage, notificationsPage, quickControlPage][win.page]
         }
     }
 
     Component { id: launcherPage; QuickMenuPage { win: win; kit: win.kit; panel: "launcher" } }
     Component { id: fileShelfPage; FileShelfPage { win: win; kit: win.kit } }
+    Component { id: quickControlPage; QuickControlPage { win: win; kit: win.kit } }
     Component { id: screenTimePage; ScreenTimePage { win: win; kit: win.kit } }
     Component { id: networkPage; NetworkPage { win: win; kit: win.kit } }
     Component { id: calendarPage; CalendarPage { win: win; kit: win.kit } }
