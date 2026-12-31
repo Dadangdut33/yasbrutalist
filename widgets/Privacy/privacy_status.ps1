@@ -1,3 +1,4 @@
+param([switch]$Watch)
 $ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
@@ -39,14 +40,49 @@ function Get-ActivePrivacyApps([string]$capability) {
     return @($apps)
 }
 
-$mic = @(Get-ActivePrivacyApps 'microphone')
-$cam = @(Get-ActivePrivacyApps 'webcam')
-$loc = @(Get-ActivePrivacyApps 'location')
-
-function To-JsonArray([object[]]$arr) {
-    if (-not $arr -or $arr.Count -eq 0) { return '[]' }
-    $items = $arr | ForEach-Object { ConvertTo-Json -Compress ([string]$_) }
-    return '[' + ($items -join ',') + ']'
+function Send-PrivacySnapshot {
+    $snapshot = [ordered]@{
+        ok = $true
+        mic = @(Get-ActivePrivacyApps 'microphone')
+        cam = @(Get-ActivePrivacyApps 'webcam')
+        loc = @(Get-ActivePrivacyApps 'location')
+        capture = @(@(Get-ActivePrivacyApps 'graphicsCaptureProgrammatic') + @(Get-ActivePrivacyApps 'graphicsCaptureWithoutBorder') | Select-Object -Unique)
+    }
+    $line = ConvertTo-Json -InputObject $snapshot -Compress
+    if ($line -ne $script:last) {
+        $script:last = $line
+        [Console]::WriteLine($line)
+        [Console]::Out.Flush()
+    }
 }
 
-'{"ok":true,"mic":' + (To-JsonArray $mic) + ',"cam":' + (To-JsonArray $cam) + ',"loc":' + (To-JsonArray $loc) + '}'
+if (!$Watch) { Send-PrivacySnapshot; exit }
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+public static class ConsentWatch {
+    [DllImport("advapi32.dll")]
+    public static extern int RegNotifyChangeKeyValue(SafeRegistryHandle key, bool subtree,
+        int flags, SafeWaitHandle signal, bool async);
+}
+'@
+$root = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore')
+$signal = [Threading.AutoResetEvent]::new($false)
+try {
+    do {
+        # Arm before scanning so writes during a scan trigger a fresh snapshot.
+        $armed = $root -and ([ConsentWatch]::RegNotifyChangeKeyValue($root.Handle, $true, 5, $signal.SafeWaitHandle, $true) -eq 0)
+        Send-PrivacySnapshot
+        if ($armed) {
+            $null = $signal.WaitOne()
+            Start-Sleep -Milliseconds 180
+        } else {
+            # Fallback for accounts without registry notifications.
+            Start-Sleep -Seconds 60
+        }
+    } while ($true)
+} finally {
+    $signal.Dispose()
+    if ($root) { $root.Dispose() }
+}

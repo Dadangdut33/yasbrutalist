@@ -30,7 +30,13 @@ T.Menu {
     }
 
     enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Motion.ms(90) }
+        ParallelAnimation {
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Motion.popupMs(145) }
+            NumberAnimation { property: "scale"; from: Motion.zoom(0); to: 1; duration: Motion.popupMs(160); easing.type: Easing.OutCubic }
+        }
+    }
+    exit: Transition {
+        NumberAnimation { property: "opacity"; to: 0; duration: Motion.popupMs(95) }
     }
 
     contentItem: ListView {

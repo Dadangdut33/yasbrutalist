@@ -55,6 +55,7 @@ Item {
     function submitTask() {
         if (!taskField.text.trim()) return
         TasksStore.add(taskField.text, newPriority, "")
+        if (filter === "done") filter = "open"
         taskField.text = ""
         newPriority = 0
     }
@@ -105,10 +106,9 @@ Item {
         function onYChanged() { if (popup.visible) root.placePopup() }
     }
 
-    BackdropPopup {
+    MotionPopup {
         id: popup
         objectName: "tasks-popup"
-        property real reveal: 0
         readonly property real maxH: Math.max(320, (root.Screen?.desktopAvailableHeight ?? 800) - 24)
         title: "Tasks"
         width: 382 + (Skin.popupConnected ? 0 : root.look.shadow)
@@ -117,8 +117,6 @@ Item {
         theme: root.theme
         font: root.look.strongFont
         backdropItem: surface
-        enter: NumberAnimation { target: popup; property: "reveal"; to: 1; duration: Motion.ms(140); easing.type: Easing.OutCubic }
-        exit: NumberAnimation { target: popup; property: "reveal"; to: 0; duration: Motion.ms(100); easing.type: Easing.InCubic }
         onHeightChanged: if (visible) root.placePopup()
         onVisibleChanged: {
             if (!visible) reveal = 0
@@ -128,11 +126,6 @@ Item {
         Item {
             id: surface
             anchors.fill: parent
-            opacity: popup.reveal
-            transform: Translate {
-                x: root.bar.edge === "left" ? (1 - popup.reveal) * -12 : root.bar.edge === "right" ? (1 - popup.reveal) * 12 : 0
-                y: root.bar.edge === "top" ? (1 - popup.reveal) * -12 : root.bar.edge === "bottom" ? (1 - popup.reveal) * 12 : 0
-            }
 
             Card {
                 id: card
@@ -202,7 +195,7 @@ Item {
                 Flickable {
                     id: taskListScroll
                     width: parent.width
-                    height: Math.min(310, Math.max(88, taskCol.implicitHeight + 4))
+                    height: Math.min(258, Math.max(54, popup.maxH - 336), Math.max(52, taskCol.implicitHeight + 4))
                     contentWidth: width
                     contentHeight: taskCol.implicitHeight + 4
                     clip: true
@@ -215,14 +208,9 @@ Item {
                         width: parent.width
                         spacing: 8
 
-                        Text {
+                        EmptyTasks {
                             visible: root.shown.length === 0
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
-                            topPadding: 26
-                            text: root.filter === "done" ? "No completed tasks yet." : "All clear! Add a task above."
-                            font: root.look.smallFont
-                            color: root.look.secondary
+                            width: parent.width; kit: root.look; input: taskField; completed: root.filter === "done"
                         }
 
                         Repeater {
@@ -342,6 +330,8 @@ Item {
                         }
                     }
                 }
+
+                FocusCard { kit: root.look; width: parent.width }
 
                 Item {
                     visible: TasksStore.doneCount > 0

@@ -216,7 +216,7 @@ PopupWindow {
     NumberAnimation {
         id: revealAnim
         target: preview; property: "reveal"
-        from: 0; to: 1; duration: Motion.ms(130); easing.type: Easing.OutCubic
+        from: 0; to: 1; duration: Motion.popupMs(195); easing.type: Easing.OutCubic
     }
 
     onSurfaceWidthChanged: if (visible) placePopup()
@@ -225,6 +225,8 @@ PopupWindow {
     // Offset neo-brutalist hard shadow
     Rectangle {
         opacity: preview.reveal
+        scale: Motion.zoom(preview.reveal)
+        transform: Translate { y: Motion.slide(preview.reveal) }
         x: preview.look.shadow; y: preview.look.shadow
         width: preview.surfaceWidth; height: preview.surfaceHeight
         radius: 14
@@ -236,6 +238,8 @@ PopupWindow {
     Rectangle {
         id: surface
         opacity: preview.reveal
+        scale: Motion.zoom(preview.reveal)
+        transform: Translate { y: Motion.slide(preview.reveal) }
         width: preview.surfaceWidth; height: preview.surfaceHeight
         radius: 14
         color: Qt.alpha(preview.look.paper, Skin.popupOpacity)

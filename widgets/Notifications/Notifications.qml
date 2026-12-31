@@ -167,7 +167,7 @@ Item {
 
     Component.onDestruction: popup.hide()
 
-    NotificationCenter { id: center }
+    NotificationCenter { id: center; objectName: "bar-notification-center" }
 
     Connections {
         target: notifications.Window.window
@@ -281,9 +281,26 @@ Item {
         theme: notifications.theme
     }
 
-    BackdropPopup {
+    function dismissItem(item, callback) {
+        if (Motion.speed === 0 || Motion.popupEffect === "none") { callback(); return }
+        if (clearAnimation.running) return
+        clearAnimation.target = item
+        clearAnimation.callback = callback
+        clearAnimation.start()
+    }
+    NumberAnimation {
+        id: clearAnimation
+        property var callback
+        property: "opacity"; to: 0; duration: Motion.ms(155); easing.type: Easing.InOutCubic
+        onFinished: {
+            const fn = callback
+            callback = null
+            if (target) { fn(); if (target) target.opacity = 1 }
+        }
+    }
+
+    MotionPopup {
         id: popup
-        property real reveal: 0
         title: "Notifications"
         width: notifications.settings.popupWidth + (Skin.popupConnected ? 0 : notifications.look.shadow)
         height: cards.implicitHeight + (Skin.popupConnected ? 0 : notifications.look.shadow)
@@ -291,8 +308,6 @@ Item {
         font: notifications.settings.popupFont
         theme: notifications.theme
         backdropItem: surface
-        enter: NumberAnimation { target: popup; property: "reveal"; to: 1; duration: notifications.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-        exit: NumberAnimation { target: popup; property: "reveal"; to: 0; duration: notifications.settings.popupCloseDuration; easing.type: Easing.InCubic }
         onVisibleChanged: {
             if (!visible) reveal = 0
             else Qt.callLater(notifications.placePopup)
@@ -302,11 +317,6 @@ Item {
             id: surface
 
             anchors.fill: parent
-            opacity: popup.reveal
-            transform: Translate {
-                x: notifications.edge === "left" ? (1 - popup.reveal) * -12 : notifications.edge === "right" ? (1 - popup.reveal) * 12 : 0
-                y: notifications.edge === "top" ? (1 - popup.reveal) * -12 : notifications.edge === "bottom" ? (1 - popup.reveal) * 12 : 0
-            }
 
             Column {
                 id: cards
@@ -362,8 +372,9 @@ Item {
                                 look: notifications.look
                                 glyph: notifications.settings.popupIcons.clearAll
                                 enabled: center.notifications.length > 0
+                                objectName: "notifications-clear"
                                 Accessible.name: "Clear all"
-                                onClicked: center.clearAll()
+                                onClicked: notifications.dismissItem(column, () => center.clearAll())
                             }
                         }
                     }
@@ -470,7 +481,7 @@ Item {
                                             glyph: notifications.settings.popupIcons.dismiss
                                             glyphSize: 9
                                             Accessible.name: `Clear ${group.modelData.appName}`
-                                            onClicked: center.clearApp(group.modelData.appId)
+                                            onClicked: notifications.dismissItem(group, () => center.clearApp(group.modelData.appId))
                                         }
                                     }
 
@@ -620,7 +631,7 @@ Item {
                                                                     glyph: notifications.settings.popupIcons.dismiss
                                                                     glyphSize: 9
                                                                     Accessible.name: "Dismiss"
-                                                                    onClicked: center.dismiss(note.modelData.id)
+                                                                    onClicked: notifications.dismissItem(note, () => center.dismiss(note.modelData.id))
                                                                 }
                                                             }
                                                         }

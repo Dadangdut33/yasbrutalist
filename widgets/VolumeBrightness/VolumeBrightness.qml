@@ -215,10 +215,9 @@ Item {
         }
     }
 
-    BackdropPopup {
+    MotionPopup {
         id: popup
         objectName: "vb-popup"
-        property real reveal: 0
         title: "Volume & Brightness"
         anchor: root
         theme: root.theme
@@ -226,8 +225,6 @@ Item {
         backdropItem: surface
         width: 356 + (Skin.popupConnected ? 0 : root.look.shadow)
         height: card.implicitHeight + (Skin.popupConnected ? 0 : root.look.shadow)
-        enter: NumberAnimation { target: popup; property: "reveal"; to: 1; duration: Motion.ms(140); easing.type: Easing.OutCubic }
-        exit: NumberAnimation { target: popup; property: "reveal"; to: 0; duration: Motion.ms(100); easing.type: Easing.InCubic }
         onHeightChanged: if (visible) root.placePopup()
         onVisibleChanged: {
             if (!visible) reveal = 0
@@ -237,11 +234,6 @@ Item {
         Item {
             id: surface
             anchors.fill: parent
-            opacity: popup.reveal
-            transform: Translate {
-                x: root.edge === "left" ? (1 - popup.reveal) * -12 : root.edge === "right" ? (1 - popup.reveal) * 12 : 0
-                y: root.edge === "top" ? (1 - popup.reveal) * -12 : root.edge === "bottom" ? (1 - popup.reveal) * 12 : 0
-            }
 
             Card {
                 id: card

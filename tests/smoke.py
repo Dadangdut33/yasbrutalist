@@ -38,6 +38,14 @@ class Store(QObject):
             return json.dumps({"completed": True, "seenVersion": json.loads(self.data[(root / "manifest.json").as_posix()])["shellVersion"]})
         return self.data.get(path.removeprefix("file:///"), "")
 
+    @Slot(str, result=bool)
+    def exists(self, path):
+        return path in self.data
+
+    @Slot(str, result=str)
+    def resolve(self, path):
+        return path
+
     @Slot(QObject, str, result=str)
     def dataPath(self, obj, name):
         return name
@@ -194,6 +202,17 @@ services = {
         function setAppVolume(pid, n) {}
         function setAppMuted(pid, m) {}
     """,
+    "TimeZones": """function format(zone, fmt, locale) { return "" }""",
+    "BatteryMonitor": """
+        property bool available: true
+        property var data: ({percent: 15, charging: false, pluggedIn: false, timeNatural: "44 minutes"})
+    """,
+    "ObsStudio": """
+        property string host; property int port; property string password; property string scene: "Desktop"
+        property bool connected: true
+        property var recording: ({active:true,paused:false,duration:83000})
+        property var streaming: ({active:false,duration:0})
+    """,
     "NowPlaying": """
         property bool available: true; property bool playing: true; property int sessionCount: 1
         property string title: "Test track"; property string artist: "Test artist"; property string albumTitle: ""
@@ -329,6 +348,8 @@ services = {
 }
 services["AudioInput"] = services["AudioOutput"]
 with (yasb / "qmldir").open("a") as out:
+    out.write("singleton Environment 1.0 Environment.qml\n")
+    (yasb / "Environment.qml").write_text('pragma Singleton\nimport QtQuick\nQtObject { function value(key) { return "" } }')
     out.write("WindowThumbnail 1.0 WindowThumbnail.qml\n")
     (yasb / "WindowThumbnail.qml").write_text("""import QtQuick
 Rectangle {
@@ -1246,6 +1267,7 @@ admin_screen("Waiting for Windows")
 evaluate(host, "adminLauncher.received('cancelled')")
 evaluate(host, "adminLauncher.finished(1223)")
 admin_screen("Request cancelled", "cancelled")
+assert lookup("admin-countdown").property("text").startswith("Closing in ")
 hit("admin-continue")
 evaluate(host, "adminLauncher.received('approved')")
 evaluate(host, "adminLauncher.finished(1)")
@@ -1256,7 +1278,9 @@ evaluate(host, "adminLauncher.finished(0)")
 admin_screen("Checking the shortcut")
 evaluate(host, """shortcutService.received('{"clipboardAdmin":true}')""")
 admin_screen("Win+V is ready", "active")
-hit("admin-dismiss")
+assert lookup("admin-countdown").property("text").startswith("Closing in ")
+QTest.qWait(5150)
+assert not host.property("adminPromptOpen"), "completed helper prompt should close automatically"
 assert lookup("hk-admin-clipboard").property("label") == "Stop helper"
 hit("hk-admin-clipboard")
 assert evaluate(host, "adminLauncher.command.slice(-1)[0]").toString() == "Stop"
@@ -1438,7 +1462,8 @@ if os.environ.get("SHELL_PREVIEWS"):
 lookup("settings-scroll").setProperty("contentY", 0)
 QTest.qWait(40)
 hit("notif-test-clear")
-QTest.qWait(100)
+assert toast_ctrl.property("toastCount") == 2, "Keep both toasts mounted during their exit"
+QTest.qWait(360)
 assert not any(w.objectName() == "yasbrutalist-toasts" and w.isVisible() for w in app.topLevelWindows()), "Clear all must dismiss toast stack"
 hit("osd-tab-osd")
 QTest.qWait(50)
@@ -2322,8 +2347,49 @@ wp_conn.closePicker()
 evaluate(host2, "skin.popupConnected = false")
 QTest.qWait(40)
 
+# Clear All keeps rows mounted for the fade before clearing the native center.
+notes = create("widgets/Notifications/Notifications.qml", bar=bar)
+items.append(notes)
+notes.setParentItem(surface.contentItem())
+nc = notes.findChild(QObject, "bar-notification-center")
+nc.setProperty("notifications", [dict(id=1, title="Review", body="Ready", appName="Calendar", appId="calendar",
+    icon="", hero="", logo="", logoCircle=False, image="", attribution="", time=0)])
+notes.togglePopup()
+QTest.qWait(260)
+nw = next(w for w in app.topLevelWindows() if w.title() == "Notifications" and w.isVisible())
+assert notes.property("popupOpen")
+evaluate(lookup("notifications-clear", nw), "clicked()")
+assert nc.property("count") == 1
+QTest.qWait(235)
+assert nc.property("count") == 0
+notes.togglePopup()
+QTest.qWait(190)
+
 # Exercise native widgets + Privacy Indicator + ClipboardPlus in horizontal + vertical bars
 for panel in [bar, bar2]:
+    for name in ("Battery", "ActiveKeys", "Recording", "Agenda", "Reminder"):
+        chip = create(f"widgets/{name}/{name}.qml", bar=panel)
+        items.append(chip)
+        chip.setParentItem(surface.contentItem())
+        if name == "ActiveKeys":
+            evaluate(chip, "settings.hideWhenIdle = false")
+        if name == "Recording":
+            assert chip.property("recording") and chip.clock(83000) == "01:23"
+        if name == "Battery":
+            assert chip.property("low")
+        assert chip.implicitWidth() > 0, name
+        chip.togglePopup()
+        QTest.qWait(245)
+        window = next(w for w in app.topLevelWindows() if w.title() == chip.property("heading") and w.isVisible())
+        if panel is bar and name == "Agenda":
+            lookup("agenda-title", window).setProperty("text", "Design review")
+            evaluate(lookup("agenda-add", window), "clicked()")
+            assert evaluate(chip, "entries.some(e => e.title === 'Design review')").toBool()
+        if panel is bar and os.environ.get("SHELL_PREVIEWS"):
+            window.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / (name.lower()+"-popup.png")))
+        chip.togglePopup()
+        QTest.qWait(185)
+        assert not chip.property("popupOpen")
     for wname in ["Pomodoro", "NetworkTraffic", "Privacy", "PowerPlan", "RecycleBin", "ClipboardPlus"]:
         witem = create(f"widgets/{wname}/{wname}.qml", bar=panel)
         items.append(witem)
@@ -2332,8 +2398,9 @@ for panel in [bar, bar2]:
         if wname == "Privacy":
             # Idle hidden by default; lights up cleanly when Mic/Camera/Location apps are active
             assert witem.implicitWidth() == 0 and not witem.property("shown")
-            evaluate(witem, 'applyStatus({mic:["Discord"], cam:["OBS"], loc:[]})')
+            evaluate(witem, 'applyStatus({mic:["Discord"], cam:["OBS"], loc:[], capture:["Screen share"]})')
             QTest.qWait(30)
+            assert witem.property("captured")
             assert witem.property("shown") and witem.implicitWidth() > 0 and witem.implicitHeight() > 0
             if panel is bar:
                 witem.togglePopup()
@@ -2602,7 +2669,7 @@ if os.environ.get("SHELL_PREVIEWS"):
     if vb_pop_win:
         vb_pop_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "volume-brightness-popup.png"))
 vb_item.togglePopup()
-QTest.qWait(100)
+QTest.qWait(220)
 assert not active_ind.isVisible()
 mod_win.hide()
 QTest.qWait(60)
@@ -2710,6 +2777,7 @@ assert bm_texts.count("Take Screenshot") == 1, bm_texts
 if os.environ.get("SHELL_PREVIEWS"):
     bmenu.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "bar-context-menu.png"))
 host2.clearAllToasts()
+QTest.qWait(350)
 evaluate(bm_inner, f"itemAt({bm_texts.index('Take Screenshot')}).triggered()")
 bmenu.close()
 QTest.qWait(60)
@@ -2737,6 +2805,7 @@ host2.property("toastStack").activateToast(host2.property("toastStack").uidAt(0)
 QTest.qWait(40)
 assert evaluate(host2.property("toastStack"), "center.lastActivatedId").toInt() == 777, "Toast Open button must call center.activate(nativeId)"
 host2.clearAllToasts()
+QTest.qWait(350)
 QTest.qWait(20)
 # Use the host's actual slot loaders, exercising both orientations and the old visualizer ID.
 for edge in ["left", "bottom"]:
@@ -2932,10 +3001,43 @@ for style in ("bars", "spectrum", "wave", "dots", "steps", "mirror", "ribbon", "
     graph = lookup("desktop-spectrum", vw)
     audio = graph.findChild(QObject, "visualizer-audio")
     assert audio.property("running") and audio.property("bands") == 36 and audio.property("framerate") == 120
+    if style == "bars":
+        evaluate(vi, "spec = Object.assign({},subject.spec,{hideIdle:true})")
+        audio.setProperty("playing", False)
+        assert vi.property("silent") and audio.property("running")
+        audio.setProperty("playing", True)
+        assert not vi.property("silent")
     if os.environ.get("SHELL_PREVIEWS"):
         vw.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"desktop-{style}.png"))
     vw.hide()
     vw.deleteLater()
+
+# Desktop player controls and timeline sync. No external traffic during tests.
+mw = QQuickWindow()
+mw.setColor(Qt.transparent)
+mw.resize(398,300)
+music_spec = {"kind":"Music","size":100,"fill":"paper","foreground":"text","showLyrics":False}
+music = create("widgets/BrutShell/TileFace.qml", width=398, height=158, spec=music_spec)
+music.setParentItem(mw.contentItem())
+mw.show()
+QTest.qWait(80)
+media_player = music.findChild(QObject, "music-session")
+assert media_player is not None
+evaluate(lookup("music-control-1", mw), "clicked()")
+assert not media_player.property("playing")
+if os.environ.get("SHELL_PREVIEWS"):
+    mw.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-music.png"))
+music.setHeight(300)
+music.setProperty("spec", dict(music_spec,showLyrics=True))
+panel = lookup("music-lyrics", mw)
+panel.setProperty("fetch", False)
+evaluate(panel, r'lines = subject.parse("[00:01.00]First line\n[00:20.10]Current line\n[00:41.50]Following line")')
+assert panel.property("current") == 1
+QTest.qWait(70)
+if os.environ.get("SHELL_PREVIEWS"):
+    mw.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-music-lyrics.png"))
+mw.hide()
+mw.deleteLater()
 
 # Check the gap between filled grid cells with and without the outer card.
 grid_win = QQuickWindow()

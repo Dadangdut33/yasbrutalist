@@ -118,7 +118,7 @@ Item {
         }
     }
 
-    BackdropPopup {
+    MotionPopup {
         id: popup
         objectName: "pomodoro-popup"
         title: "Pomodoro"

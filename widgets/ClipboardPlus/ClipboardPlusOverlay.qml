@@ -262,7 +262,7 @@ Window {
         target: workspace
         property: "reveal"
         from: 0; to: 1
-        duration: Motion.ms(140)
+        duration: Motion.popupMs(195)
         easing.type: Easing.OutCubic
     }
 
@@ -298,6 +298,8 @@ Window {
         id: backdropScrim
         anchors.fill: parent
         opacity: workspace.reveal
+        scale: Motion.zoom(workspace.reveal)
+        transform: Translate { y: -Motion.slide(workspace.reveal) }
         readonly property real rawScrim: (workspace.cfg.scrimOpacity ?? 56) / 100.0
         readonly property real scrimAlpha: workspace.backdropActive ? 0.01 : rawScrim
         color: Skin.isDark ? Qt.rgba(0.05, 0.05, 0.08, scrimAlpha) : Qt.rgba(0.10, 0.09, 0.07, scrimAlpha)

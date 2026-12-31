@@ -116,7 +116,7 @@ Item {
         }
     }
 
-    BackdropPopup {
+    MotionPopup {
         id: popup
         objectName: "recyclebin-popup"
         title: "Recycle Bin"

@@ -168,7 +168,7 @@ QtObject {
     function beginDismiss(uid) {
         const idx = indexOfUid(uid)
         if (idx < 0) return
-        const exitDur = Motion.ms(190)
+        const exitDur = Motion.popupMs(215)
         if (exitDur <= 0) {
             removeIndex(idx)
             return
@@ -185,6 +185,10 @@ QtObject {
 
     function dismissToast(uid) {
         beginDismiss(uid)
+    }
+
+    function dismissAll() {
+        for (let i = toastModel.count - 1; i >= 0; --i) beginDismiss(toastModel.get(i).uid)
     }
 
     function clearAll() {
@@ -248,7 +252,7 @@ QtObject {
         repeat: true
         running: ctrl.toastCount > 0 && !Shell.shuttingDown
         onTriggered: {
-            const exitDur = Motion.ms(190)
+            const exitDur = Motion.popupMs(215)
             for (let i = ctrl.toastModel.count - 1; i >= 0; --i) {
                 const t = ctrl.toastModel.get(i)
                 if (t.leaving) {
@@ -388,7 +392,7 @@ QtObject {
                         glyph: "\ue74d"; glyphSize: 11
                         label: "Clear all (" + ctrl.toastCount + ")"
                         fill: ctrl.kit.paper
-                        onClicked: ctrl.clearAll()
+                        onClicked: ctrl.dismissAll()
                     }
                 }
 
@@ -445,7 +449,7 @@ QtObject {
                                 readonly property bool isLeaving: leaving
 
                                 // Smooth per-card show/hide reveal state (0 -> 1 on arrival, 1 -> 0 on leave)
-                                property real enterState: Motion.speed > 0 ? 0 : 1
+                                property real enterState: Motion.popupMs(1) > 0 ? 0 : 1
                                 property real visState: isLeaving ? 0 : enterState
                                 Component.onCompleted: {
                                     if (Motion.speed > 0) Qt.callLater(() => { cardWrap.enterState = 1 })
@@ -453,12 +457,12 @@ QtObject {
                                 }
                                 Behavior on visState {
                                     enabled: Motion.speed > 0
-                                    NumberAnimation { duration: Motion.ms(210); easing.type: Easing.OutCubic }
+                                    NumberAnimation { duration: Motion.popupMs(195); easing.type: Easing.OutCubic }
                                 }
 
-                                readonly property real slideX: win.isRight ? (1 - visState) * 44
+                                readonly property real slideX: Motion.popupEffect !== "slide" ? 0 : win.isRight ? (1 - visState) * 44
                                     : win.isLeft ? (1 - visState) * -44 : 0
-                                readonly property real slideY: win.isCenter
+                                readonly property real slideY: Motion.popupEffect === "slide" && win.isCenter
                                     ? (win.isTop ? (1 - visState) * -28 : (1 - visState) * 28)
                                     : 0
 
@@ -474,7 +478,7 @@ QtObject {
                                 Item {
                                     width: ctrl.cardWidth + cardWrap.cardOwnShadow
                                     height: cardRect.height + cardWrap.cardOwnShadow
-                                    scale: 0.94 + 0.06 * cardWrap.visState
+                                    scale: Motion.zoom(cardWrap.visState)
                                     transform: Translate {
                                         x: cardWrap.slideX + (cardWrap.isHovered && !win.frameDocked && !win.joinedStack ? -1 : 0)
                                         y: cardWrap.slideY + (cardWrap.isHovered && !win.frameDocked && !win.joinedStack ? -1 : 0)
@@ -752,7 +756,7 @@ QtObject {
                         glyph: "\ue74d"; glyphSize: 11
                         label: "Clear all (" + ctrl.toastCount + ")"
                         fill: ctrl.kit.paper
-                        onClicked: ctrl.clearAll()
+                        onClicked: ctrl.dismissAll()
                     }
                 }
             }

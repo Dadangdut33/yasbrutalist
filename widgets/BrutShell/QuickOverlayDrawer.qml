@@ -278,7 +278,7 @@ Window {
     NumberAnimation {
         id: revealAnim
         target: drawer; property: "reveal"
-        from: 0; to: 1; duration: Motion.ms(150); easing.type: Easing.OutCubic
+        from: 0; to: 1; duration: Motion.popupMs(195); easing.type: Easing.OutCubic
     }
 
     Shortcut {
@@ -295,6 +295,8 @@ Window {
     WeatherForecast { id: weather; locationId: "weather"; units: "metric"; hideDecimal: true }
 
     TextEdit { id: clipHelper; visible: false }
+    property int taskFilter: 0
+    readonly property var filteredTasks: TasksStore.tasks.filter(t => taskFilter === 0 || !!t.done === (taskFilter === 2))
     property int newTaskPriority: 0
 
     // Compact tall vertical pill slider (yasbelestia-inspired, neo-brutalist finish)
@@ -373,12 +375,12 @@ Window {
         width: drawer.cardWidth + drawer.shadowSize
         height: drawer.cardHeight + drawer.shadowSize
         opacity: drawer.reveal
+        scale: Motion.zoom(drawer.reveal)
         transform: Translate {
-            x: drawer.effectiveEdge === "left" ? -(1 - drawer.reveal) * 16
-                : drawer.effectiveEdge === "right" ? (1 - drawer.reveal) * 16 : 0
-            y: drawer.effectiveEdge === "top" ? -(1 - drawer.reveal) * 16
-                : drawer.effectiveEdge === "bottom" ? (1 - drawer.reveal) * 16 : 0
+            x: drawer.effectiveEdge === "left" ? -Motion.slide(drawer.reveal) : drawer.effectiveEdge === "right" ? Motion.slide(drawer.reveal) : 0
+            y: drawer.effectiveEdge === "top" ? -Motion.slide(drawer.reveal) : drawer.effectiveEdge === "bottom" ? Motion.slide(drawer.reveal) : 0
         }
+
 
         HoverHandler {
             id: bodyHover
@@ -760,6 +762,19 @@ Window {
                     spacing: 10
 
                     Row {
+                        spacing: 7; width: parent.width
+                        Repeater {
+                            model: ["All", "Active", "Done"]
+                            delegate: Raised {
+                                required property string modelData
+                                required property int index
+                                width: (parent.width-18)/3; height: 26; look: drawer.kit
+                                label: modelData; fill: drawer.taskFilter === index ? drawer.kit.sky : drawer.kit.face
+                                onClicked: drawer.taskFilter = index
+                            }
+                        }
+                    }
+                    Row {
                         width: parent.width; spacing: 6
                         BrutField {
                             id: quickTaskInput
@@ -772,6 +787,7 @@ Window {
                             onAccepted: {
                                 const t = text.trim()
                                 if (!t) return
+                                if (drawer.taskFilter === 2) drawer.taskFilter = 1
                                 TasksStore.add(t, drawer.newTaskPriority, "")
                                 text = ""
                             }
@@ -789,6 +805,7 @@ Window {
                             onClicked: {
                                 const t = quickTaskInput.text.trim()
                                 if (!t) return
+                                if (drawer.taskFilter === 2) drawer.taskFilter = 1
                                 TasksStore.add(t, drawer.newTaskPriority, "")
                                 quickTaskInput.text = ""
                             }
@@ -798,7 +815,7 @@ Window {
                     Flickable {
                         id: drawerTasksScroll
                         width: parent.width
-                        height: Math.min(280, Math.max(76, taskListCol.implicitHeight + 4))
+                        height: Math.min(208, Math.max(65, (drawer.display?.height ?? 800) - drawer.insets.top - drawer.insets.bottom - 470), taskListCol.implicitHeight + 4)
                         contentWidth: width
                         contentHeight: taskListCol.implicitHeight + 4
                         clip: true
@@ -811,16 +828,13 @@ Window {
                             width: parent.width
                             spacing: 6
 
-                            Text {
-                                visible: TasksStore.count === 0
-                                width: parent.width; topPadding: 20
-                                horizontalAlignment: Text.AlignHCenter
-                                text: "All clear — no tasks yet."
-                                font: drawer.kit.smallFont; color: drawer.kit.secondary
+                            EmptyTasks {
+                                visible: drawer.filteredTasks.length === 0
+                                width: parent.width; kit: drawer.kit; input: quickTaskInput; completed: drawer.taskFilter === 2
                             }
 
                             Repeater {
-                                model: TasksStore.tasks
+                                model: drawer.filteredTasks
                                 delegate: Rectangle {
                                     id: tRow
                                     required property var modelData
@@ -870,6 +884,7 @@ Window {
                         }
                     }
 
+                    FocusCard { width: parent.width; kit: drawer.kit }
                     Item {
                         visible: TasksStore.doneCount > 0
                         width: parent.width; height: 28

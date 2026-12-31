@@ -41,6 +41,7 @@ Column {
         { kind: "Clock", icon: "\ue823", tone: "accent", desc: "Bold digital desktop clock with custom time & header formats." },
         { kind: "Date", icon: "\ue787", tone: "green", desc: "Calendar date card with weekday header and custom formats." },
         { kind: "Note", icon: "\ue70b", tone: "yellow", desc: "Pinned reminder note right on your wallpaper." },
+        { kind: "Music", icon: "\ue8d6", tone: "pink", desc: "Album cover, playback controls and optional synced lyrics." },
         { kind: "Visualizer", icon: "\ue995", tone: "teal", desc: "Live audio in eight styles, from frequency bars to radial pulses." },
         { kind: "Weather", icon: "\ue753", tone: "sky", desc: "Live conditions, temperature, highs/lows and humidity." },
         { kind: "Pomodoro", icon: "\ue916", tone: "coral", desc: "Click-to-start focus timer synced with your bar Pomodoro." },
@@ -52,7 +53,7 @@ Column {
 
     function kindIcon(kind) {
         return ({
-            Visualizer: "\ue995", Clock: "\ue823", Date: "\ue787", Note: "\ue70b", Weather: "\ue753",
+            Music: "\ue8d6", Visualizer: "\ue995", Clock: "\ue823", Date: "\ue787", Note: "\ue70b", Weather: "\ue753",
             Pomodoro: "\ue916", Gallery: "\ue91b", Collage: "\ue8a9"
         })[kind] ?? "\ue823"
     }

@@ -52,6 +52,7 @@ Column {
         visible: !panel.desktop
         field: "autoStretch"; title: "Auto stretch to fill this bar section"
     }
+    SwitchLine { visible: panel.desktop; field: "hideIdle"; title: "Fade out when silent" }
     SwitchLine { visible: panel.desktop; field: "frameless"; title: "Frameless" }
 
     Grid {
@@ -97,7 +98,7 @@ Column {
         RangeLine { field: "barCount"; title: "Bars / samples"; low: 4; high: 128; fallback: panel.desktop ? 40 : 21 }
         RangeLine { field: "sensitivity"; title: "Sensitivity"; low: 1; high: 100; suffix: "%"; fallback: 65 }
         RangeLine { field: "smoothness"; title: "Smoothing"; low: 0; high: 100; suffix: "%"; fallback: 32 }
-        RangeLine { visible: !panel.desktop && (panel.options.hideIdle ?? true); field: "idleAfter"; title: "Idle delay"; low: 500; high: 10000; step: 100; fallback: 2000 }
+        RangeLine { visible: (panel.options.hideIdle ?? !panel.desktop); field: "idleAfter"; title: "Idle delay"; low: 500; high: 10000; step: 100; fallback: 2000 }
     }
 
     Flow {

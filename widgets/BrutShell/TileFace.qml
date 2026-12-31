@@ -5,6 +5,7 @@ import Yasb
 import "../BrutSkin"
 import "../Pomodoro"
 import "../Visualizer"
+import "../Media"
 import "Model.js" as Model
 
 Item {
@@ -16,10 +17,11 @@ Item {
     readonly property bool isPomodoro: spec.kind === "Pomodoro"
     readonly property bool isGallery: spec.kind === "Gallery"
     readonly property bool isCollage: spec.kind === "Collage"
+    readonly property bool silent: isVisualizer && !!spec.hideIdle && !spectrumLoader.item?.playing
     readonly property bool isVisualizer: spec.kind === "Visualizer"
     readonly property bool isFrameless: (isGallery || isCollage || isVisualizer) && !!spec.frameless
     readonly property string weatherStyle: isWeather && Model.desktopWeatherStyleIds.includes(spec.weatherStyle) ? spec.weatherStyle : "classic"
-    readonly property color fgColor: Model.resolvedColor(paletteSet, spec.foreground, isGallery ? "text" : "onFill")
+    readonly property color fgColor: Model.resolvedColor(paletteSet, spec.foreground, isGallery || spec.kind === "Music" ? "text" : "onFill")
     readonly property string mediaFolder: String(spec.folder ?? "").trim()
     Instantiator {
         id: folderHolder
@@ -194,6 +196,7 @@ Item {
         border.width: tile.isFrameless ? 0 : 3
 
         Loader {
+            id: spectrumLoader
             active: tile.isVisualizer
             anchors.fill: parent
             anchors.margins: tile.isFrameless ? 0 : 12 * tile.factor
@@ -204,10 +207,20 @@ Item {
             }
         }
 
+        Loader {
+            active: tile.spec.kind === "Music"
+            width: 392; height: tile.spec.showLyrics ? 294 : 152
+            scale: tile.factor; transformOrigin: Item.TopLeft
+            sourceComponent: MusicTile {
+                ink: tile.fgColor
+                showLyrics: !!tile.spec.showLyrics
+            }
+        }
+
         // Clock / Date / Note layout
         Item {
             anchors.fill: parent
-            visible: !tile.isVisualizer && !tile.isWeather && !tile.isPomodoro && !tile.isGallery && !tile.isCollage
+            visible: tile.spec.kind !== "Music" && !tile.isVisualizer && !tile.isWeather && !tile.isPomodoro && !tile.isGallery && !tile.isCollage
 
             Text {
                 id: caption

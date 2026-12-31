@@ -141,7 +141,7 @@ Window {
         target: launcher
         property: "reveal"
         from: 0; to: 1
-        duration: Motion.ms(130)
+        duration: Motion.popupMs(195)
         easing.type: Easing.OutCubic
     }
 
@@ -248,7 +248,8 @@ Window {
             height: Math.min(560, parent.height - 96)
             anchors.horizontalCenter: parent.horizontalCenter
             y: Math.max(48, Math.round((parent.height - height) * 0.28))
-            scale: 0.95 + 0.05 * launcher.reveal
+            scale: Motion.zoom(launcher.reveal)
+            transform: Translate { y: -Motion.slide(launcher.reveal) }
 
             // Hard offset ink shadow
             Rectangle {

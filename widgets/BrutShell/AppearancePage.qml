@@ -484,6 +484,27 @@ Column {
     // ==================== SUB-TAB 3: MOTION ====================
     CardBox {
         visible: page.subTab === 3
+        heading: "Widget popups"
+        subtitle: "Choose how panels enter and leave the bar. Slide follows the edge of each bar."
+        Row {
+            width: parent.width; spacing: 12
+            Repeater {
+                model: Model.popupEffects
+                delegate: Raised {
+                    required property string modelData
+                    required property int index
+                    objectName: "popup-motion-" + modelData
+                    look: page.kit
+                    width: Math.floor((parent.width - 36) / 4); height: 42
+                    label: ["Slide + fade", "Fade", "Zoom + fade", "Instant"][index]
+                    fill: (page.win.draft.popupEffect ?? "slide") === modelData ? page.kit.sky : page.kit.paper
+                    onClicked: page.win.setValue(page.win.draft, "popupEffect", modelData)
+                }
+            }
+        }
+    }
+    CardBox {
+        visible: page.subTab === 3
         heading: "Animation Speed"
         subtitle: "Applies across menus, popups, hover effects, drawers and Settings. Live audio and system meters continue updating."
 

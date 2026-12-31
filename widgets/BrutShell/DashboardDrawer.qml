@@ -8,6 +8,7 @@ import "../BrutKit"
 import "../BrutSkin"
 import "../Notes"
 import "../Tasks"
+import "../Agenda"
 import "../Clipboard"
 import "Model.js" as Model
 
@@ -95,7 +96,7 @@ Window {
         smallFont.pixelSize: 12
     }
     readonly property var insets: Model.safeInsets(Shell.state, display?.name ?? "", Qt.application.screens[0]?.name ?? "")
-    readonly property int cardWidth: Math.min(724, Math.max(540, (display?.width ?? 1280) - insets.left - insets.right - 36))
+    readonly property int cardWidth: Math.min(824, Math.max(540, (display?.width ?? 1280) - insets.left - insets.right - 36))
     readonly property int cardHeight: Math.min(Math.max(360, bodyCol.implicitHeight + 34),
         Math.max(360, (display?.height ?? 800) - insets.top - insets.bottom - (connected ? 20 : 56)))
     readonly property int shadowSize: connected ? 0 : kit.shadow
@@ -368,7 +369,7 @@ Window {
     NumberAnimation {
         id: revealAnim
         target: dash; property: "reveal"
-        from: 0; to: 1; duration: Motion.ms(165); easing.type: Easing.OutCubic
+        from: 0; to: 1; duration: Motion.popupMs(195); easing.type: Easing.OutCubic
     }
 
     Shortcut {
@@ -458,11 +459,12 @@ Window {
         width: dash.cardWidth + dash.shadowSize
         height: dash.cardHeight + dash.shadowSize
         opacity: dash.reveal
+        scale: Motion.zoom(dash.reveal)
         transform: Translate {
-            x: dash.effectiveEdge === "left" ? -(1 - dash.reveal) * 18
-                : dash.effectiveEdge === "right" ? (1 - dash.reveal) * 18 : 0
-            y: dash.effectiveEdge === "bottom" ? (1 - dash.reveal) * 18 : dash.effectiveEdge === "top" ? -(1 - dash.reveal) * 18 : 0
+            x: dash.effectiveEdge === "left" ? -Motion.slide(dash.reveal) : dash.effectiveEdge === "right" ? Motion.slide(dash.reveal) : 0
+            y: dash.effectiveEdge === "top" ? -Motion.slide(dash.reveal) : dash.effectiveEdge === "bottom" ? Motion.slide(dash.reveal) : 0
         }
+
 
         HoverHandler {
             id: bodyHover
@@ -607,23 +609,43 @@ Window {
                         width: Math.floor((parent.width - 12) * 0.44)
                         spacing: 10
 
-                        // Clock & Date hero card
+                        // Split time and a tear-off date block.
                         Rectangle {
-                            width: parent.width; height: 96; radius: 12
-                            color: dash.kit.accent
+                            width: parent.width; height: 92; radius: 12
+                            color: dash.kit.inset
                             border.width: 2; border.color: dash.kit.ink
-                            Column {
-                                anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
-                                spacing: 2
-                                Text {
-                                    text: Qt.formatTime(dash.now, "HH:mm")
-                                    font.family: "Segoe UI"; font.pixelSize: 38; font.weight: Font.Black
-                                    color: dash.kit.onFill
+                            Row {
+                                anchors.centerIn: parent; spacing: 6
+                                Repeater {
+                                    model: ["HH", "mm"]
+                                    delegate: Rectangle {
+                                        required property string modelData
+                                        width: Math.floor((calCol.width - 104)/2); height: 60; radius: 10
+                                        Text {
+                                            visible: parent.modelData === "HH"
+                                            anchors.left: parent.right; anchors.leftMargin: 0
+                                            anchors.verticalCenter: parent.verticalCenter; width: 6
+                                            text: ":"; font.bold: true; color: dash.kit.text
+                                            horizontalAlignment: Text.AlignHCenter
+                                        }
+                                        color: modelData === "HH" ? dash.kit.sky : dash.kit.paper
+                                        border.width: 2; border.color: dash.kit.ink
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: Qt.formatTime(dash.now, parent.modelData)
+                                            font.family: "Cascadia Mono"; font.pixelSize: Math.min(32, parent.width * 0.52); font.bold: true
+                                            color: parent.modelData === "HH" ? dash.kit.onFill : dash.kit.text
+                                        }
+                                    }
                                 }
-                                Text {
-                                    text: Qt.formatDate(dash.now, "dddd, d MMMM yyyy")
-                                    font: dash.kit.strongFont
-                                    color: dash.kit.onFill; opacity: 0.9
+                                Rectangle {
+                                    width: 92; height: 60; radius: 9; color: dash.kit.paper; border.width: 2; border.color: dash.kit.ink
+                                    Rectangle {
+                                        width: parent.width; height: 24; topLeftRadius: 9; topRightRadius: 9
+                                        color: dash.kit.yellow; border.width: 2; border.color: dash.kit.ink
+                                        Text { anchors.centerIn: parent; text: Qt.formatDate(dash.now,"dddd").toUpperCase(); font: dash.kit.smallFont; color: dash.kit.onFill }
+                                    }
+                                    Text { y: 30; anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDate(dash.now,"MMM d"); font: dash.kit.strongFont; color: dash.kit.text }
                                 }
                             }
                         }
@@ -672,6 +694,24 @@ Window {
                             }
                         }
 
+                        Rectangle {
+                            visible: (dash.display?.height ?? 0) >= 620
+                            width: parent.width; height: 63; radius: 10
+                            color: dash.kit.face; border.width: 2; border.color: dash.kit.ink
+                            Column {
+                                x: 13; anchors.verticalCenter: parent.verticalCenter; width: parent.width-26; spacing: 4
+                                Text {
+                                    color: dash.kit.secondary; font: dash.kit.smallFont
+                                    text: AgendaStore.next ? "UP NEXT   ·   " + Qt.formatDateTime(new Date(AgendaStore.next.start), "ddd HH:mm") : "UP NEXT   ·   " + TasksStore.openCount + " OPEN"
+                                }
+                                Text {
+                                    width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                                    color: dash.kit.text; font: dash.kit.strongFont
+                                    text: AgendaStore.next?.title || TasksStore.tasks.find(t => !t.done)?.text || "Nothing scheduled"
+                                }
+                            }
+                        }
+
                         // Quick launch buttons
                         Row {
                             id: dashboardButtons
@@ -686,7 +726,9 @@ Window {
                                     look: dash.kit
                                     width: (dashboardButtons.width + 6) / Math.max(1, dashboardButtons.actions.length) - 6
                                     height: 32
-                                    glyph: modelData.icon; label: modelData.name
+                                    glyph: modelData.icon; label: width >= 78 ? modelData.name : ""
+                                    Accessible.name: modelData.name
+                                    ToolTip.visible: hovered; ToolTip.text: modelData.name
                                     fill: dash.kit[modelData.tone]
                                     onClicked: {
                                         dash.closeDashboard()
@@ -738,85 +780,39 @@ Window {
                             }
                         }
 
-                        // System Meters card (CPU, RAM, GPU, Disk)
                         Rectangle {
-                            width: parent.width; height: 112; radius: 12
-                            color: dash.kit.face
-                            border.width: 2; border.color: dash.kit.ink
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { dash.pinForInput(); dash.currentTab = 2 } }
-                            Row {
-                                anchors.centerIn: parent
-                                spacing: 14
+                            width: parent.width; height: 119; radius: 12
+                            color: dash.kit.face; border.width: 2; border.color: dash.kit.ink
+                            Column {
+                                width: parent.width - 32; anchors.centerIn: parent; spacing: 6
                                 Repeater {
-                                    model: [
-                                        { label: "CPU", val: dash.cpuPct, col: dash.kit.green },
-                                        { label: "RAM", val: dash.memPct, col: dash.kit.purple },
-                                        { label: "GPU", val: dash.gpuPct, col: dash.kit.orange },
-                                        { label: "DISK", val: dash.diskPct, col: dash.kit.teal }
-                                    ]
-                                    delegate: Column {
-                                        id: ringItem
-                                        required property var modelData
-                                        width: 74; spacing: 6
-                                        Item {
-                                            width: 60; height: 60
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            Canvas {
-                                                id: ringCanvas
-                                                anchors.fill: parent
-                                                property real pct: Math.max(0, Math.min(100, ringItem.modelData.val))
-                                                property color arcCol: ringItem.modelData.col
-                                                property color trackCol: dash.kit.inset
-                                                property color inkCol: dash.kit.ink
-                                                onPctChanged: requestPaint()
-                                                onArcColChanged: requestPaint()
-                                                onTrackColChanged: requestPaint()
-                                                onInkColChanged: requestPaint()
-                                                Component.onCompleted: requestPaint()
-                                                onPaint: {
-                                                    const ctx = getContext("2d")
-                                                    ctx.clearRect(0, 0, width, height)
-                                                    const cx = width / 2, cy = height / 2, r = 23
-                                                    const start = -Math.PI / 2
-                                                    // Outer ink border ring
-                                                    ctx.beginPath()
-                                                    ctx.arc(cx, cy, r, 0, Math.PI * 2)
-                                                    ctx.lineWidth = 10
-                                                    ctx.strokeStyle = inkCol
-                                                    ctx.stroke()
-                                                    // Track ring
-                                                    ctx.beginPath()
-                                                    ctx.arc(cx, cy, r, 0, Math.PI * 2)
-                                                    ctx.lineWidth = 6.5
-                                                    ctx.strokeStyle = trackCol
-                                                    ctx.stroke()
-                                                    // Progress arc
-                                                    if (pct > 0) {
-                                                        ctx.beginPath()
-                                                        ctx.arc(cx, cy, r, start, start + Math.PI * 2 * (pct / 100))
-                                                        ctx.lineWidth = 6.5
-                                                        ctx.lineCap = "round"
-                                                        ctx.strokeStyle = arcCol
-                                                        ctx.stroke()
-                                                    }
+                                    model: ["CPU","RAM","GPU","DISK"]
+                                    delegate: Row {
+                                        id: meter
+                                        required property int index
+                                        required property string modelData
+                                        readonly property real pct: Math.max(0,Math.min(100,[dash.cpuPct,dash.memPct,dash.gpuPct,dash.diskPct][index]))
+                                        width: parent.width; spacing: 8; height: 19
+                                        Text { width: 39; font: dash.kit.strongFont; color: dash.kit.text; text: meter.modelData }
+                                        Row {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            spacing: 3
+                                            Repeater {
+                                                model: 17
+                                                delegate: Rectangle {
+                                                    required property int index
+                                                    width: (meter.width - 147)/17; height: 13; radius: 3
+                                                    color: index < Math.round(17*meter.pct/100) ? [dash.kit.green,dash.kit.purple,dash.kit.orange,dash.kit.teal][meter.index] : dash.kit.inset
+                                                    border.width: 1; border.color: dash.kit.ink
+                                                    Behavior on color { ColorAnimation { duration: Motion.ms(170) } }
                                                 }
                                             }
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: Math.round(ringItem.modelData.val) + "%"
-                                                font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
-                                                color: dash.kit.text
-                                            }
                                         }
-                                        Text {
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            text: ringItem.modelData.label
-                                            font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Black
-                                            color: dash.kit.secondary
-                                        }
+                                        Text { width: 44; horizontalAlignment: Text.AlignRight; font: dash.kit.strongFont; color: dash.kit.text; text: meter.pct + "%" }
                                     }
                                 }
                             }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { dash.pinForInput(); dash.currentTab = 2 } }
                         }
 
                         // Now Playing mini-card
@@ -827,6 +823,14 @@ Window {
                             readonly property color cardSub: dash.hasMedia ? (Skin.isDark ? dash.kit.secondary : dash.kit.onFill) : dash.kit.secondary
                             width: parent.width; height: 84; radius: 12
                             color: cardBg
+                            Rectangle {
+                                x: 10; y: parent.height - 8; radius: 2; height: 4; width: parent.width - 20; color: Qt.alpha(dashMiniMedia.cardFg,0.15)
+                                Rectangle {
+                                    height: 4; radius: 2; color: dashMiniMedia.cardFg
+                                    width: player.duration > 0 ? Math.min(1, Math.max(0, player.position/player.duration))*parent.width : 0
+                                    Behavior on width { NumberAnimation { duration: Motion.ms(240) } }
+                                }
+                            }
                             border.width: 2; border.color: dash.kit.ink
                             WheelHandler {
                                 onWheel: event => {
@@ -876,6 +880,24 @@ Window {
                                     Raised { look: dash.kit; width: 38; height: 34; glyph: player.playing ? "\uf8ae" : "\uf5b0"; fill: dash.kit.yellow; enabled: player.canPlayPause; onClicked: player.playPause() }
                                     Raised { look: dash.kit; width: 34; height: 34; glyph: "\uf8ad"; enabled: player.canNext; onClicked: player.next() }
                                 }
+                            }
+                        }
+                        Rectangle {
+                            visible: (dash.display?.height ?? 0) >= 620
+                            width: parent.width; height: 50; radius: 10; color: dash.kit.face
+                            border.width: 2; border.color: dash.kit.ink
+                            Row {
+                                x: 10; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 20; spacing: 10
+                                Raised {
+                                    look: dash.kit; glyph: audio.muted ? "\ue74f" : "\ue767"; fill: dash.kit.sky; width: 34
+                                    Accessible.name: "Toggle mute"; onClicked: audio.toggleMute()
+                                }
+                                BrutSlider {
+                                    look: dash.kit; from: 0; to: 100; stepSize: 1; value: audio.volume
+                                    width: parent.width - 106; anchors.verticalCenter: parent.verticalCenter
+                                    Accessible.name: "Volume"; onMoved: audio.setVolume(Math.round(value))
+                                }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: audio.volume+"%"; font: dash.kit.strongFont; color: dash.kit.text }
                             }
                         }
                     }

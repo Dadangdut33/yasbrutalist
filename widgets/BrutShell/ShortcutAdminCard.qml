@@ -19,6 +19,14 @@ Item {
     property string adminApp: ""
     property bool allowIgnore: false
 
+    readonly property bool autoClosing: visible && (active || phase === "cancelled")
+    property int secondsLeft: 5
+    onAutoClosingChanged: secondsLeft = 5
+    Timer {
+        interval: 1000; repeat: true; running: card.autoClosing
+        onTriggered: if (--card.secondsLeft <= 0) card.closeRequested()
+    }
+
     signal closeRequested
     signal ignoreRequested
     signal started
@@ -312,6 +320,24 @@ Item {
                     onClicked: card.ignoreRequested()
                 }
 
+                Column {
+                    visible: card.autoClosing
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 5
+                    Text {
+                        objectName: "admin-countdown"
+                        text: "Closing in " + card.secondsLeft + " s"
+                        color: card.look.text; font: card.look.strongFont
+                    }
+                    Rectangle {
+                        width: 142; height: 5; radius: 2; color: card.look.inset
+                        Rectangle {
+                            height: parent.height; radius: 2; width: parent.width * card.secondsLeft / 5
+                            color: card.active ? card.look.green : card.look.yellow
+                            Behavior on width { NumberAnimation { duration: Motion.ms(180) } }
+                        }
+                    }
+                }
                 Row {
                     anchors {
                         right: parent.right

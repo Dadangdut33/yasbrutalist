@@ -7,6 +7,7 @@ import Yasb
 import Yasb.Common
 import Yasb.Themes
 import "../BrutSkin"
+import "../Agenda"
 import "Model.js" as Model
 
 QtObject {
@@ -127,6 +128,7 @@ QtObject {
         interval: 520; repeat: false
         onTriggered: {
             if (shell.shuttingDown) return
+            AgendaStore.start()
             shell.syncLockKeysWatcher()
             shell.syncNativeSuppression()
         }
@@ -142,7 +144,7 @@ QtObject {
         gridHideTimer.stop()
         hotkeyRestartTimer.stop()
         suppressRestartTimer.stop()
-        for (const proc of [hotkeyDaemon, nativeSuppressor, lockKeysDaemon, backdropDaemon, taskbarKeeper, customCmdRunner]) {
+        for (const proc of [privacyWatcher, hotkeyDaemon, nativeSuppressor, lockKeysDaemon, backdropDaemon, taskbarKeeper, customCmdRunner]) {
             if (proc && proc.running) {
                 try {
                     if (typeof proc.kill === "function") proc.kill()
@@ -316,7 +318,40 @@ QtObject {
 
     // Zero-CPU Win32 keyboard hook watching Caps Lock, Num Lock, Scroll Lock, and Insert for OSD
     readonly property string lockKeysScript: decodeURIComponent(Qt.resolvedUrl("lockkeys_daemon.ps1").toString().replace("file:///", ""))
-    readonly property bool wantLockKeysOsd: !!(liveOsd.enabled && (liveOsd.capslock || liveOsd.numlock || liveOsd.scrolllock || liveOsd.insertKey))
+    property string lastBatteryMode: ""
+    property double lastBatteryNotice: 0
+    function batteryStatus(mode, level) {
+        if (!mode || mode === lastBatteryMode) return
+        const first = lastBatteryMode === ""
+        lastBatteryMode = mode
+        if ((first && !mode.startsWith("Battery")) || Date.now() - lastBatteryNotice < 1500) return
+        lastBatteryNotice = Date.now()
+        showToast("Battery", mode, level + "%" + (mode.startsWith("Battery") ? " left · plug in" : " battery"), mode.startsWith("Battery") ? "warning" : "normal", "\ue83f")
+    }
+
+    property int privacyUsers: 0
+    property string privacySnapshot: ""
+    onPrivacyUsersChanged: {
+        if (privacyUsers > 0) startPrivacyWatcher()
+        else if (privacyWatcher.running) privacyWatcher.kill()
+    }
+    function startPrivacyWatcher() {
+        if (shuttingDown || privacyUsers < 1 || privacyWatcher.running) return
+        privacyWatcher.command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", configDir + "/widgets/Privacy/privacy_status.ps1", "-Watch"]
+        privacyWatcher.run()
+    }
+    readonly property Process privacyWatcher: Process {
+        format: "lines"; timeout: 0
+        onReceived: line => { if (String(line).startsWith("{")) shell.privacySnapshot = String(line) }
+        onFinished: if (!shell.shuttingDown && shell.privacyUsers > 0) shell.privacyRetry.restart()
+        onFailed: if (!shell.shuttingDown && shell.privacyUsers > 0) shell.privacyRetry.restart()
+    }
+    readonly property Timer privacyRetry: Timer { interval: 15000; onTriggered: shell.startPrivacyWatcher() }
+
+    property var lockState: ({})
+    property int lockWidgets: 0
+    readonly property bool wantLockKeysOsd: lockWidgets > 0 || !!(liveOsd.enabled && (liveOsd.capslock || liveOsd.numlock || liveOsd.scrolllock || liveOsd.insertKey))
     onWantLockKeysOsdChanged: syncLockKeysWatcher()
 
     readonly property Process lockKeysDaemon: Process {
@@ -329,7 +364,11 @@ QtObject {
             if (!text.startsWith("{")) return
             try {
                 const msg = JSON.parse(text)
+                if (msg.initial) { shell.lockState = msg.initial; return }
                 if (!msg.key) return
+                const keys = Object.assign({}, shell.lockState)
+                keys[msg.key] = !!msg.on
+                shell.lockState = keys
                 const o = shell.liveOsd
                 if (!o.enabled) return
                 if (msg.key === "capslock" && o.capslock)
@@ -386,6 +425,10 @@ QtObject {
     }
     readonly property Binding skinBackdropMode: Binding { target: Skin; property: "backdropMode"; value: shell.liveBackdrop.mode }
     readonly property Binding skinBlurEnabled: Binding { target: Skin; property: "blurEnabled"; value: shell.liveBackdrop.blur }
+    readonly property Binding popupMotion: Binding {
+        target: Motion; property: "popupEffect"
+        value: (shell.editor ? shell.editor.draft : shell.state)?.popupEffect ?? "slide"
+    }
     readonly property Binding skinPopupConnected: Binding { target: Skin; property: "popupConnected"; value: Model.popupStyle(shell.editor ? shell.editor.draft : shell.state) === "connected" }
     readonly property Binding skinBarOpacity: Binding { target: Skin; property: "barOpacity"; value: shell.liveBackdrop.barOpacity / 100 }
     readonly property Binding skinPopupOpacity: Binding { target: Skin; property: "popupOpacity"; value: shell.liveBackdrop.popupOpacity / 100 }
@@ -873,8 +916,8 @@ QtObject {
     }
 
     function clearToasts() {
-        if (toastStack && typeof toastStack.clearAll === "function")
-            toastStack.clearAll()
+        if (toastStack && typeof toastStack.dismissAll === "function")
+            toastStack.dismissAll()
     }
 
     function openOnboarding(startTab) {

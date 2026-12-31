@@ -119,6 +119,8 @@ public static class YbLockKeyWatcher {
         _num = IsOn(VK_NUMLOCK);
         _scroll = IsOn(VK_SCROLL);
         _ins = IsOn(VK_INSERT);
+        Console.WriteLine("{\"initial\":{\"capslock\":" + (_caps ? 1 : 0) + ",\"numlock\":" + (_num ? 1 : 0)
+            + ",\"scrolllock\":" + (_scroll ? 1 : 0) + ",\"insertKey\":" + (_ins ? 1 : 0) + "}}");
         _proc = HookCallback;
         _hook = SetWindowsHookExW(WH_KEYBOARD_LL, _proc, GetModuleHandleW(null), 0);
         Console.WriteLine("{\"ready\":true,\"hooked\":" + (_hook != IntPtr.Zero ? "true" : "false") + "}");

@@ -166,10 +166,9 @@ Item {
         }
     }
 
-    BackdropPopup {
+    MotionPopup {
         id: popup
 
-        property real reveal: 0
 
         title: "Theme"
         readonly property real maxPopupHeight: Math.max(320, (root.Screen?.desktopAvailableHeight ?? 900) - 24)
@@ -179,8 +178,6 @@ Item {
         theme: root.theme
         font: root.settings.popupFont
         backdropItem: surface
-        enter: NumberAnimation { target: popup; property: "reveal"; to: 1; duration: root.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-        exit: NumberAnimation { target: popup; property: "reveal"; to: 0; duration: root.settings.popupCloseDuration; easing.type: Easing.InCubic }
         onHeightChanged: if (visible) root.placePopup()
         onVisibleChanged: {
             if (!visible) reveal = 0
@@ -191,11 +188,6 @@ Item {
             id: surface
 
             anchors.fill: parent
-            opacity: popup.reveal
-            transform: Translate {
-                x: root.bar.edge === "left" ? (1 - popup.reveal) * -12 : root.bar.edge === "right" ? (1 - popup.reveal) * 12 : 0
-                y: root.bar.edge === "top" ? (1 - popup.reveal) * -12 : root.bar.edge === "bottom" ? (1 - popup.reveal) * 12 : 0
-            }
 
             Flickable {
                 id: themeScroll

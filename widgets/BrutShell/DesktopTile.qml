@@ -17,7 +17,7 @@ Window {
     transientParent: null
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnBottomHint
         | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
-        | (locked ? Qt.WindowTransparentForInput : 0)
+        | (locked || (face.silent && face.opacity === 0) ? Qt.WindowTransparentForInput : 0)
     color: "transparent"
     width: Math.round(Model.tileBaseWidth(spec.kind, spec) * factor)
     height: Math.round(Model.tileBaseHeight(spec.kind, spec) * factor)
@@ -32,8 +32,8 @@ Window {
         id: face
         anchors.fill: parent
         spec: tile.spec
-        opacity: pointer.pressed && pointer.moved ? 0.86 : 1
-        Behavior on opacity { NumberAnimation { duration: Motion.ms(90) } }
+        opacity: pointer.pressed && pointer.moved ? 0.86 : face.silent ? 0 : 1
+        Behavior on opacity { NumberAnimation { duration: Motion.ms(face.isVisualizer ? 350 : 90); easing.type: Easing.OutCubic } }
     }
     // Passive PointHandler captures Qt's true OS global cursor coordinate (GetMessagePos / ClientToScreen
     // against the actual Win32 HWND position), eliminating the classic MouseArea.mapToGlobal move-feedback jump!
@@ -68,6 +68,13 @@ Window {
         }
 
         onPressed: mouse => {
+            // Let playback buttons and the lyrics scroll area receive their own presses.
+            if (tile.spec.kind === "Music" && mouse.button === Qt.LeftButton && !inCorner
+                && ((mouse.x / tile.factor > 184 && mouse.y / tile.factor > 84 && mouse.y / tile.factor < 134)
+                    || (tile.spec.showLyrics && mouse.y / tile.factor > 144))) {
+                mouse.accepted = false
+                return
+            }
             tile.problem = ""
             if (Shell.desktopEditor && !Shell.desktopEditor.pinned && Shell.desktopEditor.widgetIndex !== tile.modelData.index)
                 Shell.desktopEditor.close()

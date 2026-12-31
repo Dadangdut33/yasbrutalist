@@ -84,14 +84,23 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 ## What's Inside
 
 - Customizable **Bars & Frames** with multi-monitor targeting and corner priority ordering.
-- 30+ **Modular Widgets** with independent settings and colors.
+- 30+ **Modular Widgets** with independent settings and colors, including Battery, Lock keys, Recording, Calendar and Reminders.
 - Customizable bar right-click menus.
 - Built-in **Dock** or optional **Windhawk Windows 11 Taskbar Styler** integration.
-- Direct on-desktop **Widgets** with drag, resize, right-click edit, click-through lock, and snap grid.
+- Nine **Desktop Widgets** with drag, resize, click-through lock and snap grid. Music includes playback controls and optional lyrics. The visualizer can fade out when audio stops.
 - **Control Center** and  **Dashboard** with hotzones and global hotkeys / keybind support.
 - Clipboard integration with **Clipboard+** workspace, categorized history, pinned sidebar, ToDo list, sticky notes canvas, and searchable emoji chooser.
-- On screen display (OSD) and animated notification toasts.
+- On-screen display (OSD) and animated notification toasts. Choose slide, fade, zoom or instant popups under **Appearance → Motion**.
 - Dynamic **Themes, Wallpapers & Triggers** with live wallpaper theming, transitions, and automated wallpaper rotation.
+
+### Optional integrations
+
+| Widget | How to use it |
+| --- | --- |
+| Calendar & Reminders | Add a one-time or repeating event and choose when to be reminded. **Manage calendars** accepts a local `.ics` file or an HTTPS or Webcal subscription. Subscriptions are read-only and refresh every 30 minutes. |
+| Recording | Enable the WebSocket server in OBS Studio. The widget connects to localhost on port 4455 by default. Set the `OBS_PASSWORD` environment variable before starting YASB if authentication is enabled. |
+| Privacy | Shows microphone, camera, location and capture activity reported by Windows. Some screen sharing and recording tools do not register capture activity with Windows. |
+| Music & Media player | Enable lyrics separately for each desktop tile or bar. Lookup sends the song title, artist, album and duration to [LRCLIB](https://lrclib.net/docs). Lyrics are off by default. |
 
 ---
 
@@ -225,4 +234,5 @@ The [release workflow](.github/workflows/release.yml) checks the tag against the
 ## Credits & Support
 
 - Based on **[amnweb's Neobrutal](https://github.com/amnweb/yasb-addons/tree/main/configs/amnweb/neobrutal/1)** config for YASB 3.
+- Calendar parsing and event storage adapted from [amnweb.agenda](https://github.com/amnweb/yasb-addons) under the [MIT license](widgets/Agenda/LICENSE).
 - Inspired by **[Dux Shell (DMS)](https://github.com/duxlabs-dev/dux-shell)**

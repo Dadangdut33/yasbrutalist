@@ -31,18 +31,20 @@ Item {
         property bool showMic: true
         property bool showCamera: true
         property bool showLocation: true
-        property int updateInterval: 2500
+        property bool showCapture: true
         property int iconSize: root.theme.bar.iconFont.pixelSize
         property color textColor: root.look.onFill
     }
 
+    property var captureApps: []
+    readonly property bool captured: settings.showCapture && captureApps.length > 0
     property var micApps: []
     property var camApps: []
     property var locApps: []
     readonly property bool micActive: settings.showMic && micApps.length > 0
     readonly property bool camActive: settings.showCamera && camApps.length > 0
     readonly property bool locActive: settings.showLocation && locApps.length > 0
-    readonly property bool anyActive: micActive || camActive || locActive
+    readonly property bool anyActive: captured || micActive || camActive || locActive
     readonly property bool shown: anyActive || !settings.hideWhenIdle || popup.visible
     readonly property bool popupOpen: popup.visible
     readonly property string scriptPath: decodeURIComponent(Qt.resolvedUrl("privacy_status.ps1").toString().replace("file:///", ""))
@@ -61,6 +63,7 @@ Item {
             if (Array.isArray(arr)) return arr.filter(Boolean).map(String)
             return []
         }
+        captureApps = norm(obj.capture)
         micApps = norm(obj.mic)
         camApps = norm(obj.cam)
         locApps = norm(obj.loc)
@@ -86,11 +89,9 @@ Item {
         }
     }
 
-    Timer {
-        interval: Math.max(1000, root.settings.updateInterval)
-        repeat: true
-        running: !Shell.shuttingDown
-        onTriggered: root.pollStatus()
+    Connections {
+        target: Shell
+        function onPrivacySnapshotChanged() { root.applyStatus(Shell.privacySnapshot) }
     }
 
     function placePopup() {
@@ -102,14 +103,13 @@ Item {
             popup.close()
             return
         }
-        pollStatus()
         placePopup()
         popup.open()
         Qt.callLater(() => { if (popup.visible) root.placePopup() })
     }
 
-    Component.onCompleted: Qt.callLater(pollStatus)
-    Component.onDestruction: popup.hide()
+    Component.onCompleted: { ++Shell.privacyUsers; applyStatus(Shell.privacySnapshot) }
+    Component.onDestruction: { --Shell.privacyUsers; popup.hide() }
 
     implicitWidth: shown ? iconGrid.implicitWidth : 0
     implicitHeight: shown ? iconGrid.implicitHeight : 0
@@ -117,7 +117,7 @@ Item {
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: anyActive
-        ? ("Privacy alert: " + [micActive ? "Microphone" : "", camActive ? "Camera" : "", locActive ? "Location" : ""].filter(Boolean).join(", ") + " in use")
+        ? ("Privacy alert: " + [captured ? "Screen capture" : "", micActive ? "Microphone" : "", camActive ? "Camera" : "", locActive ? "Location" : ""].filter(Boolean).join(", ") + " in use")
         : "Privacy indicator · Idle"
     Accessible.onPressAction: togglePopup()
     Keys.onReturnPressed: togglePopup()
@@ -126,7 +126,7 @@ Item {
     GridLayout {
         id: iconGrid
         anchors.centerIn: parent
-        columns: root.bar.vertical ? 1 : 4
+        columns: root.bar.vertical ? 1 : 6
         rowSpacing: 4
         columnSpacing: 6
 
@@ -178,6 +178,13 @@ Item {
         }
 
         Text {
+            visible: root.captured
+            objectName: "privacy-capture"
+            text: root.bar.vertical ? "\ue7f4" : "Captured!"
+            font.family: root.bar.vertical ? root.look.iconFont.family : root.look.strongFont.family
+            font.pixelSize: 13; font.bold: true; color: root.settings.textColor
+        }
+        Text {
             objectName: "privacy-loc-icon"
             visible: root.locActive
             Layout.alignment: Qt.AlignCenter
@@ -194,7 +201,7 @@ Item {
         onClicked: root.togglePopup()
     }
 
-    BackdropPopup {
+    MotionPopup {
         id: popup
         objectName: "privacy-popup"
         property bool flushLeft: false
@@ -243,6 +250,7 @@ Item {
 
             Repeater {
                 model: [
+                    { id: "capture", title: "Screen capture", glyph: "\ue7f4", tone: root.look.coral, apps: root.captureApps, uri: "ms-settings:privacy-graphicsCaptureProgrammatic", enabled: root.settings.showCapture },
                     { id: "mic", title: "Microphone", glyph: "\ue720", tone: root.look.coral, apps: root.micApps, uri: "ms-settings:privacy-microphone", enabled: root.settings.showMic },
                     { id: "cam", title: "Camera", glyph: "\ue714", tone: root.look.orange, apps: root.camApps, uri: "ms-settings:privacy-webcam", enabled: root.settings.showCamera },
                     { id: "loc", title: "Location", glyph: "\ue81d", tone: root.look.sky, apps: root.locApps, uri: "ms-settings:privacy-location", enabled: root.settings.showLocation }

@@ -241,9 +241,8 @@ Item {
         theme: memory.theme
     }
 
-    BackdropPopup {
+    MotionPopup {
         id: popup
-        property real reveal: 0
         readonly property var stats: {
             const data = monitor.data
             return [
@@ -263,8 +262,6 @@ Item {
         font: memory.settings.popupFont
         theme: memory.theme
         backdropItem: surface
-        enter: NumberAnimation { target: popup; property: "reveal"; to: 1; duration: memory.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-        exit: NumberAnimation { target: popup; property: "reveal"; to: 0; duration: memory.settings.popupCloseDuration; easing.type: Easing.InCubic }
         onHeightChanged: if (visible && !pinned) memory.placePopup()
         onVisibleChanged: {
             if (!visible) {
@@ -279,11 +276,6 @@ Item {
             id: surface
 
             anchors.fill: parent
-            opacity: popup.reveal
-            transform: Translate {
-                x: memory.edge === "left" ? (1 - popup.reveal) * -12 : memory.edge === "right" ? (1 - popup.reveal) * 12 : 0
-                y: memory.edge === "top" ? (1 - popup.reveal) * -12 : memory.edge === "bottom" ? (1 - popup.reveal) * 12 : 0
-            }
 
             Column {
                 id: cards

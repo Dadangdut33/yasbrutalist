@@ -13,7 +13,7 @@ import "../BrutShell/Model.js" as Model
 // Clean single-view Neo-Brutalist Control Center popup (reverted from tabbed hub).
 // Provides Speaker & Brightness sliders with inline device picker, customizable Quick Tiles,
 // inline Palette chooser, Weather card, and Now Playing controls.
-BackdropPopup {
+MotionPopup {
     id: panel
     required property BarBase host
     readonly property Look kit: Look {
@@ -44,9 +44,6 @@ BackdropPopup {
     property bool flushTop: false
     property bool flushBottom: false
     title: "Control center"
-    property real reveal: 0
-    enter: NumberAnimation { target: panel; property: "reveal"; from: 0; to: 1; duration: Motion.ms(155); easing.type: Easing.OutCubic }
-    exit: NumberAnimation { target: panel; property: "reveal"; to: 0; duration: Motion.ms(100) }
     width: 428 + shadowSize
     height: Math.min(content.implicitHeight + 36, Math.max(340, (display?.height ?? 800) - (connected ? 48 : 110))) + shadowSize
     backdropItem: panelSurface
@@ -256,7 +253,6 @@ BackdropPopup {
     // Offset shadow (floating mode only)
     Rectangle {
         visible: !panel.connected
-        opacity: panel.reveal
         x: panel.kit.shadow; y: x
         width: 428
         height: panel.height - x
@@ -268,14 +264,9 @@ BackdropPopup {
     // Main surface (attaches flush to bar/frame edge when Skin.popupConnected)
     Rectangle {
         id: panelSurface
-        opacity: panel.reveal
         width: 428
         height: panel.height - panel.shadowSize
         readonly property string edge: panel.host?.edge ?? "top"
-        transform: Translate {
-            x: panelSurface.edge === "left" ? (1 - panel.reveal) * -12 : panelSurface.edge === "right" ? (1 - panel.reveal) * 12 : 0
-            y: panelSurface.edge === "top" ? (1 - panel.reveal) * -12 : panelSurface.edge === "bottom" ? (1 - panel.reveal) * 12 : 0
-        }
         topLeftRadius: panel.connected && (edge === "top" || edge === "left" || panel.flushTop || panel.flushLeft) ? 0 : 16
         topRightRadius: panel.connected && (edge === "top" || edge === "right" || panel.flushTop || panel.flushRight) ? 0 : 16
         bottomLeftRadius: panel.connected && (edge === "bottom" || edge === "left" || panel.flushBottom || panel.flushLeft) ? 0 : 16

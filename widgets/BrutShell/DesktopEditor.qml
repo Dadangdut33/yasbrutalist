@@ -286,6 +286,16 @@ Window {
                 onTextEdited: edit.update("text", text)
             }
 
+            Row {
+                visible: edit.draft.kind === "Music"
+                spacing: 12; width: parent.width
+                Caption { width: parent.width - 70; wrapMode: Text.WordWrap; text: "Fetch lyrics from LRCLIB using song, artist and album details" }
+                BrutSwitch {
+                    look: edit.kit; checked: !!edit.draft.showLyrics
+                    Accessible.name: "Fetch lyrics"
+                    onClicked: edit.update("showLyrics", !checked)
+                }
+            }
             SpectrumControls {
                 visible: edit.draft.kind === "Visualizer"
                 width: parent.width; kit: edit.kit; desktop: true
@@ -680,11 +690,11 @@ Window {
                 Caption { text: "Use HH:mm:ss, h:mm AP or ddd, d MMM yyyy"; color: edit.kit.secondary }
             }
             Caption {
-                visible: !["Gallery", "Collage", "Visualizer"].includes(edit.draft.kind)
+                visible: !["Gallery", "Collage", "Visualizer", "Music"].includes(edit.draft.kind)
                 text: edit.draft.kind === "Weather" ? "Custom header (optional)" : "Header format"
             }
             BrutField {
-                visible: !["Gallery", "Collage", "Visualizer"].includes(edit.draft.kind)
+                visible: !["Gallery", "Collage", "Visualizer", "Music"].includes(edit.draft.kind)
                 objectName: "desktop-caption"
                 look: edit.kit; width: parent.width
                 Accessible.name: "Header format"
@@ -694,7 +704,7 @@ Window {
                 onTextEdited: edit.update("captionFormat", text)
             }
             PaintRow { visible: !edit.draft.frameless; label: "Background"; key: "fill"; fallback: "paper" }
-            PaintRow { label: edit.draft.kind === "Visualizer" ? "Signal" : "Text"; key: "foreground"; fallback: "onFill" }
+            PaintRow { label: edit.draft.kind === "Visualizer" ? "Signal" : "Text"; key: "foreground"; fallback: edit.draft.kind === "Music" ? "text" : "onFill" }
             Row {
                 spacing: 12
                 Caption { text: "Size"; width: 74; anchors.verticalCenter: parent.verticalCenter }

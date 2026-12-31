@@ -8,6 +8,7 @@ import Yasb.Bar
 import Yasb.Common
 import Yasb.Themes
 import "../BrutKit"
+import "../Agenda"
 import "../BrutSkin"
 import "../BrutShell"
 
@@ -227,12 +228,11 @@ Label {
         }
     }
 
-    BackdropPopup {
+    MotionPopup {
         id: popup
         objectName: "clock-popup"
         title: "Clock"
 
-        property real reveal: 0
         property int month: 0
         property int year: 2000
         property date selectedDate: new Date()
@@ -266,8 +266,6 @@ Label {
         theme: root.theme
         font: root.settings.popupFont
         backdropItem: null
-        enter: NumberAnimation { target: popup; property: "reveal"; to: 1; duration: Motion.ms(root.settings.popupOpenDuration); easing.type: Easing.OutCubic }
-        exit: NumberAnimation { target: popup; property: "reveal"; to: 0; duration: Motion.ms(root.settings.popupCloseDuration); easing.type: Easing.InCubic }
         onHeightChanged: if (visible) root.placePopup()
         onWidthChanged: if (visible) root.placePopup()
         onVisibleChanged: {
@@ -281,11 +279,6 @@ Label {
             id: surface
 
             anchors.fill: parent
-            opacity: popup.reveal
-            transform: Translate {
-                x: root.bar.edge === "left" ? (1 - popup.reveal) * -12 : root.bar.edge === "right" ? (1 - popup.reveal) * 12 : 0
-                y: root.bar.edge === "top" ? (1 - popup.reveal) * -12 : root.bar.edge === "bottom" ? (1 - popup.reveal) * 12 : 0
-            }
 
             Flickable {
                 id: clockScroll
@@ -650,6 +643,23 @@ Label {
                                 }
                             }
 
+                            Column {
+                                width: parent.width; spacing: 4
+                                readonly property var events: {
+                                    const rev = AgendaStore.revision
+                                    return AgendaStore.itemsFor(popup.selectedDate)
+                                }
+                                Repeater {
+                                    model: parent.events.slice(0, 3)
+                                    delegate: Text {
+                                        required property var modelData
+                                        width: parent.width
+                                        color: root.look.text; font: root.look.strongFont; textFormat: Text.PlainText
+                                        text: (modelData.allDay ? "All day" : Qt.formatTime(new Date(modelData.start), "HH:mm")) + "   " + modelData.title
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
                             // Selected date summary strip
                             Rectangle {
                                 width: parent.width; height: 30; radius: 8

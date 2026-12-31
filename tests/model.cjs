@@ -769,4 +769,31 @@ assert.equal(savedPanels.bars[0].settings.Visualizer.barCount, 48)
 assert.equal(savedPanels.bars[0].settings.Visualizer.autoStretch, true)
 assert.equal(savedPanels.launcher.remember, true)
 assert.equal(savedPanels.quickMenus.launcher.length, 0)
+const extras = m.defaults()
+extras.bars[0].left.push("Battery", "Recording", "ActiveKeys", "Reminder", "Agenda")
+extras.bars[0].settings.Media = {popupWidth:360, showLyrics:true}
+extras.desktop.push({...m.newTile("Music"), showLyrics:true}, {...m.newTile("Visualizer"), hideIdle:true, idleAfter:2800})
+for (const effect of m.popupEffects) {
+    extras.popupEffect = effect
+    assert.equal(m.validate(extras), "")
+    const roundTrip = m.parse(m.render(extras))
+    assert.equal(roundTrip.popupEffect, effect)
+    assert.equal(roundTrip.bars[0].settings.Media.popupWidth, 360)
+    assert.equal(roundTrip.desktop[0].showLyrics, true)
+    assert.equal(roundTrip.desktop[1].idleAfter, 2800)
+}
+extras.popupEffect = "bad"
+assert.ok(m.validate(extras))
+// A weekly feed with an exception should populate only the two remaining dates.
+const cal = vm.createContext({})
+vm.runInContext(fs.readFileSync("widgets/Agenda/agenda.js", "utf8").replace(/^\.pragma library/m, ""), cal)
+const feed = cal.parseIcs([
+    "BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:review",
+    "DTSTART:20270104T090000", "DTEND:20270104T093000", "SUMMARY:Design review",
+    "RRULE:FREQ=WEEKLY;COUNT=3", "EXDATE:20270111T090000", "END:VEVENT", "END:VCALENDAR"
+].join("\r\n"))
+assert.equal(feed.events.length, 1)
+const dates = cal.occurrenceStarts(feed.events[0], +new Date(2027, 0, 1), +new Date(2027, 1, 1))
+assert.deepEqual(Array.from(dates, t => cal.dayKey(t)), ["2027-01-04", "2027-01-18"])
+assert.ok(cal.parseIcs("invalid").error)
 console.log("Shell model tests passed")

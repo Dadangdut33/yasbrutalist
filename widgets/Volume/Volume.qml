@@ -292,9 +292,8 @@ Item {
         theme: volume.theme
     }
 
-    BackdropPopup {
+    MotionPopup {
         id: popup
-        property real reveal: 0
         property bool devicesOpen: false
         property bool appsOpen: false
         title: "Volume"
@@ -304,8 +303,6 @@ Item {
         font: volume.settings.popupFont
         theme: volume.theme
         backdropItem: surface
-        enter: NumberAnimation { target: popup; property: "reveal"; to: 1; duration: volume.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-        exit: NumberAnimation { target: popup; property: "reveal"; to: 0; duration: volume.settings.popupCloseDuration; easing.type: Easing.InCubic }
         onVisibleChanged: {
             if (!visible) reveal = 0
             else Qt.callLater(volume.placePopup)
@@ -315,11 +312,6 @@ Item {
             id: surface
 
             anchors.fill: parent
-            opacity: popup.reveal
-            transform: Translate {
-                x: volume.edge === "left" ? (1 - popup.reveal) * -12 : volume.edge === "right" ? (1 - popup.reveal) * 12 : 0
-                y: volume.edge === "top" ? (1 - popup.reveal) * -12 : volume.edge === "bottom" ? (1 - popup.reveal) * 12 : 0
-            }
 
             Column {
                 id: cards

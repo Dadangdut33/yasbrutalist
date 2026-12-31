@@ -108,7 +108,7 @@ Item {
         onClicked: root.togglePopup()
     }
 
-    BackdropPopup {
+    MotionPopup {
         id: popup
         objectName: "powerplan-popup"
         title: "Power plan"

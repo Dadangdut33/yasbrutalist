@@ -184,10 +184,9 @@ Item {
         function onYChanged() { if (popup.visible) root.placePopup() }
     }
 
-    BackdropPopup {
+    MotionPopup {
         id: popup
         objectName: "clipboard-popup"
-        property real reveal: 0
         readonly property real maxH: Math.max(320, (root.Screen?.desktopAvailableHeight ?? 800) - 24)
         title: "Clipboard"
         width: 416 + (Skin.popupConnected ? 0 : root.look.shadow)
@@ -196,8 +195,6 @@ Item {
         theme: root.theme
         font: root.look.strongFont
         backdropItem: surface
-        enter: NumberAnimation { target: popup; property: "reveal"; to: 1; duration: Motion.ms(140); easing.type: Easing.OutCubic }
-        exit: NumberAnimation { target: popup; property: "reveal"; to: 0; duration: Motion.ms(100); easing.type: Easing.InCubic }
         onHeightChanged: if (visible) root.placePopup()
         onVisibleChanged: {
             if (!visible) reveal = 0
@@ -207,11 +204,6 @@ Item {
         Item {
             id: surface
             anchors.fill: parent
-            opacity: popup.reveal
-            transform: Translate {
-                x: root.bar.edge === "left" ? (1 - popup.reveal) * -12 : root.bar.edge === "right" ? (1 - popup.reveal) * 12 : 0
-                y: root.bar.edge === "top" ? (1 - popup.reveal) * -12 : root.bar.edge === "bottom" ? (1 - popup.reveal) * 12 : 0
-            }
 
             Card {
                 id: card

@@ -531,12 +531,11 @@ Item {
         theme: windowsDesktops.theme
     }
 
-    BackdropPopup {
+    MotionPopup {
         id: renamePopup
         objectName: "rename"
 
         property int number: 0
-        property real reveal: 0
 
         function save() {
             virtualDesktops.rename(number, nameField.text)
@@ -550,8 +549,6 @@ Item {
         font: windowsDesktops.settings.popupFont
         theme: windowsDesktops.theme
         backdropItem: surface
-        enter: NumberAnimation { target: renamePopup; property: "reveal"; to: 1; duration: windowsDesktops.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-        exit: NumberAnimation { target: renamePopup; property: "reveal"; to: 0; duration: windowsDesktops.settings.popupCloseDuration; easing.type: Easing.InCubic }
         onVisibleChanged: {
             if (!visible) reveal = 0
             else Qt.callLater(windowsDesktops.placePopup)
@@ -561,11 +558,6 @@ Item {
             id: surface
 
             anchors.fill: parent
-            opacity: renamePopup.reveal
-            transform: Translate {
-                x: windowsDesktops.edge === "left" ? (1 - renamePopup.reveal) * -12 : windowsDesktops.edge === "right" ? (1 - renamePopup.reveal) * 12 : 0
-                y: windowsDesktops.edge === "top" ? (1 - renamePopup.reveal) * -12 : windowsDesktops.edge === "bottom" ? (1 - renamePopup.reveal) * 12 : 0
-            }
 
             Card {
                 id: card

@@ -16,6 +16,7 @@ import "../BrutShell"
 
 Item {
     id: media
+    readonly property var currentPlayer: player
 
     component PopupIcons: QtObject {
         property string volume
@@ -49,6 +50,7 @@ Item {
         // The title's widest size on the bar, in pixels
         property int maxLabelWidth: 220
         property int popupWidth: 280
+        property bool showLyrics: false
         // The album art in the popup and its rounded corners
         property int imageSize: 160
         property int imageRadius: 12
@@ -463,9 +465,8 @@ Item {
         theme: media.theme
     }
 
-    BackdropPopup {
+    MotionPopup {
         id: popup
-        property real reveal: 0
         title: "Now playing"
         width: media.settings.popupWidth + 40 + (Skin.popupConnected ? 0 : media.look.shadow)
         height: cards.implicitHeight + (Skin.popupConnected ? 0 : media.look.shadow)
@@ -473,8 +474,6 @@ Item {
         font: media.settings.popupFont
         theme: media.theme
         backdropItem: surface
-        enter: NumberAnimation { target: popup; property: "reveal"; to: 1; duration: media.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-        exit: NumberAnimation { target: popup; property: "reveal"; to: 0; duration: media.settings.popupCloseDuration; easing.type: Easing.InCubic }
         onHeightChanged: if (visible) media.placePopup()
         onVisibleChanged: {
             if (!visible) reveal = 0
@@ -485,11 +484,6 @@ Item {
             id: surface
 
             anchors.fill: parent
-            opacity: popup.reveal
-            transform: Translate {
-                x: media.edge === "left" ? (1 - popup.reveal) * -12 : media.edge === "right" ? (1 - popup.reveal) * 12 : 0
-                y: media.edge === "top" ? (1 - popup.reveal) * -12 : media.edge === "bottom" ? (1 - popup.reveal) * 12 : 0
-            }
 
             WheelHandler {
                 onWheel: event => {
@@ -565,7 +559,7 @@ Item {
                     // The cover, raised like a sticker
                     Item {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: media.settings.imageSize + 40
+                        width: media.settings.showLyrics ? 116 : media.settings.imageSize + 40
                         height: width
 
                         Rectangle {
@@ -764,6 +758,13 @@ Item {
                             Accessible.name: `Repeat: ${player.repeat}`
                             onClicked: player.cycleRepeat()
                         }
+                    }
+
+                    LyricsPanel {
+                        width: parent.width; height: 118
+                        visible: media.settings.showLyrics
+                        fetch: visible && popup.visible && media.hasTrack
+                        player: media.currentPlayer; ink: media.look.text
                     }
 
                     RowLayout {

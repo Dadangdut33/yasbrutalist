@@ -391,10 +391,9 @@ Item {
         theme: network.theme
     }
 
-    BackdropPopup {
+    MotionPopup {
         id: popup
 
-        property real reveal: 0
         // SSID whose controls are open; empty for a hidden network.
         property var expanded: undefined
 
@@ -406,8 +405,6 @@ Item {
         font: network.settings.popupFont
         theme: network.theme
         backdropItem: surface
-        enter: NumberAnimation { target: popup; property: "reveal"; to: 1; duration: network.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-        exit: NumberAnimation { target: popup; property: "reveal"; to: 0; duration: network.settings.popupCloseDuration; easing.type: Easing.InCubic }
         onVisibleChanged: {
             if (!visible)
                 reveal = 0
@@ -419,11 +416,6 @@ Item {
             id: surface
 
             anchors.fill: parent
-            opacity: popup.reveal
-            transform: Translate {
-                x: network.edge === "left" ? (1 - popup.reveal) * -12 : network.edge === "right" ? (1 - popup.reveal) * 12 : 0
-                y: network.edge === "top" ? (1 - popup.reveal) * -12 : network.edge === "bottom" ? (1 - popup.reveal) * 12 : 0
-            }
 
             Column {
                 id: cards

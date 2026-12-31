@@ -516,10 +516,9 @@ Item {
         theme: systray.theme
     }
 
-    BackdropPopup {
+    MotionPopup {
         id: popup
 
-        property real reveal: 0
         readonly property int iconCount: unpinnedRepeater.count
         readonly property int cell: systray.settings.iconSize + 20
         readonly property int columns: Math.max(1, Math.min(systray.settings.iconsPerRow, iconCount))
@@ -539,8 +538,6 @@ Item {
         backdropItem: surface
         // Keep the popup open during a drag or while an icon's app shows its menu.
         pinned: systray.dragging || tray.menuOpen
-        enter: NumberAnimation { target: popup; property: "reveal"; to: 1; duration: systray.settings.popupOpenDuration; easing.type: Easing.OutCubic }
-        exit: NumberAnimation { target: popup; property: "reveal"; to: 0; duration: systray.settings.popupCloseDuration; easing.type: Easing.InCubic }
         onVisibleChanged: {
             if (!visible)
                 reveal = 0
@@ -552,11 +549,6 @@ Item {
             id: surface
 
             anchors.fill: parent
-            opacity: popup.reveal
-            transform: Translate {
-                x: systray.edge === "left" ? (1 - popup.reveal) * -12 : systray.edge === "right" ? (1 - popup.reveal) * 12 : 0
-                y: systray.edge === "top" ? (1 - popup.reveal) * -12 : systray.edge === "bottom" ? (1 - popup.reveal) * 12 : 0
-            }
 
             Card {
                 look: systray.look

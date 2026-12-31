@@ -358,7 +358,7 @@ Item {
     }
     Component.onDestruction: popup.hide()
 
-    BackdropPopup {
+    MotionPopup {
         id: popup
         objectName: "perf-popup"
         readonly property real maxH: Math.max(340, (root.Screen?.desktopAvailableHeight ?? 840) - 24)

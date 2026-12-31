@@ -1593,6 +1593,13 @@ Column {
             readonly property var boolKeys: allKeys.filter(k => typeof Model.options[page.activeWidget][k][0] === "boolean")
             readonly property var choiceKeys: allKeys.filter(k => typeof Model.options[page.activeWidget][k][0] !== "boolean")
 
+            Text {
+                visible: page.activeWidget === "Media"
+                width: parent.width; wrapMode: Text.WordWrap
+                font: page.kit.smallFont; color: page.kit.secondary
+                text: "Fetching lyrics sends the song title, artist, album and duration to LRCLIB while the popup is open."
+            }
+
             // Boolean options as a clean 2-column switch grid
             Grid {
                 visible: parent.boolKeys.length > 0

@@ -109,7 +109,7 @@ Item {
         look: root.look
         enabled: !!root.app
     }
-    BackdropPopup {
+    MotionPopup {
         id: popup
         title: "Window actions"
         anchor: root

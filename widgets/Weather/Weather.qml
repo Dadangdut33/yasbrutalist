@@ -139,7 +139,7 @@ Item {
 
     Component.onDestruction: popup.hide()
 
-    BackdropPopup {
+    MotionPopup {
         id: popup
         objectName: "weather-popup"
         property bool picking: false

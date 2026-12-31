@@ -14,6 +14,7 @@ var minGridSize = 1
 var maxGridSize = 160
 var defaultGridSize = 32
 var gridPresets = [1, 4, 8, 16, 24, 32, 48, 64, 96, 128, 160]
+var popupEffects = ["slide", "fade", "zoom", "none"]
 var popupStyles = [
     { id: "floating", name: "Floating" },
     { id: "connected", name: "Connected to bar / frame" }
@@ -161,7 +162,7 @@ var hotkeyActions = [
     { id: "tasks", name: "Tasks drawer", icon: "\ue73a", desc: "Toggle the quick tasks checklist overlay", suggested: "Alt+Shift+T" },
     { id: "settings", name: "Shell Settings", icon: "\ue713", desc: "Open Yasbrutalist Shell Settings", suggested: "Alt+Shift+S" }
 ]
-var desktopKinds = ["Clock", "Date", "Note", "Weather", "Pomodoro", "Gallery", "Collage", "Visualizer"]
+var desktopKinds = ["Clock", "Date", "Note", "Weather", "Pomodoro", "Gallery", "Collage", "Visualizer", "Music"]
 var collagePresets = [
     { id: "grid-2x2", name: "2×2 Grid", slots: 4, desc: "Four balanced square tiles" },
     { id: "hero-left", name: "Hero + 2 Stack", slots: 3, desc: "One large portrait beside two stacked shots" },
@@ -188,12 +189,17 @@ var meterModes = ["inherit"].concat(meterOptions.display)
 var spectrumStyles = ["wave", "bars", "dots", "spectrum", "steps", "ribbon", "mirror", "orbit"]
 var spectrumRates = [0, 15, 24, 30, 48, 60, 75, 90, 120, 144, 165, 180, 240]
 var options = {
+    Battery: {hideOnAC: [false, true], showEstimate: [false, true], lowThreshold: [20, 15, 25, 30]},
+    ActiveKeys: {hideWhenIdle: toggles, showCaps: toggles, showNum: toggles, showScroll: toggles, showInsert: [false,true]},
+    Recording: {hideWhenIdle: toggles, showStreaming: toggles, showDuration: toggles, port: [4455, 4444]},
+    Reminder: {showLabel: toggles, hideWhenIdle: [false, true]},
+    Agenda: {showLabel: toggles},
     PowerMenu: {iconSize: [15, 18, 20, 22]},
     WindowsDesktops: {squareSize: [20, 16, 18, 22], scrollSwitching: toggles},
     ActiveWindow: {maxLength: [32, 16, 24, 48], monitorExclusive: [false, true],
         showEmpty: [false, true], emptyText: ["Desktop", "Workspace", "Ready", ""],
         emptyIcon: ["\ue7f4", "\ue80f", "\ue737", "\ue734"]},
-    Media: {hideEmpty: toggles, hidePaused: [false, true], showThumbnail: toggles,
+    Media: {popupWidth: [280, 320, 360, 420, 480], showLyrics: [false, true], hideEmpty: toggles, hidePaused: [false, true], showThumbnail: toggles,
         showTitle: toggles, showArtist: toggles, showProgress: [false, true],
         controls: ["play", "all", "none"], verticalTitle: [false, true], maxLabelWidth: [220, 100, 160, 280]},
     Visualizer: {style: spectrumStyles, length: [84], barCount: [21], autoStretch: [false, true],
@@ -235,7 +241,7 @@ var options = {
         hideWhenIdle: [false, true], showUpload: toggles, consistentWidth: [false, true],
         minWidth: [148, 120, 168, 196], iconSize: [15, 18, 20, 22]},
     Privacy: {hideWhenIdle: toggles, showMic: toggles, showCamera: toggles, showLocation: toggles,
-        updateInterval: [2500, 1500, 5000], iconSize: [15, 18, 20, 22]},
+        showCapture: toggles, iconSize: [15, 18, 20, 22]},
     PowerPlan: {showLabel: toggles, iconSize: [15, 18, 20, 22]},
     RecycleBin: {showCount: toggles, showSize: [false, true], hideWhenEmpty: [false, true], iconSize: [15, 18, 20, 22]},
     Dashboard: {showLabel: [false, true], hoverOpen: toggles, iconSize: [15, 18, 20, 22]},
@@ -249,6 +255,7 @@ var options = {
 }
 
 var labels = {
+    Recording: "Recording · OBS", ActiveKeys: "Lock keys", Battery: "Battery", Reminder: "Reminders", Agenda: "Calendar",
     PowerMenu: "Power menu", WindowsDesktops: "Workspaces", ActiveWindow: "Active window",
     Media: "Media player", Visualizer: "Audio visualizer", ControlCenter: "Control center",
     Cpu: "CPU", Memory: "Memory", Gpu: "GPU", Disk: "Storage", Performance: "System monitor",
@@ -259,6 +266,11 @@ var labels = {
     RecycleBin: "Recycle Bin", Dashboard: "Dashboard", Launcher: "App Launcher", Taskbar: "Taskbar"
 }
 var widgetMeta = {
+    Battery: {icon: "\ue83f", tone: "green", desc: "Charge level, time remaining and low battery alerts"},
+    ActiveKeys: {icon: "\ue765", tone: "sky", desc: "Caps, Num, Scroll and Insert key status"},
+    Recording: {icon: "\ue7c8", tone: "coral", desc: "OBS recording and stream timer via local WebSocket. Set OBS_PASSWORD if required."},
+    Reminder: {icon: "\uea8f", tone: "yellow", desc: "Schedule one-off or repeating reminders"},
+    Agenda: {icon: "\ue787", tone: "sky", desc: "Your schedule, recurring events and iCalendar feeds"},
     PowerMenu: {icon: "\ue7e8", tone: "yellow", desc: "Shutdown, restart, sleep and lock actions"},
     WindowsDesktops: {icon: "\ue7f4", tone: "face", desc: "Switch and rename virtual desktops"},
     ActiveWindow: {icon: "\ue737", tone: "face", desc: "Focused window title and quick window actions"},
@@ -286,7 +298,7 @@ var widgetMeta = {
     WallpaperChooser: {icon: "\ue91b", tone: "teal", desc: "Visual wallpaper gallery, search and monitor switcher"},
     Pomodoro: {icon: "\ue916", tone: "coral", desc: "Focus timer, breaks and stopwatch synced with desktop"},
     NetworkTraffic: {icon: "\ueda3", tone: "sky", desc: "Live download/upload speeds, sparklines and session totals"},
-    Privacy: {icon: "\ue72e", tone: "coral", desc: "Live Microphone, Camera and Location usage indicator"},
+    Privacy: {icon: "\ue72e", tone: "coral", desc: "Windows microphone, camera, location and screen capture activity"},
     PowerPlan: {icon: "\ue945", tone: "yellow", desc: "Switch Windows power plans and Win11 power modes"},
     RecycleBin: {icon: "\ue74d", tone: "orange", desc: "Recycle Bin item count, size, open and safe empty"},
     Dashboard: {icon: "\ue8a9", tone: "accent", desc: "Slide-down Overview, Media, Performance & Weather hub"},
@@ -294,6 +306,19 @@ var widgetMeta = {
     Taskbar: {icon: "\ue8a1", tone: "accent", desc: "Pinned apps, launcher button, running windows & process previews"}
 }
 var optionMeta = {
+    showCapture: {label: "Watch screen capture"},
+    hideOnAC: {label: "Hide on AC power"},
+    showEstimate: {label: "Time remaining"},
+    showStreaming: {label: "Show streaming"},
+    showDuration: {label: "Elapsed time"},
+    showCaps: {label: "Caps Lock"},
+    showNum: {label: "Num Lock"},
+    showScroll: {label: "Scroll Lock"},
+    showInsert: {label: "Insert"},
+    lowThreshold: {label: "Low battery", unit: "%"},
+    showLyrics: {label: "Fetch lyrics"},
+    popupWidth: {label: "Popup content width", unit: "px"},
+    port: {label: "Local OBS WebSocket port"},
     iconSize: {label: "Icon size", unit: "px"},
     squareSize: {label: "Tile size", unit: "px"},
     scrollSwitching: {label: "Scroll to switch desktops"},
@@ -377,7 +402,7 @@ var optionMeta = {
     showMode: {label: "Show mode tag on bar"},
     notifyOnFinish: {label: "Notify when session finishes"},
     unitBits: {label: "Display in bits/sec (Mbps)"},
-    hideWhenIdle: {label: "Hide when traffic is idle"},
+    hideWhenIdle: {label: "Hide when idle"},
     showUpload: {label: "Show upload speed on bar"},
     showSize: {label: "Show total size on bar"},
     hideWhenEmpty: {label: "Hide when Recycle Bin is empty"}
@@ -1433,6 +1458,7 @@ function desktopCaption(tile) {
     return tile.captionFormat ?? (tile.kind === "Clock" ? "ddd, d MMM" : tile.kind === "Date" ? "dddd" : "'Note'")
 }
 function tileBaseWidth(kind, spec) {
+    if (kind === "Music") return 398
     if (kind === "Visualizer") return Math.max(128, Math.min(900, spec?.length ?? 356))
     if (kind === "Collage") return 344
     if (kind === "Weather") {
@@ -1444,6 +1470,7 @@ function tileBaseWidth(kind, spec) {
     return 276
 }
 function tileBaseHeight(kind, spec) {
+    if (kind === "Music") return spec?.showLyrics ? 300 : 158
     if (kind === "Visualizer") return Math.max(64, Math.min(480, spec?.graphHeight ?? 152))
     if (kind === "Collage") return 256
     if (kind === "Gallery") return 236
@@ -1536,8 +1563,10 @@ function move(bar, source, index, target, position) {
 }
 
 function newTile(kind) {
+    if (kind === "Music") return {kind, screen: "primary", x: 80, y: 100, size: 100,
+        fill: "paper", foreground: "text", showLyrics: false}
     if (kind === "Visualizer") return {kind, screen: "primary", x: 80, y: 100, size: 100,
-        fill: "yellow", foreground: "onFill", style: "spectrum", barCount: 40, length: 356, graphHeight: 152, frameless: false}
+        fill: "yellow", foreground: "onFill", style: "spectrum", barCount: 40, length: 356, graphHeight: 152, frameless: false, hideIdle: false, idleAfter: 2000}
     if (kind === "Weather") {
         return {kind: "Weather", screen: "primary", x: 80, y: 100, size: 100, fill: "sky", units: "metric", weatherStyle: "classic"}
     }
@@ -1558,6 +1587,7 @@ function newTile(kind) {
 }
 
 function validate(state, screens) {
+    if (!popupEffects.includes(state.popupEffect ?? "slide")) return "Choose a popup animation."
     if (!speeds.includes(state.animation ?? "Normal")) return "Choose an animation speed."
     if (state.desktopGrid !== undefined) {
         const gs = state.desktopGrid.size ?? defaultGridSize

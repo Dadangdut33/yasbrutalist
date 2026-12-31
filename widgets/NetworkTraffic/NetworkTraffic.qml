@@ -224,7 +224,7 @@ Item {
         onClicked: root.togglePopup()
     }
 
-    BackdropPopup {
+    MotionPopup {
         id: popup
         objectName: "traffic-popup"
         title: "Network traffic"

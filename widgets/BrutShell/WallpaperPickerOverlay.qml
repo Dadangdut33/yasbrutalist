@@ -17,6 +17,10 @@ Window {
     property string targetScreen: "all" // "all" or exact screen name
     property string query: ""
     property int selectedIndex: 0
+    property bool expanded: false
+    readonly property int pageSize: Math.max(2, Math.floor((width - 45) / 154))
+    readonly property bool strip: !expanded || filteredImages.length <= pageSize
+    onHeightChanged: if (visible) place()
     property bool opening: false
     property real reveal: 0
 
@@ -71,7 +75,7 @@ Window {
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
     color: "transparent"
     width: Math.min(900, Math.max(640, (display?.width ?? 1280) - 80)) + shadowSize
-    height: Math.min(580, Math.max(420, (display?.height ?? 720) - 100)) + shadowSize
+    height: Math.min(strip ? 310 : 576, (display?.height ?? 720) - insets.top - insets.bottom - 30) + shadowSize
     visible: false
 
     WallpaperLibrary {
@@ -102,6 +106,7 @@ Window {
         display = scrs[idx] ?? scrs[0]
         targetScreen = display?.name || ("display-" + idx)
         place()
+        expanded = false
         query = ""
         selectedIndex = 0
         opening = true
@@ -161,7 +166,7 @@ Window {
     NumberAnimation {
         id: revealAnim
         target: picker; property: "reveal"
-        from: 0; to: 1; duration: Motion.ms(150); easing.type: Easing.OutCubic
+        from: 0; to: 1; duration: Motion.popupMs(195); easing.type: Easing.OutCubic
     }
 
     Item {
@@ -169,6 +174,11 @@ Window {
         anchors.fill: parent
         focus: true
         opacity: picker.reveal
+        scale: Motion.zoom(picker.reveal)
+        transform: Translate {
+            x: picker.anchorEdge === "left" ? -Motion.slide(picker.reveal) : picker.anchorEdge === "right" ? Motion.slide(picker.reveal) : 0
+            y: picker.anchorEdge === "top" ? -Motion.slide(picker.reveal) : picker.anchorEdge === "bottom" ? Motion.slide(picker.reveal) : 0
+        }
         Keys.onEscapePressed: picker.closePicker()
         Keys.onLeftPressed: picker.moveSelection(-1)
         Keys.onRightPressed: picker.moveSelection(1)
@@ -222,7 +232,7 @@ Window {
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Wallpaper chooser"
+                            text: "Wallpapers"
                             font: picker.kit.titleFont; color: picker.kit.text
                         }
                         Tag {
@@ -234,6 +244,16 @@ Window {
                     Row {
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         spacing: 8
+                        Raised {
+                            objectName: "wp-layout"
+                            visible: picker.filteredImages.length > picker.pageSize
+                            look: picker.kit; height: 30; glyph: "\ue80a"
+                            label: picker.expanded ? "Strip" : "Grid"
+                            onClicked: {
+                                picker.expanded = !picker.expanded
+                                Qt.callLater(() => grid.positionViewAtIndex(picker.selectedIndex, GridView.Contain))
+                            }
+                        }
                         Raised {
                             objectName: "wp-picker-random"
                             look: picker.kit; height: 30
@@ -261,6 +281,7 @@ Window {
 
                 // Search + Target monitor row
                 Row {
+                    id: pickerFilters
                     width: parent.width; spacing: 10
                     BrutField {
                         id: searchField
@@ -294,22 +315,30 @@ Window {
                 // Thumbnail GridView
                 Rectangle {
                     width: parent.width
-                    height: parent.height - 144
+                    height: parent.height - pickerFilters.height - 104
                     radius: 12
-                    color: picker.kit.inset
-                    border.width: 2; border.color: picker.kit.ink
+                    color: "transparent"
 
                     GridView {
                         id: grid
                         objectName: "wp-picker-grid"
-                        anchors { fill: parent; margins: 10 }
+                        anchors.centerIn: parent
+                        width: Math.min(parent.width, Math.max(1,count) * 202)
+                        height: parent.height
+                        flow: picker.strip ? GridView.FlowTopToBottom : GridView.FlowLeftToRight
+                        currentIndex: picker.selectedIndex
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
-                        cellWidth: Math.max(180, Math.floor(width / Math.max(2, Math.floor(width / 200))))
-                        cellHeight: 146
+                        cellWidth: Math.floor(width / Math.max(1, Math.min(picker.pageSize, count)))
+                        cellHeight: picker.strip ? height : Math.floor(height / 3)
                         model: picker.filteredImages
-                        ScrollBar.vertical: BrutScrollBar { look: picker.kit }
-                        SmoothWheel { flickable: grid; step: 146 }
+                        ScrollBar.vertical: BrutScrollBar { look: picker.kit; visible: !picker.strip }
+                        ScrollBar.horizontal: BrutScrollBar { look: picker.kit; visible: picker.strip }
+                        SmoothWheel { flickable: grid; step: grid.cellHeight; enabled: !picker.strip }
+                        WheelHandler {
+                            enabled: picker.strip
+                            onWheel: event => picker.moveSelection(event.angleDelta.y < 0 ? 1 : -1)
+                        }
 
                         delegate: Item {
                             id: cell
@@ -319,6 +348,14 @@ Window {
                             width: grid.cellWidth
                             height: grid.cellHeight
 
+                            scale: selected || hover.hovered ? 1 : 0.94
+                            Behavior on scale { NumberAnimation { duration: Motion.ms(170); easing.type: Easing.OutCubic } }
+                            HoverHandler { id: hover }
+                            Rectangle {
+                                visible: cell.selected
+                                x: 10; y: 10; width: parent.width-12; height: parent.height-12
+                                color: picker.kit.ink; radius: 12
+                            }
                             Rectangle {
                                 anchors { fill: parent; margins: 6 }
                                 radius: 10
@@ -330,7 +367,7 @@ Window {
                                 Image {
                                     x: 4; y: 4
                                     width: parent.width - 8
-                                    height: parent.height - 32
+                                    height: parent.height - 8; clip: true
                                     asynchronous: true
                                     cache: true
                                     fillMode: Image.PreserveAspectCrop
@@ -349,15 +386,12 @@ Window {
                                     }
                                 }
 
-                                Text {
-                                    anchors { bottom: parent.bottom; bottomMargin: 6; left: parent.left; leftMargin: 8; right: parent.right; rightMargin: 8 }
-                                    elide: Text.ElideRight
-                                    textFormat: Text.PlainText
-                                    text: cell.modelData.name || String(cell.modelData.path || "").replace(/\\/g, "/").split("/").pop()
-                                    font: picker.kit.smallFont
-                                    color: cell.selected ? picker.kit.onFill : picker.kit.text
+                                Rectangle {
+                                    visible: cell.selected
+                                    x: 8; y: 8; width: 24; height: 24; radius: 7
+                                    color: picker.kit.yellow; border.width: 2; border.color: picker.kit.ink
+                                    Text { anchors.centerIn: parent; text: "✓"; font.bold: true; color: picker.kit.onFill }
                                 }
-
                                 MouseArea {
                                     objectName: "wp-card-" + cell.index
                                     anchors.fill: parent
@@ -397,14 +431,22 @@ Window {
                 // Bottom action bar
                 Item {
                     width: parent.width; height: 34
-                    Text {
+                    Row {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - 230
-                        elide: Text.ElideRight
-                        text: picker.pickedItem
-                            ? ((picker.pickedItem.name || picker.pickedItem.path) + "   ·   Arrows to browse, Enter or click twice to apply")
-                            : "Select a wallpaper to apply"
-                        font: picker.kit.smallFont; color: picker.kit.secondary
+                        spacing: 7
+                        Raised { look: picker.kit; width: 32; glyph: "\ue76b"; Accessible.name: "Previous wallpaper"; enabled: picker.selectedIndex>0; onClicked: picker.moveSelection(-1) }
+                        Raised { look: picker.kit; width: 32; glyph: "\ue76c"; Accessible.name: "Next wallpaper"; enabled: picker.selectedIndex+1<picker.filteredImages.length; onClicked: picker.moveSelection(1) }
+                    }
+                    Rectangle {
+                        x: 90; height: 32; width: parent.width-322; radius: 8
+                        color: picker.kit.face; border.color: picker.kit.ink; border.width: 2
+                        Text {
+                            anchors.centerIn: parent; width: parent.width-20
+                            horizontalAlignment: Text.AlignHCenter; elide: Text.ElideMiddle
+                            textFormat: Text.PlainText
+                            text: picker.pickedItem ? (picker.selectedIndex+1) + "  /  " + picker.filteredImages.length + "     " + (picker.pickedItem.name || picker.pickedItem.path) : "Select a wallpaper"
+                            font: picker.kit.strongFont; color: picker.kit.text
+                        }
                     }
                     Row {
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
