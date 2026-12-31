@@ -48,13 +48,13 @@ Item {
         anchors.centerIn: parent
         radius: 6; border.width: 2; border.color: look.ink
         color: area.containsMouse ? look.highlight : chip.accent
-        width: chips.implicitWidth + (chip.bar.vertical ? 4 : 14)
+        width: chips.implicitWidth + (chip.bar.vertical ? 4 : chip.label === "" || chip.glyph === "" ? 8 : 14)
         height: chips.implicitHeight + (chip.bar.vertical ? 8 : 5)
         Grid {
             id: chips
             anchors.centerIn: parent
-            columns: chip.bar.vertical ? 1 : 2
-            spacing: 4
+            columns: chip.bar.vertical || chip.label === "" || chip.glyph === "" ? 1 : 2
+            spacing: chip.label === "" || chip.glyph === "" ? 0 : 4
             horizontalItemAlignment: Grid.AlignHCenter
             verticalItemAlignment: Grid.AlignVCenter
             Text {

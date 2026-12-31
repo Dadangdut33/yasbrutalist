@@ -245,7 +245,10 @@ Bar {
         Privacy: Skin.current.coral,
         PowerPlan: Skin.isDark ? Skin.current.face : Skin.current.yellow,
         RecycleBin: Skin.isDark ? Skin.current.face : Skin.current.orange,
-        VolumeBrightness: Skin.isDark ? Skin.current.face : Skin.current.yellow
+        VolumeBrightness: Skin.isDark ? Skin.current.face : Skin.current.yellow,
+        ScreenTime: Skin.isDark ? Skin.current.face : Skin.current.teal,
+        FileShelf: Skin.isDark ? Skin.current.face : Skin.current.sky,
+        ActiveKeys: Skin.isDark ? Skin.current.face : Skin.current.yellow
     })
     // Neighbors from this list share one chip, with a dot between them
     property list<string> capsule: ["Volume", "Network"]

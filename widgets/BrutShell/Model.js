@@ -1629,7 +1629,7 @@ function dashboardTabs(state) {
 function screenTimeSettings(state) {
     const cfg = state?.screenTime ?? {}
     const days = cfg.days === 0 ? 0 : (Number.isInteger(cfg.days) ? Math.max(1, Math.min(730, cfg.days)) : 30)
-    return {enabled:cfg.enabled !== false, idle:cfg.idle ?? 5, goal:cfg.goal ?? 8, days}
+    return {enabled:cfg.enabled !== false, trackApps:cfg.trackApps !== false, idle:cfg.idle ?? 5, goal:cfg.goal ?? 8, days}
 }
 function networkSettings(state) {
     const cfg = state?.networkHistory ?? {}
@@ -1938,6 +1938,7 @@ function validate(state, screens) {
         const cfg = screenTimeSettings(state)
         if (!raw || typeof raw !== "object" || Array.isArray(raw)
                 || (raw.enabled !== undefined && typeof raw.enabled !== "boolean")
+                || (raw.trackApps !== undefined && typeof raw.trackApps !== "boolean")
                 || !Number.isInteger(cfg.idle) || cfg.idle < 1 || cfg.idle > 30
                 || !Number.isInteger(cfg.goal) || cfg.goal < 1 || cfg.goal > 24
                 || (raw.days !== undefined && (!Number.isInteger(raw.days) || raw.days < 0 || raw.days > 730)))

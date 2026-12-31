@@ -122,7 +122,7 @@ Window {
     readonly property int cardHeight: Math.min(Math.max(360, bodyCol.implicitHeight + 34), availableHeight)
     readonly property int shadowSize: connected || Skin.popupOpacity < 1 ? 0 : kit.shadow
     readonly property string backdrop: Skin.backdropMode === "none" && Skin.blurEnabled ? "blur" : Skin.backdropMode
-    readonly property QtObject backdropBar: Shell.hostBar?.Window?.window ?? null
+    readonly property QtObject backdropBar: Shell.hostBar?.barWindow ?? null
     readonly property bool useNativeBackdrop: backdrop !== "none" && Skin.blurEnabled && !!backdropBar
     readonly property Backdrop nativeBackdrop: Backdrop {
         bar: dash.useNativeBackdrop ? dash.backdropBar : null
@@ -141,8 +141,8 @@ Window {
     onBackdropChanged: refreshBackdrop()
     onUseNativeBackdropChanged: refreshBackdrop()
     onConnectedChanged: { refreshBackdrop(); if (visible) place() }
-    onCardHeightChanged: if (visible && !useNativeBackdrop) Qt.callLater(refreshBackdrop)
-    onCardWidthChanged: if (visible && !useNativeBackdrop) Qt.callLater(refreshBackdrop)
+    onCardHeightChanged: { if (visible) { place(); if (!useNativeBackdrop) Qt.callLater(refreshBackdrop) } }
+    onCardWidthChanged: { if (visible) { place(); if (!useNativeBackdrop) Qt.callLater(refreshBackdrop) } }
     Connections {
         target: Shell
         function onBackdropDaemonReadyChanged() { if (Shell.backdropDaemonReady) dash.refreshBackdrop() }
@@ -235,7 +235,10 @@ Window {
     }
 
     readonly property bool closing: exitAnim.running
+    property real lastClosedAt: 0
+    property bool closedByFocusLoss: false
     function openDashboard(targetScreen, newEdge, newAlign, shouldPin, trigRect, customCloseDelay) {
+        closedByFocusLoss = false
         if (closing) {
             exitAnim.stop()
             revealAnim.restart()
@@ -289,12 +292,19 @@ Window {
 
     function closeDashboard() {
         if (!visible || closing) return
+        closedByFocusLoss = false
+        lastClosedAt = Date.now()
         closeTimer.stop()
         graceTimer.stop()
         stopCursorWatch()
         revealAnim.stop()
         if (Motion.popupMs(155) <= 0) finishClose()
         else exitAnim.start()
+    }
+    function closeOnFocusLoss() {
+        if (!visible || closing) return
+        closeDashboard()
+        closedByFocusLoss = true
     }
     function finishClose() {
         hide()
@@ -376,13 +386,11 @@ Window {
         onReceived: line => dash.handleCursorPoint(line)
     }
 
-    onCardHeightChanged: if (visible) place()
-    onCardWidthChanged: if (visible) place()
     onActiveChanged: {
         if (!active && pinned && visible && !opening) {
             Qt.callLater(() => {
                 if (dash.visible && dash.pinned && !dash.active && !dash.opening && !feedPanel.choosing)
-                    dash.closeDashboard()
+                    dash.closeOnFocusLoss()
             })
         }
     }
@@ -1027,7 +1035,7 @@ Window {
                                     }
                                     Text {
                                         width: parent.width; elide: Text.ElideRight
-                                        text: dash.hasMedia ? (playerService.artist || playerService.appName) : "Open a media player to control playback here"
+                                        text: dash.hasMedia ? (playerService.artist || playerService.appName) : "~"
                                         textFormat: Text.PlainText
                                         font: dash.kit.smallFont; color: dashMiniMedia.cardSub
                                     }
@@ -1482,6 +1490,7 @@ Window {
                 }
 
                 Flickable {
+                    id: usageFlick
                     visible: dash.currentTab === 5 || dash.currentTab === 6
                     objectName: "dash-page-usage"
                     width: parent.width
@@ -1492,7 +1501,7 @@ Window {
                     Loader {
                         id: usageLoader
                         active: dash.visible && (dash.currentTab === 5 || dash.currentTab === 6)
-                        width: parent.width-10
+                        width: usageFlick.width - (usageFlick.contentHeight > usageFlick.height + 1 ? 16 : 0)
                         sourceComponent: UsageSummary {
                             kit: dash.kit; network: dash.currentTab === 6
                             onManage: { dash.closeDashboard(); Shell.openSettingsPage(network ? 19 : 20) }

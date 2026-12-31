@@ -59,7 +59,7 @@ Window {
             Math.max(260, (display?.height ?? 800) - insets.top - insets.bottom - (connected ? 12 : 48)))
     readonly property int shadowSize: connected || Skin.popupOpacity < 1 ? 0 : kit.shadow
     readonly property string backdrop: Skin.backdropMode === "none" && Skin.blurEnabled ? "blur" : Skin.backdropMode
-    readonly property QtObject backdropBar: Shell.hostBar?.Window?.window ?? null
+    readonly property QtObject backdropBar: Shell.hostBar?.barWindow ?? null
     readonly property bool useNativeBackdrop: backdrop !== "none" && Skin.blurEnabled && !!backdropBar
     readonly property Backdrop nativeBackdrop: Backdrop {
         bar: drawer.useNativeBackdrop ? drawer.backdropBar : null

@@ -31,8 +31,17 @@ QtObject {
     readonly property ScreenTimeLog screenTime: ScreenTimeLog {
         policy: Model.screenTimeSettings(shell.state)
         ready: shell.historyReady && shell.backdropDaemonReady && !shell.shuttingDown
-        onRecordingChanged: if (!shell.shuttingDown && shell.backdropDaemonReady)
-            shell.enqueueDaemonCmd({action:"screenTime",enabled:recording})
+        onRecordingChanged: syncScreenTimeDaemon()
+        onPolicyChanged: syncScreenTimeDaemon()
+        onAppLimitReached: (appId, appName, limitMin) => {
+            if (!shell.shuttingDown)
+                shell.showToast("Digital wellbeing", appName + " daily timer reached",
+                    "You've reached your " + (limitMin >= 60 ? (Math.floor(limitMin / 60) + "h" + (limitMin % 60 ? (" " + (limitMin % 60) + "m") : "")) : (limitMin + "m")) + " limit for " + appName + " today.", "normal", "\ue916")
+        }
+        function syncScreenTimeDaemon() {
+            if (!shell.shuttingDown && shell.backdropDaemonReady)
+                shell.enqueueDaemonCmd({action:"screenTime", enabled:recording, trackApps:!!policy.trackApps})
+        }
     }
     readonly property var bars: Model.surfaces(state ?? Model.defaults())
     property Window editor: null
@@ -286,7 +295,7 @@ QtObject {
             try {
                 const msg = JSON.parse(text)
                 if (msg.ready === true) shell.backdropDaemonReady = true
-                if (Number.isFinite(msg.idleMs)) shell.screenTime.capture(msg.idleMs, Date.now())
+                if (Number.isFinite(msg.idleMs)) shell.screenTime.capture(msg.idleMs, Date.now(), msg.appId || "", msg.appName || "", msg.appPath || "")
                 if (Array.isArray(msg.covered)) shell.coveredScreens = msg.covered
                 if (msg.action === "copyPaste") ClipboardStore.copyResult({ ok: msg.ok, seq: msg.clipSeq, pasted: msg.pasted })
             } catch (_) {
@@ -1086,8 +1095,14 @@ QtObject {
         }
         if (!dashboardDrawer) return
         const targetScreen = display ?? Qt.application.screens[0]
+        if (pinned && dashboardDrawer.closedByFocusLoss
+                && (dashboardDrawer.closing || (Date.now() - dashboardDrawer.lastClosedAt) < 350)) {
+            dashboardDrawer.closedByFocusLoss = false
+            return
+        }
+        const sameScreen = (dashboardDrawer.display?.name || "") === (targetScreen?.name || "")
         if (pinned && dashboardDrawer.visible && !dashboardDrawer.closing && dashboardDrawer.pinned
-                && dashboardDrawer.display === targetScreen && dashboardDrawer.edge === edge) {
+                && sameScreen && (!edge || dashboardDrawer.edge === edge || dashboardDrawer.effectiveEdge === edge)) {
             dashboardDrawer.closeDashboard()
             return
         }

@@ -46,6 +46,26 @@ Column {
                     "Clear history", () => page.log.clear())
             }
         }
+        Row {
+            width: parent.width; spacing: 10; enabled: page.config.enabled
+            BrutSwitch {
+                objectName: "screen-time-track-apps"; look: page.kit; checked: page.config.trackApps
+                anchors.verticalCenter: parent.verticalCenter
+                activeFocusOnTab: true; Accessible.name: "Track per-app usage"
+                Keys.onSpacePressed: clicked()
+                onClicked: page.change("trackApps", !checked)
+            }
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - 70; spacing: 1
+                Title { text: "Track per-app usage" }
+                Text {
+                    width: parent.width; wrapMode: Text.Wrap
+                    color: page.kit.secondary; font: page.kit.smallFont
+                    text: "Records active foreground app durations locally so you can inspect app activity and set daily app timers."
+                }
+            }
+        }
         Repeater {
             model: ["goal","idle"]
             Row {

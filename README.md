@@ -27,7 +27,7 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
   <tr>
     <td width="50%" align="center">
       <img src="assets/screenshots/dashboard.png" alt="Dashboard Overview" /><br />
-      <sub><b>Dashboard</b> — Overview, Media, Performance, Weather, Wellbeing & Network</sub>
+      <sub><b>Dashboard</b> — Overview, Media, Performance, Weather, Wellbeing, Network &amp; Files</sub>
     </td>
     <td width="50%" align="center">
       <img src="assets/screenshots/dashboard-perf.png" alt="Dashboard Multi-Drive Performance" /><br />
@@ -84,15 +84,16 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 ## What's Inside
 
 - Customizable **Bars & Frames** with multi-monitor targeting and corner priority ordering.
-- 30+ **Modular Widgets** with independent settings and colors, including Battery, Lock keys, Recording, Calendar and Reminders.
+- 30+ **Modular Widgets** with independent settings and colors, including Battery, clickable Lock keys, Recording, Calendar, Reminders and File shelf.
 - Turn on **Appearance → Colorful bar widgets** to use accents from the current palette. Individual color overrides still take priority.
-- Open **Network traffic → History** or **Settings → Network** for adapter usage, transfer totals and peak speeds. The shell saves hourly totals and peaks while YASB runs. You can also limit recording to when the traffic widget is configured. The oldest records expire after 30 days or when the file reaches 256 KiB. You can change both limits, check disk usage, pause recording or clear the file here.
-- Add **Screen time** to any bar or open **Settings → Screen time** for a daily goal, active session and 7-day or 30-day history. Windows lock and inactivity pause the timer. Screen time and network history are on by default. Choose either in **Welcome** or change them later on their settings pages.
+- Open **Network traffic → History** or **Settings → Network** for adapter usage, transfer totals and peak speeds. The shell saves hourly totals and peaks while YASB runs. You can also limit recording to when the traffic widget is configured. The oldest records expire after 30 days or when the file reaches 256 KiB, or you can choose **Unlimited** retention. You can change both limits, check disk usage, pause recording or clear the file here.
+- Add **Screen time** to any bar or open **Settings → Screen time** for a daily goal, active session, 7-day or 30-day history, optional per-app foreground usage breakdown and daily app timers. Windows lock and inactivity pause the timer. Screen time and network history are on by default (with optional **Unlimited** history). Choose either in **Welcome** or change them later on their settings pages.
+- Add **File shelf** to any bar or the Dashboard **Files** tab to browse configurable folders (Downloads by default, plus presets like Screenshots, Pictures, Documents and custom folders) with automatic subfolder tagging, **Recent** view and **Grouped** view.
 - Customizable bar right-click menus.
 - Built-in **Dock** or optional **Windhawk Windows 11 Taskbar Styler** integration.
-- Nine **Desktop Widgets** with drag, resize, click-through lock and snap grid. Music includes playback controls and optional lyrics. The visualizer can fade out when audio stops. Choose **Gallery → Draw canvas** to arrange up to 36 frames. Rotate each photo inside its frame and change **Frame index** to move it through the stack. Frame 1 is at the back. **Use layout** returns to the widget editor, where you can save or discard the changes.
-- In **Gallery** and **Collage**, click a photo to change it even with **Auto change** off. **Random order** shuffles the photos. For variable timing, select an interval such as **10s**, enable **Random delay** and set the shortest wait.
-- Choose dashboard tabs under **Settings → Dashboard**, including **Wellbeing** and **Network**. The Control Center and Dashboard can also open from hotzones or keyboard shortcuts.
+- Nine **Desktop Widgets** with drag, resize, click-through lock (with optional clickable controls for Music, Pomodoro, Gallery and Collage) and snap grid. Music includes playback controls and optional lyrics. The visualizer can fade out when audio stops. Choose **Gallery → Draw canvas** to arrange up to 36 frames. Rotate each photo inside its frame and change **Frame index** to move it through the stack. Frame 1 is at the back. **Use layout** returns to the widget editor, where you can save or discard the changes.
+- In **Gallery** and **Collage**, click a photo to change it even with **Auto change** off. **Random order** shuffles the photos. Use the **Auto change** slider (from **Off** up to **24h**) and enable **Random delay** to pick a minimum wait for variable timing.
+- Choose dashboard tabs under **Settings → Dashboard**, including **Wellbeing**, **Network** and **Files**. The Control Center and Dashboard can also open from hotzones, keyboard shortcuts or clicking the Clock widget.
 - Clipboard integration with **Clipboard+** workspace, categorized history, pinned sidebar, ToDo list, sticky notes canvas, and searchable emoji chooser.
 - On-screen display (OSD) and animated notification toasts. Choose slide, fade, zoom or instant popups under **Appearance → Motion**.
 - Dynamic **Themes, Wallpapers & Triggers** with live wallpaper theming, transitions, and automated wallpaper rotation.

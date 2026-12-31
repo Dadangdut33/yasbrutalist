@@ -50,9 +50,11 @@ If Windows accepts the prompt but the card still says it’s waiting, check the 
 
 [Shell.qml](widgets/BrutShell/Shell.qml) owns one recorder of each kind across all bars. On first run, recording waits for the Welcome window to close. Each switch controls future collection. Clearing saved totals is a separate action.
 
-When screen time is enabled, the [Windows helper](widgets/BrutShell/backdrop_daemon.ps1) checks the current session and elapsed time since the last input every five seconds. [ScreenTimeLog.qml](widgets/BrutShell/ScreenTimeLog.qml) counts consecutive active samples and skips gaps after sleep. It writes hourly durations to `screen-time.json`. No app names or input content enter that file.
+When screen time is enabled, the [Windows helper](widgets/BrutShell/backdrop_daemon.ps1) checks the current session, elapsed time since the last input, and (when **Track per-app usage** is enabled) the foreground process executable every five seconds. [ScreenTimeLog.qml](widgets/BrutShell/ScreenTimeLog.qml) counts consecutive active samples and skips gaps after sleep. It writes hourly durations, optional per-day app totals and daily app timers to `screen-time.json`. No window titles or input content enter that file.
 
-[NetworkHistory.qml](widgets/BrutShell/NetworkHistory.qml) reads YASB’s session counters. It discards the first reading after an adapter change or a reset, then adds differences to the current hour. `network-history.json` holds byte totals and peak rates. The active adapter view reads YASB’s own history separately.
+[NetworkHistory.qml](widgets/BrutShell/NetworkHistory.qml) reads YASB’s session counters. It discards the first reading after an adapter change or a reset, then adds differences to the current hour. `network-history.json` holds byte totals and peak rates (supporting both bounded and unlimited retention). The active adapter view reads YASB’s own history separately.
+
+[FileShelfService.qml](widgets/BrutShell/FileShelfService.qml) scans configured folders recursively via [fileshelf_scan.ps1](widgets/BrutShell/fileshelf_scan.ps1), automatically tagging files by their relative subfolder path for both the bar widget and the Dashboard **Files** tab.
 
 ## Adding a widget
 

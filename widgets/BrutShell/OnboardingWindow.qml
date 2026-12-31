@@ -228,7 +228,7 @@ Window {
                                     }
                                     Column {
                                         Text { text: option.screen ? "Screen time" : "Network history"; font: guide.kit.strongFont; color: guide.kit.text }
-                                        Text { text: option.screen ? "Active time, no app names" : "Transfer totals and peak speeds"; font: guide.kit.smallFont; color: guide.kit.secondary }
+                                        Text { text: option.screen ? "Active time & per-app usage" : "Transfer totals and peak speeds"; font: guide.kit.smallFont; color: guide.kit.secondary }
                                     }
                                 }
                             }

@@ -163,7 +163,7 @@ Window {
     }
 
     readonly property string backdrop: Skin.backdropMode === "none" && Skin.blurEnabled ? "blur" : Skin.backdropMode
-    readonly property QtObject backdropBar: Shell.hostBar?.Window?.window ?? null
+    readonly property QtObject backdropBar: Shell.hostBar?.barWindow ?? null
     readonly property bool useNativeBackdrop: backdrop !== "none" && Skin.blurEnabled && !!backdropBar
     readonly property Backdrop nativeBackdrop: Backdrop {
         bar: picker.useNativeBackdrop ? picker.backdropBar : null

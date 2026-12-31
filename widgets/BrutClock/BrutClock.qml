@@ -85,7 +85,7 @@ Label {
     }
 
     property date now: new Date()
-    readonly property bool popupOpen: popup.visible
+    readonly property bool popupOpen: popup.visible || (settings.clickAction === "dashboard" && !!(Shell.dashboardDrawer?.visible))
     readonly property bool stacked: bar.vertical
     readonly property bool widePopup: (settings.orientation === "horizontal" || (settings.orientation === "auto" && !bar.vertical))
         && (settings.showCalendar || settings.showPopupWeather)

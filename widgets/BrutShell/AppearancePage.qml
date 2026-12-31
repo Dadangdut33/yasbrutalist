@@ -2,6 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls.Basic
+import Yasb
+import Yasb.Common
 import "../BrutKit"
 import "../BrutSkin"
 import "Model.js" as Model
@@ -347,7 +349,8 @@ Column {
                     Image {
                         id: wpThumbImg
                         anchors.fill: parent
-                        source: matugenCol.wallpaperSource ? Model.photoUrl(matugenCol.wallpaperSource) : ""
+                        source: matugenCol.wallpaperSource && FileStore.exists(matugenCol.wallpaperSource)
+                            ? Model.photoUrl(matugenCol.wallpaperSource) : ""
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         visible: status === Image.Ready

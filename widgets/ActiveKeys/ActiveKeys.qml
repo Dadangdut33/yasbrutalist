@@ -25,14 +25,24 @@ Item {
     }
     readonly property alias popupOpen: popup.visible
 
-    // Crisp universally legible icons for each lock key:
-    // Caps Lock (⇪), Num Lock (#), Scroll Lock (⇅), Insert (⎀)
-    readonly property var keys: [
-        { id: "capslock",   name: "Caps Lock",   glyph: "\u21ea", iconFont: false, on: !!Shell.lockState.capslock,   enabled: settings.showCaps },
-        { id: "numlock",    name: "Num Lock",    glyph: "\ue8ef", iconFont: true,  on: !!Shell.lockState.numlock,    enabled: settings.showNum },
-        { id: "scrolllock", name: "Scroll Lock", glyph: "\ue8cb", iconFont: true,  on: !!Shell.lockState.scrolllock, enabled: settings.showScroll },
-        { id: "insertKey",  name: "Insert",      glyph: "\ue70f", iconFont: true,  on: !!Shell.lockState.insertKey,  enabled: settings.showInsert }
+    // Static metadata list so bar & popup delegates stay mounted (preserving hover, focus & switch animations)
+    readonly property var keyDefs: [
+        { id: "capslock",   name: "Caps Lock",   glyph: "\u21ea", iconFont: false },
+        { id: "numlock",    name: "Num Lock",    glyph: "\ue8ef", iconFont: true },
+        { id: "scrolllock", name: "Scroll Lock", glyph: "\ue8cb", iconFont: true },
+        { id: "insertKey",  name: "Insert",      glyph: "\ue70f", iconFont: true }
     ]
+    function isKeyEnabled(id) {
+        if (id === "capslock") return settings.showCaps
+        if (id === "numlock") return settings.showNum
+        if (id === "scrolllock") return settings.showScroll
+        if (id === "insertKey") return settings.showInsert
+        return false
+    }
+    readonly property var keys: keyDefs.map(d => Object.assign({}, d, {
+        on: !!Shell.lockState[d.id],
+        enabled: isKeyEnabled(d.id)
+    }))
     readonly property var activeKeys: keys.filter(k => k.enabled && k.on)
     readonly property var barKeys: settings.hideWhenIdle ? activeKeys : keys.filter(k => k.enabled)
     readonly property bool shown: barKeys.length > 0 || !settings.hideWhenIdle
@@ -169,10 +179,11 @@ Item {
                 width: parent.width
                 spacing: 8
                 Repeater {
-                    model: chip.keys
+                    model: chip.keyDefs
                     delegate: Rectangle {
                         id: kRow
                         required property var modelData
+                        readonly property bool isOn: !!Shell.lockState[modelData.id]
                         width: parent.width
                         height: 44
                         radius: 9
@@ -195,7 +206,7 @@ Item {
                             Rectangle {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 28; height: 28; radius: 7
-                                color: kRow.modelData.on ? chip.kit.yellow : chip.kit.face
+                                color: kRow.isOn ? chip.kit.yellow : chip.kit.face
                                 border.width: 1.5; border.color: chip.kit.ink
                                 Text {
                                     anchors.centerIn: parent
@@ -203,7 +214,7 @@ Item {
                                     font.family: kRow.modelData.iconFont ? chip.kit.iconFont.family : "Segoe UI Symbol"
                                     font.pixelSize: kRow.modelData.iconFont ? 14 : 15
                                     font.weight: Font.Black
-                                    color: Skin.readable(parent.color, kRow.modelData.on ? chip.kit.onFill : chip.kit.text)
+                                    color: Skin.readable(parent.color, kRow.isOn ? chip.kit.onFill : chip.kit.text)
                                 }
                             }
 
@@ -217,7 +228,7 @@ Item {
                                     color: chip.kit.text
                                 }
                                 Text {
-                                    text: kRow.modelData.on ? "Active" : "Off"
+                                    text: kRow.isOn ? "Active" : "Off"
                                     font: chip.kit.smallFont
                                     color: chip.kit.secondary
                                 }
@@ -227,7 +238,7 @@ Item {
                                 objectName: "lock-toggle-" + kRow.modelData.id
                                 anchors.verticalCenter: parent.verticalCenter
                                 look: chip.kit
-                                checked: kRow.modelData.on
+                                checked: kRow.isOn
                                 activeFocusOnTab: true
                                 Accessible.name: "Toggle " + kRow.modelData.name
                                 Keys.onSpacePressed: clicked()

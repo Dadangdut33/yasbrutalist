@@ -611,6 +611,30 @@ for page in range(22):
         evaluate(activity,"capture(0,%d)" % (now+5000))
         assert activity.property("session")==0 and not activity.property("recording")
         activity.setProperty("hours",[[start-i*3600000,1000000+(i*72366)%2500000] for i in range(720,0,-1) if (i%24)<(i//24%9+4)])
+        today_stamp = int(activity.property("todayStamp"))
+        sample_apps = {
+            str(today_stamp): {
+                "chrome": {"name": "Google Chrome", "ms": 96 * 60000, "path": "C:\\Chrome\\chrome.exe"},
+                "code": {"name": "VS Code", "ms": 54 * 60000, "path": "C:\\VSCode\\Code.exe"},
+                "discord": {"name": "Discord", "ms": 28 * 60000, "path": "C:\\Discord\\Discord.exe"},
+                "spotify": {"name": "Spotify", "ms": 19 * 60000, "path": "C:\\Spotify\\Spotify.exe"},
+            }
+        }
+        activity.setProperty("apps", sample_apps)
+        activity.setProperty("activeAppId", "code")
+        activity.setProperty("activeAppName", "VS Code")
+        activity.setProperty("activity", "Active")
+        QTest.qWait(50)
+        assert lookup("wellbeing-app-chrome") is not None
+        evaluate(lookup("wellbeing-timer-chrome"), "clicked()")
+        QTest.qWait(40)
+        evaluate(lookup("wellbeing-set-timer-chrome-60"), "clicked()")
+        QTest.qWait(40)
+        assert evaluate(activity, "timers.chrome").toInt() == 60
+        evaluate(lookup("screen-time-track-apps"), "clicked()")
+        assert not evaluate(editor, "draft.screenTime.trackApps").toBool()
+        evaluate(lookup("screen-time-track-apps"), "clicked()")
+        assert evaluate(editor, "draft.screenTime.trackApps").toBool()
         evaluate(lookup("record-screen-time"),"clicked()")
         assert not evaluate(editor,"draft.screenTime.enabled").toBool()
         evaluate(lookup("record-screen-time"),"clicked()")
@@ -1393,10 +1417,13 @@ editor.setProperty("page", 4)
 QTest.qWait(80)
 hit("appearance-subtab-1")
 QTest.qWait(60)
+scroll_to("matugen-enabled")
 hit("matugen-enabled")
 assert evaluate(editor, "draft.matugen.enabled").toBool()
+scroll_to("matugen-monitor-primary")
 hit("matugen-monitor-primary")
 assert evaluate(editor, "draft.matugen.monitor").toString() == "primary"
+scroll_to("matugen-scheme-scheme-vibrant")
 hit("matugen-scheme-scheme-vibrant")
 assert evaluate(editor, "draft.matugen.scheme").toString() == "scheme-vibrant"
 # Changing scheme must automatically invoke matugen with the chosen scheme and monitor coords
@@ -1412,7 +1439,7 @@ if os.environ.get("SHELL_PREVIEWS"):
     lookup("settings-scroll").setProperty("contentY", 0)
     QTest.qWait(40)
     editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "matugen-top.png"))
-    evaluate(host, "skin.select('" + palette + "')")
+    evaluate(host, "skin.select('" + os.environ.get("SHELL_PALETTE", "paper") + "')")
     QTest.qWait(40)
 # Channel checks are read-only and install requires a matching result plus confirmation.
 editor.setProperty("page", 5)
@@ -2786,6 +2813,24 @@ side_clock.setParentItem(surface.contentItem())
 side_clock.openDashboardFromClock()
 QTest.qWait(100)
 assert dash_win.isVisible() and dash_win.property("effectiveEdge") == "right"
+# Clicking Clock while Dashboard is open must toggle Dashboard closed
+side_clock.openDashboardFromClock()
+QTest.qWait(40)
+assert dash_win.property("closing") or not dash_win.isVisible(), "Clock must toggle Dashboard closed on second click"
+QTest.qWait(220)
+assert not dash_win.isVisible()
+# Simulate Windows focus-loss race (deactivate closes Dashboard right before Clock click fires)
+side_clock.openDashboardFromClock()
+QTest.qWait(100)
+assert dash_win.isVisible()
+dash_win.closeOnFocusLoss()
+QTest.qWait(20)
+side_clock.openDashboardFromClock()
+QTest.qWait(220)
+assert not dash_win.isVisible(), "Clock click right after focus-loss close must NOT reopen Dashboard"
+side_clock.openDashboardFromClock()
+QTest.qWait(100)
+assert dash_win.isVisible() and dash_win.property("effectiveEdge") == "right"
 for target in ("notes", "tasks", "walls"):
     if not dash_win.isVisible():
         side_clock.openDashboardFromClock()
@@ -2974,6 +3019,14 @@ for panel in [bar, bar2]:
         chip.setParentItem(surface.contentItem())
         if name == "ActiveKeys":
             evaluate(chip, "settings.hideWhenIdle = false")
+        if name == "ScreenTime" and panel is bar:
+            full_w = chip.implicitWidth()
+            evaluate(chip, "settings.showLabel = false")
+            QTest.qWait(30)
+            icon_w = chip.implicitWidth()
+            assert icon_w == 20 and icon_w < full_w, (icon_w, full_w)
+            evaluate(chip, "settings.showLabel = true")
+            QTest.qWait(30)
         if name == "Recording":
             assert chip.property("recording") and chip.clock(83000) == "01:23"
         if name == "Battery":
@@ -2982,6 +3035,8 @@ for panel in [bar, bar2]:
         chip.togglePopup()
         QTest.qWait(245)
         window = next(w for w in app.topLevelWindows() if w.title() == chip.property("heading") and w.isVisible())
+        if panel is bar and name == "ScreenTime":
+            assert lookup("wellbeing-app-chrome", window) is not None
         if panel is bar and name == "ActiveKeys":
             caps_sw = lookup("lock-toggle-capslock", window)
             assert caps_sw is not None
