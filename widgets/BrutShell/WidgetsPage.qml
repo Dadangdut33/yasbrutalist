@@ -19,6 +19,7 @@ Column {
     required property Look kit
 
     property bool catalogOpen: win.openWidget === ""
+    property bool catalogVertical: page.vertical
     property string catalogSlot: "center"
     property string catalogQuery: ""
     property string catalogCategory: "all"
@@ -843,22 +844,53 @@ Column {
             }
         }
 
-        // Category filter pills
-        Flow {
+        // Category filter pills + Horizontal/Vertical preview toggle
+        Item {
             width: parent.width
-            spacing: 8
-            Repeater {
-                model: page.catalogCategories
-                delegate: Raised {
-                    required property var modelData
-                    objectName: "catalog-cat-" + modelData.id
-                    look: page.kit
-                    height: 30
-                    label: modelData.id === "active"
-                        ? (modelData.label + " (" + page.placed.length + ")")
-                        : modelData.label
-                    fill: page.catalogCategory === modelData.id ? page.kit.accent : page.kit.paper
-                    onClicked: page.catalogCategory = modelData.id
+            height: Math.max(catFlow.implicitHeight, orientRow.implicitHeight)
+
+            Flow {
+                id: catFlow
+                width: Math.max(160, parent.width - orientRow.width - 12)
+                spacing: 8
+                Repeater {
+                    model: page.catalogCategories
+                    delegate: Raised {
+                        required property var modelData
+                        objectName: "catalog-cat-" + modelData.id
+                        look: page.kit
+                        height: 30
+                        label: modelData.id === "active"
+                            ? (modelData.label + " (" + page.placed.length + ")")
+                            : modelData.label
+                        fill: page.catalogCategory === modelData.id ? page.kit.accent : page.kit.paper
+                        onClicked: page.catalogCategory = modelData.id
+                    }
+                }
+            }
+
+            Row {
+                id: orientRow
+                anchors.right: parent.right
+                spacing: 6
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Preview"
+                    font: page.kit.smallFont; color: page.kit.secondary
+                }
+                Raised {
+                    objectName: "catalog-orient-horizontal"
+                    look: page.kit; height: 30
+                    label: "Horiz"
+                    fill: !page.catalogVertical ? page.kit.yellow : page.kit.paper
+                    onClicked: page.catalogVertical = false
+                }
+                Raised {
+                    objectName: "catalog-orient-vertical"
+                    look: page.kit; height: 30
+                    label: "Vert"
+                    fill: page.catalogVertical ? page.kit.yellow : page.kit.paper
+                    onClicked: page.catalogVertical = true
                 }
             }
         }
@@ -893,7 +925,7 @@ Column {
                     readonly property var info: Model.meta(modelData)
 
                     width: Math.floor((parent.width - 12) / 2)
-                    height: 158
+                    height: page.catalogVertical ? 214 : 158
                     radius: 12
                     color: alreadyOnBar ? page.kit.inset : page.kit.paper
                     border.width: alreadyOnBar ? 2.5 : 2
@@ -906,7 +938,7 @@ Column {
                         // Live bar-chip preview stage
                         Rectangle {
                             width: parent.width
-                            height: 54
+                            height: page.catalogVertical ? 110 : 54
                             radius: 9
                             color: page.kit.face
                             border.width: 1.5
@@ -920,7 +952,7 @@ Column {
                                 kit: page.kit
                                 bar: page.bar
                                 draft: page.win.draft
-                                vertical: false
+                                vertical: page.catalogVertical
                                 compact: true
                             }
 
@@ -1038,7 +1070,7 @@ Column {
 
                     Text {
                         anchors { left: parent.left; top: parent.top; leftMargin: 10; topMargin: 6 }
-                        text: "LIVE PREVIEW"
+                        text: "LIVE PREVIEW · " + (page.vertical ? "VERTICAL BAR" : "HORIZONTAL BAR")
                         font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black; font.letterSpacing: 0.9
                         color: page.kit.secondary
                     }

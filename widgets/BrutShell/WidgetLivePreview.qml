@@ -1,12 +1,13 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Layouts
 import "../BrutKit"
 import "../BrutSkin"
 import "Model.js" as Model
 
-// Live neo-brutalist widget chip preview driven by each widget's real bar.settings & bar.paint options.
-// Used both inside the Widget Catalogue cards and the Widget Inspector stage so changes reflect live.
+// Faithful live neo-brutalist widget preview mirroring each real widget's horizontal & vertical
+// bar layout, driven dynamically by bar.settings and bar.paint options.
 Item {
     id: root
 
@@ -85,26 +86,34 @@ Item {
 
     readonly property string liveClockText: {
         if (widgetName !== "BrutClock") return ""
-        try { return Qt.formatDateTime(new Date(), String(opt("format", "HH:mm")) || "HH:mm") }
-        catch (_) { return "12:34" }
+        const fmt = String(opt("format", "HH:mm")) || "HH:mm"
+        try {
+            const raw = Qt.formatDateTime(new Date(), fmt)
+            if (root.vertical) return raw.replace(/[:\s]+/g, "\n")
+            return raw
+        } catch (_) {
+            return root.vertical ? "12\n34" : "12:34"
+        }
     }
 
     readonly property real contentW: isMeter ? meterItem.implicitWidth
-        : isDivider ? Math.max(24, Math.min(48, Number(opt("length", 16)) + 16))
-        : bodyLoader.item ? bodyLoader.item.implicitWidth : 40
+        : isDivider ? (root.vertical ? Math.max(22, Math.min(44, Number(opt("length", 16)) + 12)) : 20)
+        : bodyLoader.item ? bodyLoader.item.implicitWidth : 32
     readonly property real contentH: isMeter ? meterItem.implicitHeight
-        : isDivider ? 26
+        : isDivider ? (root.vertical ? 20 : Math.max(22, Math.min(44, Number(opt("length", 16)) + 10)))
         : bodyLoader.item ? bodyLoader.item.implicitHeight : 22
 
     readonly property int shadowOff: compact ? 2 : 3
-    implicitWidth: Math.min(compact ? 256 : 360, Math.max(isMeter && vertical ? 44 : 46, contentW + (compact ? 18 : 24))) + shadowOff
-    implicitHeight: Math.max(compact ? 32 : 38, contentH + (compact ? 10 : 14)) + shadowOff
+    readonly property int padX: root.vertical ? (compact ? 10 : 12) : (compact ? 16 : 22)
+    readonly property int padY: root.vertical ? (compact ? 10 : 14) : (compact ? 10 : 14)
+    implicitWidth: Math.min(compact ? 256 : 360, Math.max(root.vertical ? 36 : 42, contentW + padX)) + shadowOff
+    implicitHeight: Math.min(compact && root.vertical ? 104 : 180, Math.max(compact ? 32 : 38, contentH + padY)) + shadowOff
     width: implicitWidth
     height: implicitHeight
 
-    // Hard offset neo-brutalist shadow (skipped for spacer Divider)
+    // Hard offset neo-brutalist shadow (skipped for Divider since Divider sits flush on the bar)
     Rectangle {
-        visible: !(root.isDivider && root.opt("dividerStyle", "line") === "spacer")
+        visible: !root.isDivider
         x: root.shadowOff; y: root.shadowOff
         width: parent.width - root.shadowOff
         height: parent.height - root.shadowOff
@@ -119,7 +128,7 @@ Item {
         height: parent.height - root.shadowOff
         radius: root.compact ? 7 : 8
         color: root.isDivider ? root.kit.inset : root.chipBg
-        border.width: root.isDivider && root.opt("dividerStyle", "line") === "spacer" ? 1 : 2
+        border.width: root.isDivider ? 1 : 2
         border.color: root.kit.ink
         clip: true
 
@@ -140,46 +149,51 @@ Item {
             labelFont: root.kit.strongFont
         }
 
-        // 2. Real Divider preview
+        // 2. Real Divider preview (rotates axis cleanly for horizontal vs vertical bars)
         Item {
             visible: root.isDivider
             anchors.centerIn: parent
-            width: Math.max(12, Math.min(36, Number(root.opt("length", 16)) || 16))
-            height: 22
             readonly property string divStyle: String(root.opt("dividerStyle", "line"))
+            readonly property int divLen: Math.max(8, Math.min(30, Number(root.opt("length", 16)) || 16))
             readonly property int divThick: Math.max(1, Math.min(5, Number(root.opt("thickness", 2)) || 2))
             readonly property real divAlpha: Math.max(0.2, Math.min(1, (Number(root.opt("opacity", 65)) || 65) / 100))
+            width: root.vertical ? divLen : Math.max(8, divThick + 4)
+            height: root.vertical ? Math.max(8, divThick + 4) : divLen
 
             Rectangle {
                 visible: parent.divStyle === "line" || parent.divStyle === "pill"
                 anchors.centerIn: parent
-                width: parent.divThick
-                height: Math.min(20, parent.width)
-                radius: parent.divStyle === "pill" ? width / 2 : 0
+                width: root.vertical ? parent.divLen : parent.divThick
+                height: root.vertical ? parent.divThick : parent.divLen
+                radius: parent.divStyle === "pill" ? Math.ceil(parent.divThick / 2) : 0
                 color: root.kit.text
                 opacity: parent.divAlpha
             }
-            Column {
+            Grid {
                 visible: parent.divStyle === "dots"
                 anchors.centerIn: parent
+                columns: root.vertical ? 3 : 1
                 spacing: 3
                 Repeater {
                     model: 3
                     delegate: Rectangle {
-                        width: Math.max(2, parent.parent.divThick)
+                        width: Math.max(3, parent.parent.divThick + 1)
                         height: width; radius: width / 2
                         color: root.kit.text; opacity: parent.parent.divAlpha
                     }
                 }
             }
-            Column {
+            Grid {
                 visible: parent.divStyle === "dash"
                 anchors.centerIn: parent
+                columns: root.vertical ? 2 : 1
                 spacing: 3
                 Repeater {
                     model: 2
                     delegate: Rectangle {
-                        width: parent.parent.divThick; height: 6; radius: 1
+                        width: root.vertical ? 6 : parent.parent.divThick
+                        height: root.vertical ? parent.parent.divThick : 6
+                        radius: 1
                         color: root.kit.text; opacity: parent.parent.divAlpha
                     }
                 }
@@ -192,7 +206,7 @@ Item {
             }
         }
 
-        // 3. Dedicated live preview loader for every other widget
+        // 3. Dedicated faithful live preview loader for every other widget
         Loader {
             id: bodyLoader
             active: !root.isMeter && !root.isDivider
@@ -224,60 +238,59 @@ Item {
                 case "Privacy": return privacyComp
                 case "Systray": return trayComp
                 case "ControlCenter": return ccComp
+                case "Notifications": return notifComp
                 case "Clipboard":
                 case "ClipboardPlus":
                 case "Notes":
                 case "Tasks":
                 case "FileShelf":
-                case "RecycleBin":
-                case "Notifications": return badgeWidgetComp
+                case "RecycleBin": return countWidgetComp
                 default: return labelWidgetComp
                 }
             }
         }
     }
 
-    // ---- Specialized live preview components ----
+    // ---- Faithful live preview components (Horizontal + Vertical) ----
 
+    // Real BrutClock is a clean label (stacked HH / mm on vertical bars)
     Component {
         id: clockComp
-        Row {
-            spacing: 6
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "\ue823"
-                font.family: root.kit.iconFont.family; font.pixelSize: 14
-                color: root.chipFg
-            }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.liveClockText
-                font.family: "Segoe UI"; font.pixelSize: 13; font.weight: Font.Black
-                color: root.chipFg
-            }
+        Text {
+            text: root.liveClockText
+            horizontalAlignment: Text.AlignHCenter
+            font.family: "Segoe UI"
+            font.pixelSize: root.vertical ? 11 : 13
+            font.weight: Font.Black
+            lineHeight: 0.95
+            color: root.chipFg
         }
     }
 
+    // Real Weather uses the SVG icon + temp + optional horizontal condition
     Component {
         id: weatherComp
-        Row {
-            spacing: 5
-            Text {
+        GridLayout {
+            columns: root.vertical ? 1 : 3
+            rowSpacing: 2; columnSpacing: 5
+            Image {
                 visible: root.opt("showIcon", true)
-                anchors.verticalCenter: parent.verticalCenter
-                text: "\ue753"
-                font.family: root.kit.iconFont.family; font.pixelSize: 14
+                Layout.alignment: Qt.AlignCenter
+                Layout.preferredWidth: root.vertical ? 16 : 18
+                Layout.preferredHeight: root.vertical ? 16 : 18
+                sourceSize: Qt.size(36, 36)
+                source: Qt.resolvedUrl("../BrutClock/icons/sunny-day.svg")
+            }
+            Text {
+                visible: root.opt("showTemp", true) || !root.opt("showIcon", true)
+                Layout.alignment: Qt.AlignCenter
+                text: root.opt("units", "metric") === "imperial" ? "72°" : "22°"
+                font.family: "Segoe UI"; font.pixelSize: root.vertical ? 10 : 12; font.weight: Font.Bold
                 color: root.chipFg
             }
             Text {
-                visible: root.opt("showTemp", true)
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.opt("units", "metric") === "imperial" ? "72°F" : "22°C"
-                font: root.kit.strongFont; color: root.chipFg
-            }
-            Text {
-                visible: root.opt("showCondition", false)
-                anchors.verticalCenter: parent.verticalCenter
+                visible: !root.vertical && root.opt("showCondition", false)
+                Layout.alignment: Qt.AlignCenter
                 text: "Sunny"
                 font: root.kit.smallFont; color: root.chipFg; opacity: 0.85
             }
@@ -286,28 +299,23 @@ Item {
 
     Component {
         id: perfComp
-        Row {
-            spacing: 6
+        GridLayout {
+            columns: root.vertical ? 1 : Math.min(root.compact ? 2 : 4, root.perfMetrics.length)
+            rowSpacing: 3; columnSpacing: 6
             Repeater {
-                model: root.perfMetrics.slice(0, root.compact ? 2 : 4)
-                delegate: Row {
+                model: root.perfMetrics.slice(0, root.vertical ? (root.compact ? 2 : 3) : (root.compact ? 2 : 4))
+                delegate: Meter {
                     required property var modelData
-                    spacing: 3
-                    readonly property color tone: modelData.color
-                        ? Model.resolvedColor(Skin.current, modelData.color, "text")
-                        : root.chipFg
-                    Meter {
-                        anchors.verticalCenter: parent.verticalCenter
-                        vertical: false
-                        mode: modelData.mode
-                        glyph: modelData.glyph
-                        name: modelData.name
-                        percent: modelData.pct
-                        samples: [24, 30, 35, 32, 41, 38, 34, 44, 39, 36]
-                        ink: tone
-                        iconFont: root.kit.iconFont
-                        labelFont: root.kit.smallFont
-                    }
+                    Layout.alignment: Qt.AlignCenter
+                    vertical: root.vertical
+                    mode: modelData.mode
+                    glyph: modelData.glyph
+                    name: modelData.name
+                    percent: modelData.pct
+                    samples: [24, 30, 35, 32, 41, 38, 34, 44, 39, 36]
+                    ink: modelData.color ? Model.resolvedColor(Skin.current, modelData.color, "text") : root.chipFg
+                    iconFont: root.kit.iconFont
+                    labelFont: root.kit.smallFont
                 }
             }
         }
@@ -317,13 +325,14 @@ Item {
         id: vizComp
         Item {
             readonly property string style: String(root.opt("style", "wave"))
-            readonly property int count: Math.max(5, Math.min(13, Math.round((Number(root.opt("barCount", 21)) || 21) / 2)))
+            readonly property int count: Math.max(5, Math.min(root.vertical ? 8 : 13, Math.round((Number(root.opt("barCount", 21)) || 21) / 2)))
             readonly property var heights: [0.32, 0.65, 0.92, 0.54, 0.78, 1.0, 0.68, 0.45, 0.84, 0.60, 0.36, 0.72, 0.42]
-            implicitWidth: count * 6 + 4
-            implicitHeight: 20
+            implicitWidth: root.vertical ? 18 : (count * 6 + 4)
+            implicitHeight: root.vertical ? (count * 6 + 4) : 20
 
-            Row {
+            Grid {
                 anchors.centerIn: parent
+                columns: root.vertical ? 1 : parent.count
                 spacing: 2
                 Repeater {
                     model: parent.parent.count
@@ -331,16 +340,22 @@ Item {
                         required property int index
                         readonly property real hRatio: parent.parent.heights[index % parent.parent.heights.length]
                         readonly property string st: parent.parent.style
-                        width: 4; height: 18
+                        width: root.vertical ? 16 : 4
+                        height: root.vertical ? 4 : 18
                         Rectangle {
-                            width: 4
-                            height: st === "dots" ? 4 : Math.max(4, Math.round(18 * hRatio))
+                            readonly property int mag: st === "dots" ? 4 : Math.max(4, Math.round((root.vertical ? 16 : 18) * hRatio))
+                            width: root.vertical ? mag : 4
+                            height: root.vertical ? 4 : mag
                             radius: st === "dots" || st === "orbit" || st === "wave" ? 2 : 1
-                            y: st === "mirror" || st === "wave" || st === "ribbon" || st === "orbit"
-                                ? Math.round((parent.height - height) / 2)
-                                : st === "dots"
-                                ? Math.round((parent.height - height) * (1 - hRatio))
-                                : (parent.height - height)
+                            x: root.vertical
+                                ? (st === "mirror" || st === "wave" || st === "ribbon" || st === "orbit"
+                                    ? Math.round((parent.width - width) / 2)
+                                    : st === "dots" ? Math.round((parent.width - width) * hRatio) : 0)
+                                : 0
+                            y: root.vertical ? 0
+                                : (st === "mirror" || st === "wave" || st === "ribbon" || st === "orbit"
+                                    ? Math.round((parent.height - height) / 2)
+                                    : st === "dots" ? Math.round((parent.height - height) * (1 - hRatio)) : (parent.height - height))
                             color: root.chipFg
                         }
                     }
@@ -352,16 +367,17 @@ Item {
     Component {
         id: mediaComp
         Item {
-            implicitWidth: mRow.implicitWidth
-            implicitHeight: 22
-            Row {
-                id: mRow
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
+            implicitWidth: mGrid.implicitWidth
+            implicitHeight: mGrid.implicitHeight + (root.opt("showProgress", false) ? 4 : 0)
+            GridLayout {
+                id: mGrid
+                anchors.horizontalCenter: parent.horizontalCenter
+                columns: root.vertical ? 1 : 3
+                rowSpacing: 3; columnSpacing: 6
                 Rectangle {
                     visible: root.opt("showThumbnail", true)
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 18; height: 18; radius: 4
+                    Layout.alignment: Qt.AlignCenter
+                    Layout.preferredWidth: 18; Layout.preferredHeight: 18; radius: 9
                     color: root.kit.yellow; border.width: 1; border.color: root.kit.ink
                     Text {
                         anchors.centerIn: parent; text: "\ue8d6"
@@ -370,24 +386,26 @@ Item {
                     }
                 }
                 Text {
-                    visible: root.opt("showTitle", true) || root.opt("showArtist", true)
-                    anchors.verticalCenter: parent.verticalCenter
+                    visible: (!root.vertical || root.opt("verticalTitle", false)) && (root.opt("showTitle", true) || root.opt("showArtist", true))
+                    Layout.alignment: Qt.AlignCenter
                     text: {
+                        if (root.vertical) return "M83"
                         const t = root.opt("showTitle", true)
                         const a = root.opt("showArtist", true)
                         if (t && a) return root.compact ? "Midnight City" : "Midnight City · M83"
                         return t ? "Midnight City" : "M83"
                     }
-                    font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold
+                    font.family: "Segoe UI"; font.pixelSize: root.vertical ? 9 : 11; font.weight: Font.Bold
                     color: root.chipFg
                 }
-                Row {
+                GridLayout {
                     visible: root.opt("controls", "play") !== "none"
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 4
-                    Text { visible: root.opt("controls", "play") === "all"; text: "\ue892"; font.family: root.kit.iconFont.family; font.pixelSize: 10; color: root.chipFg }
-                    Text { text: "\ue769"; font.family: root.kit.iconFont.family; font.pixelSize: 11; color: root.chipFg }
-                    Text { visible: root.opt("controls", "play") === "all"; text: "\ue893"; font.family: root.kit.iconFont.family; font.pixelSize: 10; color: root.chipFg }
+                    Layout.alignment: Qt.AlignCenter
+                    columns: root.vertical ? 1 : 3
+                    rowSpacing: 2; columnSpacing: 4
+                    Text { visible: root.opt("controls", "play") === "all"; Layout.alignment: Qt.AlignCenter; text: "\uf8ac"; font.family: root.kit.iconFont.family; font.pixelSize: 10; color: root.chipFg }
+                    Text { Layout.alignment: Qt.AlignCenter; text: "\uf8ae"; font.family: root.kit.iconFont.family; font.pixelSize: 11; color: root.chipFg }
+                    Text { visible: root.opt("controls", "play") === "all"; Layout.alignment: Qt.AlignCenter; text: "\uf8ad"; font.family: root.kit.iconFont.family; font.pixelSize: 10; color: root.chipFg }
                 }
             }
             Rectangle {
@@ -403,19 +421,20 @@ Item {
         id: lyricsComp
         Item {
             implicitWidth: lyrRow.implicitWidth
-            implicitHeight: 22
+            implicitHeight: root.vertical ? 18 : 22
             Row {
                 id: lyrRow
-                anchors.verticalCenter: parent.verticalCenter
+                anchors.centerIn: parent
                 spacing: 5
                 Text {
-                    visible: root.opt("showIcon", true)
+                    visible: root.vertical || root.opt("showIcon", true)
                     anchors.verticalCenter: parent.verticalCenter
                     text: "\ue8d6"
-                    font.family: root.kit.iconFont.family; font.pixelSize: 13
+                    font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx
                     color: root.chipFg
                 }
                 Text {
+                    visible: !root.vertical
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.compact ? "Waiting in a car…" : "♪ Waiting in a car…"
                     font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold
@@ -423,7 +442,7 @@ Item {
                 }
             }
             Rectangle {
-                visible: root.opt("showProgress", true)
+                visible: !root.vertical && root.opt("showProgress", true)
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                 height: 2; radius: 1; color: Qt.alpha(root.chipFg, 0.25)
                 Rectangle { width: parent.width * 0.55; height: parent.height; radius: 1; color: root.chipFg }
@@ -433,131 +452,137 @@ Item {
 
     Component {
         id: volumeComp
-        Row {
-            spacing: 5
+        GridLayout {
+            columns: root.vertical ? 1 : 2
+            rowSpacing: 2; columnSpacing: 5
             Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "\ue767"
+                Layout.alignment: Qt.AlignCenter
+                text: "\ue994"
                 font.family: root.kit.iconFont.family; font.pixelSize: 15
                 color: root.chipFg
             }
             Text {
                 visible: root.opt("showValue", false)
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.alignment: Qt.AlignCenter
                 text: "68%"
-                font: root.kit.strongFont; color: root.chipFg
+                font.family: "Segoe UI"; font.pixelSize: root.vertical ? 10 : 12; font.weight: Font.Bold
+                color: root.chipFg
             }
         }
     }
 
     Component {
         id: volBrightComp
-        Row {
-            spacing: 5
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "\ue767"
-                font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx
-                color: root.chipFg
-            }
-            Text {
-                visible: root.opt("showValues", false)
-                anchors.verticalCenter: parent.verticalCenter
-                text: "68%"
-                font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: root.chipFg
+        GridLayout {
+            columns: root.vertical ? 1 : 3
+            rowSpacing: 3; columnSpacing: 5
+            GridLayout {
+                Layout.alignment: Qt.AlignCenter
+                columns: root.vertical ? 1 : 2
+                rowSpacing: 1; columnSpacing: 4
+                Text { Layout.alignment: Qt.AlignCenter; text: "\ue994"; font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx; color: root.chipFg }
+                Text { visible: root.opt("showValues", false); Layout.alignment: Qt.AlignCenter; text: "68%"; font.family: "Segoe UI"; font.pixelSize: root.vertical ? 9 : 11; font.weight: Font.Bold; color: root.chipFg }
             }
             Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 1.5; height: 12; color: root.chipFg; opacity: 0.45
+                Layout.alignment: Qt.AlignCenter
+                Layout.preferredWidth: root.vertical ? 14 : 1.5
+                Layout.preferredHeight: root.vertical ? 1.5 : 12
+                color: root.chipFg; opacity: 0.45
             }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "\ue706"
-                font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx
-                color: root.chipFg
-            }
-            Text {
-                visible: root.opt("showValues", false)
-                anchors.verticalCenter: parent.verticalCenter
-                text: "75%"
-                font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: root.chipFg
+            GridLayout {
+                Layout.alignment: Qt.AlignCenter
+                columns: root.vertical ? 1 : 2
+                rowSpacing: 1; columnSpacing: 4
+                Text { Layout.alignment: Qt.AlignCenter; text: "\ue706"; font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx; color: root.chipFg }
+                Text { visible: root.opt("showValues", false); Layout.alignment: Qt.AlignCenter; text: "75%"; font.family: "Segoe UI"; font.pixelSize: root.vertical ? 9 : 11; font.weight: Font.Bold; color: root.chipFg }
             }
         }
     }
 
     Component {
         id: batteryComp
-        Row {
-            spacing: 5
+        GridLayout {
+            columns: root.vertical ? 1 : 2
+            rowSpacing: 2; columnSpacing: 5
             Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "\ue83f"
+                Layout.alignment: Qt.AlignCenter
+                text: "\ue858"
                 font.family: root.kit.iconFont.family; font.pixelSize: 15
                 color: root.chipFg
             }
             Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.opt("showEstimate", false) ? "84% · 3h 20m" : "84%"
-                font: root.kit.strongFont; color: root.chipFg
+                Layout.alignment: Qt.AlignCenter
+                text: (!root.vertical && root.opt("showEstimate", false)) ? "84%  3h 20m" : "84%"
+                font.family: "Segoe UI"; font.pixelSize: root.vertical ? 10 : 12; font.weight: Font.Bold
+                color: root.chipFg
             }
         }
     }
 
     Component {
         id: kbComp
-        Row {
-            spacing: 5
+        GridLayout {
+            columns: root.vertical ? 1 : 3
+            rowSpacing: 2; columnSpacing: 5
             Text {
                 visible: root.opt("showIcon", true)
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.alignment: Qt.AlignCenter
                 text: "\ue765"
-                font.family: root.kit.iconFont.family; font.pixelSize: 14
+                font.family: root.kit.iconFont.family; font.pixelSize: root.vertical ? 11 : 14
                 color: root.chipFg
             }
             Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.opt("showCountry", false) ? "JA-JP" : "JA"
-                font: root.kit.strongFont; color: root.chipFg
+                Layout.alignment: Qt.AlignCenter
+                text: (!root.vertical && root.opt("showCountry", false)) ? "JA · JP" : "JA"
+                font.family: "Segoe UI"; font.pixelSize: root.vertical ? 10 : 12; font.weight: Font.Black
+                color: root.chipFg
             }
             Rectangle {
                 visible: root.opt("showInputMethod", true)
-                anchors.verticalCenter: parent.verticalCenter
-                width: 20; height: 18; radius: 4
-                color: root.kit.yellow; border.width: 1; border.color: root.kit.ink
+                Layout.alignment: Qt.AlignCenter
+                Layout.preferredWidth: 20; Layout.preferredHeight: 17; radius: 4
+                color: root.kit.yellow; border.width: 1.5; border.color: root.kit.ink
                 Text {
                     anchors.centerIn: parent; text: "あ"
-                    font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black
+                    font.family: "Yu Gothic UI"; font.pixelSize: 10; font.weight: Font.Black
                     color: Skin.readable(parent.color, root.kit.onFill)
                 }
             }
         }
     }
 
+    // Faithful match to ActiveKeys.qml: rounded 24x22 icon keycaps (⇪, \ue8ef, \ue8cb, \ue70f)
     Component {
         id: lockKeysComp
-        Row {
-            spacing: 4
+        Grid {
             readonly property var keys: {
                 const out = []
-                if (root.opt("showCaps", true)) out.push({ label: "CAPS", on: true })
-                if (root.opt("showNum", true)) out.push({ label: "NUM", on: true })
-                if (root.opt("showScroll", true)) out.push({ label: "SCRL", on: false })
-                if (root.opt("showInsert", false)) out.push({ label: "INS", on: false })
-                return out.length ? out : [{ label: "CAPS", on: false }]
+                if (root.opt("showCaps", true)) out.push({ glyph: "\u21ea", iconFont: false, on: true })
+                if (root.opt("showNum", true)) out.push({ glyph: "\ue8ef", iconFont: true, on: true })
+                if (root.opt("showScroll", true)) out.push({ glyph: "\ue8cb", iconFont: true, on: false })
+                if (root.opt("showInsert", false)) out.push({ glyph: "\ue70f", iconFont: true, on: false })
+                return out.length ? out : [{ glyph: "\ue765", iconFont: true, on: false }]
             }
+            readonly property var shownKeys: root.vertical && root.compact ? keys.slice(0, 3) : keys
+            columns: root.vertical ? 1 : shownKeys.length
+            spacing: root.vertical ? 3 : 4
             Repeater {
-                model: parent.keys
+                model: parent.shownKeys
                 delegate: Rectangle {
                     required property var modelData
-                    height: 19; width: lkTxt.implicitWidth + 10; radius: 4
-                    color: modelData.on ? root.kit.yellow : Qt.alpha(root.chipFg, 0.14)
-                    border.width: 1; border.color: root.kit.ink
+                    width: root.compact ? 22 : 26
+                    height: root.compact ? 20 : 24
+                    radius: 5
+                    color: modelData.on ? root.kit.yellow : root.kit.inset
+                    border.width: 1.5; border.color: root.kit.ink
+                    opacity: modelData.on ? 1 : 0.72
                     Text {
-                        id: lkTxt
                         anchors.centerIn: parent
-                        text: modelData.label
-                        font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black
-                        color: modelData.on ? Skin.readable(parent.color, root.kit.onFill) : root.chipFg
+                        text: modelData.glyph
+                        font.family: modelData.iconFont ? root.kit.iconFont.family : "Segoe UI Symbol"
+                        font.pixelSize: modelData.iconFont ? (root.compact ? 11 : 13) : (root.compact ? 12 : 14)
+                        font.weight: Font.Black
+                        color: Skin.readable(parent.color, modelData.on ? root.kit.onFill : root.kit.text)
                     }
                 }
             }
@@ -566,11 +591,12 @@ Item {
 
     Component {
         id: workspacesComp
-        Row {
-            spacing: 4
-            readonly property int sq: Math.max(16, Math.min(24, Number(root.opt("squareSize", 20)) || 20))
+        Grid {
+            readonly property int sq: Math.max(15, Math.min(root.compact ? 20 : 24, Number(root.opt("squareSize", 20)) || 20))
             readonly property bool labels: root.widgetName === "WindowsDesktops" ? true : !!root.opt("showLabels", true)
             readonly property bool appIcons: root.widgetName !== "WindowsDesktops" && !!root.opt("showAppIcons", false)
+            columns: root.vertical ? 1 : 4
+            spacing: 4
             Repeater {
                 model: [
                     { n: "1", active: true, dot: true },
@@ -579,7 +605,7 @@ Item {
                 ]
                 delegate: Rectangle {
                     required property var modelData
-                    width: (parent.appIcons && modelData.dot) ? parent.sq + 14 : parent.sq
+                    width: (!root.vertical && parent.appIcons && modelData.dot) ? parent.sq + 12 : parent.sq
                     height: parent.sq; radius: 5
                     color: modelData.active ? root.kit.yellow : root.kit.inset
                     border.width: 1.5; border.color: root.kit.ink
@@ -592,9 +618,9 @@ Item {
                             color: modelData.active ? Skin.readable(root.kit.yellow, root.kit.onFill) : root.kit.text
                         }
                         Rectangle {
-                            visible: parent.parent.parent.appIcons && modelData.dot
+                            visible: !root.vertical && parent.parent.parent.appIcons && modelData.dot
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 7; height: 7; radius: 2
+                            width: 6; height: 6; radius: 2
                             color: modelData.active ? root.kit.ink : root.kit.accent
                         }
                     }
@@ -602,7 +628,6 @@ Item {
             }
             Rectangle {
                 visible: root.widgetName === "KomorebiWorkspaces" && !!root.opt("showWorkspaceLayer", false)
-                anchors.verticalCenter: parent.verticalCenter
                 width: 16; height: 16; radius: 4
                 color: root.kit.accent; border.width: 1; border.color: root.kit.ink
                 Text { anchors.centerIn: parent; text: "T"; font.pixelSize: 9; font.weight: Font.Black; color: Skin.readable(parent.color, root.kit.onFill) }
@@ -612,29 +637,29 @@ Item {
 
     Component {
         id: wmControlComp
-        Row {
-            spacing: 5
-            // Mini tiling split glyph
+        GridLayout {
+            columns: root.vertical ? 1 : 3
+            rowSpacing: 3; columnSpacing: 5
             Item {
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.alignment: Qt.AlignCenter
                 readonly property int sz: Math.max(14, Math.min(20, Number(root.opt("iconSize", 18)) || 18))
-                width: sz; height: sz
+                Layout.preferredWidth: sz; Layout.preferredHeight: sz
                 Rectangle { x: 0; y: 0; width: Math.floor(parent.width * 0.48); height: parent.height; radius: 2; color: root.chipFg }
                 Rectangle { x: Math.ceil(parent.width * 0.56); y: 0; width: Math.floor(parent.width * 0.44); height: Math.floor(parent.height * 0.46); radius: 2; color: root.chipFg; opacity: 0.7 }
                 Rectangle { x: Math.ceil(parent.width * 0.56); y: Math.ceil(parent.height * 0.54); width: Math.floor(parent.width * 0.44); height: Math.floor(parent.height * 0.46); radius: 2; color: root.chipFg; opacity: 0.45 }
             }
             Text {
-                visible: !!root.opt("showLabel", false)
-                anchors.verticalCenter: parent.verticalCenter
+                visible: !root.vertical && !!root.opt("showLabel", false)
+                Layout.alignment: Qt.AlignCenter
                 text: root.widgetName === "KomorebiControl" ? "BSP" : "H-Split"
                 font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: root.chipFg
             }
             Rectangle {
                 visible: root.widgetName === "GlazeWmControl" && !!root.opt("showBindingMode", true)
-                anchors.verticalCenter: parent.verticalCenter
-                height: 16; width: 34; radius: 4
+                Layout.alignment: Qt.AlignCenter
+                Layout.preferredHeight: 15; Layout.preferredWidth: root.vertical ? 22 : 34; radius: 4
                 color: root.kit.yellow; border.width: 1; border.color: root.kit.ink
-                Text { anchors.centerIn: parent; text: "TILE"; font.pixelSize: 8; font.weight: Font.Black; color: Skin.readable(parent.color, root.kit.onFill) }
+                Text { anchors.centerIn: parent; text: root.vertical ? "T" : "TILE"; font.pixelSize: 8; font.weight: Font.Black; color: Skin.readable(parent.color, root.kit.onFill) }
             }
         }
     }
@@ -648,10 +673,11 @@ Item {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.opt("emptyIcon", "\ue737") || "\ue737"
-                font.family: root.kit.iconFont.family; font.pixelSize: 13
+                font.family: root.kit.iconFont.family; font.pixelSize: 14
                 color: root.chipFg
             }
             Text {
+                visible: !root.vertical
                 anchors.verticalCenter: parent.verticalCenter
                 readonly property string sample: root.compact ? "VS Code" : (parent.fullTitle.length > parent.limit ? (parent.fullTitle.slice(0, parent.limit - 1) + "…") : parent.fullTitle)
                 text: sample
@@ -660,40 +686,33 @@ Item {
         }
     }
 
+    // Real Network widget renders the crisp Wi-Fi glyph only
     Component {
         id: networkComp
-        Row {
-            spacing: 5
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "\ue701"
-                font.family: root.kit.iconFont.family; font.pixelSize: 14
-                color: root.chipFg
-            }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Wi-Fi"
-                font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: root.chipFg
-            }
+        Text {
+            text: "\ue701"
+            font.family: root.kit.iconFont.family; font.pixelSize: 15
+            color: root.chipFg
         }
     }
 
     Component {
         id: netTrafficComp
-        Row {
-            spacing: 6
+        GridLayout {
+            columns: root.vertical ? 1 : 2
+            rowSpacing: 1; columnSpacing: 6
             readonly property bool bits: !!root.opt("unitBits", false)
             Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: bits ? "↓ 12.4 Mbps" : "↓ 1.6 MB/s"
-                font.family: "Cascadia Mono"; font.pixelSize: 11; font.weight: Font.Bold
+                Layout.alignment: Qt.AlignCenter
+                text: root.vertical ? (bits ? "12M" : "1.6M") : (bits ? "↓ 12.4 Mbps" : "↓ 1.6 MB/s")
+                font.family: "Cascadia Mono"; font.pixelSize: root.vertical ? 9 : 11; font.weight: Font.Bold
                 color: root.chipFg
             }
             Text {
                 visible: !!root.opt("showUpload", true)
-                anchors.verticalCenter: parent.verticalCenter
-                text: bits ? "↑ 3.4 Mbps" : "↑ 420 KB/s"
-                font.family: "Cascadia Mono"; font.pixelSize: 11; font.weight: Font.Bold
+                Layout.alignment: Qt.AlignCenter
+                text: root.vertical ? (bits ? "3.4M" : "420K") : (bits ? "↑ 3.4 Mbps" : "↑ 420 KB/s")
+                font.family: "Cascadia Mono"; font.pixelSize: root.vertical ? 9 : 11; font.weight: Font.Bold
                 color: root.chipFg; opacity: 0.78
             }
         }
@@ -701,75 +720,82 @@ Item {
 
     Component {
         id: pomoComp
-        Row {
-            spacing: 5
+        GridLayout {
+            columns: root.vertical ? 1 : 3
+            rowSpacing: 2; columnSpacing: 5
             Text {
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.alignment: Qt.AlignCenter
                 text: "\ue916"
                 font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx
                 color: root.chipFg
             }
             Text {
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.alignment: Qt.AlignCenter
                 text: String(Number(root.opt("focusMinutes", 25)) || 25) + ":00"
-                font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
+                font.family: "Segoe UI"; font.pixelSize: root.vertical ? 10 : 12; font.weight: Font.Black
                 color: root.chipFg
-            }
-            Rectangle {
-                visible: !!root.opt("showMode", false)
-                anchors.verticalCenter: parent.verticalCenter
-                height: 16; width: 38; radius: 4
-                color: root.kit.ink
-                Text { anchors.centerIn: parent; text: "FOCUS"; font.pixelSize: 8; font.weight: Font.Black; color: root.kit.yellow }
-            }
-        }
-    }
-
-    Component {
-        id: recComp
-        Row {
-            spacing: 5
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 8; height: 8; radius: 4
-                color: "#e63946"; border.width: 1; border.color: root.kit.ink
             }
             Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.opt("showDuration", true) ? "REC 04:12" : "REC"
-                font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Black
+                visible: !root.vertical && !!root.opt("showMode", false)
+                Layout.alignment: Qt.AlignCenter
+                text: "FOC"
+                font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black
                 color: root.chipFg
-            }
-            Rectangle {
-                visible: !!root.opt("showStreaming", true)
-                anchors.verticalCenter: parent.verticalCenter
-                height: 15; width: 28; radius: 4
-                color: root.kit.yellow; border.width: 1; border.color: root.kit.ink
-                Text { anchors.centerIn: parent; text: "LIVE"; font.pixelSize: 8; font.weight: Font.Black; color: Skin.readable(parent.color, root.kit.onFill) }
             }
         }
     }
 
+    // Faithful match to Recording.qml (StatusChip with \ue7c8 + duration or REC/LIVE)
+    Component {
+        id: recComp
+        GridLayout {
+            columns: root.vertical ? 1 : 2
+            rowSpacing: 2; columnSpacing: 5
+            Text {
+                Layout.alignment: Qt.AlignCenter
+                text: "\ue7c8"
+                font.family: root.kit.iconFont.family; font.pixelSize: 14
+                color: root.chipFg
+            }
+            Text {
+                Layout.alignment: Qt.AlignCenter
+                horizontalAlignment: Text.AlignHCenter
+                text: root.opt("showDuration", true) ? (root.vertical ? "04\n12" : "04:12") : (root.opt("showStreaming", true) ? "LIVE" : "REC")
+                font.family: "Segoe UI"; font.pixelSize: root.vertical ? 10 : 12; font.weight: Font.Black
+                lineHeight: 0.95
+                color: root.chipFg
+            }
+        }
+    }
+
+    // Faithful match to Privacy.qml: live dot + mic + cam + screen-share (\uec15) + location (\ue81d)
     Component {
         id: privacyComp
-        Row {
-            spacing: 5
-            Text { visible: !!root.opt("showMic", true); text: "\ue720"; font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx - 1; color: root.chipFg }
-            Text { visible: !!root.opt("showCamera", true); text: "\ue714"; font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx - 1; color: root.chipFg }
-            Text { visible: !!root.opt("showLocation", true); text: "\ue707"; font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx - 1; color: root.chipFg }
-            Text { visible: !!root.opt("showCapture", true); text: "\ue7f4"; font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx - 1; color: root.chipFg }
+        GridLayout {
+            columns: root.vertical ? 1 : 5
+            rowSpacing: 3; columnSpacing: 5
+            Rectangle {
+                Layout.alignment: Qt.AlignCenter
+                width: 6; height: 6; radius: 3
+                color: root.chipFg
+            }
+            Text { visible: !!root.opt("showMic", true); Layout.alignment: Qt.AlignCenter; text: "\ue720"; font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx - 1; color: root.chipFg }
+            Text { visible: !!root.opt("showCamera", true); Layout.alignment: Qt.AlignCenter; text: "\ue714"; font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx - 1; color: root.chipFg }
+            Text { visible: !!root.opt("showCapture", true); Layout.alignment: Qt.AlignCenter; text: "\uec15"; font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx - 1; color: root.chipFg }
+            Text { visible: !!root.opt("showLocation", true); Layout.alignment: Qt.AlignCenter; text: "\ue81d"; font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx - 1; color: root.chipFg }
         }
     }
 
     Component {
         id: trayComp
-        Row {
-            spacing: 5
+        GridLayout {
+            columns: root.vertical ? 1 : 4
+            rowSpacing: 3; columnSpacing: 5
             Repeater {
                 model: ["\ue701", "\ue767", "\ue702"]
                 delegate: Text {
                     required property string modelData
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignCenter
                     text: modelData
                     font.family: root.kit.iconFont.family; font.pixelSize: 13
                     color: root.chipFg
@@ -777,8 +803,8 @@ Item {
             }
             Text {
                 visible: !!root.opt("showBattery", false)
-                anchors.verticalCenter: parent.verticalCenter
-                text: "\ue83f"
+                Layout.alignment: Qt.AlignCenter
+                text: "\ue858"
                 font.family: root.kit.iconFont.family; font.pixelSize: 13
                 color: root.chipFg
             }
@@ -787,85 +813,98 @@ Item {
 
     Component {
         id: ccComp
-        Row {
-            spacing: 5
+        GridLayout {
+            columns: root.vertical ? 1 : 2
+            rowSpacing: 2; columnSpacing: 5
             Text {
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.alignment: Qt.AlignCenter
                 text: "\ue9e9"
                 font.family: root.kit.iconFont.family; font.pixelSize: 15
                 color: root.chipFg
             }
             Text {
                 visible: !!root.opt("showVolume", false)
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.alignment: Qt.AlignCenter
                 text: "68%"
-                font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: root.chipFg
+                font.family: "Segoe UI"; font.pixelSize: root.vertical ? 10 : 11; font.weight: Font.Bold
+                color: root.chipFg
             }
         }
     }
 
+    // Faithful match to Notifications.qml: bell icon + small corner dot
     Component {
-        id: badgeWidgetComp
-        Row {
-            spacing: 5
+        id: notifComp
+        Item {
+            implicitWidth: root.iconPx + 6
+            implicitHeight: root.iconPx + 4
+            Text {
+                anchors.centerIn: parent
+                text: "\uea8f"
+                font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx
+                color: root.chipFg
+            }
+            Rectangle {
+                anchors { top: parent.top; right: parent.right }
+                width: 6; height: 6; radius: 3
+                color: root.chipFg
+            }
+        }
+    }
+
+    // Faithful match to FileShelf, RecycleBin, Clipboard, ClipboardPlus, Notes, Tasks
+    Component {
+        id: countWidgetComp
+        GridLayout {
+            columns: root.vertical ? 1 : 3
+            rowSpacing: 2; columnSpacing: 5
             readonly property string sampleLabel: root.widgetName === "FileShelf" ? "Files"
                 : root.widgetName === "ClipboardPlus" ? "Clip+" : ""
             readonly property string sampleCount: root.widgetName === "Clipboard" || root.widgetName === "ClipboardPlus" ? "12"
                 : root.widgetName === "Notes" ? "4"
                 : root.widgetName === "Tasks" ? "5"
                 : root.widgetName === "FileShelf" ? "18"
-                : root.widgetName === "RecycleBin" ? "7"
-                : "3"
-            readonly property bool showLbl: (root.widgetName === "FileShelf" && !!root.opt("showLabel", true))
-                || (root.widgetName === "ClipboardPlus" && !!root.opt("showLabel", false))
-            readonly property bool showBadge: root.widgetName === "Notifications" ? true : !!root.opt("showCount", true)
+                : "7"
+            readonly property bool showLbl: !root.vertical && ((root.widgetName === "FileShelf" && !!root.opt("showLabel", true))
+                || (root.widgetName === "ClipboardPlus" && !!root.opt("showLabel", false)))
+            readonly property bool showCountVal: !!root.opt("showCount", true)
 
             Text {
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.alignment: Qt.AlignCenter
                 text: root.meta.icon
                 font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx
                 color: root.chipFg
             }
             Text {
-                visible: parent.showLbl
-                anchors.verticalCenter: parent.verticalCenter
-                text: parent.sampleLabel
-                font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: root.chipFg
-            }
-            Rectangle {
-                visible: parent.showBadge
-                anchors.verticalCenter: parent.verticalCenter
-                height: 17; width: Math.max(17, bdgTxt.implicitWidth + 8); radius: 5
-                color: root.kit.yellow; border.width: 1; border.color: root.kit.ink
-                Text {
-                    id: bdgTxt
-                    anchors.centerIn: parent
-                    text: parent.parent.sampleCount
-                    font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black
-                    color: Skin.readable(parent.color, root.kit.onFill)
+                visible: parent.showLbl || parent.showCountVal || (root.widgetName === "RecycleBin" && !root.vertical && !!root.opt("showSize", false))
+                Layout.alignment: Qt.AlignCenter
+                text: {
+                    const parts = []
+                    if (parent.showLbl) parts.push(parent.sampleLabel)
+                    if (parent.showCountVal) parts.push(parent.sampleCount)
+                    if (root.widgetName === "RecycleBin" && !root.vertical && !!root.opt("showSize", false)) parts.push("48 MB")
+                    return parts.join(" · ")
                 }
+                font.family: "Segoe UI"; font.pixelSize: root.vertical ? 10 : 11; font.weight: Font.Bold
+                color: root.chipFg
             }
             Text {
-                visible: root.widgetName === "RecycleBin" && !!root.opt("showSize", false)
-                anchors.verticalCenter: parent.verticalCenter
-                text: "48 MB"
-                font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: root.chipFg
-            }
-            Text {
-                visible: root.widgetName === "Tasks" && !!root.opt("showPomodoro", false)
-                anchors.verticalCenter: parent.verticalCenter
+                visible: root.widgetName === "Tasks" && !root.vertical && !!root.opt("showPomodoro", false)
+                Layout.alignment: Qt.AlignCenter
                 text: "25:00"
-                font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: root.chipFg
+                font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold
+                color: root.chipFg
             }
         }
     }
 
     Component {
         id: labelWidgetComp
-        Row {
-            spacing: 6
+        GridLayout {
+            columns: root.vertical ? 1 : 2
+            rowSpacing: 2; columnSpacing: 5
             readonly property bool hasShowLabel: root.defaults && root.defaults.showLabel !== undefined
-            readonly property bool showLbl: hasShowLabel ? !!root.opt("showLabel", true) : false
+            readonly property bool showLbl: !root.vertical && hasShowLabel && !!root.opt("showLabel", true)
             readonly property string sampleText: root.widgetName === "PowerPlan" ? "Balanced"
                 : root.widgetName === "Agenda" ? "14:00 Standup"
                 : root.widgetName === "Reminder" ? "2 due"
@@ -876,16 +915,17 @@ Item {
                 : Model.label(root.widgetName)
 
             Text {
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.alignment: Qt.AlignCenter
                 text: root.meta.icon
                 font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx
                 color: root.chipFg
             }
             Text {
                 visible: parent.showLbl
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.alignment: Qt.AlignCenter
                 text: parent.sampleText
-                font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: root.chipFg
+                font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold
+                color: root.chipFg
             }
         }
     }
