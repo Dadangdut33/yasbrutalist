@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../BrutKit"
+import "../BrutSkin"
 import "Model.js" as Model
 import "NetworkLog.js" as Traffic
 
@@ -11,41 +12,94 @@ Column {
     required property Look kit
     readonly property var config: Model.screenTimeSettings(win.draft)
     readonly property var log: Shell.screenTime
+    property string copiedNote: ""
     spacing: 16
+
     function change(key, value) {
-        win.setValue(win.draft,"screenTime",Object.assign({},config,{[key]:value}))
+        win.setValue(win.draft, "screenTime", Object.assign({}, config, {[key]: value}))
     }
+
+    Timer {
+        id: copyReset
+        interval: 1800
+        onTriggered: page.copiedNote = ""
+    }
+
     component Box: Rectangle {
         default property alias items: body.data
-        width: page.width; height: body.implicitHeight+32
+        width: page.width; height: body.implicitHeight + 32
         radius: 12; color: page.kit.face; border.width: 2; border.color: page.kit.ink
         Column { id: body; x: 16; y: 16; width: parent.width - 32; spacing: 14 }
     }
     component Title: Text { font: page.kit.strongFont; color: page.kit.text }
+    component Hint: Text { font: page.kit.smallFont; color: page.kit.secondary; wrapMode: Text.Wrap }
+
     Box {
         UsageSummary { kit: page.kit; width: parent.width; detailsButton: false }
     }
+
     Box {
+        // Header row matching Network history: switch + label + live status badge + Clear history
         Row {
-            width: parent.width; spacing: 10
+            width: parent.width; spacing: 8
             BrutSwitch {
                 objectName: "record-screen-time"; look: page.kit; checked: page.config.enabled
                 anchors.verticalCenter: parent.verticalCenter
                 activeFocusOnTab: true; Accessible.name: "Record screen time"
                 Keys.onSpacePressed: clicked()
-                onClicked: page.change("enabled",!checked)
+                onClicked: page.change("enabled", !checked)
             }
             Title {
-                text: "Record screen time"; anchors.verticalCenter: parent.verticalCenter
-                width: parent.width-70-clearButton.width
+                id: recLbl
+                text: "Record screen time"
+                height: 30; verticalAlignment: Text.AlignVCenter
             }
+            Rectangle {
+                id: statusBadge
+                width: statusTxt.implicitWidth + 18; height: 26; radius: 7
+                anchors.verticalCenter: parent.verticalCenter
+                color: page.log.recording ? page.kit.green : page.kit.inset
+                border.width: 1; border.color: page.kit.ink
+                Text {
+                    id: statusTxt; anchors.centerIn: parent
+                    text: page.log.recording ? "Recording" : "Paused"
+                    font: page.kit.smallFont
+                    color: Skin.readable(parent.color, page.log.recording ? page.kit.onFill : page.kit.text)
+                }
+            }
+            Item { width: Math.max(4, parent.width - recLbl.width - statusBadge.width - clearButton.width - 86); height: 1 }
             Raised {
                 id: clearButton; label: "Clear history"; look: page.kit; fill: page.kit.coral
-                enabled: page.log.hours.length > 0 || page.log.unreadable
-                onClicked: page.win.askConfirm("Clear screen time?", "This permanently removes all saved screen time on this PC.",
+                enabled: page.log.hours.length > 0 || page.log.diskBytes > 0 || page.log.unreadable
+                onClicked: page.win.askConfirm("Clear screen time?", "This permanently removes all saved screen time and app usage on this PC.",
                     "Clear history", () => page.log.clear())
             }
         }
+
+        // Storage usage & retention bar matching Network history
+        Row {
+            width: parent.width; spacing: 10
+            Title {
+                anchors.verticalCenter: parent.verticalCenter
+                text: Traffic.size(page.log.diskBytes) + " on disk"
+            }
+            Hint {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "·   " + (page.config.days === 0 ? "Unlimited retention" : ("Keeping up to " + page.config.days + " days"))
+                    + "   ·   " + page.log.hours.length + " hourly buckets"
+            }
+        }
+        Rectangle {
+            width: parent.width; height: 10; radius: 5; color: page.kit.inset
+            border.width: 1; border.color: page.kit.ink
+            Rectangle {
+                x: 1; y: 1; height: parent.height - 2; radius: 4; color: page.kit.teal
+                readonly property real capBytes: page.config.days === 0 ? Math.max(65536, page.log.diskBytes * 4) : Math.max(16384, page.config.days * 4096)
+                width: page.log.diskBytes > 0 ? Math.max(10, Math.min(parent.width - 2, (parent.width - 2) * (page.log.diskBytes / capBytes))) : 0
+            }
+        }
+
+        // Per-app activity tracking toggle
         Row {
             width: parent.width; spacing: 10; enabled: page.config.enabled
             BrutSwitch {
@@ -59,58 +113,68 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - 70; spacing: 1
                 Title { text: "Track per-app usage" }
-                Text {
-                    width: parent.width; wrapMode: Text.Wrap
-                    color: page.kit.secondary; font: page.kit.smallFont
+                Hint {
+                    width: parent.width
                     text: "Records active foreground app durations locally so you can inspect app activity and set daily app timers."
                 }
             }
         }
+
+        // Daily limit & Idle after sliders
         Repeater {
-            model: ["goal","idle"]
+            model: ["goal", "idle"]
             Row {
                 id: row
                 required property string modelData
-                readonly property bool goal: modelData === "goal"
-                width: parent.width; spacing: 12; enabled: page.config.enabled
+                readonly property bool isLimit: modelData === "goal"
+                width: parent.width; spacing: 10; enabled: page.config.enabled
                 Title {
-                    id: caption; width: 136; text: row.goal ? "Daily goal" : "Idle after"
+                    id: caption; width: 118; text: row.isLimit ? "Daily limit" : "Idle after"
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 BrutSlider {
-                    width: parent.width - 244; look: page.kit; from: 1; to: row.goal ? 24 : 30; stepSize: 1
+                    width: Math.max(80, parent.width - 232); look: page.kit; from: 1; to: row.isLimit ? 24 : 30; stepSize: 1
                     objectName: "screen-time-" + row.modelData; Accessible.name: caption.text
                     value: page.config[row.modelData]
-                    onMoved: page.change(row.modelData,Math.round(value))
+                    onMoved: page.change(row.modelData, Math.round(value))
                 }
                 Title {
-                    text: page.config[row.modelData] + (row.goal ? " h" : " min")
+                    width: 66
+                    text: page.config[row.modelData] + (row.isLimit ? " h" : " min")
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }
         }
+
+        // Maximum age row matching Network history
         Row {
             id: retentionRow
             width: parent.width; spacing: 10; enabled: page.config.enabled
             readonly property bool unlimited: page.config.days === 0
             Title {
-                width: 136; text: "Keep history"
+                width: 118; text: "Maximum age"
                 anchors.verticalCenter: parent.verticalCenter
             }
             BrutSlider {
                 objectName: "screen-time-days"
-                width: Math.max(80, parent.width - 332)
+                width: Math.max(80, parent.width - 368)
                 look: page.kit; from: 1; to: 730; stepSize: 1
                 enabled: !retentionRow.unlimited
                 value: retentionRow.unlimited ? 30 : page.config.days
                 Accessible.name: "Keep screen time history in days"
                 onMoved: page.change("days", Math.round(value))
             }
-            Title {
-                width: 68
-                text: retentionRow.unlimited ? "∞" : (page.config.days + " d")
-                anchors.verticalCenter: parent.verticalCenter
+            BrutField {
+                width: 70; look: page.kit; enabled: !retentionRow.unlimited
+                text: retentionRow.unlimited ? "∞" : String(page.config.days)
+                Accessible.name: "Days"
+                validator: IntValidator { bottom: 1; top: 730 }
+                onEditingFinished: {
+                    if (!retentionRow.unlimited && acceptableInput) page.change("days", Number(text))
+                    else text = Qt.binding(() => retentionRow.unlimited ? "∞" : String(page.config.days))
+                }
             }
+            Hint { width: 32; text: "days"; anchors.verticalCenter: parent.verticalCenter }
             Raised {
                 objectName: "screen-time-unlimited-days"
                 look: page.kit; height: 30; width: 88
@@ -119,15 +183,37 @@ Column {
                 onClicked: page.change("days", retentionRow.unlimited ? 30 : 0)
             }
         }
-        Text {
-            width: parent.width; wrapMode: Text.Wrap; color: page.kit.secondary; font: page.kit.smallFont
-            text: "Screen time counts active use while YASB runs. Watching a video without touching the keyboard or mouse can count as idle. Only hourly durations are saved"
-                + (page.config.days === 0 ? " with no expiry limit." : ", for " + page.config.days + " days.")
-                + " Storage used: " + Traffic.size(page.log.diskBytes) + ". The daily goal is a guide and never blocks apps."
+
+        Hint {
+            width: parent.width
+            text: "Screen time counts active use while YASB runs and pauses when Windows locks or after inactivity. No window titles or keystrokes are stored."
         }
-        BrutField {
-            width: parent.width; look: page.kit; text: page.log.location; readOnly: true; selectByMouse: true
-            Accessible.name: "History file"
+
+        // File path + Copy path + Open folder (matches Network / Lyrics / Diagnostics)
+        Row {
+            width: parent.width; spacing: 8
+            BrutField {
+                width: Math.max(120, parent.width - copyBtn.width - openBtn.width - 16)
+                look: page.kit; text: page.log.location; readOnly: true; selectByMouse: true
+                Accessible.name: "History file"
+            }
+            Raised {
+                id: copyBtn; look: page.kit; height: 34
+                label: page.copiedNote ? "Copied" : "Copy path"
+                fill: page.copiedNote ? page.kit.green : page.kit.face
+                onClicked: {
+                    Shell.copyPlainText(page.log.location)
+                    page.copiedNote = "ok"
+                    copyReset.restart()
+                }
+            }
+            Raised {
+                id: openBtn; look: page.kit; height: 34; label: "Open folder"; fill: page.kit.sky
+                onClicked: {
+                    const folder = page.log.location.replace(/[\\/][^\\/]+$/, "")
+                    if (folder) Qt.openUrlExternally("file:///" + folder.replace(/\\/g, "/"))
+                }
+            }
         }
     }
 }

@@ -7,11 +7,10 @@ import "../BrutSkin"
 import "../BrutShell"
 import "../BrutShell/Activity.js" as Activity
 
-// Neo-brutalist Digital Wellbeing bar widget:
-// - Renders directly inside the bar's chip (no redundant double border)
-// - Live circular daily-goal progress ring around the hourglass icon
-// - Compact duration + live activity dot when Show text label is enabled
-// - Collapses cleanly to just the 20x20 progress ring + corner dot with ZERO leftover space when label is hidden or vertical
+// Neo-brutalist Screen Time bar widget:
+// - Circular daily-limit gauge ring wrapping a crisp hourglass glyph
+// - Horizontal label mode pairs bold duration with a clean micro daily-limit fill bar directly below
+// - Icon-only / vertical mode collapses cleanly to just the 20x20 limit gauge with ZERO leftover space
 Item {
     id: chip
     required property BarBase bar
@@ -31,11 +30,11 @@ Item {
     readonly property alias popupOpen: popup.visible
     readonly property bool showText: settings.showLabel && !bar.vertical
     readonly property real progress: Math.max(0, Math.min(1, log.today / Math.max(1, log.goal)))
-    readonly property bool overGoal: log.today >= log.goal && log.policy.enabled
-    readonly property bool isActive: log.recording && log.status === "Active"
-    readonly property color ringAccent: !log.recording ? kit.secondary
-        : overGoal ? kit.coral
-        : progress >= 0.8 ? kit.yellow : kit.teal
+    readonly property bool overLimit: log.today >= log.goal && log.policy.enabled
+    readonly property color gaugeAccent: !log.policy.enabled ? Qt.alpha(settings.textColor, 0.45)
+        : overLimit ? (Skin.isDark ? kit.coral : "#B91C1C")
+        : progress >= 0.8 ? (Skin.isDark ? kit.yellow : "#B45309")
+        : settings.textColor
     readonly property string timeText: log.policy.enabled ? Activity.duration(log.today) : "Off"
     readonly property bool shown: !settings.hideWhenIdle || log.status === "Active"
 
@@ -60,12 +59,12 @@ Item {
     Item {
         id: barContent
         anchors.centerIn: parent
-        implicitWidth: chip.showText ? (ringBox.width + 6 + labelBox.implicitWidth) : ringBox.width
-        implicitHeight: Math.max(ringBox.height, chip.showText ? labelBox.implicitHeight : 0)
+        implicitWidth: chip.showText ? (ringBox.width + 6 + labelCol.implicitWidth) : ringBox.width
+        implicitHeight: Math.max(ringBox.height, chip.showText ? labelCol.implicitHeight : 0)
         width: implicitWidth
         height: implicitHeight
 
-        // Live circular daily-goal progress ring + hourglass icon
+        // Circular daily-limit gauge ring + hourglass glyph
         Item {
             id: ringBox
             x: 0
@@ -73,10 +72,10 @@ Item {
             width: 20; height: 20
 
             Canvas {
-                id: goalRing
+                id: limitRing
                 anchors.fill: parent
                 readonly property real pct: chip.progress
-                readonly property color arcCol: chip.ringAccent
+                readonly property color arcCol: chip.gaugeAccent
                 readonly property color trackCol: Qt.alpha(chip.settings.textColor, 0.24)
                 onPctChanged: requestPaint()
                 onArcColChanged: requestPaint()
@@ -107,38 +106,37 @@ Item {
                 font.pixelSize: 10
                 color: chip.settings.textColor
             }
-
-            // Compact live status dot tucked onto the ring corner when icon-only
-            Rectangle {
-                visible: !chip.showText
-                anchors { right: parent.right; bottom: parent.bottom }
-                width: 6; height: 6; radius: 3
-                color: chip.overGoal ? chip.kit.coral : chip.isActive ? chip.kit.green : chip.kit.secondary
-                border.width: 1; border.color: chip.kit.ink
-            }
         }
 
-        // Compact time + live status dot (ONLY visible & measured when showLabel is true on horizontal bar)
-        Row {
-            id: labelBox
+        // Bold time + sleek micro daily-limit fill bar directly below (no confusing floating dot)
+        Column {
+            id: labelCol
             visible: chip.showText
             x: ringBox.width + 6
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 5
+            spacing: 2
 
             Text {
-                anchors.verticalCenter: parent.verticalCenter
+                id: durTxt
                 text: chip.timeText
                 textFormat: Text.PlainText
-                font: chip.bar.theme.bar.font
+                font.family: chip.bar.theme.bar.font.family
+                font.pixelSize: Math.max(11, (chip.bar.theme.bar.font.pixelSize || 12))
+                font.weight: Font.Black
                 color: chip.settings.textColor
             }
 
             Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 6; height: 6; radius: 3
-                color: chip.overGoal ? chip.kit.coral : chip.isActive ? chip.kit.green : chip.kit.secondary
-                border.width: 1; border.color: chip.kit.ink
+                width: Math.max(26, durTxt.implicitWidth)
+                height: 3.5
+                radius: 2
+                color: Qt.alpha(chip.settings.textColor, 0.22)
+                Rectangle {
+                    height: parent.height
+                    radius: 2
+                    width: chip.log.policy.enabled ? Math.max(3, Math.round(parent.width * chip.progress)) : 0
+                    color: chip.gaugeAccent
+                }
             }
         }
     }
@@ -149,10 +147,11 @@ Item {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: chip.togglePopup()
-        ToolTip.visible: containsMouse
-        ToolTip.delay: 350
-        ToolTip.text: "Screen time: " + Activity.durationLong(chip.log.today) + " / " + chip.log.policy.goal + "h goal"
-            + (chip.log.topApp ? ("  ·  Top: " + chip.log.topApp.name + " (" + Activity.duration(chip.log.topApp.ms) + ")") : "")
+        ToolTip.visible: containsMouse && !chip.popupOpen
+        ToolTip.delay: 420
+        ToolTip.text: chip.log.policy.enabled
+            ? ("Screen time: " + Activity.durationLong(chip.log.today) + " / " + chip.log.policy.goal + "h daily limit")
+            : "Screen time tracking is paused"
     }
 
     MotionPopup {
