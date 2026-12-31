@@ -1,6 +1,40 @@
 {
-  "current": "0.1.0",
+  "current": "0.2.0",
   "releases": [
+    {
+      "version": "0.2.0",
+      "tag": "v0.2.0",
+      "date": "2026-12-31",
+      "title": "What’s new in v0.2.0",
+      "highlights": [
+        {
+          "category": "Desktop and dashboard",
+          "items": [
+            "Follow synced lyrics on the desktop, bar or dashboard.",
+            "Build photo collages with rotating images and custom layouts.",
+            "Rearrange dashboard tabs and browse recent files by folder in File shelf.",
+            "Manage events and reminders, and subscribe to calendars."
+          ]
+        },
+        {
+          "category": "Activity and system controls",
+          "items": [
+            "Track screen time and network usage, and set daily app limits.",
+            "Switch keyboard layouts and check battery, lock keys and recording status from the bar.",
+            "Manage Komorebi and GlazeWM workspaces from the bar."
+          ]
+        },
+        {
+          "category": "Setup and customization",
+          "items": [
+            "Install, update and restore the shell with the new Windows manager.",
+            "Search settings and customize widget colors, system monitors and popup animations.",
+            "Search apps faster and find files with Everything 1.5a.",
+            "Paste directly from Clipboard+ into the active app."
+          ]
+        }
+      ]
+    },
     {
       "version": "0.1.0",
       "tag": "v0.1.0",
