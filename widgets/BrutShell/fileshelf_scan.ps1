@@ -64,11 +64,6 @@ try {
     exit 0
 }
 
-# Zero explicitly requests no limit. Missing fields retain the original defaults.
-$maxPerSubfolder = [Math]::Max(0, [Math]::Min(1000, [int]$cfg.maxPerSubfolder))
-$maxPerCat = if ($cfg.maxPerCategory -eq 0) { 0 } elseif ( [int]$cfg.maxPerCategory -ge 10) { [Math]::Min(1000, [int]$cfg.maxPerCategory) } else { 60 }
-$maxDepth  = if ($cfg.maxDepth -eq 0) { 0 } elseif ( [int]$cfg.maxDepth -ge 1) { [Math]::Min(15, [int]$cfg.maxDepth) } else { 3 }
-$showHidden = [bool]$cfg.showHidden
 $epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
 $epochTicks = $epoch.Ticks
 $nowMs = [long]([Math]::Floor(([DateTime]::UtcNow - $epoch).TotalMilliseconds))
@@ -127,6 +122,12 @@ $dirMtimes = [ordered]@{}
 
 foreach ($cat in @($cfg.categories)) {
     if (-not $cat) { continue }
+    $limits = if ($cat.options) { $cat.options } else { $cfg }
+    # Zero explicitly requests no limit. Missing fields retain the original defaults.
+    $maxPerSubfolder = [Math]::Max(0, [Math]::Min(1000, [int]$limits.maxPerSubfolder))
+    $maxPerCat = if ($limits.maxPerCategory -eq 0) { 0 } elseif ( [int]$limits.maxPerCategory -ge 10) { [Math]::Min(1000, [int]$limits.maxPerCategory) } else { 60 }
+    $maxDepth  = if ($limits.maxDepth -eq 0) { 0 } elseif ( [int]$limits.maxDepth -ge 1) { [Math]::Min(15, [int]$limits.maxDepth) } else { 3 }
+    $showHidden = [bool]$limits.showHidden
     $cid = [string]$cat.id
     $cname = [string]$cat.name
     $cicon = if ($cat.icon) { [string]$cat.icon } else { [string][char]0xe8b7 }
@@ -168,7 +169,7 @@ foreach ($cat in @($cfg.categories)) {
                         $dName = $subDi.Name
                         if ($dName.StartsWith('.') -or $skipDirs.Contains($dName)) { continue }
                         $nextRel = if ($rel) { "$rel/$dName" } else { $dName }
-                        $queue.Enqueue([object[]]@($subDi, $nextRel, $depth + 1))
+                        $queue.Enqueue([object[]]@($subDi, $nextRel, ($depth + 1)))
                     }
                 } catch {}
             }

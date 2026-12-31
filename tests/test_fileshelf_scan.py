@@ -42,6 +42,8 @@ class FileShelfScanTests(unittest.TestCase):
                     os.utime(path, (1700000000+i, 1700000000+i))
             cfg = {"categories":[{"id":"test","path":td}], "maxDepth":0, "maxPerCategory":0}
             self.assertEqual(len(run_scan(cfg)["items"]), 18)
+            both = dict(cfg, categories=cfg["categories"] + [dict(id="other",path=td,options=dict(maxDepth=1,maxPerCategory=10))])
+            self.assertEqual([c["count"] for c in run_scan(both)["categories"]],[18,6])
             data = run_scan(dict(cfg, maxPerSubfolder=2, maxPerCategory=10))
             self.assertEqual(data["categories"][0]["count"], 10)
             times = [i["mtime"] for i in data["items"]]

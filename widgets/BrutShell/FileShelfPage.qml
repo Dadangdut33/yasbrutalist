@@ -157,11 +157,11 @@ Column {
         Text { text: "Watched folders (" + page.config.categories.length + ")"; font: page.kit.titleFont; color: page.kit.text }
 
         Repeater {
-            model: page.config.categories
+            model: page.config.categories.length
             delegate: Rectangle {
                 id: catCard
-                required property var modelData
                 required property int index
+                readonly property var modelData: page.config.categories[index] ?? {}
                 readonly property var liveSummary: page.service.categories.find(c => c.id === modelData.id)
                 width: parent.width
                 height: catCol.implicitHeight + 24
@@ -267,6 +267,27 @@ Column {
                             }
                         }
                     }
+                    Row {
+                        spacing: 10
+                        BrutSwitch {
+                            objectName: "custom-scan-" + catCard.modelData.id
+                            look: page.kit; checked: !!catCard.modelData.options
+                            Accessible.name: "Custom settings for " + catCard.modelData.name
+                            activeFocusOnTab: true; Keys.onSpacePressed: clicked()
+                            onClicked: page.editCategory(catCard.index, {options: checked ? undefined : Model.shelfOptions(page.config)})
+                        }
+                        Title {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: catCard.modelData.options ? "Custom scanning and display" : "Use custom settings for this folder"
+                        }
+                    }
+                    ShelfOptions {
+                        visible: !!catCard.modelData.options
+                        width: parent.width
+                        prefix: catCard.modelData.id + "-"
+                        config: catCard.modelData.options ?? page.config
+                        onChange: patch => page.editCategory(catCard.index, {options:Object.assign({},config,patch)})
+                    }
                 }
             }
         }
@@ -274,22 +295,34 @@ Column {
 
     // 3. Scanning & default view preferences
     Box {
-        Text { text: "Display & scanning"; font: page.kit.titleFont; color: page.kit.text }
+        Text { text: "Defaults for folders without custom settings"; font: page.kit.titleFont; color: page.kit.text }
 
+        ShelfOptions {
+            width: parent.width; config: page.config
+            onChange: patch => page.updateConfig(patch)
+        }
+    }
+
+    component ShelfOptions: Column {
+        id: options
+        required property var config
+        property string prefix: ""
+        signal change(var patch)
+        spacing: 12
         Row {
             width: parent.width; spacing: 10
             Title { width: 150; text: "Default view"; anchors.verticalCenter: parent.verticalCenter }
             Raised {
-                objectName: "fileshelf-default-recent"
+                objectName: options.prefix + "fileshelf-default-recent"
                 look: page.kit; height: 32; label: "Recent"
-                fill: page.config.defaultView === "recent" ? page.kit.yellow : page.kit.face
-                onClicked: page.updateConfig({ defaultView: "recent" })
+                fill: options.config.defaultView === "recent" ? page.kit.yellow : page.kit.face
+                onClicked: options.change({ defaultView: "recent" })
             }
             Raised {
-                objectName: "fileshelf-default-grouped"
+                objectName: options.prefix + "fileshelf-default-grouped"
                 look: page.kit; height: 32; label: "Grouped by subfolder"
-                fill: page.config.defaultView === "grouped" ? page.kit.yellow : page.kit.face
-                onClicked: page.updateConfig({ defaultView: "grouped" })
+                fill: options.config.defaultView === "grouped" ? page.kit.yellow : page.kit.face
+                onClicked: options.change({ defaultView: "grouped" })
             }
         }
 
@@ -302,10 +335,10 @@ Column {
             Row {
                 id: limit
                 required property var modelData
-                readonly property int amount: page.config[modelData.key]
+                readonly property int amount: options.config[modelData.key]
                 property int previous: modelData.initial
-                function change(n) { page.updateConfig({[modelData.key]: n}) }
-                width: parent.width; spacing: 10
+                function change(n) { options.change({[modelData.key]: n}) }
+                width: options.width; spacing: 10
                 Title { width: 150; text: limit.modelData.title; anchors.verticalCenter: parent.verticalCenter }
                 BrutSlider {
                     width: parent.width - 370; look: page.kit
@@ -327,7 +360,7 @@ Column {
                     }
                 }
                 Raised {
-                    objectName: "unlimited-" + limit.modelData.key
+                    objectName: options.prefix + "unlimited-" + limit.modelData.key
                     width: 110; height: 32; look: page.kit
                     label: limit.amount ? "No limit" : "✓ No limit"
                     Accessible.name: limit.modelData.title + ", no limit"
@@ -348,9 +381,9 @@ Column {
         Row {
             width: parent.width; spacing: 10
             BrutSwitch {
-                look: page.kit; checked: page.config.showHidden
+                look: page.kit; checked: options.config.showHidden
                 anchors.verticalCenter: parent.verticalCenter
-                onClicked: page.updateConfig({ showHidden: !checked })
+                onClicked: options.change({ showHidden: !checked })
             }
             Title { text: "Include hidden files & folders"; anchors.verticalCenter: parent.verticalCenter }
         }

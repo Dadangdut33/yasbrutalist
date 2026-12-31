@@ -217,7 +217,10 @@ QtObject {
     readonly property Process scanner: Process {
         id: scanner
         format: "json"
-        timeout: !service.config.maxDepth || !service.config.maxPerCategory ? 300000 : 30000
+        timeout: service.config.categories.some(c => {
+            const limits = c.options ?? service.config
+            return !limits.maxDepth || !limits.maxPerCategory
+        }) ? 300000 : 30000
         onFinished: {
             const payload = (data && typeof data === "object" && data.ok !== undefined) ? data : output
             service.applySnapshot(payload)

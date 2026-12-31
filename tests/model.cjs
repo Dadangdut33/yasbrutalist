@@ -1045,6 +1045,11 @@ assert.ok(cal.parseIcs("invalid").error)
     assert.ok(m.validate({...deepShelf, fileShelf: {...deepShelf.fileShelf, maxPerCategory: 1001}}))
     assert.ok(m.validate({...deepShelf, fileShelf: {...deepShelf.fileShelf, maxDepth: 16}}))
 
+    deepShelf.fileShelf.categories[0].options = m.shelfOptions({maxDepth: 1, defaultView: "grouped"})
+    const customShelf = m.fileShelfSettings(m.parse(m.render(deepShelf)))
+    assert.equal(customShelf.maxDepth, 15)
+    assert.equal(customShelf.categories[0].options.maxDepth, 1)
+    assert.equal(customShelf.categories[0].options.defaultView, "grouped")
     deepShelf.fileShelf = {maxPerCategory:0, maxDepth:0, maxPerSubfolder:5}
     assert.equal(m.validate(deepShelf),"")
     const limits = m.fileShelfSettings(m.parse(m.render(deepShelf)))

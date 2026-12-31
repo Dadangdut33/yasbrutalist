@@ -673,6 +673,10 @@ for page in range(22):
         assert evaluate(editor,"draft.fileShelf.maxPerCategory").toInt()==0
         evaluate(lookup("fileshelf-preset-screenshots"),"clicked()")
         assert evaluate(editor,"draft.fileShelf.categories.length").toInt()==2
+        evaluate(lookup("custom-scan-screenshots"),"clicked()")
+        evaluate(lookup("screenshots-fileshelf-default-grouped"),"clicked()")
+        assert evaluate(editor,"draft.fileShelf.categories[1].options.defaultView").toString()=="grouped"
+        assert evaluate(editor,"draft.fileShelf.defaultView").toString()=="recent"
         evaluate(lookup("fileshelf-default-grouped"),"clicked()")
         assert evaluate(editor,"draft.fileShelf.defaultView").toString()=="grouped"
         QTest.qWait(60)

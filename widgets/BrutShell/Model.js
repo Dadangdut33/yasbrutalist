@@ -1746,6 +1746,16 @@ var fileShelfPresets = [
     {id:"desktop", name:"Desktop", path:"%USERPROFILE%\\Desktop", icon:"\ue7f4", tone:"purple", desc:"Files placed on your desktop"},
     {id:"videos", name:"Videos", path:"%USERPROFILE%\\Videos", icon:"\ue714", tone:"coral", desc:"Screen recordings and video clips"}
 ]
+function shelfOptions(cfg) {
+    return {
+        maxPerSubfolder: Number.isInteger(cfg.maxPerSubfolder) ? Math.max(0, Math.min(1000, cfg.maxPerSubfolder)) : 0,
+        maxPerCategory: cfg.maxPerCategory === 0 ? 0 : Number.isInteger(cfg.maxPerCategory) ? Math.max(10, Math.min(1000, cfg.maxPerCategory)) : 60,
+        maxDepth: cfg.maxDepth === 0 ? 0 : Number.isInteger(cfg.maxDepth) ? Math.max(1, Math.min(15, cfg.maxDepth)) : 3,
+        showHidden: !!cfg.showHidden,
+        defaultView: cfg.defaultView === "grouped" ? "grouped" : "recent"
+    }
+}
+
 function fileShelfSettings(state) {
     const cfg = state?.fileShelf ?? {}
     const rawCats = Array.isArray(cfg.categories) && cfg.categories.length ? cfg.categories : [fileShelfPresets[0]]
@@ -1763,18 +1773,12 @@ function fileShelfSettings(state) {
             name: String(c.name || preset?.name || "Folder").trim().slice(0, 32) || "Folder",
             path: String(c.path ?? preset?.path ?? "").trim(),
             icon: String(c.icon || preset?.icon || "\ue8b7").trim() || "\ue8b7",
+            options: c.options ? shelfOptions(c.options) : undefined,
             tone: colors.includes(c.tone) ? c.tone : (preset?.tone || "sky")
         })
     }
     if (!categories.length) categories.push(Object.assign({}, fileShelfPresets[0]))
-    return {
-        categories,
-        maxPerSubfolder: Number.isInteger(cfg.maxPerSubfolder) ? Math.max(0, Math.min(1000, cfg.maxPerSubfolder)) : 0,
-        maxPerCategory: cfg.maxPerCategory === 0 ? 0 : Number.isInteger(cfg.maxPerCategory) ? Math.max(10, Math.min(1000, cfg.maxPerCategory)) : 60,
-        maxDepth: cfg.maxDepth === 0 ? 0 : Number.isInteger(cfg.maxDepth) ? Math.max(1, Math.min(15, cfg.maxDepth)) : 3,
-        showHidden: !!cfg.showHidden,
-        defaultView: cfg.defaultView === "grouped" ? "grouped" : "recent"
-    }
+    return Object.assign({categories}, shelfOptions(cfg))
 }
 
 function defaults() {
@@ -2071,12 +2075,18 @@ function validate(state, screens) {
         if (fs.categories !== undefined && (!Array.isArray(fs.categories) || !fs.categories.length || fs.categories.length > 12
                 || fs.categories.some(c => !c || typeof c !== "object" || !String(c.name ?? "").trim())))
             return "Keep 1–12 named folders in File shelf."
-        if (fs.maxPerSubfolder !== undefined && (!Number.isInteger(fs.maxPerSubfolder) || fs.maxPerSubfolder < 0 || fs.maxPerSubfolder > 1000))
-            return "Choose 1–1000 files per subfolder or No limit."
-        if (fs.maxPerCategory !== undefined && fs.maxPerCategory !== 0 && (!Number.isInteger(fs.maxPerCategory) || fs.maxPerCategory < 10 || fs.maxPerCategory > 1000))
-            return "Choose 10–1000 files per File shelf folder or No limit."
-        if (fs.maxDepth !== undefined && (!Number.isInteger(fs.maxDepth) || fs.maxDepth < 0 || fs.maxDepth > 15))
-            return "Choose a subfolder scan depth of 1–15 or No limit."
+        for (const opts of [fs, ...(fs.categories ?? []).map(c => c.options).filter(o => o !== undefined)]) {
+            if (!opts || typeof opts !== "object" || Array.isArray(opts)
+                || (opts.defaultView !== undefined && !["recent","grouped"].includes(opts.defaultView))
+                || (opts.showHidden !== undefined && typeof opts.showHidden !== "boolean"))
+                return "Check the folder’s display and scanning settings."
+            if (opts.maxPerSubfolder !== undefined && (!Number.isInteger(opts.maxPerSubfolder) || opts.maxPerSubfolder < 0 || opts.maxPerSubfolder > 1000))
+                return "Choose 1–1000 files per subfolder or No limit."
+            if (opts.maxPerCategory !== undefined && opts.maxPerCategory !== 0 && (!Number.isInteger(opts.maxPerCategory) || opts.maxPerCategory < 10 || opts.maxPerCategory > 1000))
+                return "Choose 10–1000 files per File shelf folder or No limit."
+            if (opts.maxDepth !== undefined && (!Number.isInteger(opts.maxDepth) || opts.maxDepth < 0 || opts.maxDepth > 15))
+                return "Choose a subfolder scan depth of 1–15 or No limit."
+        }
     }
     if (state.colorfulWidgets !== undefined && typeof state.colorfulWidgets !== "boolean")
         return "Choose whether to use colorful bar widgets."

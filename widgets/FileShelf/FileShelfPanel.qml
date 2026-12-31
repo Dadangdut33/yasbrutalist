@@ -22,7 +22,10 @@ Column {
     readonly property var config: service.config
     property string activeCategory: "all"
     property string activeTag: ""
-    property string viewMode: service.config.defaultView || "recent"
+    readonly property string preferredView: config.categories.find(c => c.id === activeCategory)?.options?.defaultView ?? config.defaultView
+    property string viewMode: preferredView
+    onActiveCategoryChanged: { activeTag = ""; viewMode = preferredView }
+    onPreferredViewChanged: viewMode = preferredView
     property string query: ""
     property var collapsedGroups: ({})
     property string copiedPath: ""
