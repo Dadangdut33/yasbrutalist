@@ -18,12 +18,47 @@ Column {
     required property var win
     required property Look kit
 
-    property bool catalogOpen: false
+    property bool catalogOpen: win.openWidget === ""
     property string catalogSlot: "center"
     property string catalogQuery: ""
+    property string catalogCategory: "all"
+    readonly property var catalogCategories: [
+        { id: "all", label: "All" },
+        { id: "active", label: "On this bar" },
+        { id: "system", label: "System & Hardware" },
+        { id: "media", label: "Media & Audio" },
+        { id: "workspaces", label: "Workspaces & WM" },
+        { id: "productivity", label: "Productivity" },
+        { id: "tools", label: "Quick Tools" }
+    ]
+    readonly property var allCatalogWidgets: Object.keys(Model.options).filter(n => n !== "Taskbar")
+    readonly property var filteredCatalogWidgets: {
+        const q = catalogQuery.trim().toLowerCase()
+        const cat = catalogCategory
+        return allCatalogWidgets.filter(n => {
+            if (cat === "active" && !placed.includes(n)) return false
+            if (cat !== "all" && cat !== "active" && widgetCategory(n) !== cat) return false
+            if (!q) return true
+            return (Model.label(n) + " " + n + " " + Model.meta(n).desc).toLowerCase().includes(q)
+        })
+    }
+
+    function widgetCategory(name) {
+        if (["Cpu", "Memory", "Gpu", "Disk", "Performance", "Battery", "Network", "NetworkTraffic", "PowerPlan", "Privacy", "Systray", "ActiveKeys", "KeyboardInput"].includes(name))
+            return "system"
+        if (["Media", "Lyrics", "Visualizer", "Volume", "VolumeBrightness", "Recording"].includes(name))
+            return "media"
+        if (["WindowsDesktops", "KomorebiWorkspaces", "KomorebiControl", "GlazewmWorkspaces", "GlazeWmControl", "ActiveWindow"].includes(name))
+            return "workspaces"
+        if (["BrutClock", "Weather", "Agenda", "Reminder", "Notes", "Tasks", "Pomodoro", "ScreenTime", "FileShelf", "Clipboard", "ClipboardPlus", "Notifications"].includes(name))
+            return "productivity"
+        return "tools"
+    }
+
     function consumePendingCatalog() {
         if (win.pendingCatalogQuery) {
             catalogOpen = true
+            catalogCategory = "all"
             catalogQuery = win.pendingCatalogQuery
             win.pendingCatalogQuery = ""
         }
@@ -340,7 +375,7 @@ Column {
             width: parent.width
             spacing: 12
             Column {
-                width: parent.width - 270
+                width: parent.width - 140
                 spacing: 2
                 Text {
                     text: "Bar layout  ·  " + Model.title(page.bar)
@@ -349,7 +384,7 @@ Column {
                 }
                 Text {
                     width: parent.width
-                    text: "Click any chip to customize it. Drag chips to reorder or move across sections."
+                    text: "Click any widget chip below to customize it, or drag chips to reorder across sections."
                     font: page.kit.smallFont
                     color: page.kit.secondary
                     wrapMode: Text.WordWrap
@@ -359,29 +394,15 @@ Column {
                 spacing: 10
                 anchors.verticalCenter: parent.verticalCenter
                 Raised {
-                    objectName: "open-catalog"
-                    look: page.kit
-                    height: 36
-                    width: 128
-                    glyph: page.catalogOpen ? "\ue711" : "\ue710"
-                    label: page.catalogOpen ? "Close catalog" : "Add widget"
-                    fill: page.catalogOpen ? page.kit.yellow : page.kit.green
-                    onClicked: {
-                        page.catalogOpen = !page.catalogOpen
-                        if (page.catalogOpen) win.grouping = false
-                    }
-                }
-                Raised {
                     objectName: "group-builder"
                     look: page.kit
                     height: 36
-                    width: 120
+                    width: 124
                     glyph: "\ue71b"
                     label: win.grouping ? "Close group" : "Group..."
                     fill: win.grouping ? page.kit.yellow : page.kit.paper
                     onClicked: {
                         win.grouping = !win.grouping
-                        if (win.grouping) page.catalogOpen = false
                     }
                 }
             }
@@ -719,22 +740,78 @@ Column {
         }
     }
 
-    // 2. Searchable Visual Widget Catalog
+    // 2. Clear 2-Tab Workspace Switcher (Widget Catalogue vs Customize Widget)
+    Rectangle {
+        width: page.width
+        height: 54
+        radius: 12
+        color: page.kit.inset
+        border.width: 2
+        border.color: page.kit.ink
+
+        Row {
+            anchors { fill: parent; margins: 7 }
+            spacing: 10
+
+            Raised {
+                objectName: "open-catalog"
+                look: page.kit
+                width: Math.floor((parent.width - 10) / 2)
+                height: parent.height
+                glyph: "\ueca5"
+                label: "Widget Catalogue  (" + page.allCatalogWidgets.length + ")"
+                fill: page.catalogOpen ? page.kit.yellow : page.kit.face
+                onClicked: {
+                    page.catalogOpen = true
+                    win.grouping = false
+                }
+            }
+
+            Raised {
+                objectName: "open-customize"
+                look: page.kit
+                width: parent.width - Math.floor((parent.width - 10) / 2) - 10
+                height: parent.height
+                glyph: "\ue713"
+                enabled: page.activeWidget !== ""
+                label: page.activeWidget !== "" ? ("Customize  ·  " + Model.label(page.activeWidget)) : "Customize Widget"
+                fill: !page.catalogOpen ? page.kit.yellow : page.kit.face
+                onClicked: {
+                    if (page.activeWidget !== "") {
+                        page.catalogOpen = false
+                        win.grouping = false
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Visual Widget Catalogue with Live Previews of Real Options
     CardBox {
+        objectName: "widget-catalog-card"
         visible: page.catalogOpen
 
         Row {
             width: parent.width
             spacing: 12
             Column {
-                width: parent.width - 390
+                width: parent.width - 396
                 spacing: 2
-                Text { text: "Widget catalog"; font: page.kit.titleFont; color: page.kit.text }
-                Text { text: "Choose a section and click any widget to add it to this bar."; font: page.kit.smallFont; color: page.kit.secondary }
+                Text { text: "Widget catalogue"; font: page.kit.titleFont; color: page.kit.text }
+                Text {
+                    width: parent.width; wrapMode: Text.WordWrap
+                    text: "Every card renders a live preview using your bar's real theme and widget options. Pick a section and click + Add."
+                    font: page.kit.smallFont; color: page.kit.secondary
+                }
             }
             Row {
                 spacing: 6
                 anchors.verticalCenter: parent.verticalCenter
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Add to"
+                    font: page.kit.smallFont; color: page.kit.secondary
+                }
                 Repeater {
                     model: Model.slots
                     delegate: Raised {
@@ -752,7 +829,8 @@ Column {
                 objectName: "catalog-search"
                 look: page.kit
                 width: 170
-                placeholderText: "Filter..."
+                anchors.verticalCenter: parent.verticalCenter
+                placeholderText: "Search widgets…"
                 text: page.catalogQuery
                 onTextEdited: {
                     page.catalogQuery = text
@@ -765,107 +843,164 @@ Column {
             }
         }
 
+        // Category filter pills
+        Flow {
+            width: parent.width
+            spacing: 8
+            Repeater {
+                model: page.catalogCategories
+                delegate: Raised {
+                    required property var modelData
+                    objectName: "catalog-cat-" + modelData.id
+                    look: page.kit
+                    height: 30
+                    label: modelData.id === "active"
+                        ? (modelData.label + " (" + page.placed.length + ")")
+                        : modelData.label
+                    fill: page.catalogCategory === modelData.id ? page.kit.accent : page.kit.paper
+                    onClicked: page.catalogCategory = modelData.id
+                }
+            }
+        }
+
+        // Empty search/filter state
+        Rectangle {
+            visible: page.filteredCatalogWidgets.length === 0
+            width: parent.width; height: 78; radius: 10
+            color: page.kit.inset; border.width: 2; border.color: page.kit.ink
+            Text {
+                anchors.centerIn: parent
+                text: "No widgets match \"" + page.catalogQuery + "\" in this category."
+                font: page.kit.strongFont; color: page.kit.secondary
+            }
+        }
+
+        // 2-Column Live Widget Catalogue Grid
         Grid {
             width: parent.width
-            columns: 3
+            columns: 2
             columnSpacing: 12
             rowSpacing: 12
 
             Repeater {
-                model: Object.keys(Model.options).filter(n => {
-                    if (n === "Taskbar") return false
-                    const q = page.catalogQuery.trim().toLowerCase()
-                    if (!q) return true
-                    return (Model.label(n) + " " + n + " " + Model.meta(n).desc).toLowerCase().includes(q)
-                })
+                model: page.filteredCatalogWidgets
                 delegate: Rectangle {
                     id: catItem
                     required property string modelData
                     readonly property string placedIn: Model.slots.find(s => page.bar[s].includes(modelData)) ?? ""
+                    readonly property int placedIdx: placedIn ? page.bar[placedIn].indexOf(modelData) : -1
                     readonly property bool alreadyOnBar: placedIn !== ""
                     readonly property var info: Model.meta(modelData)
 
-                    width: Math.floor((parent.width - 24) / 3)
-                    height: 82
-                    radius: 10
-                    color: catArea.containsMouse ? page.kit.highlight : (alreadyOnBar ? page.kit.inset : page.kit.paper)
-                    border.width: 2
+                    width: Math.floor((parent.width - 12) / 2)
+                    height: 158
+                    radius: 12
+                    color: alreadyOnBar ? page.kit.inset : page.kit.paper
+                    border.width: alreadyOnBar ? 2.5 : 2
                     border.color: page.kit.ink
-                    Behavior on color { ColorAnimation { duration: Motion.ms(90) } }
-
-                    Rectangle {
-                        readonly property color tileBg: page.resolvedChipBg(catItem.modelData)
-                        x: 10; y: 12
-                        width: 34; height: 34; radius: 8
-                        color: tileBg
-                        border.width: 2; border.color: page.kit.ink
-                        Text {
-                            anchors.centerIn: parent
-                            text: catItem.info.icon
-                            font.family: page.kit.iconFont.family
-                            font.pixelSize: 16
-                            color: page.contrastFor(parent.tileBg)
-                        }
-                    }
 
                     Column {
-                        x: 54; y: 10
-                        width: parent.width - 64
-                        spacing: 3
-                        Row {
+                        anchors { fill: parent; margins: 12 }
+                        spacing: 9
+
+                        // Live bar-chip preview stage
+                        Rectangle {
                             width: parent.width
-                            spacing: 6
+                            height: 54
+                            radius: 9
+                            color: page.kit.face
+                            border.width: 1.5
+                            border.color: page.kit.ink
+                            clip: true
+
+                            WidgetLivePreview {
+                                objectName: "catalog-preview-" + catItem.modelData
+                                anchors.centerIn: parent
+                                widgetName: catItem.modelData
+                                kit: page.kit
+                                bar: page.bar
+                                draft: page.win.draft
+                                vertical: false
+                                compact: true
+                            }
+
+                            // Subtle section badge in top-right corner when placed
+                            Rectangle {
+                                visible: catItem.alreadyOnBar
+                                anchors { top: parent.top; right: parent.right; margins: 6 }
+                                height: 19; width: placedLbl.implicitWidth + 12; radius: 5
+                                color: page.kit.green
+                                border.width: 1; border.color: page.kit.ink
+                                Text {
+                                    id: placedLbl
+                                    anchors.centerIn: parent
+                                    text: "In " + (page.slotLabels[Model.slots.indexOf(catItem.placedIn)] ?? "")
+                                    font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black
+                                    color: Skin.readable(parent.color, page.kit.onFill)
+                                }
+                            }
+                        }
+
+                        // Name + 1-line description
+                        Column {
+                            width: parent.width
+                            spacing: 2
                             Text {
-                                width: parent.width - (catBadge.visible ? catBadge.width + 6 : 0)
+                                width: parent.width
                                 text: Model.label(catItem.modelData)
                                 font: page.kit.strongFont
                                 color: page.kit.text
                                 elide: Text.ElideRight
                             }
-                            Rectangle {
-                                id: catBadge
-                                visible: catItem.alreadyOnBar
-                                width: badgeTxt.implicitWidth + 10
-                                height: 18
-                                radius: 5
-                                color: page.kit.accent
-                                border.width: 1; border.color: page.kit.ink
-                                Text {
-                                    id: badgeTxt
-                                    anchors.centerIn: parent
-                                    text: page.slotLabels[Model.slots.indexOf(catItem.placedIn)] ?? ""
-                                    font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold
-                                    color: page.kit.onFill
+                            Text {
+                                width: parent.width
+                                text: catItem.info.desc
+                                font: page.kit.smallFont
+                                color: page.kit.secondary
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        // Action footer
+                        Item {
+                            width: parent.width
+                            height: 30
+
+                            Raised {
+                                objectName: "catalog-add-" + catItem.modelData
+                                look: page.kit
+                                width: catItem.alreadyOnBar ? parent.width - 38 : parent.width
+                                height: 30
+                                glyph: catItem.alreadyOnBar ? "\ue713" : "\ue710"
+                                glyphSize: 11
+                                label: catItem.alreadyOnBar
+                                    ? "Customize options"
+                                    : ("Add to " + (page.slotLabels[Model.slots.indexOf(page.catalogSlot)] ?? "Center"))
+                                fill: catItem.alreadyOnBar ? page.kit.yellow : page.kit.green
+                                onClicked: {
+                                    if (catItem.alreadyOnBar) {
+                                        page.selectWidget(catItem.modelData)
+                                        page.catalogOpen = false
+                                        return
+                                    }
+                                    page.bar[page.catalogSlot].push(catItem.modelData)
+                                    win.openWidget = catItem.modelData
+                                    win.refresh()
+                                    page.catalogOpen = false
                                 }
                             }
-                        }
-                        Text {
-                            width: parent.width
-                            text: catItem.info.desc
-                            font: page.kit.smallFont
-                            color: page.kit.secondary
-                            wrapMode: Text.WordWrap
-                            maximumLineCount: 2
-                            elide: Text.ElideRight
-                        }
-                    }
 
-                    MouseArea {
-                        id: catArea
-                        objectName: "catalog-add-" + catItem.modelData
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (catItem.alreadyOnBar) {
-                                page.selectWidget(catItem.modelData)
-                                page.catalogOpen = false
-                                return
+                            Raised {
+                                visible: catItem.alreadyOnBar
+                                objectName: "catalog-remove-" + catItem.modelData
+                                look: page.kit
+                                anchors.right: parent.right
+                                width: 32; height: 30
+                                label: "×"
+                                fill: page.kit.coral
+                                Accessible.name: "Remove " + Model.label(catItem.modelData)
+                                onClicked: page.requestRemove(catItem.modelData, catItem.placedIn, catItem.placedIdx)
                             }
-                            page.bar[page.catalogSlot].push(catItem.modelData)
-                            win.openWidget = catItem.modelData
-                            win.refresh()
-                            page.catalogOpen = false
                         }
                     }
                 }
@@ -873,11 +1008,11 @@ Column {
         }
     }
 
-    // 3. Dedicated Widget Inspector Card
+    // 4. Dedicated Widget Inspector Card
     CardBox {
-        visible: page.activeWidget !== ""
+        visible: !page.catalogOpen && page.activeWidget !== ""
 
-        // Inspector header strip with live chip preview & toolbar
+        // Inspector header strip with live widget preview stage & toolbar
         Rectangle {
             width: parent.width
             height: headerCol.implicitHeight + 24
@@ -892,92 +1027,43 @@ Column {
                 width: parent.width - 28
                 spacing: 12
 
+                // Dedicated Live Preview Stage reflecting real widget options & colors
+                Rectangle {
+                    width: parent.width
+                    height: Math.max(66, liveStagePreview.height + 24)
+                    radius: 10
+                    color: page.kit.face
+                    border.width: 2
+                    border.color: page.kit.ink
+
+                    Text {
+                        anchors { left: parent.left; top: parent.top; leftMargin: 10; topMargin: 6 }
+                        text: "LIVE PREVIEW"
+                        font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black; font.letterSpacing: 0.9
+                        color: page.kit.secondary
+                    }
+
+                    WidgetLivePreview {
+                        id: liveStagePreview
+                        objectName: "inspector-live-preview"
+                        meterObjectName: "inspector-meter-preview"
+                        anchors.centerIn: parent
+                        widgetName: page.activeWidget
+                        kit: page.kit
+                        bar: page.bar
+                        draft: page.win.draft
+                        vertical: page.vertical
+                        compact: false
+                    }
+                }
+
                 Item {
                     width: parent.width
-                    height: Math.max(previewChip.height, inspectorMeta.implicitHeight)
-
-                    // Live neo-brutalist chip preview (renders real Meter for Cpu/Memory/Gpu/Disk)
-                    Item {
-                        id: previewChip
-                        readonly property bool isMeterWidget: ["Cpu", "Memory", "Gpu", "Disk"].includes(page.activeWidget)
-                        readonly property string meterMode: page.bar.settings[page.activeWidget]?.display
-                            ?? Model.options[page.activeWidget]?.display?.[0] ?? "icon + text"
-                        readonly property string meterGlyph: page.activeWidget === "Cpu" ? "\ueea1"
-                            : page.activeWidget === "Memory" ? "\ueea0"
-                            : page.activeWidget === "Gpu" ? "\uf211" : "\ueda2"
-                        readonly property string meterName: page.activeWidget === "Cpu" ? "CPU"
-                            : page.activeWidget === "Memory" ? "RAM"
-                            : page.activeWidget === "Gpu" ? ("GPU" + ((page.bar.settings.Gpu?.gpuIndex ?? 0) > 0 ? (" " + page.bar.settings.Gpu.gpuIndex) : ""))
-                            : ((page.bar.settings.Disk?.drive || "C") + ":")
-                        readonly property real meterPercent: page.activeWidget === "Cpu" ? 34
-                            : page.activeWidget === "Memory" ? 58
-                            : page.activeWidget === "Gpu" ? 46 : 71
-                        readonly property var meterSamples: page.activeWidget === "Cpu"
-                            ? [22, 28, 25, 31, 39, 36, 30, 34, 42, 37, 32, 34, 38, 34]
-                            : page.activeWidget === "Memory"
-                            ? [52, 54, 55, 56, 57, 56, 58, 59, 57, 58, 60, 59, 58, 58]
-                            : page.activeWidget === "Gpu"
-                            ? [30, 38, 44, 52, 48, 41, 45, 50, 47, 42, 44, 49, 45, 46]
-                            : [70, 70, 71, 71, 71, 71, 71, 71, 71, 71, 71, 71, 71, 71]
-                        readonly property real innerW: isMeterWidget ? meterPreview.implicitWidth : previewContent.implicitWidth
-                        readonly property real innerH: isMeterWidget ? meterPreview.implicitHeight : previewContent.implicitHeight
-
-                        width: Math.max(isMeterWidget && page.vertical ? 46 : 90, innerW + 24) + 3
-                        height: Math.max(44, innerH + 16) + 3
-                        anchors.verticalCenter: parent.verticalCenter
-                        Rectangle {
-                            x: 3; y: 3
-                            width: parent.width - 3; height: parent.height - 3
-                            radius: 8; color: page.kit.ink
-                        }
-                        Rectangle {
-                            width: parent.width - 3; height: parent.height - 3
-                            radius: 8
-                            color: page.resolvedChipBg(page.activeWidget)
-                            border.width: 2; border.color: page.kit.ink
-
-                            Meter {
-                                id: meterPreview
-                                objectName: "inspector-meter-preview"
-                                visible: previewChip.isMeterWidget
-                                anchors.centerIn: parent
-                                vertical: page.vertical
-                                mode: previewChip.meterMode
-                                glyph: previewChip.meterGlyph
-                                name: previewChip.meterName
-                                percent: previewChip.meterPercent
-                                samples: previewChip.meterSamples
-                                ink: page.resolvedChipFg(page.activeWidget)
-                                iconFont: page.kit.iconFont
-                                labelFont: page.kit.strongFont
-                            }
-
-                            Row {
-                                id: previewContent
-                                visible: !previewChip.isMeterWidget
-                                anchors.centerIn: parent
-                                spacing: 7
-                                Text {
-                                    text: Model.meta(page.activeWidget).icon
-                                    font.family: page.kit.iconFont.family
-                                    font.pixelSize: 16
-                                    color: page.resolvedChipFg(page.activeWidget)
-                                    anchors.verticalCenter: parent.verticalCenter
-                                }
-                                Text {
-                                    text: Model.label(page.activeWidget)
-                                    font: page.kit.strongFont
-                                    color: page.resolvedChipFg(page.activeWidget)
-                                    anchors.verticalCenter: parent.verticalCenter
-                                }
-                            }
-                        }
-                    }
+                    height: Math.max(40, inspectorMeta.implicitHeight)
 
                     Column {
                         id: inspectorMeta
-                        x: previewChip.width + 14
-                        width: Math.max(120, parent.width - previewChip.width - removeActiveBtn.width - 28)
+                        width: Math.max(120, parent.width - removeActiveBtn.width - 16)
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 3
                         Text {

@@ -1498,6 +1498,12 @@ hit("nav-page-1")  # widgets (redesigned WidgetsPage with selected-bar switcher)
 QTest.qWait(120)
 assert lookup("widgets-active-bar-tag").isVisible()
 assert lookup("widgets-bar-card-bar-1").isVisible()
+# Revamped Bar Widgets opens directly onto the live Widget Catalogue with real-option previews
+assert lookup("widget-catalog-card").isVisible()
+assert lookup("catalog-preview-BrutClock").isVisible()
+assert lookup("catalog-preview-Weather").isVisible()
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "page-1-catalog-default.png"))
 # Verify Bar Widgets contrast helper handles hex strings cleanly (no white-on-white)
 wp_item = lookup("widgets-page")
 assert evaluate(wp_item, 'contrastFor("#ffffff")').toString().lower() == "#141210"
@@ -2112,6 +2118,21 @@ QTest.qWait(360)
 assert not any(w.objectName() == "yasbrutalist-toasts" and w.isVisible() for w in app.topLevelWindows()), "Clear all must dismiss toast stack"
 editor.setProperty("page", 11)
 QTest.qWait(50)
+
+# Verify dedicated Quick Control settings page (page 23)
+editor.setProperty("page", 23)
+QTest.qWait(100)
+assert lookup("quick-control-page").isVisible()
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "page-23-quick-control.png"))
+scroll_to("qc-action-add-lock")
+hit("qc-action-add-lock")
+QTest.qWait(60)
+assert evaluate(editor, "draft.quickControl.actions.includes('lock')").toBool()
+scroll_to("qc-reset-defaults")
+hit("qc-reset-defaults")
+QTest.qWait(60)
+assert evaluate(editor, "draft.quickControl").isUndefined()
 
 # Verify revamped 2-column Bar Right-Click Menu Studio (page 14): live canvas, instant feedback banner, templates, headers & remove confirmation
 editor.setProperty("page", 14)
@@ -3013,11 +3034,13 @@ for ov_kind in ["volume", "brightness", "volumeBrightness", "controlCenter", "no
     QTest.qWait(40)
     assert not ov_win.isVisible(), f"Drawer {ov_kind} failed to auto-close when cursor left bounds"
 
-# Exercise keybind-openable Quick Controls & Per-App Volume Mixer Deck (quickDeck)
+# Exercise keybind-openable Quick Control overlay (quickDeck) + launcher-style backdrop & click-outside close
 host2.openOverlay("quickDeck")
 QTest.qWait(220)
 qd_win = next((w for w in app.topLevelWindows() if w.objectName() == "quick-deck-overlay" and w.isVisible()), None)
-assert qd_win is not None, "Quick Controls Deck overlay should open via quickDeck action"
+assert qd_win is not None, "Quick Control overlay should open via quickDeck action"
+assert qd_win.title() == "Quick Control", qd_win.title()
+assert lookup("quick-deck-scrim", qd_win) is not None
 assert lookup("quick-deck-mixer", qd_win) is not None
 assert lookup("quick-deck-app-0", qd_win) is not None
 assert lookup("quick-deck-app-1", qd_win) is not None
@@ -3028,6 +3051,14 @@ if os.environ.get("SHELL_PREVIEWS"):
 evaluate(lookup("quick-deck-devices-btn", qd_win), "clicked()")
 QTest.qWait(50)
 assert lookup("quick-deck-devices-panel", qd_win).isVisible()
+# Clicking the backdrop scrim outside the card closes Quick Control
+evaluate(lookup("quick-deck-scrim", qd_win), "clicked(null)")
+QTest.qWait(60)
+assert not qd_win.isVisible(), "Clicking backdrop scrim outside Quick Control must close it"
+# Re-open and verify keybind toggle also closes it
+host2.openOverlay("quickDeck")
+QTest.qWait(160)
+assert qd_win.isVisible()
 host2.openOverlay("quickDeck")
 QTest.qWait(60)
 assert not qd_win.isVisible(), "Triggering quickDeck again must toggle it closed"
