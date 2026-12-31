@@ -249,6 +249,7 @@ Bar {
         VolumeBrightness: Skin.isDark ? Skin.current.face : Skin.current.yellow,
         ScreenTime: Skin.isDark ? Skin.current.face : Skin.current.teal,
         FileShelf: Skin.isDark ? Skin.current.face : Skin.current.sky,
+        KeyboardInput: Skin.isDark ? Skin.current.face : Skin.current.teal,
         ActiveKeys: Skin.isDark ? Skin.current.face : Skin.current.yellow,
         KomorebiControl: Skin.isDark ? Skin.current.face : Skin.current.purple,
         GlazeWmControl: Skin.isDark ? Skin.current.face : Skin.current.teal

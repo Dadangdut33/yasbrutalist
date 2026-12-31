@@ -1145,4 +1145,11 @@ assert.ok(cal.parseIcs("invalid").error)
     noteTile.captionFormat = "'Legacy'"
     assert.equal(m.desktopCaption(noteTile), "Legacy")
 }
+{
+    const state = m.defaults()
+    state.bars[0].right.push("KeyboardInput")
+    state.bars[0].settings.KeyboardInput = {showIcon:false,showCountry:true}
+    assert.equal(m.validate(state),"")
+    assert.equal(m.parse(m.render(state)).bars[0].settings.KeyboardInput.showCountry,true)
+}
 console.log("Shell model tests passed")

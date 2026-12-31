@@ -323,6 +323,16 @@ services = {
         function open() { opened = true }
         function empty() { itemCount = 0; sizeBytes = 0 }
     """,
+    "KeyboardLanguage": """
+        property var language: ({language_code:"EN",country_code:"US",full_name:"English"})
+        property var layouts: [{id:"en",code:"EN",name:"English (United States)",layout:"US",current:true},
+            {id:"id",code:"ID",name:"Indonesian",layout:"US",current:false},
+            {id:"jp",code:"JA",name:"Japanese",layout:"Microsoft IME",current:false}]
+        property string sequence: ""
+        function rememberWindow() { sequence = "remember" }
+        function refresh() { sequence += "-refresh" }
+        function activate(id) { sequence += "-" + id }
+    """,
     "NetworkTrafficMonitor": """
         property string interfaceName: "auto"
         property bool loading: false
@@ -3215,7 +3225,7 @@ QTest.qWait(190)
 
 # Exercise native widgets + Privacy Indicator + ClipboardPlus in horizontal + vertical bars
 for panel in [bar, bar2]:
-    for name in ("Battery", "ActiveKeys", "Recording", "Agenda", "Reminder", "ScreenTime", "FileShelf"):
+    for name in ("Battery", "ActiveKeys", "Recording", "Agenda", "Reminder", "ScreenTime", "FileShelf", "KeyboardInput"):
         chip = create(f"widgets/{name}/{name}.qml", bar=panel)
         items.append(chip)
         chip.setParentItem(surface.contentItem())
@@ -3255,7 +3265,11 @@ for panel in [bar, bar2]:
             assert evaluate(chip, "entries.some(e => e.title === 'Design review')").toBool()
         if panel is bar and os.environ.get("SHELL_PREVIEWS"):
             window.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / (name.lower()+"-popup.png")))
-        chip.togglePopup()
+        if name == "KeyboardInput":
+            evaluate(lookup("keyboard-layout-1", window), "clicked()")
+            assert evaluate(chip,"keyboard.sequence").toString() == "remember-refresh-id"
+        else:
+            chip.togglePopup()
         QTest.qWait(185)
         assert not chip.property("popupOpen")
     for wname in ["Pomodoro", "NetworkTraffic", "Privacy", "PowerPlan", "RecycleBin", "ClipboardPlus"]:

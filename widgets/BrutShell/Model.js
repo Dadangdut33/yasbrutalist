@@ -315,6 +315,7 @@ var spectrumStyles = ["wave", "bars", "dots", "spectrum", "steps", "ribbon", "mi
 var spectrumRates = [0, 15, 24, 30, 48, 60, 75, 90, 120, 144, 165, 180, 240]
 var options = {
     Battery: {hideOnAC: [false, true], showEstimate: [false, true], lowThreshold: [20, 15, 25, 30]},
+    KeyboardInput: {showIcon: toggles, showCountry: [false, true]},
     ActiveKeys: {hideWhenIdle: toggles, showCaps: toggles, showNum: toggles, showScroll: toggles, showInsert: [false,true]},
     Recording: {hideWhenIdle: toggles, showStreaming: toggles, showDuration: toggles, port: [4455, 4444]},
     Reminder: {showLabel: toggles, hideWhenIdle: [false, true]},
@@ -399,7 +400,7 @@ var options = {
 }
 
 var labels = {
-    Recording: "Recording · OBS", ActiveKeys: "Lock keys", Battery: "Battery", Reminder: "Reminders", Agenda: "Calendar", ScreenTime: "Screen time", FileShelf: "File shelf",
+    Recording: "Recording · OBS", KeyboardInput: "Keyboard input", ActiveKeys: "Lock keys", Battery: "Battery", Reminder: "Reminders", Agenda: "Calendar", ScreenTime: "Screen time", FileShelf: "File shelf",
     PowerMenu: "Power menu", WindowsDesktops: "Workspaces", KomorebiWorkspaces: "Komorebi workspaces",
     KomorebiControl: "Komorebi control", GlazewmWorkspaces: "GlazeWM workspaces", GlazeWmControl: "GlazeWM control", ActiveWindow: "Active window",
     Media: "Media player", Lyrics: "Lyrics", Visualizer: "Audio visualizer", ControlCenter: "Control center",
@@ -412,6 +413,7 @@ var labels = {
 }
 var widgetMeta = {
     Battery: {icon: "\ue83f", tone: "green", desc: "Charge level, time remaining and low battery alerts"},
+    KeyboardInput: {icon: "\ue765", tone: "teal", desc: "Change the input language and keyboard layout for the active window"},
     ActiveKeys: {icon: "\ue765", tone: "sky", desc: "Caps, Num, Scroll and Insert key status"},
     Recording: {icon: "\ue7c8", tone: "coral", desc: "OBS recording and stream timer via local WebSocket. Set OBS_PASSWORD if required."},
     Reminder: {icon: "\uea8f", tone: "yellow", desc: "Schedule one-off or repeating reminders"},
@@ -562,6 +564,7 @@ var optionMeta = {
     openMode: {label: "Left-click action", choices: {popup: "Compact popup", workspace: "Clipboard+ workspace"}},
     showCount: {label: "Show item count on bar"},
     autoCapture: {label: "Auto-capture Windows clipboard"},
+    showCountry: {label: "Show country code on horizontal bars"},
     showIcon: {label: "Show icon"},
     showTemp: {label: "Show temperature"},
     showCondition: {label: "Show condition text"},
