@@ -839,56 +839,118 @@ Window {
         Flickable {
             id: nav
             x: 14; y: 66; width: parent.width - 20; height: parent.height - y - 10
-            contentHeight: links.height + 6
+            contentHeight: links.height + 12
             boundsBehavior: Flickable.StopAtBounds
             clip: true
             ScrollBar.vertical: BrutScrollBar { look: win.kit }
             SmoothWheel { flickable: nav; step: 92 }
             readonly property var terms: win.pageTerms
-            readonly property var matches: [0,1,14,2,16,18,19,20,21,17,15,7,8,9,10,11,22,3,6,4,12,5,13].filter(i => (win.pages[i]+" "+win.details[i]+" "+(terms[i]||""))
-                .toLowerCase().replace(/\s/g,"").includes(search.text.toLowerCase().replace(/\s/g,"")))
+            readonly property var navGroups: [
+                { id: "layout", title: "BARS & LAYOUT", items: [0, 1, 14, 3, 2] },
+                { id: "panels", title: "PANELS & HUBS", items: [16, 6, 15, 18, 19, 20, 21, 17] },
+                { id: "input", title: "INPUT & SHORTCUTS", items: [9, 8, 10] },
+                { id: "alerts", title: "ALERTS & LOOKS", items: [11, 22, 4, 7] },
+                { id: "system", title: "SYSTEM", items: [5, 12, 13] }
+            ]
+            readonly property string queryNorm: search.text.toLowerCase().replace(/\s/g, "")
+            readonly property var filteredGroups: {
+                const out = []
+                for (const g of navGroups) {
+                    const hits = g.items.filter(i => {
+                        if (!queryNorm) return true
+                        return (win.pages[i] + " " + win.details[i] + " " + (terms[i] || "") + " " + g.title)
+                            .toLowerCase().replace(/\s/g, "").includes(queryNorm)
+                    })
+                    if (hits.length) out.push({ id: g.id, title: g.title, items: hits })
+                }
+                return out
+            }
+            readonly property var matches: {
+                const flat = []
+                for (const g of filteredGroups) {
+                    for (const id of g.items) flat.push(id)
+                }
+                return flat
+            }
             Column {
                 id: links
-                spacing: 8
+                width: 224
+                spacing: 12
                 Hint { text: "No matching settings"; visible: !nav.matches.length }
                 Repeater {
-                    model: nav.matches
-                    delegate: AbstractButton {
-                        id: link
-                        required property int modelData
-                        objectName: "nav-page-" + modelData
-                        readonly property bool current: win.page === modelData
-                        width: 224; height: 62
-                        scale: down ? 0.965 : 1
-                        Behavior on scale { NumberAnimation { duration: Motion.ms(90) } }
-                        Accessible.name: win.pages[modelData]
-                        onClicked: { win.searchDismissed = true; win.page = modelData }
-                        background: Rectangle {
-                            color: link.current ? win.kit.ink : "transparent"
-                            x: 3; y: 3; radius: 11
-                        }
-                        contentItem: Rectangle {
-                            radius: 11
-                            Behavior on color { ColorAnimation { duration: Motion.ms(130) } }
-                            color: link.current ? win.accents[link.modelData] : link.hovered ? win.kit.highlight : win.kit.face
-                            border.color: win.kit.ink
-                            border.width: link.current || link.activeFocus ? 2 : 0
-                            Rectangle {
-                                x: 10; anchors.verticalCenter: parent.verticalCenter
-                                width: 34; height: 34; radius: 9
-                                color: link.current ? win.kit.face : win.accents[link.modelData]
-                                border.width: 1; border.color: win.kit.ink
-                                Text {
-                                    anchors.centerIn: parent
-                                    font.family: win.kit.iconFont.family
-                                    font.pixelSize: 17; text: win.icons[link.modelData]
-                                    color: link.current ? win.kit.text : win.kit.onFill
-                                }
+                    model: nav.filteredGroups
+                    delegate: Column {
+                        id: groupCol
+                        required property var modelData
+                        required property int index
+                        objectName: "nav-group-" + modelData.id
+                        width: 224
+                        spacing: 6
+
+                        // Crisp neo-brutalist category header with subtle horizontal rule
+                        Item {
+                            width: parent.width
+                            height: 20
+                            Text {
+                                id: grpTitle
+                                x: 4
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: groupCol.modelData.title
+                                font.family: "Segoe UI"
+                                font.pixelSize: 10
+                                font.weight: Font.Black
+                                font.letterSpacing: 0.9
+                                color: win.kit.secondary
                             }
-                            Column {
-                                x: 54; width: parent.width - 62; anchors.verticalCenter: parent.verticalCenter
-                                Text { width: parent.width; elide: Text.ElideRight; text: win.pages[link.modelData]; font: win.kit.strongFont; color: link.current ? win.kit.onFill : win.kit.text }
-                                Text { width: parent.width; elide: Text.ElideRight; text: win.details[link.modelData]; font: win.kit.smallFont; color: link.current ? win.kit.onFill : win.kit.secondary }
+                            Rectangle {
+                                anchors { left: grpTitle.right; leftMargin: 8; right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                                height: 1.5
+                                color: win.kit.ink
+                                opacity: 0.22
+                            }
+                        }
+
+                        Repeater {
+                            model: groupCol.modelData.items
+                            delegate: AbstractButton {
+                                id: link
+                                required property int modelData
+                                objectName: "nav-page-" + modelData
+                                readonly property bool current: win.page === modelData
+                                width: 224; height: 54
+                                scale: down ? 0.965 : 1
+                                Behavior on scale { NumberAnimation { duration: Motion.ms(90) } }
+                                Accessible.name: win.pages[modelData]
+                                onClicked: { win.searchDismissed = true; win.page = modelData }
+                                background: Rectangle {
+                                    color: link.current ? win.kit.ink : "transparent"
+                                    x: 3; y: 3; radius: 10
+                                }
+                                contentItem: Rectangle {
+                                    radius: 10
+                                    Behavior on color { ColorAnimation { duration: Motion.ms(130) } }
+                                    color: link.current ? win.accents[link.modelData] : link.hovered ? win.kit.highlight : win.kit.face
+                                    border.color: win.kit.ink
+                                    border.width: link.current || link.activeFocus ? 2 : 0
+                                    Rectangle {
+                                        x: 9; anchors.verticalCenter: parent.verticalCenter
+                                        width: 32; height: 32; radius: 8
+                                        color: link.current ? win.kit.face : win.accents[link.modelData]
+                                        border.width: 1; border.color: win.kit.ink
+                                        Text {
+                                            anchors.centerIn: parent
+                                            font.family: win.kit.iconFont.family
+                                            font.pixelSize: 16; text: win.icons[link.modelData]
+                                            color: link.current ? win.kit.text : Skin.readable(parent.color, win.kit.onFill)
+                                        }
+                                    }
+                                    Column {
+                                        x: 50; width: parent.width - 58; anchors.verticalCenter: parent.verticalCenter
+                                        spacing: 1
+                                        Text { width: parent.width; elide: Text.ElideRight; text: win.pages[link.modelData]; font: win.kit.strongFont; color: link.current ? Skin.readable(win.accents[link.modelData], win.kit.onFill) : win.kit.text }
+                                        Text { width: parent.width; elide: Text.ElideRight; text: win.details[link.modelData]; font: win.kit.smallFont; color: link.current ? Skin.readable(win.accents[link.modelData], win.kit.onFill) : win.kit.secondary }
+                                    }
+                                }
                             }
                         }
                     }
