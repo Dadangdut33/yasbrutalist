@@ -1152,4 +1152,8 @@ assert.ok(cal.parseIcs("invalid").error)
     assert.equal(m.validate(state),"")
     assert.equal(m.parse(m.render(state)).bars[0].settings.KeyboardInput.showCountry,true)
 }
+const compactDashboard = {...m.defaults(), dashboardCompactTabs:true}
+assert.equal(m.validate(compactDashboard), "")
+assert.equal(m.parse(m.render(compactDashboard)).dashboardCompactTabs,true)
+assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
 console.log("Shell model tests passed")

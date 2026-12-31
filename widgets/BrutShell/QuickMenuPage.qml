@@ -97,6 +97,18 @@ Column {
     Card {
         visible: !page.launcher
         Heading { text: "Dashboard tabs" }
+        Row {
+            width: parent.width; spacing: 12
+            BrutSwitch {
+                objectName: "dashboard-compact-tabs"; look: page.kit
+                checked: !!page.win.draft.dashboardCompactTabs
+                activeFocusOnTab: true; Keys.onSpacePressed: clicked()
+                Accessible.name: "Compact popup tabs"
+                onClicked: page.win.setValue(page.win.draft, "dashboardCompactTabs", !checked)
+            }
+            Heading { text: "Compact popup tabs"; anchors.verticalCenter: parent.verticalCenter }
+        }
+        Hint { text: "Show icons and expand the selected tab’s label. Narrow popups use this layout automatically." }
         Hint { text: "Choose and reorder the tabs shown at the top of the Dashboard. You can also drag tabs directly inside the Dashboard popup." }
         Column {
             width: parent.width; spacing: 6

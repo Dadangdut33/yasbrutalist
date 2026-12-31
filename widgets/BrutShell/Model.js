@@ -2034,6 +2034,8 @@ function newTile(kind) {
 }
 
 function validate(state, screens) {
+    if (state.dashboardCompactTabs !== undefined && typeof state.dashboardCompactTabs !== "boolean")
+        return "Choose whether to collapse inactive dashboard tabs."
     if (state.dashboardTabs !== undefined && (!Array.isArray(state.dashboardTabs) || !state.dashboardTabs.length ||
             state.dashboardTabs.some((id,i,a) => a.indexOf(id) !== i || !dashboardChoices.some(t => t.id === id))))
         return "Keep at least one dashboard tab and use each tab once."

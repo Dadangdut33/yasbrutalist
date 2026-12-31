@@ -165,7 +165,11 @@ Window {
     }
 
     readonly property var tabItems: Model.dashboardTabs(Shell.state)
-    readonly property bool narrowTabs: (cardWidth < 748 && tabItems.length > 4) || (reorderingTabs && tabItems.length > 4)
+    property bool compactTabs: !!Shell.state?.dashboardCompactTabs
+    FontMetrics { id: tabMetrics; font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black }
+    // Account for each icon, label, padding and gap before the right-hand actions.
+    readonly property real expandedWidth: 8 + tabItems.reduce((w,t) => w + 43 + tabMetrics.advanceWidth(t.label), 0)
+    readonly property bool narrowTabs: compactTabs || expandedWidth > cardWidth - actions.width - 48 || (reorderingTabs && tabItems.length > 4)
     property bool reorderingTabs: false
     function moveDashboardTab(index, delta) {
         const ids = tabItems.map(t => t.id)
@@ -626,7 +630,7 @@ Window {
                                     id: tWrap
                                     required property var modelData
                                     required property int index
-                                    readonly property bool active: dash.currentTab === modelData.tab
+                                    readonly property bool active: (dash.currentTab === 4 ? 0 : dash.currentTab) === modelData.tab
                                     readonly property bool showArrows: dash.reorderingTabs && active && dash.tabItems.length > 1
                                     width: tBtn.width
                                     height: 32
@@ -637,11 +641,21 @@ Window {
                                         height: 32
                                         width: tInner.implicitWidth + 20
                                         Accessible.name: tWrap.modelData.label
+                                        Accessible.checkable: true; Accessible.checked: tWrap.active
+                                        activeFocusOnTab: true
+                                        Keys.onReturnPressed: clicked()
+                                        readonly property bool expanded: !dash.narrowTabs || tWrap.active || visualFocus
+                                        property real progress: expanded ? 1 : 0
+                                        Behavior on progress {
+                                            enabled: dash.visible && !tabDrag.active
+                                            NumberAnimation { duration: Motion.ms(180); easing.type: Easing.OutCubic }
+                                        }
                                         ToolTip.visible: (dash.narrowTabs || dash.reorderingTabs) && hovered
                                         ToolTip.text: dash.reorderingTabs ? (tWrap.modelData.label + " (Drag or click arrows to reorder)") : tWrap.modelData.label
                                         background: Rectangle {
                                             radius: 7
-                                            color: tWrap.active ? dash.kit.yellow : tBtn.hovered ? dash.kit.highlight : "transparent"
+                                            color: tWrap.active ? dash.kit.yellow : (tBtn.hovered || tBtn.visualFocus) ? dash.kit.highlight : "transparent"
+                                            Behavior on color { ColorAnimation { duration: Motion.ms(140) } }
                                             border.width: tWrap.active ? 2 : (dash.reorderingTabs ? 1 : 0)
                                             border.color: dash.kit.ink
                                         }
@@ -649,11 +663,11 @@ Window {
                                             anchors.fill: parent
                                             Row {
                                                 id: tInner
-                                                anchors.centerIn: parent; spacing: 5
+                                                anchors.centerIn: parent; spacing: 0
                                                 Text {
                                                     visible: tWrap.showArrows && tWrap.index > 0
                                                     anchors.verticalCenter: parent.verticalCenter
-                                                    text: "‹"
+                                                    rightPadding: 6; text: "‹"
                                                     font.family: "Segoe UI"; font.pixelSize: 14; font.weight: Font.Black
                                                     color: Skin.readable(dash.kit.yellow)
                                                     MouseArea {
@@ -670,7 +684,10 @@ Window {
                                                 }
                                                 Text {
                                                     anchors.verticalCenter: parent.verticalCenter
-                                                    visible: !dash.narrowTabs || tWrap.active
+                                                    objectName: "dash-label-" + tWrap.modelData.id
+                                                    width: implicitWidth * tBtn.progress
+                                                    leftPadding: 5; clip: true
+                                                    opacity: tBtn.progress
                                                     text: tWrap.modelData.label
                                                     font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
                                                     color: tWrap.active ? Skin.readable(dash.kit.yellow) : dash.kit.text
@@ -678,7 +695,7 @@ Window {
                                                 Text {
                                                     visible: tWrap.showArrows && tWrap.index + 1 < dash.tabItems.length
                                                     anchors.verticalCenter: parent.verticalCenter
-                                                    text: "›"
+                                                    leftPadding: 6; text: "›"
                                                     font.family: "Segoe UI"; font.pixelSize: 14; font.weight: Font.Black
                                                     color: Skin.readable(dash.kit.yellow)
                                                     MouseArea {
@@ -724,6 +741,7 @@ Window {
 
                     // Right action buttons
                     Row {
+                        id: actions
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         spacing: 6
                         Raised {

@@ -909,6 +909,8 @@ for page in range(22):
         if os.environ.get("SHELL_PREVIEWS"):
             editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "launcher-diagnostics.png"))
     if page == 16:
+        evaluate(lookup("dashboard-compact-tabs"),"clicked()")
+        assert evaluate(editor,"draft.dashboardCompactTabs").toBool()
         evaluate(lookup("show-dash-network"), "clicked()")
         assert not evaluate(editor,"draft.dashboardTabs.includes('network')").toBool()
         evaluate(lookup("show-dash-network"), "clicked()")
@@ -934,7 +936,7 @@ for page in range(22):
         image.save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"page-{page}.png"))
 
 # Reset the preview-only desktop tile so clean-state checks start clean
-evaluate(editor, "draft.desktop = []; delete subject.draft.launcher; delete subject.draft.quickMenus; delete subject.draft.lyrics; delete subject.draft.colorfulWidgets; delete subject.draft.networkHistory; delete subject.draft.screenTime; delete subject.draft.dashboardTabs; delete subject.draft.fileShelf")
+evaluate(editor, "draft.desktop = []; delete subject.draft.launcher; delete subject.draft.quickMenus; delete subject.draft.lyrics; delete subject.draft.colorfulWidgets; delete subject.draft.networkHistory; delete subject.draft.screenTime; delete subject.draft.dashboardTabs; delete subject.draft.dashboardCompactTabs; delete subject.draft.fileShelf")
 editor.refresh()
 QTest.qWait(60)
 # Exercise Settings right-pane search results and jump to Matugen sub-tab
