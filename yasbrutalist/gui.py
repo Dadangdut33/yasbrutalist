@@ -128,14 +128,18 @@ def invoke(argv):
 
 
 class Manager(QMainWindow):
-    def __init__(self, target=None, backups=None):
+    def __init__(self, target=None, backups=None, auto_check=None):
         super().__init__()
         self.job = None
+        self.update_job = None
+        self.auto_check = (os.environ.get("QT_QPA_PLATFORM") != "offscreen") if auto_check is None else bool(auto_check)
+        self.auto_checked = False
         self.target = target
         self.backup_root = cli.default_backup_root(backups)
         self.info = {}
         self.saved = []
         self.tag = ""
+        self.update_error = ""
         self.launch_after_close = None
         self.output = ""
         self.setWindowTitle("Yasbrutalist Manager")
@@ -150,8 +154,10 @@ class Manager(QMainWindow):
         layout.setSpacing(12)
         icon = QLabel()
         icon.setPixmap(logo().scaledToWidth(44, Qt.TransformationMode.SmoothTransformation))
+        self.manager_badge = button("Check updates", self.open_updates_from_badge)
+        self.manager_badge.setToolTip("Check whether a newer Yasbrutalist Manager or shell release is available.")
         row(layout, icon, label("Yasbrutalist", "brand"), label("Manager  /  v" + cli.bundled_version()),
-            None, button("Refresh", self.refresh))
+            self.manager_badge, None, button("Refresh", self.refresh))
         self.nav = QButtonGroup(self)
         self.pages = QStackedWidget()
         self.tab_buttons = []
@@ -241,17 +247,20 @@ class Manager(QMainWindow):
         check = card(page)
         self.latest = label("Stable releases", "heading")
         row(check, self.latest, None, button("Check GitHub", self.check, "primary"))
-        check.addWidget(label("Check on demand. Downloads are verified against the release SHA-256 checksums.", wrap=True))
+        check.addWidget(label("Checks latest GitHub release for both the shell and this Manager. Downloads are verified against SHA-256 checksums.", wrap=True))
         shell = card(page)
+        self.shell_status_pill = label("Not checked", "pill")
         self.shell_update = label("", wrap=True)
         self.install_latest = button("Update shell", self.update_shell, "mint")
-        row(shell, label("YASB shell", "heading"), None, self.install_latest)
+        row(shell, label("YASB shell", "heading"), self.shell_status_pill, None, self.install_latest)
         shell.addWidget(self.shell_update)
         app = card(page)
+        self.manager_status_pill = label("Not checked", "pill")
         self.manager_update = label("", wrap=True)
         self.upgrade = button("Update manager" if updates.distribution() != "python" else "Get portable manager",
                               self.update_manager, "primary")
-        row(app, label("Manager  /  " + updates.distribution().title(), "heading"), None, self.upgrade)
+        row(app, label("Manager  /  v" + cli.bundled_version() + " (" + updates.distribution().title() + ")", "heading"),
+            self.manager_status_pill, None, self.upgrade)
         app.addWidget(self.manager_update)
         row(page, button("View release notes", lambda: QDesktopServices.openUrl(
             QUrl(f"https://github.com/{REPO}/releases/latest"))), None)
@@ -400,6 +409,9 @@ class Manager(QMainWindow):
             self.selection()
             self.render_updates()
             self.status.setText(message)
+            if self.auto_check and not self.auto_checked and data.get("autoUpdateCheck", True):
+                self.auto_checked = True
+                self.check_background()
         self.work("Checking files and YASB windows…", scan, display)
 
     def selected(self):
@@ -486,30 +498,128 @@ class Manager(QMainWindow):
         if not path or not Path(path).exists() or not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
             self.status.setText("File or folder unavailable.")
 
+    def open_updates_from_badge(self):
+        self.select_page(2)
+        if not self.tag and not self.update_job and not self.job:
+            self.check()
+
+    def check_background(self):
+        if self.update_job:
+            return
+        self.update_error = ""
+        job = self.update_job = Job(updates.stable, self)
+        self.render_updates()
+
+        def finish():
+            self.update_job = None
+            tag = job.result if not job.failure else ""
+            err = job.failure
+            job.deleteLater()
+            if tag:
+                self.tag = tag
+                self.update_error = ""
+            elif err:
+                self.update_error = err
+            self.render_updates()
+
+        job.finished.connect(finish)
+        job.start()
+
     def check(self):
         self.tag = ""
+        self.update_error = ""
         self.render_updates()
         def checked(tag):
             self.tag = tag
+            self.update_error = ""
             self.render_updates()
             self.status.setText("Release check complete.")
         self.work("Checking the latest stable release…", updates.stable, checked)
 
+    def _set_badge(self, widget, text, tone=""):
+        widget.setText(text)
+        widget.setProperty("tone", tone)
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
+
     def render_updates(self):
-        self.latest.setText("Latest  /  " + self.tag if self.tag else "Stable releases")
-        ours = self.info["installedKind"] == "yasbrutalist"
-        installed = self.info["installedVersion"] or ""
-        shell_new = ours and cli.compare_versions(self.tag, installed) == 1
-        app_new = cli.compare_versions(self.tag, cli.bundled_version()) == 1
+        bundled = cli.bundled_version()
+        checking = self.update_job is not None
+        self.latest.setText("Latest  /  " + self.tag if self.tag else
+                            "Checking GitHub…" if checking else "Stable releases")
+        ours = self.info.get("installedKind") == "yasbrutalist"
+        installed = self.info.get("installedVersion") or ""
+        shell_cmp = cli.compare_versions(self.tag, installed) if (self.tag and ours) else None
+        app_cmp = cli.compare_versions(self.tag, bundled) if self.tag else None
+        shell_new = shell_cmp == 1
+        app_new = app_cmp == 1
         self.install_latest.setEnabled(shell_new)
         self.upgrade.setEnabled(app_new)
+
+        # Header Manager update indicator pill (always visible on every tab)
+        if checking:
+            self._set_badge(self.manager_badge, "Checking updates…", "")
+            self.manager_badge.setToolTip("Checking GitHub for the latest Yasbrutalist Manager and shell release…")
+        elif app_new:
+            self._set_badge(self.manager_badge, f"Manager update · {self.tag}", "primary")
+            self.manager_badge.setToolTip(f"Yasbrutalist Manager {self.tag} is available (running v{bundled}). Click to open Updates.")
+        elif self.tag:
+            self._set_badge(self.manager_badge, f"Manager v{bundled} · Up to date", "mint")
+            self.manager_badge.setToolTip(f"Yasbrutalist Manager v{bundled} matches latest stable release {self.tag}.")
+        elif self.update_error:
+            self._set_badge(self.manager_badge, "Check updates", "")
+            self.manager_badge.setToolTip(f"Automatic update check skipped/offline ({self.update_error}). Click to retry.")
+        else:
+            self._set_badge(self.manager_badge, "Check updates", "")
+            self.manager_badge.setToolTip("Click to check whether a newer Yasbrutalist Manager or shell release is available.")
+
+        # Updates nav tab dot indicator when either Manager or Shell has an update
+        if len(self.tab_buttons) > 2:
+            self.tab_buttons[2].setText("Updates •" if (app_new or shell_new) else "Updates")
+
+        # Shell card status pill + text
+        if not ours:
+            self.shell_status_pill.setText("Not installed")
+            self.shell_status_pill.setStyleSheet("background: #efece5")
+        elif checking:
+            self.shell_status_pill.setText("Checking…")
+            self.shell_status_pill.setStyleSheet("background: #efece5")
+        elif shell_new:
+            self.shell_status_pill.setText(f"Update · {self.tag}")
+            self.shell_status_pill.setStyleSheet("background: " + GOLD)
+        elif self.tag:
+            self.shell_status_pill.setText("Up to date")
+            self.shell_status_pill.setStyleSheet("background: " + GREEN)
+        else:
+            self.shell_status_pill.setText("Not checked")
+            self.shell_status_pill.setStyleSheet("background: #efece5")
+
         self.shell_update.setText("Apply the bundled shell from Overview first." if not ours else
             f"Installed v{installed}. Updates preserve your layout and back up replaced files." if not self.tag or shell_new
             else f"Installed v{installed}. No newer stable shell detected.")
-        self.manager_update.setText("Installer opens after the manager closes." if updates.distribution() == "setup"
-            else "The update opens from a new versioned folder. The previous copy stays available.")
-        if self.tag and not app_new:
-            self.manager_update.setText("No newer stable manager detected.")
+
+        # Manager card status pill + text
+        if checking:
+            self.manager_status_pill.setText("Checking…")
+            self.manager_status_pill.setStyleSheet("background: #efece5")
+            self.manager_update.setText(f"Running Manager v{bundled}. Checking GitHub for newer Manager builds…")
+        elif app_new:
+            self.manager_status_pill.setText(f"Update · {self.tag}")
+            self.manager_status_pill.setStyleSheet("background: " + GOLD)
+            self.manager_update.setText(
+                f"Manager {self.tag} is available (currently v{bundled}). "
+                + ("Installer opens after the manager closes." if updates.distribution() == "setup"
+                   else "The update opens from a new versioned folder. The previous copy stays available.")
+            )
+        elif self.tag:
+            self.manager_status_pill.setText("Up to date")
+            self.manager_status_pill.setStyleSheet("background: " + GREEN)
+            self.manager_update.setText(f"Manager v{bundled} is up to date (latest stable: {self.tag}).")
+        else:
+            self.manager_status_pill.setText("Not checked")
+            self.manager_status_pill.setStyleSheet("background: #efece5")
+            self.manager_update.setText("Installer opens after the manager closes." if updates.distribution() == "setup"
+                else "The update opens from a new versioned folder. The previous copy stays available.")
 
     def update_shell(self):
         if self.ask("Update shell", f"Download and apply {self.tag} to {self.target}?\n"
@@ -536,6 +646,9 @@ class Manager(QMainWindow):
             event.ignore()
             self.status.setText("Wait for the current operation to finish before closing.")
         else:
+            if self.update_job and self.update_job.isRunning():
+                self.update_job.quit()
+                self.update_job.wait(500)
             event.accept()
 
 

@@ -168,9 +168,42 @@ class ManagerTests(unittest.TestCase):
                 wait()
             self.assertTrue(win.install_latest.isEnabled())
             self.assertTrue(win.upgrade.isEnabled())
+            self.assertIn("Manager update", win.manager_badge.text())
+            self.assertIn("v999.0.0", win.manager_status_pill.text())
+            self.assertEqual(win.tab_buttons[2].text(), "Updates •")
+            with mock.patch.object(updates, "stable", return_value="v" + cli.bundled_version()):
+                win.check()
+                wait()
+            self.assertFalse(win.upgrade.isEnabled())
+            self.assertIn("Up to date", win.manager_badge.text())
+            self.assertEqual(win.manager_status_pill.text(), "Up to date")
+            self.assertEqual(win.tab_buttons[2].text(), "Updates")
             win.select_page(3)
             wait()
             self.assertGreaterEqual(win.tools_table.rowCount(), 10)
+            warnings.assert_not_called()
+            win.close()
+
+    def test_manager_auto_update_indicator(self):
+        app = gui.QApplication.instance() or gui.QApplication([])
+        app.setStyleSheet(gui.STYLE)
+        def wait(win):
+            QTest.qWait(40)
+            for _ in range(300):
+                if win.job is None and win.update_job is None:
+                    return
+                QTest.qWait(25)
+            self.fail("Manager background worker timed out")
+        with mock.patch.object(manager, "health", return_value={"state": "Stopped", "processes": []}), \
+                mock.patch.object(updates, "stable", return_value="v999.1.0"), \
+                mock.patch.object(gui.QMessageBox, "warning") as warnings:
+            win = gui.Manager(str(self.target), str(self.backups), auto_check=True)
+            win.show()
+            wait(win)
+            self.assertIn("v999.1.0", win.manager_badge.text())
+            self.assertEqual(win.manager_badge.property("tone"), "primary")
+            self.assertEqual(win.tab_buttons[2].text(), "Updates •")
+            self.assertTrue(win.upgrade.isEnabled())
             warnings.assert_not_called()
             win.close()
 
