@@ -169,9 +169,87 @@ var collagePresets = [
     { id: "hero-top", name: "Banner + 3 Strip", slots: 4, desc: "Wide banner header over three thumbnails" },
     { id: "triptych", name: "Triptych", slots: 3, desc: "Three side-by-side vertical frames" },
     { id: "scrapbook", name: "Scrapbook", slots: 4, desc: "Tilted Polaroid-style overlapping frames" },
-    { id: "mosaic-6", name: "3×2 Mosaic", slots: 6, desc: "Six-photo contact sheet grid" }
+    { id: "mosaic-6", name: "3×2 Mosaic", slots: 6, desc: "Six-photo contact sheet grid" },
+    { id: "custom", name: "Custom", desc: "Choose the size and photo count of each row or column" }
 ]
 var collagePresetIds = collagePresets.map(p => p.id)
+// Windows paths from the picker, Explorer's Copy as path, and YASB's library.
+function photoPath(value) {
+    let path = String(value ?? "").trim().replace(/^"(.*)"$/, "$1")
+    if (/^file:\/\//i.test(path)) {
+        path = path.slice(5).replace(/^\/\/\/(?=[a-z]:)/i, "").replace(/^\/\/\//, "/")
+        try { path = decodeURIComponent(path) } catch (_) {}
+    }
+    return path.replace(/\\/g, "/")
+}
+
+function photoUrl(value) {
+    const path = photoPath(value)
+    if (!path || /^(https?:|qrc:)/i.test(path)) return path
+    const url = encodeURI(path).replace(/#/g, "%23").replace(/\?/g, "%3F")
+    return (path.startsWith("//") ? "file:" : path.startsWith("/") ? "file://" : "file:///") + url
+}
+
+function customBands(spec) {
+    const bands = Array.from(spec.customBands ?? [])
+    return bands.length ? bands.slice(0, 6).map(n => Math.max(1, Math.min(6, Math.round(n) || 1))) : [2, 2]
+}
+
+function collageCapacity(spec) {
+    if (spec.preset === "custom") return customBands(spec).reduce((n, count) => n + count, 0)
+    if (spec.preset === "scrapbook") return Math.max(3, Math.min(6, spec.scrapbookCount ?? 4))
+    return collagePresets.find(p => p.id === spec.preset)?.slots ?? 4
+}
+
+function collageLimit(spec) {
+    const capacity = collageCapacity(spec)
+    return Math.min(capacity, spec.photoLimit > 0 ? spec.photoLimit : capacity)
+}
+
+// Reflow partial rows to fill the canvas. The limit affects simultaneous slots only.
+function collageRects(spec, width, height, gap, available) {
+    const custom = spec.preset === "custom"
+    const vertical = custom ? !!spec.customColumns : spec.preset === "hero-left"
+    const counts = custom ? customBands(spec) : ({
+        "hero-left": [1, 2], "hero-top": [1, 3], "triptych": [3], "mosaic-6": [3, 3]
+    }[spec.preset] ?? [2, 2])
+    const weights = custom ? spec.customWeights ?? [] : (spec.preset || "").startsWith("hero-") ? [58, 42] : []
+    let remaining = collageLimit(spec)
+    if (available > 0 && (custom || spec.photoLimit > 0)) remaining = Math.min(remaining, available)
+    const rows = []
+    let total = 0
+    for (let i = 0; i < counts.length && remaining > 0; i++) {
+        const count = Math.min(remaining, counts[i])
+        const weight = Number(weights[i]) || 1
+        rows.push({count, weight})
+        remaining -= count
+        total += weight
+    }
+    const across = vertical ? height : width
+    const along = vertical ? width : height
+    const space = (extent, n) => Math.max(0, Math.min(gap, Math.floor((extent - 12 * n) / Math.max(1, n - 1))))
+    const between = space(along, rows.length)
+    const free = along - between * (rows.length - 1)
+    const minSize = custom ? Math.min(12, free / rows.length) : 0
+    const rects = []
+    let cursor = 0, sum = 0
+    for (let r = 0; r < rows.length; r++) {
+        const row = rows[r]
+        sum += row.weight
+        const end = Math.round(minSize * (r + 1) + (free - minSize * rows.length) * sum / total) + between * r
+        const gutter = space(across, row.count)
+        const step = (across + gutter) / row.count
+        for (let i = 0; i < row.count; i++) {
+            const start = Math.round(i * step)
+            const extent = Math.round((i + 1) * step) - gutter - start
+            rects.push(vertical ? {x: cursor, y: start, w: end - cursor, h: extent}
+                                : {x: start, y: cursor, w: extent, h: end - cursor})
+        }
+        cursor = end + between
+    }
+    return rects
+}
+
 var mediaTransitions = [
     { id: "fade", name: "Fade" },
     { id: "slide", name: "Slide" },
@@ -1575,11 +1653,12 @@ function newTile(kind) {
     }
     if (kind === "Gallery") {
         return {kind: "Gallery", screen: "primary", x: 80, y: 100, size: 100, fill: "paper", foreground: "text",
-            imagePath: "", images: [], folder: "", fit: "cover", interval: 0, random: false, transition: "fade", frameless: false, caption: ""}
+            imagePath: "", images: [], folder: "", fit: "cover", showCounter: true, interval: 0, random: false, transition: "fade", frameless: false, caption: ""}
     }
     if (kind === "Collage") {
         return {kind: "Collage", screen: "primary", x: 80, y: 100, size: 100, fill: "yellow", foreground: "onFill",
-            preset: "grid-2x2", frameless: false, images: [], folder: "", gap: 6, interval: 0, random: false, transition: "fade",
+            preset: "grid-2x2", photoLimit: 0, customBands: [2, 2], customWeights: [1, 1], customColumns: false,
+            frameless: false, images: [], folder: "", gap: 6, interval: 0, random: false, transition: "fade",
             scrapbookCount: 4, scrapbookScale: 52, scrapbookTilt: 4, scrapbookFrame: 6, scrapbookTape: true, caption: "Memories"}
     }
     return {kind: kind, screen: "primary", x: 80, y: 100, size: 100,
@@ -1589,6 +1668,21 @@ function newTile(kind) {
 function validate(state, screens) {
     if (!popupEffects.includes(state.popupEffect ?? "slide")) return "Choose a popup animation."
     if (!speeds.includes(state.animation ?? "Normal")) return "Choose an animation speed."
+    for (const tile of state.desktop ?? []) {
+        if (tile.kind === "Gallery" && tile.showCounter !== undefined && typeof tile.showCounter !== "boolean")
+            return "Choose whether to show the Gallery counter."
+        if (tile.kind !== "Collage") continue
+        if (tile.customColumns !== undefined && typeof tile.customColumns !== "boolean")
+            return "Choose rows or columns for the collage."
+        if (tile.photoLimit !== undefined && (!Number.isInteger(tile.photoLimit) || tile.photoLimit < 0 || tile.photoLimit > 36))
+            return "Choose a photo limit between 1 and 36 or use all slots."
+        for (const key of ["customBands", "customWeights"]) {
+            const values = tile[key]
+            if (values !== undefined && (!Array.isArray(values) || !values.length || values.length > 6 ||
+                values.some(v => !Number.isInteger(v) || v < 1 || v > 6)))
+                return "Choose 1–6 rows or columns, each with 1–6 photos and a size of 1–6."
+        }
+    }
     if (state.desktopGrid !== undefined) {
         const gs = state.desktopGrid.size ?? defaultGridSize
         if (!Number.isInteger(gs) || gs < minGridSize || gs > maxGridSize)

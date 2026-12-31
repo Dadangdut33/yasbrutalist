@@ -22,36 +22,48 @@ Item {
     readonly property bool isFrameless: (isGallery || isCollage || isVisualizer) && !!spec.frameless
     readonly property string weatherStyle: isWeather && Model.desktopWeatherStyleIds.includes(spec.weatherStyle) ? spec.weatherStyle : "classic"
     readonly property color fgColor: Model.resolvedColor(paletteSet, spec.foreground, isGallery || spec.kind === "Music" ? "text" : "onFill")
-    readonly property string mediaFolder: String(spec.folder ?? "").trim()
+    readonly property string mediaFolder: (isGallery || isCollage)
+        ? Model.photoPath(spec.folder).replace(/%(\w+)%/g, (match, key) => Environment.value(key) || match).replace(/\//g, "\\") : ""
+    property string scannedFolder: ""
+    readonly property var folderLib: scannedFolder === mediaFolder ? folderHolder.object : null
+    readonly property bool scanningFolder: !!mediaFolder && (!folderLib || folderLib.scanning)
+    readonly property int folderCount: folderLib?.images?.length ?? 0
+    onMediaFolderChanged: {
+        scanDelay.stop()
+        scannedFolder = ""
+        if (mediaFolder) scanDelay.start()
+    }
+    Timer {
+        id: scanDelay
+        interval: 250
+        onTriggered: tile.scannedFolder = tile.mediaFolder
+    }
     Instantiator {
         id: folderHolder
-        model: (tile.isGallery || tile.isCollage) && tile.mediaFolder !== "" ? 1 : 0
+        model: tile.scannedFolder ? 1 : 0
         delegate: WallpaperLibrary {
-            folders: [tile.mediaFolder]
+            folders: [tile.scannedFolder]
             transition: ""
+            // Assigning folders alone does not request a scan from YASB.
+            Component.onCompleted: refresh()
         }
     }
-    readonly property var folderLib: folderHolder.object
     readonly property var mediaImages: {
+        if (!isGallery && !isCollage) return []
         const out = []
-        const seen = {}
+        const seen = new Set()
         const add = p => {
-            if (!p) return
-            const s = String(p)
-            if (!seen[s]) { seen[s] = true; out.push(s) }
+            const path = Model.photoPath(p)
+            const key = path.toLowerCase()
+            if (path && !seen.has(key)) { seen.add(key); out.push(path) }
         }
-        const rawImgs = spec.images
-        const hasImgs = rawImgs && typeof rawImgs.length === "number" && rawImgs.length > 0
-        if (hasImgs) {
-            for (let i = 0; i < rawImgs.length; ++i) add(rawImgs[i])
+        if (spec.images?.length) {
+            for (const image of spec.images) add(image)
         } else if (spec.imagePath) {
             add(spec.imagePath)
         }
-        const libImgs = folderLib?.images ?? []
-        for (let i = 0; i < libImgs.length; ++i) {
-            const it = libImgs[i]
-            add(typeof it === "string" ? it : (it?.path ?? ""))
-        }
+        for (const image of folderLib?.images ?? [])
+            add(typeof image === "string" ? image : image?.path)
         return out
     }
     property int galleryIndex: 0
@@ -60,13 +72,6 @@ Item {
     property real mediaReveal: 1
     property int slideDir: 1
     property date now: new Date()
-
-    function imgUrl(p) {
-        if (!p) return ""
-        const s = String(p).replace(/\\/g, "/")
-        if (s.startsWith("file:///") || s.startsWith("qrc:/") || s.startsWith("http")) return s
-        return "file:///" + s
-    }
 
     function runMediaTransition(dir) {
         const tr = spec.transition || "fade"
@@ -103,6 +108,9 @@ Item {
                 const j = Math.floor(Math.random() * (i + 1))
                 const tmp = idxs[i]; idxs[i] = idxs[j]; idxs[j] = tmp
             }
+            // Even a two-photo shuffle must visibly change the first slot.
+            const first = collageOrder.length === n ? collageOrder[0] : collageOffset
+            if (idxs[0] === first) [idxs[0], idxs[1]] = [idxs[1], idxs[0]]
             collageOrder = idxs
         } else {
             collageOrder = []
@@ -115,11 +123,11 @@ Item {
         const n = mediaImages.length
         if (n === 0) return ""
         if (collageOrder.length === n) {
-            if (slotIdx < n) return imgUrl(mediaImages[collageOrder[slotIdx]])
+            if (slotIdx < n) return Model.photoUrl(mediaImages[collageOrder[slotIdx]])
             return ""
         }
         if (slotIdx >= n) return ""
-        return imgUrl(mediaImages[(collageOffset + slotIdx) % n])
+        return Model.photoUrl(mediaImages[(collageOffset + slotIdx) % n])
     }
 
     onMediaImagesChanged: {
@@ -812,8 +820,8 @@ Item {
             anchors.margins: tile.isFrameless ? 0 : 10
             visible: tile.isGallery
 
-            readonly property string currentSrc: tile.mediaImages.length > 0
-                ? tile.imgUrl(tile.mediaImages[tile.galleryIndex % tile.mediaImages.length]) : ""
+            readonly property string currentSrc: tile.isGallery && tile.mediaImages.length > 0
+                ? Model.photoUrl(tile.mediaImages[tile.galleryIndex % tile.mediaImages.length]) : ""
             readonly property string captionTxt: String(tile.spec.caption ?? "").trim()
 
             Rectangle {
@@ -829,9 +837,12 @@ Item {
                 clip: true
 
                 Image {
+                    objectName: "gallery-photo"
                     visible: galleryBox.currentSrc !== ""
                     anchors.fill: parent
                     source: galleryBox.currentSrc
+                    retainWhileLoading: true
+                    autoTransform: true
                     fillMode: tile.spec.fit === "contain" ? Image.PreserveAspectFit : Image.PreserveAspectCrop
                     asynchronous: true
                     smooth: true
@@ -856,7 +867,7 @@ Item {
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: "Right-click to add photo(s)"
+                        text: tile.scanningFolder ? "Looking for photos…" : tile.mediaFolder ? "No photos found in folder" : "Right-click to add photo(s)"
                         font.family: "Segoe UI"; font.pixelSize: Math.max(10, Math.round(12 * tile.factor)); font.weight: Font.Bold
                         color: tile.paletteSet.secondary
                     }
@@ -864,7 +875,8 @@ Item {
 
                 // Photo counter pill for slideshows
                 Rectangle {
-                    visible: tile.mediaImages.length > 1
+                    objectName: "gallery-counter"
+                    visible: tile.spec.showCounter !== false && tile.mediaImages.length > 1
                     anchors { right: parent.right; top: parent.top; margins: 6 }
                     height: 20; width: gCntTxt.implicitWidth + 12; radius: 6
                     color: tile.paletteSet.yellow
@@ -912,7 +924,7 @@ Item {
             }
         }
 
-        // Collage Book multi-photo layout with 6 neo-brutalist presets
+        // Collage Book presets and custom rows or columns
         Item {
             id: collageBox
             objectName: "desktop-collage"
@@ -955,7 +967,7 @@ Item {
                     border.width: 1.5; border.color: tile.paletteSet.ink
                     Text {
                         id: cBadgeTxt; anchors.centerIn: parent
-                        text: tile.mediaImages.length + "p"
+                        text: Math.min(tile.mediaImages.length, collageCanvas.slotRects.length) + "p"
                         font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black
                         color: tile.paletteSet.text
                     }
@@ -965,110 +977,65 @@ Item {
             // Photo slots canvas
             Item {
                 id: collageCanvas
+                objectName: "collage-canvas"
                 anchors {
                     top: collageHead.visible ? collageHead.bottom : parent.top
                     topMargin: collageHead.visible ? 7 : 0
                     left: parent.left; right: parent.right; bottom: parent.bottom
                 }
 
+                readonly property int slotCount: slotRects.length
                 readonly property var slotRects: {
                     const w = Math.max(40, width)
                     const h = Math.max(40, height)
                     const g = collageBox.gap
                     const p = collageBox.preset
-                    if (p === "hero-left") {
-                        const lw = Math.round((w - g) * 0.58)
-                        const rw = w - g - lw
-                        const rh = Math.round((h - g) / 2)
-                        return [
-                            { x: 0, y: 0, w: lw, h: h, rot: 0, polaroid: false },
-                            { x: lw + g, y: 0, w: rw, h: rh, rot: 0, polaroid: false },
-                            { x: lw + g, y: rh + g, w: rw, h: h - g - rh, rot: 0, polaroid: false }
+                    if (!tile.isCollage) return []
+                    if (p !== "scrapbook")
+                        return Model.collageRects(tile.spec, w, h, g, tile.mediaImages.length)
+                    const cnt = Model.collageLimit(tile.spec)
+                    const sc = Math.max(38, Math.min(72, Number(tile.spec.scrapbookScale ?? 52))) / 100.0
+                    const tilt = Math.max(0, Math.min(12, Number(tile.spec.scrapbookTilt ?? 4)))
+                    const pw = Math.round(w * sc)
+                    const ph = Math.round(h * Math.min(0.84, sc * 1.08))
+                    const anchorsByCount = {
+                        1: [[(1 - sc) / 2, (1 - sc * 1.08) / 2, -0.5]],
+                        2: [[0.02, 0.04, -1], [0.98 - sc, 0.96 - sc * 1.08, 1]],
+                        3: [
+                            [0.02, 0.08, -1.0],
+                            [0.50 - sc / 2, 0.04, 0.4],
+                            [Math.max(0, 0.98 - sc), 0.14, 0.9]
+                        ],
+                        4: [
+                            [0.02, 0.04, -1.0],
+                            [Math.max(0, 0.98 - sc), 0.02, 0.85],
+                            [0.06, Math.max(0, 0.96 - Math.min(0.84, sc * 1.08)), 0.65],
+                            [Math.max(0, 0.96 - sc), Math.max(0, 0.94 - Math.min(0.84, sc * 1.08)), -0.8]
+                        ],
+                        5: [
+                            [0.02, 0.03, -1.0],
+                            [Math.max(0, 0.98 - sc), 0.03, 0.85],
+                            [0.03, Math.max(0, 0.97 - Math.min(0.84, sc * 1.08)), 0.65],
+                            [Math.max(0, 0.97 - sc), Math.max(0, 0.96 - Math.min(0.84, sc * 1.08)), -0.75],
+                            [Math.max(0, 0.50 - sc / 2), Math.max(0, 0.50 - Math.min(0.84, sc * 1.08) / 2), 0.35]
+                        ],
+                        6: [
+                            [0.01, 0.03, -1.0],
+                            [Math.max(0, 0.50 - sc / 2), 0.01, 0.45],
+                            [Math.max(0, 0.99 - sc), 0.04, 0.9],
+                            [0.02, Math.max(0, 0.97 - Math.min(0.84, sc * 1.08)), 0.7],
+                            [Math.max(0, 0.50 - sc / 2), Math.max(0, 0.98 - Math.min(0.84, sc * 1.08)), -0.4],
+                            [Math.max(0, 0.98 - sc), Math.max(0, 0.96 - Math.min(0.84, sc * 1.08)), -0.85]
                         ]
                     }
-                    if (p === "hero-top") {
-                        const th = Math.round((h - g) * 0.58)
-                        const bh = h - g - th
-                        const bw = Math.round((w - 2 * g) / 3)
-                        return [
-                            { x: 0, y: 0, w: w, h: th, rot: 0, polaroid: false },
-                            { x: 0, y: th + g, w: bw, h: bh, rot: 0, polaroid: false },
-                            { x: bw + g, y: th + g, w: bw, h: bh, rot: 0, polaroid: false },
-                            { x: (bw + g) * 2, y: th + g, w: w - (bw + g) * 2, h: bh, rot: 0, polaroid: false }
-                        ]
-                    }
-                    if (p === "triptych") {
-                        const cw = Math.round((w - 2 * g) / 3)
-                        return [
-                            { x: 0, y: 0, w: cw, h: h, rot: 0, polaroid: false },
-                            { x: cw + g, y: 0, w: cw, h: h, rot: 0, polaroid: false },
-                            { x: (cw + g) * 2, y: 0, w: w - (cw + g) * 2, h: h, rot: 0, polaroid: false }
-                        ]
-                    }
-                    if (p === "scrapbook") {
-                        const cnt = Math.max(3, Math.min(6, Number(tile.spec.scrapbookCount ?? 4)))
-                        const sc = Math.max(38, Math.min(72, Number(tile.spec.scrapbookScale ?? 52))) / 100.0
-                        const tilt = Math.max(0, Math.min(12, Number(tile.spec.scrapbookTilt ?? 4)))
-                        const pw = Math.round(w * sc)
-                        const ph = Math.round(h * Math.min(0.84, sc * 1.08))
-                        const anchorsByCount = {
-                            3: [
-                                [0.02, 0.08, -1.0],
-                                [0.50 - sc / 2, 0.04, 0.4],
-                                [Math.max(0, 0.98 - sc), 0.14, 0.9]
-                            ],
-                            4: [
-                                [0.02, 0.04, -1.0],
-                                [Math.max(0, 0.98 - sc), 0.02, 0.85],
-                                [0.06, Math.max(0, 0.96 - Math.min(0.84, sc * 1.08)), 0.65],
-                                [Math.max(0, 0.96 - sc), Math.max(0, 0.94 - Math.min(0.84, sc * 1.08)), -0.8]
-                            ],
-                            5: [
-                                [0.02, 0.03, -1.0],
-                                [Math.max(0, 0.98 - sc), 0.03, 0.85],
-                                [0.03, Math.max(0, 0.97 - Math.min(0.84, sc * 1.08)), 0.65],
-                                [Math.max(0, 0.97 - sc), Math.max(0, 0.96 - Math.min(0.84, sc * 1.08)), -0.75],
-                                [Math.max(0, 0.50 - sc / 2), Math.max(0, 0.50 - Math.min(0.84, sc * 1.08) / 2), 0.35]
-                            ],
-                            6: [
-                                [0.01, 0.03, -1.0],
-                                [Math.max(0, 0.50 - sc / 2), 0.01, 0.45],
-                                [Math.max(0, 0.99 - sc), 0.04, 0.9],
-                                [0.02, Math.max(0, 0.97 - Math.min(0.84, sc * 1.08)), 0.7],
-                                [Math.max(0, 0.50 - sc / 2), Math.max(0, 0.98 - Math.min(0.84, sc * 1.08)), -0.4],
-                                [Math.max(0, 0.98 - sc), Math.max(0, 0.96 - Math.min(0.84, sc * 1.08)), -0.85]
-                            ]
-                        }
-                        const pts = anchorsByCount[cnt] ?? anchorsByCount[4]
-                        return pts.map(pt => ({
-                            x: Math.round(w * pt[0]),
-                            y: Math.round(h * pt[1]),
-                            w: pw, h: ph,
-                            rot: Math.round(tilt * pt[2] * 10) / 10,
-                            polaroid: true
-                        }))
-                    }
-                    if (p === "mosaic-6") {
-                        const cw = Math.round((w - 2 * g) / 3)
-                        const rh = Math.round((h - g) / 2)
-                        return [
-                            { x: 0, y: 0, w: cw, h: rh, rot: 0, polaroid: false },
-                            { x: cw + g, y: 0, w: cw, h: rh, rot: 0, polaroid: false },
-                            { x: (cw + g) * 2, y: 0, w: w - (cw + g) * 2, h: rh, rot: 0, polaroid: false },
-                            { x: 0, y: rh + g, w: cw, h: h - g - rh, rot: 0, polaroid: false },
-                            { x: cw + g, y: rh + g, w: cw, h: h - g - rh, rot: 0, polaroid: false },
-                            { x: (cw + g) * 2, y: rh + g, w: w - (cw + g) * 2, h: h - g - rh, rot: 0, polaroid: false }
-                        ]
-                    }
-                    // Default: grid-2x2
-                    const hw = Math.round((w - g) / 2)
-                    const hh = Math.round((h - g) / 2)
-                    return [
-                        { x: 0, y: 0, w: hw, h: hh, rot: 0, polaroid: false },
-                        { x: hw + g, y: 0, w: w - g - hw, h: hh, rot: 0, polaroid: false },
-                        { x: 0, y: hh + g, w: hw, h: h - g - hh, rot: 0, polaroid: false },
-                        { x: hw + g, y: hh + g, w: w - g - hw, h: h - g - hh, rot: 0, polaroid: false }
-                    ]
+                    const pts = anchorsByCount[cnt] ?? anchorsByCount[4]
+                    return pts.map(pt => ({
+                        x: Math.round(w * pt[0]),
+                        y: Math.round(h * pt[1]),
+                        w: pw, h: ph,
+                        rot: Math.round(tilt * pt[2] * 10) / 10,
+                        polaroid: true
+                    }))
                 }
 
                 Repeater {
@@ -1119,9 +1086,13 @@ Item {
                                 clip: true
 
                                 Image {
+                                    objectName: "collage-photo-" + cSlot.index
                                     visible: cSlot.src !== ""
                                     anchors.fill: parent
                                     source: cSlot.src
+                                    retainWhileLoading: true
+                                    autoTransform: true
+                                    sourceSize: Qt.size(Math.round(width * Screen.devicePixelRatio), Math.round(height * Screen.devicePixelRatio))
                                     fillMode: Image.PreserveAspectCrop
                                     asynchronous: true
                                     smooth: true

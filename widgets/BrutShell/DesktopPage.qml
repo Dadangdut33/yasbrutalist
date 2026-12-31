@@ -46,7 +46,7 @@ Column {
         { kind: "Weather", icon: "\ue753", tone: "sky", desc: "Live conditions, temperature, highs/lows and humidity." },
         { kind: "Pomodoro", icon: "\ue916", tone: "coral", desc: "Click-to-start focus timer synced with your bar Pomodoro." },
         { kind: "Gallery", icon: "\ue91b", tone: "teal", desc: "Single photo frame or timed image slideshow in Cover or Fit mode." },
-        { kind: "Collage", icon: "\ue8a9", tone: "pink", desc: "Collage Book — arrange multiple photos with 6 editorial presets." }
+        { kind: "Collage", icon: "\ue8a9", tone: "pink", desc: "Arrange photos with six presets or design your own rows and columns." }
     ]
 
     spacing: 16
@@ -61,16 +61,14 @@ Column {
     function widgetSummary(tile) {
         if (!tile) return ""
         if (tile.kind === "Visualizer") return (tile.style || "spectrum") + " · " + (tile.barCount ?? 40) + " bands"
-        if (tile.kind === "Gallery") {
-            const imgs = (tile.images ?? []).length || (tile.imagePath ? 1 : 0)
-            const fit = tile.fit === "contain" ? "Fit" : "Cover"
-            const iv = (tile.interval ?? 0) > 0 ? (" · " + tile.interval + "s slideshow") : ""
-            return imgs + (imgs === 1 ? " photo" : " photos") + " · " + fit + iv
-        }
-        if (tile.kind === "Collage") {
-            const imgs = (tile.images ?? []).length
-            const p = Model.collagePresets.find(c => c.id === tile.preset)?.name ?? "2×2 Grid"
-            return p + " · " + imgs + (imgs === 1 ? " photo" : " photos")
+        if (tile.kind === "Gallery" || tile.kind === "Collage") {
+            const count = tile.images?.length || (tile.imagePath ? 1 : 0)
+            const folder = !!String(tile.folder ?? "").trim()
+            const source = folder ? (count ? count + " + folder" : "Folder") : count + (count === 1 ? " photo" : " photos")
+            const timer = tile.interval > 0 ? " · " + tile.interval + "s" : ""
+            if (tile.kind === "Gallery") return source + (tile.fit === "contain" ? " · Fit" : " · Cover") + timer
+            const name = Model.collagePresets.find(c => c.id === tile.preset)?.name ?? "2×2 Grid"
+            return name + " · " + Model.collageLimit(tile) + " slots · " + source + timer
         }
         if (tile.kind === "Note") return tile.text ? ("\"" + tile.text.slice(0, 32) + "\"") : "Empty note"
         if (tile.kind === "Weather") return tile.units === "imperial" ? "Imperial (°F)" : "Metric (°C)"

@@ -500,7 +500,38 @@ col.images = ["C:\\a.png", "C:\\b.png", "C:\\c.png"]
 assert.equal(m.tileBaseWidth("Collage"), 344)
 assert.equal(m.tileBaseHeight("Collage"), 256)
 assert.equal(m.tileBaseHeight("Gallery"), 236)
-assert.equal(m.collagePresets.length, 6)
+assert.equal(m.collagePresets.length, 7)
+assert.equal(gal.showCounter, true)
+assert.equal(m.photoUrl('"C:\\Family #1\\100% summer.jpg"'), "file:///C:/Family%20%231/100%25%20summer.jpg")
+assert.equal(m.photoUrl("file:///C:/Family%20%231/100%25%20summer.jpg"), "file:///C:/Family%20%231/100%25%20summer.jpg")
+assert.equal(m.photoUrl("\\\\server\\pics\\a b.png"), "file://server/pics/a%20b.png")
+{
+    const photoConfig = m.defaults()
+    const custom = {...m.newTile("Collage"), preset:"custom", customBands:[1,3,2], customWeights:[2,1,1], photoLimit:5, folder:"C:\\Pictures"}
+    photoConfig.desktop.push(custom, {...gal,showCounter:false})
+    assert.equal(m.validate(photoConfig), "")
+    assert.deepEqual(m.parse(m.render(photoConfig)).desktop, m.copy(photoConfig.desktop))
+    assert.equal(m.collageCapacity(custom), 6)
+    assert.equal(m.collageRects(custom,300,200,6,45).length, 5)
+    assert.equal(m.collageRects(custom,300,200,6,2).length, 2)
+    assert.equal(m.collageRects(custom,300,200,6,45)[4].w, 300)
+    assert.ok(m.collageRects(custom,300,200,6,45)[0].h > m.collageRects(custom,300,200,6,45)[1].h)
+    for (const customColumns of [false,true]) {
+        for (const preset of m.collagePresetIds.filter(p => p !== "scrapbook")) {
+            const spec = {...custom, preset, customColumns, customBands:[6,6,6,6,6,6],customWeights:[6,1,2,6,3,1]}
+            for (let limit = 1; limit <= m.collageCapacity(spec); ++limit) {
+                const layout = m.collageRects({...spec,photoLimit:limit}, 232, 124, 16, 40)
+                assert.equal(layout.length, limit)
+                for (const slot of layout) {
+                    assert.ok(slot.x >= 0 && slot.y >= 0 && slot.w >= 12 && slot.h >= 12)
+                    assert.ok(slot.x + slot.w <= 232 && slot.y + slot.h <= 124)
+                }
+            }
+        }
+    }
+    custom.customBands = [0,7]
+    assert.match(m.validate(photoConfig), /rows or columns/)
+}
 rich.desktop.push(gal, col)
 assert.equal(m.parse(m.render(rich)).desktop.at(-1).frameless, true)
 assert.equal(m.validate(rich), "")

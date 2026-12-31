@@ -38,6 +38,13 @@ class Store(QObject):
             return json.dumps({"completed": True, "seenVersion": json.loads(self.data[(root / "manifest.json").as_posix()])["shellVersion"]})
         return self.data.get(path.removeprefix("file:///"), "")
 
+    @Slot(str, result="QVariantList")
+    def photos(self, path):
+        folder = Path(path.replace("\\", "/"))
+        if not folder.is_dir() or not folder.is_relative_to(base):
+            return []
+        return [{"path": str(p), "name": p.name} for p in sorted(folder.glob("*.png"))]
+
     @Slot(str, result=bool)
     def exists(self, path):
         return path in self.data
@@ -154,12 +161,19 @@ wp_a = (base / "sample-a.jpg").as_posix()
 wp_b = (base / "sample-b.jpg").as_posix()
 img_a = QImage(320, 180, QImage.Format_RGB32); img_a.fill(QColor("#38bdf8")); img_a.save(wp_a)
 img_b = QImage(320, 180, QImage.Format_RGB32); img_b.fill(QColor("#f472b6")); img_b.save(wp_b)
+photo_folder = base / "photos #1 100%"
+photo_folder.mkdir()
+for i, color in enumerate(["#38bdf8", "#f472b6", "#57e6ae", "#ffb332", "#795be9", "#ff685d"]):
+    photo = QImage(240, 180, QImage.Format_RGB32)
+    photo.fill(QColor(color))
+    assert photo.save(str(photo_folder / f"{i} # photo.png"))
 (yasb / "WallpaperLibrary.qml").write_text(f"""import QtQuick
+import Yasb
 QtObject {{
     property var folders: []
     property string transition: ""
     property int transitionDuration: 800
-    property var images: [{{ path: "{wp_a}", name: "Ocean Sky" }}, {{ path: "{wp_b}", name: "Coral Sunset" }}]
+    property var images: folders.length ? [] : [{{ path: "{wp_a}", name: "Ocean Sky" }}, {{ path: "{wp_b}", name: "Coral Sunset" }}]
     property bool scanning: false
     property int refreshed: 0
     property string lastSetPath: ""
@@ -167,7 +181,13 @@ QtObject {{
     property bool deferCommit: false
     signal wallpaperSet(string path)
     signal currentChanged()
-    function refresh() {{ refreshed++ }}
+    function refresh() {{
+        refreshed++
+        if (folders.length) {{
+            scanning = true
+            Qt.callLater(() => {{ images = FileStore.photos(folders[0]); scanning = false }})
+        }}
+    }}
     function screenCount() {{ return Qt.application.screens.length }}
     function currentIndex(name) {{ return 0 }}
     function setWallpaper(path) {{ lastSetPath = path; lastSetScreen = -1; if (!deferCommit) wallpaperSet(path); return true }}
@@ -767,6 +787,23 @@ assert evaluate(c_dialog, "draft.frameless").toBool()
 if os.environ.get("SHELL_PREVIEWS"):
     QTest.qWait(80)
     c_dialog.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "collage-editor.png"))
+evaluate(lookup("collage-preset-custom", c_dialog), "clicked()")
+evaluate(lookup("collage-add-band", c_dialog), "clicked()")
+evaluate(lookup("collage-more-1", c_dialog), "clicked()")
+evaluate(lookup("collage-direction-1", c_dialog), "clicked()")
+assert evaluate(c_dialog, "draft.customColumns").toBool()
+assert evaluate(c_dialog, "draft.customBands.join(',')").toString() == "2,3,2"
+evaluate(c_dialog, "editBand(0, 1, 2)")
+evaluate(lookup("collage-photo-limit", c_dialog), "value = 5; subject.moved()")
+assert evaluate(c_dialog, "draft.photoLimit").toInt() == 5
+evaluate(c_dialog, "update('folder', " + json.dumps(str(photo_folder)) + ")")
+QTest.qWait(450)
+assert lookup("desktop-folder-status", c_dialog).property("text") == "6 in folder  ·  8 total"
+if os.environ.get("SHELL_PREVIEWS"):
+    lookup("desktop-editor-scroll", c_dialog).setProperty("contentY", 316)
+    QTest.qWait(70)
+    c_dialog.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "collage-custom-editor.png"))
+evaluate(c_dialog, "update('folder', '')")
 evaluate(c_dialog, "update('preset', 'scrapbook')")
 evaluate(c_dialog, "update('x', 420)")
 evaluate(c_dialog, "update('y', 240)")
@@ -2968,6 +3005,56 @@ evaluate(host2, "dismissGrid()")
 QTest.qWait(240)
 idle_grids = [w for w in app.topLevelWindows() if w.title() == "Desktop grid"]
 assert all(w.width() <= 1 and w.height() <= 1 for w in idle_grids), [(w.width(), w.height()) for w in idle_grids]
+
+# Real temporary files, with an initially empty WallpaperLibrary until refresh().
+photo_windows = []
+for kind in ("Gallery", "Collage"):
+    window = QQuickWindow()
+    window.resize(344, 256)
+    spec = dict(kind=kind, size=100, folder=f'"{photo_folder}"', frameless=True, transition="none",
+                interval=2, preset="custom", customBands=[1, 3, 2], customWeights=[2, 1, 1], photoLimit=5)
+    face = create("widgets/BrutShell/TileFace.qml", width=344, height=256, spec=spec)
+    face.setParentItem(window.contentItem())
+    window.show()
+    photo_windows.append((window, face, spec))
+QTest.qWait(650)
+for window, face, spec in photo_windows:
+    assert face.property("folderCount") == 6, (face.property("mediaFolder"),face.property("scannedFolder"),errors)
+    assert evaluate(face, "folderLib.refreshed").toInt() == 1
+    assert window.grabWindow().pixelColor(65, 55).name() == "#38bdf8"
+    if spec["kind"] == "Gallery":
+        counter = face.findChild(QObject, "gallery-counter")
+        assert counter.isVisible()
+        spec["showCounter"] = False
+        face.setProperty("spec", spec)
+        assert not counter.isVisible()
+    else:
+        assert face.findChild(QObject, "collage-canvas").property("slotCount") == 5
+    if os.environ.get("SHELL_PREVIEWS"):
+        window.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / ("folder-" + spec["kind"].lower() + ".png")))
+QTest.qWait(2000)
+for window, face, spec in photo_windows:
+    assert window.grabWindow().pixelColor(65, 55).name() == "#f472b6", spec
+    assert evaluate(face, "folderLib.refreshed").toInt() == 1
+    face.setProperty("spec", dict(spec, interval=0, images=[(photo_folder / "0 # photo.png").as_uri()]))
+    assert evaluate(face, "mediaImages.length").toInt() == 6
+    if spec["kind"] == "Collage":
+        face.setProperty("spec", dict(spec, interval=0, random=True))
+        for _ in range(10):
+            first = face.collageImageAt(0)
+            face.stepCollage()
+            assert first != face.collageImageAt(0)
+    face.setProperty("spec", dict(spec, folder=str(base / "missing")))
+QTest.qWait(400)
+for window, face, spec in photo_windows:
+    assert not face.property("folderCount") and not face.property("scanningFolder")
+    face.setProperty("spec", dict(spec, folder=photo_folder.as_uri()))
+QTest.qWait(450)
+for window, face, spec in photo_windows:
+    assert face.property("folderCount") == 6
+    window.hide()
+    window.deleteLater()
+QTest.qWait(30)
 
 # Verify Desktop Weather Looks (classic / graph / forecast / minimal) and Frameless Gallery
 for wstyle, w_w, w_h in [("graph", 344, 216), ("forecast", 336, 224), ("minimal", 216, 124)]:

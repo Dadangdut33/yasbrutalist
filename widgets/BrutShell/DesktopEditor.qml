@@ -72,13 +72,27 @@ Window {
     }
 
     function cleanPath(urlObj) {
-        let s = String(urlObj || "")
-        if (s.startsWith("file:///")) s = decodeURIComponent(s.slice(8))
-        return s.replace(/\//g, "\\")
+        return Model.photoPath(urlObj).replace(/\//g, "\\")
+    }
+
+    function editBand(index, count, weight) {
+        const bands = Model.customBands(draft)
+        const weights = bands.map((_, i) => draft.customWeights?.[i] ?? 1)
+        if (count === 0) {
+            bands.splice(index, 1)
+            weights.splice(index, 1)
+        } else {
+            bands[index] = count
+            weights[index] = weight
+        }
+        const changes = {customBands: bands, customWeights: weights}
+        if (draft.photoLimit >= bands.reduce((sum, n) => sum + n, 0)) changes.photoLimit = 0
+        problem = ""
+        draft = Object.assign({}, draft, changes)
     }
 
     function addPhotos(urls) {
-        const cur = Array.isArray(draft.images) ? draft.images.slice() : (draft.imagePath ? [draft.imagePath] : [])
+        const cur = draft.images?.length ? Array.from(draft.images) : (draft.imagePath ? [draft.imagePath] : [])
         for (const u of urls) {
             const p = cleanPath(u)
             if (p && !cur.includes(p)) cur.push(p)
@@ -89,14 +103,14 @@ Window {
     }
 
     function removePhoto(idx) {
-        const cur = Array.isArray(draft.images) ? draft.images.slice() : []
+        const cur = Array.from(draft.images ?? [])
         cur.splice(idx, 1)
         problem = ""
         draft = Object.assign({}, draft, { images: cur, imagePath: cur[0] ?? "" })
     }
 
     function movePhoto(idx, delta) {
-        const cur = Array.isArray(draft.images) ? draft.images.slice() : []
+        const cur = Array.from(draft.images ?? [])
         const dst = idx + delta
         if (dst < 0 || dst >= cur.length) return
         const item = cur.splice(idx, 1)[0]
@@ -203,6 +217,7 @@ Window {
     }
     Flickable {
         id: editorScroll
+        objectName: "desktop-editor-scroll"
         anchors { top: parent.top; left: parent.left; right: parent.right; bottom: footerBar.top }
         contentWidth: width
         contentHeight: body.height + 28
@@ -271,6 +286,8 @@ Window {
                 }
             }
             TileFace {
+                id: preview
+                objectName: "desktop-edit-preview"
                 anchors.horizontalCenter: parent.horizontalCenter
                 readonly property real baseWidth: Model.tileBaseWidth(edit.draft.kind, edit.draft)
                 readonly property real previewScale: Math.min(0.82, body.width / baseWidth)
@@ -335,15 +352,20 @@ Window {
                     }
                 }
 
-                // Collage Book 6-Preset Selector
+                // Collage Book layouts
                 Column {
                     visible: edit.draft.kind === "Collage"
                     width: parent.width; spacing: 6
-                    Caption { text: "Collage Book preset" }
+                    id: arrangement
+                    readonly property int capacity: Model.collageCapacity(edit.draft)
+                    readonly property int limit: Model.collageLimit(edit.draft)
+                    readonly property var bands: Model.customBands(edit.draft)
+                    readonly property string unit: edit.draft.customColumns ? "Column" : "Row"
+                    Caption { text: "Collage layout" }
                     Grid {
                         width: parent.width; columns: 3; columnSpacing: 8; rowSpacing: 8
                         Repeater {
-                            model: Model.collagePresets
+                            model: Model.collagePresets.filter(p => p.id !== "custom")
                             delegate: Tool {
                                 required property var modelData
                                 objectName: "collage-preset-" + modelData.id
@@ -353,6 +375,133 @@ Window {
                                 fill: (edit.draft.preset || "grid-2x2") === modelData.id ? edit.kit.yellow : edit.kit.face
                                 onClicked: edit.update("preset", modelData.id)
                             }
+                        }
+                    }
+                    Tool {
+                        objectName: "collage-preset-custom"
+                        width: parent.width; height: 32
+                        label: "Custom rows & columns"
+                        fill: edit.draft.preset === "custom" ? edit.kit.yellow : edit.kit.face
+                        onClicked: edit.update("preset", "custom")
+                    }
+                    Rectangle {
+                        visible: edit.draft.preset === "custom"
+                        width: parent.width; height: bandEditor.implicitHeight + 20
+                        color: edit.kit.inset; radius: 10
+                        border.color: edit.kit.ink; border.width: 2
+                        Column {
+                            id: bandEditor
+                            x: 10; y: 10; width: parent.width - 20; spacing: 8
+                            Row {
+                                width: parent.width; spacing: 6
+                                Repeater {
+                                    model: ["Rows", "Columns"]
+                                    delegate: Tool {
+                                        required property string modelData
+                                        required property int index
+                                        objectName: "collage-direction-" + index
+                                        width: Math.floor((parent.width - 12) / 3); height: 30
+                                        label: modelData
+                                        fill: !!edit.draft.customColumns === (index === 1) ? edit.kit.sky : edit.kit.face
+                                        onClicked: edit.update("customColumns", index === 1)
+                                    }
+                                }
+                                Tool {
+                                    objectName: "collage-add-band"
+                                    label: "+ " + arrangement.unit; height: 30
+                                    width: Math.floor((parent.width - 12) / 3); fill: edit.kit.green
+                                    enabled: arrangement.bands.length < 6
+                                    onClicked: edit.editBand(arrangement.bands.length, 2, 1)
+                                }
+                            }
+                            Row {
+                                width: parent.width
+                                Text { width: 84; text: "Position"; font: edit.kit.smallFont; color: edit.kit.secondary }
+                                Text { width: 96; text: "Photos"; font: edit.kit.smallFont; color: edit.kit.secondary }
+                                Text { text: edit.draft.customColumns ? "Relative width" : "Relative height"; font: edit.kit.smallFont; color: edit.kit.secondary }
+                            }
+                            Repeater {
+                                model: arrangement.bands.length
+                                delegate: Row {
+                                    id: band
+                                    required property int index
+                                    readonly property int count: arrangement.bands[index] ?? 1
+                                    readonly property int weight: edit.draft.customWeights?.[index] ?? 1
+                                    readonly property string title: arrangement.unit + " " + (index + 1)
+                                    width: bandEditor.width; spacing: 5
+                                    Caption { width: 66; text: band.title; anchors.verticalCenter: parent.verticalCenter }
+                                    Tool {
+                                        label: "−"; width: 28; height: 28; enabled: band.count > 1
+                                        Accessible.name: "Remove a photo from " + band.title
+                                        onClicked: edit.editBand(band.index, band.count - 1, band.weight)
+                                    }
+                                    Caption { width: 20; text: band.count; horizontalAlignment: Text.AlignHCenter; anchors.verticalCenter: parent.verticalCenter }
+                                    Tool {
+                                        objectName: "collage-more-" + band.index
+                                        label: "+"; width: 28; height: 28; enabled: band.count < 6
+                                        Accessible.name: "Add a photo to " + band.title
+                                        onClicked: edit.editBand(band.index, band.count + 1, band.weight)
+                                    }
+                                    BrutSlider {
+                                        look: edit.kit; from: 1; to: 6; stepSize: 1
+                                        anchors.verticalCenter: parent.verticalCenter; width: band.width - 230
+                                        value: band.weight; enabled: arrangement.bands.length > 1
+                                        Accessible.name: band.title + " relative size"
+                                        onMoved: edit.editBand(band.index, band.count, Math.round(value))
+                                    }
+                                    Caption { width: 30; text: band.weight + "×"; anchors.verticalCenter: parent.verticalCenter }
+                                    Tool {
+                                        label: "×"; width: 28; height: 28; fill: edit.kit.coral
+                                        enabled: arrangement.bands.length > 1
+                                        Accessible.name: "Delete " + band.title
+                                        onClicked: edit.editBand(band.index, 0, 0)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Row {
+                        width: parent.width; spacing: 10
+                        Caption {
+                            width: 142; anchors.verticalCenter: parent.verticalCenter
+                            text: "Photo limit · " + arrangement.limit + " / " + arrangement.capacity
+                        }
+                        BrutSlider {
+                            objectName: "collage-photo-limit"
+                            width: parent.width - 152; anchors.verticalCenter: parent.verticalCenter
+                            look: edit.kit; from: 1; to: Math.max(2, arrangement.capacity); stepSize: 1
+                            enabled: arrangement.capacity > 1
+                            Accessible.name: "Maximum photos shown at once"
+                            value: arrangement.limit
+                            onMoved: edit.update("photoLimit", Math.round(value) === arrangement.capacity ? 0 : Math.round(value))
+                        }
+                    }
+                    Row {
+                        width: parent.width; spacing: 12
+                        // Keep a small diagram in sight when the full photo preview scrolls offscreen.
+                        Item {
+                            id: diagram
+                            visible: edit.draft.preset === "custom"
+                            width: 100; height: 66
+                            readonly property var tones: [edit.kit.sky, edit.kit.green, edit.kit.pink, edit.kit.yellow]
+                            Repeater {
+                                model: diagram.visible ? Model.collageRects(edit.draft, 300, 198, edit.draft.gap ?? 6, 0) : []
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    required property int index
+                                    x: modelData.x / 3; y: modelData.y / 3
+                                    width: modelData.w / 3; height: modelData.h / 3
+                                    color: diagram.tones[index % diagram.tones.length]
+                                    radius: 2; border.color: edit.kit.ink
+                                }
+                            }
+                        }
+                        Text {
+                            width: parent.width - (diagram.visible ? diagram.width + 12 : 0)
+                            anchors.verticalCenter: parent.verticalCenter; wrapMode: Text.WordWrap
+                            text: "Show up to " + arrangement.limit + (arrangement.limit === 1 ? " photo" : " photos")
+                                + " at once. Auto change rotates through the entire collection."
+                            color: edit.kit.secondary; font: edit.kit.smallFont
                         }
                     }
                     Row {
@@ -440,6 +589,18 @@ Window {
                     }
                 }
 
+                Row {
+                    visible: edit.draft.kind === "Gallery"
+                    width: parent.width; spacing: 8
+                    Caption { width: parent.width - 60; text: "Show photo counter"; anchors.verticalCenter: parent.verticalCenter }
+                    BrutSwitch {
+                        objectName: "gallery-show-counter"
+                        look: edit.kit; checked: edit.draft.showCounter !== false
+                        activeFocusOnTab: true; Accessible.name: "Show photo counter"
+                        Keys.onSpacePressed: clicked()
+                        onClicked: edit.update("showCounter", !checked)
+                    }
+                }
                 // Gallery fit
                 Row {
                     visible: edit.draft.kind === "Gallery"
@@ -480,6 +641,23 @@ Window {
                         }
                     }
                     Row {
+                        width: parent.width; spacing: 8
+                        visible: !!preview.mediaFolder
+                        Text {
+                            objectName: "desktop-folder-status"
+                            width: parent.width - 96; wrapMode: Text.WordWrap; anchors.verticalCenter: parent.verticalCenter
+                            text: preview.scanningFolder ? "Looking for photos…" : !preview.folderCount
+                                ? "No photos found. Check the folder path and access."
+                                : preview.folderCount + " in folder  ·  " + preview.mediaImages.length + " total"
+                            color: edit.kit.secondary; font: edit.kit.smallFont
+                        }
+                        Tool {
+                            width: 88; height: 30; label: "Rescan"
+                            enabled: !preview.scanningFolder
+                            onClicked: preview.folderLib.refresh()
+                        }
+                    }
+                    Row {
                         width: parent.width; spacing: 6
                         Caption { width: 84; text: "Auto change"; anchors.verticalCenter: parent.verticalCenter }
                         Repeater {
@@ -492,6 +670,11 @@ Window {
                                 onClicked: edit.update("interval", modelData.v)
                             }
                         }
+                    }
+                    Text {
+                        visible: edit.draft.interval > 0 && !preview.scanningFolder && preview.mediaImages.length < 2
+                        text: "Auto change needs at least two different photos."
+                        color: edit.kit.secondary; font: edit.kit.smallFont
                     }
                     Row {
                         width: parent.width; spacing: 8
@@ -554,10 +737,7 @@ Window {
                             clip: true
                             Image {
                                 anchors { top: parent.top; left: parent.left; right: parent.right; bottom: thumbControls.top; margins: 3 }
-                                source: {
-                                    const s = String(thumbCard.modelData).replace(/\\/g, "/")
-                                    return s.startsWith("file:///") ? s : ("file:///" + s)
-                                }
+                                source: Model.photoUrl(thumbCard.modelData)
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
                             }
