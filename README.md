@@ -6,7 +6,7 @@
 
 Build a different bar for each monitor, put widgets on your wallpaper, and configure everything in Shell Settings.
 
-[**Latest release**](https://github.com/Dadangdut33/yasbrutalist/releases/latest) · [Download ZIP](https://github.com/Dadangdut33/yasbrutalist/releases/latest/download/yasbrutalist.zip) · [Installation guide](#install)
+[**Latest release**](https://github.com/Dadangdut33/yasbrutalist/releases/latest) · [Download ZIP](https://github.com/Dadangdut33/yasbrutalist/releases/latest/download/yasbrutalist.zip) · [Installation guide](#install) · [Architecture](ARCHITECTURE.md)
 
 [![YASB 3](https://img.shields.io/badge/YASB-3.0-FFD24A?style=for-the-badge&labelColor=15110E)](https://docs.yasb.dev/preview/configuration)
 [![Windows 11](https://img.shields.io/badge/Windows-11-8FBBFF?style=for-the-badge&labelColor=15110E)](#install)
@@ -192,6 +192,8 @@ uvx --from "git+https://github.com/Dadangdut33/yasbrutalist.git@v0.1.0" yasbruta
 To switch back to your old shell, restore its snapshot in **Backups** first. Uninstall the manager from Windows Settings, or delete the portable folder. Your YASB configuration and backups are kept.
 
 ## Development
+
+The [architecture guide](ARCHITECTURE.md) follows a settings change from the editor to the bar, explains [how Clipboard+ stores history](ARCHITECTURE.md#how-clipboard-works) and [when shortcuts need UAC](ARCHITECTURE.md#how-shortcuts-and-uac-work), and shows [where to add a widget](ARCHITECTURE.md#adding-a-widget).
 
 ### Development Setup
 
