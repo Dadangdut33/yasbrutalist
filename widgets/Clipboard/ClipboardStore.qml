@@ -84,6 +84,8 @@ QtObject {
     property int maxTextKb: 256
     property int maxImageMb: 10
     property int maxPinned: 100
+    property int pasteDelayMs: 50
+    property var fastPasteHandler: null
     property bool paused: false
     property bool autoCapture: true
 
@@ -93,6 +95,7 @@ QtObject {
         if (cfg.maxAgeDays !== undefined && maxAgeDays !== cfg.maxAgeDays) maxAgeDays = cfg.maxAgeDays
         if (cfg.maxTextKb !== undefined && maxTextKb !== cfg.maxTextKb) maxTextKb = cfg.maxTextKb
         if (cfg.maxImageMb !== undefined && maxImageMb !== cfg.maxImageMb) maxImageMb = cfg.maxImageMb
+        if (cfg.pasteDelayMs !== undefined && pasteDelayMs !== cfg.pasteDelayMs) pasteDelayMs = cfg.pasteDelayMs
         if (cfg.autoCapture !== undefined && autoCapture !== cfg.autoCapture) autoCapture = !!cfg.autoCapture
     }
     property string lastSeen: ""
@@ -308,20 +311,33 @@ QtObject {
     property bool pastePending: false
 
     function copyEntry(entry, destination, paste) {
-        if (!entry || copyRunner.running) return false
+        if (!entry) return false
+        const kind = entry.type || "text"
+        const target = paste && destination > 0 ? destination : 0
+        if (kind !== "image" && kind !== "files" && entry.text && typeof fastPasteHandler === "function") {
+            pastePending = !!paste
+            if (fastPasteHandler(entry.text, target, pasteDelayMs, !!paste)) {
+                lastCopiedUid = entry.uid || ""
+                lastSeen = entry.text || ""
+                return true
+            }
+            pastePending = false
+        }
+        if (copyRunner.running) return false
         if (!FileStore.write(payloadPath, JSON.stringify({
-            type: entry.type || "text",
+            type: kind,
             text: entry.text || "",
             imagePath: entry.imagePath || "",
             files: entry.files || []
         }))) return false
         lastCopiedUid = entry.uid || ""
-        if (entry.type !== "image" && entry.type !== "files") lastSeen = entry.text || ""
+        if (kind !== "image" && kind !== "files") lastSeen = entry.text || ""
         pastePending = !!paste
         copyRunner.command = [
             "powershell.exe", "-STA", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", bridgeScript, "-Action", "copy", "-PayloadFile", payloadPath,
-            "-PasteTo", String(paste && destination > 0 ? destination : 0)
+            "-PasteDelayMs", String(Math.max(0, Math.min(1000, pasteDelayMs))),
+            "-PasteTo", String(target)
         ]
         copyRunner.run()
         return true

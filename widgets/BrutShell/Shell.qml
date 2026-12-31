@@ -8,6 +8,7 @@ import Yasb.Common
 import Yasb.Themes
 import "../BrutSkin"
 import "../Agenda"
+import "../Clipboard"
 import "Model.js" as Model
 
 QtObject {
@@ -267,6 +268,7 @@ QtObject {
                 const msg = JSON.parse(text)
                 if (msg.ready === true) shell.backdropDaemonReady = true
                 if (Array.isArray(msg.covered)) shell.coveredScreens = msg.covered
+                if (msg.action === "copyPaste") ClipboardStore.copyResult({ ok: msg.ok, seq: msg.clipSeq, pasted: msg.pasted })
             } catch (_) {
                 if (text.includes('"ready":true')) shell.backdropDaemonReady = true
             }
@@ -275,8 +277,20 @@ QtObject {
         onFailed: { shell.backdropDaemonReady = false; shell.coveredScreens = [] }
     }
 
+    function fastCopyPaste(text, target, delayMs, paste) {
+        if (!backdropDaemonReady || typeof text !== "string" || text.length > 65536) return false
+        return enqueueDaemonCmd({
+            action: "copyPaste",
+            text: text,
+            target: Number(target || 0),
+            delayMs: Math.max(0, Math.min(1000, Math.round(delayMs ?? 50))),
+            paste: !!paste
+        })
+    }
+
     function startBackdropDaemon() {
         if (shuttingDown || backdropDaemon.running) return
+        ClipboardStore.fastPasteHandler = shell.fastCopyPaste
         backdropDaemon.command = [
             "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", backdropDaemonScript, "-CommandFile", backdropCmdFile

@@ -3,6 +3,7 @@ param(
     [string]$Action = "capture",
     [long]$LastSeq = -1,
     [long]$PasteTo = 0,
+    [int]$PasteDelayMs = 50,
     [string]$ImageDir = "",
     [string]$PayloadFile = "",
     [string]$Target = "",
@@ -38,8 +39,9 @@ public static class YbClipNative {
     static INPUT Key(ushort key, bool up) {
         return new INPUT { type = 1, keyboard = new Keyboard { key = key, flags = up ? 2u : 0u } };
     }
-    public static bool Paste(long target, uint sequence) {
+    public static bool Paste(long target, uint sequence, int delayMs) {
         if (target <= 0) return false;
+        if (delayMs > 0) System.Threading.Thread.Sleep(Math.Min(1500, delayMs));
         var keys = new [] { Key(17,false), Key(86,false), Key(86,true), Key(17,true) };
         for (int i = 0; i < 20; i++) {
             if (GetForegroundWindow().ToInt64() != target || GetClipboardSequenceNumber() != sequence) return false;
@@ -49,6 +51,9 @@ public static class YbClipNative {
             System.Threading.Thread.Sleep(15);
         }
         return false;
+    }
+    public static bool Paste(long target, uint sequence) {
+        return Paste(target, sequence, 0);
     }
 }
 "@ -ErrorAction SilentlyContinue
@@ -118,7 +123,9 @@ if ($Action -eq "capture") {
 }
 
 Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
+if ($Action -eq "capture" -or ($Action -eq "copy" -and $PayloadFile)) {
+    Add-Type -AssemblyName System.Drawing
+}
 
 if ($Action -eq "copy") {
     $ErrorActionPreference = "Stop"
@@ -149,7 +156,7 @@ if ($Action -eq "copy") {
             [System.Windows.Forms.Clipboard]::SetText([string]$payload.text)
         } else { throw "Missing clipboard content" }
         $newSeq = [long][YbClipNative]::GetClipboardSequenceNumber()
-        $pasted = [YbClipNative]::Paste($PasteTo, $newSeq)
+        $pasted = [YbClipNative]::Paste($PasteTo, $newSeq, $PasteDelayMs)
         Emit @{ ok = $true; seq = $newSeq; pasted = $pasted }
     } catch {
         Emit @{ ok = $false; error = $_.Exception.Message }

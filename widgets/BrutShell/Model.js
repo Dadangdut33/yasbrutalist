@@ -735,6 +735,7 @@ function clipboardSettings(state) {
         maxHeight: Number.isInteger(c.maxHeight) ? Math.max(0, Math.min(2160, c.maxHeight)) : 0,
         clickOutsideToClose: c.clickOutsideToClose !== false,
         pasteOnSelect: c.pasteOnSelect !== false,
+        pasteDelayMs: Number.isInteger(c.pasteDelayMs) ? Math.max(0, Math.min(1000, c.pasteDelayMs)) : 50,
         initialFocus: clipboardTabZoneIds.includes(c.initialFocus) ? c.initialFocus : "history",
         tabOrder: normalizeTabOrder(c.tabOrder)
     }
@@ -1797,6 +1798,8 @@ function validate(state, screens) {
         const c = state.clipboard
         if (c.initialFocus !== undefined && !clipboardTabZoneIds.includes(c.initialFocus)) return "Choose a Clipboard+ focus area."
         if (c.pasteOnSelect !== undefined && typeof c.pasteOnSelect !== "boolean") return "Choose a Clipboard+ selection action."
+        if (c.pasteDelayMs !== undefined && (!Number.isInteger(c.pasteDelayMs) || c.pasteDelayMs < 0 || c.pasteDelayMs > 1000))
+            return "Clipboard+ paste delay must be between 0 and 1000 ms."
         if (c.backdrop !== undefined && !backdropModeIds.includes(c.backdrop))
             return "Choose a valid Clipboard+ backdrop style."
         if (c.maxItems !== undefined && (!Number.isInteger(c.maxItems) || c.maxItems < 10 || c.maxItems > 500))

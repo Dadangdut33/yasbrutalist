@@ -144,6 +144,42 @@ Column {
             onToggled: v => page.setClip("pasteOnSelect", v)
         }
 
+        Column {
+            visible: page.cfg.pasteOnSelect
+            width: parent.width; spacing: 8
+            Row {
+                width: parent.width; height: 34; spacing: 12
+                Text {
+                    width: 196
+                    text: "Paste delay · " + page.cfg.pasteDelayMs + " ms"
+                    font: page.kit.strongFont; color: page.kit.text
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                BrutSlider {
+                    objectName: "clip-paste-delay-slider"
+                    width: parent.width - 210; anchors.verticalCenter: parent.verticalCenter
+                    look: page.kit; from: 0; to: 1000; stepSize: 25
+                    value: page.cfg.pasteDelayMs
+                    Accessible.name: "Paste delay in milliseconds"
+                    onMoved: page.setClip("pasteDelayMs", Math.round(value))
+                }
+            }
+            Row {
+                spacing: 6
+                Text { text: "Quick:"; font: page.kit.smallFont; color: page.kit.secondary; anchors.verticalCenter: parent.verticalCenter }
+                Repeater {
+                    model: [0, 25, 50, 100, 200, 350, 500]
+                    delegate: Raised {
+                        required property int modelData
+                        look: page.kit; height: 26
+                        label: modelData + " ms"
+                        fill: page.cfg.pasteDelayMs === modelData ? page.kit.yellow : page.kit.face
+                        onClicked: page.setClip("pasteDelayMs", modelData)
+                    }
+                }
+            }
+        }
+
         // Max stored entries
         Column {
             width: parent.width; spacing: 8

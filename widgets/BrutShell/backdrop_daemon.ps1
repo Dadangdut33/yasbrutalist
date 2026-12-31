@@ -86,6 +86,114 @@ public static class YbBackdropDaemon {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetWindowTextW(IntPtr hwnd, StringBuilder lpString, int nMaxCount);
 
+    [DllImport("user32.dll")]
+    public static extern uint GetClipboardSequenceNumber();
+
+    [DllImport("user32.dll")]
+    static extern bool OpenClipboard(IntPtr hWndNewOwner);
+
+    [DllImport("user32.dll")]
+    static extern bool CloseClipboard();
+
+    [DllImport("user32.dll")]
+    static extern bool EmptyClipboard();
+
+    [DllImport("user32.dll")]
+    static extern IntPtr SetClipboardData(uint uFormat, IntPtr hMem);
+
+    [DllImport("kernel32.dll")]
+    static extern IntPtr GlobalAlloc(uint uFlags, UIntPtr dwBytes);
+
+    [DllImport("kernel32.dll")]
+    static extern IntPtr GlobalLock(IntPtr hMem);
+
+    [DllImport("kernel32.dll")]
+    static extern bool GlobalUnlock(IntPtr hMem);
+
+    [DllImport("kernel32.dll")]
+    static extern IntPtr GlobalFree(IntPtr hMem);
+
+    [DllImport("user32.dll")]
+    static extern short GetAsyncKeyState(int key);
+
+    [DllImport("user32.dll")]
+    static extern uint SendInput(uint count, INPUT[] input, int size);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct INPUT {
+        public uint type;
+        public Keyboard keyboard;
+        public uint pad1, pad2;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Keyboard {
+        public ushort key, scan;
+        public uint flags, time;
+        public UIntPtr extra;
+    }
+
+    static INPUT Key(ushort key, bool up) {
+        return new INPUT { type = 1, keyboard = new Keyboard { key = key, flags = up ? 2u : 0u } };
+    }
+
+    static bool SetClipboardUnicode(string text, out uint seq) {
+        seq = GetClipboardSequenceNumber();
+        bool opened = false;
+        for (int i = 0; i < 8; i++) {
+            if (OpenClipboard(IntPtr.Zero)) { opened = true; break; }
+            Thread.Sleep(8);
+        }
+        if (!opened) return false;
+        try {
+            if (!EmptyClipboard()) return false;
+            char[] chars = (text ?? "").ToCharArray();
+            int byteCount = (chars.Length + 1) * 2;
+            IntPtr hMem = GlobalAlloc(0x0002u, (UIntPtr)byteCount); // GMEM_MOVEABLE
+            if (hMem == IntPtr.Zero) return false;
+            IntPtr ptr = GlobalLock(hMem);
+            if (ptr == IntPtr.Zero) { GlobalFree(hMem); return false; }
+            try {
+                Marshal.Copy(chars, 0, ptr, chars.Length);
+                Marshal.WriteInt16(ptr, chars.Length * 2, 0);
+            } finally {
+                GlobalUnlock(hMem);
+            }
+            if (SetClipboardData(13u, hMem) == IntPtr.Zero) { // CF_UNICODETEXT
+                GlobalFree(hMem);
+                return false;
+            }
+            seq = GetClipboardSequenceNumber();
+            return true;
+        } finally {
+            CloseClipboard();
+        }
+    }
+
+    static bool PasteToTarget(long target, uint sequence, int delayMs) {
+        if (target <= 0) return false;
+        if (delayMs > 0) Thread.Sleep(Math.Min(1500, delayMs));
+        var keys = new [] { Key(17, false), Key(86, false), Key(86, true), Key(17, true) };
+        var titleBuf = new StringBuilder(64);
+        for (int i = 0; i < 24; i++) {
+            if (GetClipboardSequenceNumber() != sequence) return false;
+            IntPtr fg = GetForegroundWindow();
+            long fgId = fg.ToInt64();
+            if (fgId == target) {
+                if (GetAsyncKeyState(16) >= 0 && GetAsyncKeyState(17) >= 0 && GetAsyncKeyState(18) >= 0 &&
+                    GetAsyncKeyState(91) >= 0 && GetAsyncKeyState(92) >= 0 && GetAsyncKeyState(86) >= 0) {
+                    return SendInput(4, keys, Marshal.SizeOf(typeof(INPUT))) == 4;
+                }
+            } else if (fgId != 0) {
+                titleBuf.Length = 0;
+                GetWindowTextW(fg, titleBuf, titleBuf.Capacity);
+                if (titleBuf.ToString() != "Clipboard+ Workspace") return false;
+            }
+            Thread.Sleep(15);
+        }
+        return false;
+    }
+
     private static readonly Dictionary<string, IntPtr> _wavMem = new Dictionary<string, IntPtr>(StringComparer.OrdinalIgnoreCase);
     private static readonly List<GCHandle> _wavPins = new List<GCHandle>();
     private static long _lastTickMs = 0;
@@ -361,6 +469,16 @@ public static class YbBackdropDaemon {
         return int.TryParse(json.Substring(start, pos - start), out v) ? v : fallback;
     }
 
+    private static long JsonLong(string json, string key, long fallback) {
+        int pos = FindJsonValue(json, key);
+        if (pos < 0 || pos >= json.Length) return fallback;
+        int start = pos;
+        if (json[pos] == '-') pos++;
+        while (pos < json.Length && char.IsDigit(json[pos])) pos++;
+        long v;
+        return long.TryParse(json.Substring(start, pos - start), out v) ? v : fallback;
+    }
+
     private static string ReadAllWithRetry(string path) {
         for (int i = 0; i < 6; ++i) {
             try {
@@ -387,6 +505,16 @@ public static class YbBackdropDaemon {
             bool noStop = JsonBool(raw, "noStop");
             bool okS = PlayWav(wav, noStop);
             Console.WriteLine("{\"seq\":\"" + seq.Replace("\"", "") + "\",\"played\":" + (okS ? "true" : "false") + "}");
+            Console.Out.Flush();
+        } else if (action == "copyPaste") {
+            string text = JsonString(raw, "text");
+            long target = JsonLong(raw, "target", 0);
+            int delayMs = JsonInt(raw, "delayMs", 50);
+            bool doPaste = JsonBool(raw, "paste");
+            uint clipSeq;
+            bool okC = SetClipboardUnicode(text, out clipSeq);
+            bool pasted = okC && doPaste && PasteToTarget(target, clipSeq, delayMs);
+            Console.WriteLine("{\"seq\":\"" + seq.Replace("\"", "") + "\",\"action\":\"copyPaste\",\"ok\":" + (okC ? "true" : "false") + ",\"clipSeq\":" + clipSeq + ",\"pasted\":" + (pasted ? "true" : "false") + "}");
             Console.Out.Flush();
         } else {
             string title = JsonString(raw, "title");
