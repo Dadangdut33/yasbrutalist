@@ -38,7 +38,9 @@ Item {
 
     property string screenshot: ""
     property var captureApps: []
-    readonly property bool captured: settings.showCapture && (captureApps.length > 0 || screenshot.length > 0)
+    property var shareApps: []
+    readonly property bool sharing: settings.showCapture && (shareApps.length > 0 || captureApps.length > 0)
+    readonly property bool captured: sharing || (settings.showCapture && screenshot.length > 0)
     property var micApps: []
     property var camApps: []
     property var locApps: []
@@ -65,7 +67,10 @@ Item {
             return []
         }
         screenshot = String(obj.screenshot || "")
-        captureApps = norm(obj.capture)
+        shareApps = norm(obj.screenshare)
+        const merged = norm(obj.capture)
+        for (const s of shareApps) if (!merged.includes(s)) merged.push(s)
+        captureApps = merged
         micApps = norm(obj.mic)
         camApps = norm(obj.cam)
         locApps = norm(obj.loc)
@@ -182,7 +187,7 @@ Item {
         Text {
             visible: root.captured
             objectName: "privacy-capture"
-            text: root.bar.vertical ? "\ue7f4" : root.screenshot ? "Captured!" : "Sharing"
+            text: root.bar.vertical ? "\ue7f4" : (root.sharing ? "Sharing" : "Captured!")
             font.family: root.bar.vertical ? root.look.iconFont.family : root.look.strongFont.family
             font.pixelSize: 13; font.bold: true; color: root.settings.textColor
         }
@@ -252,7 +257,7 @@ Item {
 
             Repeater {
                 model: [
-                    { id: "capture", title: "Screen capture", glyph: "\ue7f4", tone: root.look.coral, apps: root.captureApps, uri: "ms-settings:privacy-graphicsCaptureProgrammatic", enabled: root.settings.showCapture },
+                    { id: "capture", title: "Screen share & capture", glyph: "\ue7f4", tone: root.look.coral, apps: root.captureApps, uri: "ms-settings:privacy-graphicsCaptureProgrammatic", enabled: root.settings.showCapture },
                     { id: "mic", title: "Microphone", glyph: "\ue720", tone: root.look.coral, apps: root.micApps, uri: "ms-settings:privacy-microphone", enabled: root.settings.showMic },
                     { id: "cam", title: "Camera", glyph: "\ue714", tone: root.look.orange, apps: root.camApps, uri: "ms-settings:privacy-webcam", enabled: root.settings.showCamera },
                     { id: "loc", title: "Location", glyph: "\ue81d", tone: root.look.sky, apps: root.locApps, uri: "ms-settings:privacy-location", enabled: root.settings.showLocation }

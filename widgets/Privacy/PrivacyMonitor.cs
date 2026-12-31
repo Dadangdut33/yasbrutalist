@@ -13,6 +13,7 @@ namespace Yasbrutalist.Privacy
         public static readonly AutoResetEvent Changed = new AutoResetEvent(false);
         public static readonly AudioActivity Audio = new AudioActivity();
         public static readonly CameraActivity Camera = new CameraActivity();
+        public static readonly ScreenShareActivity ScreenShare = new ScreenShareActivity();
         static ScreenshotActivity screenshots;
 
         public static string App(int pid)
@@ -25,6 +26,7 @@ namespace Yasbrutalist.Privacy
         {
             Audio.Start();
             Camera.Start();
+            ScreenShare.Start(watch);
             if (watch) {
                 var loop = new Thread(() => {
                     try {
@@ -202,6 +204,162 @@ namespace Yasbrutalist.Privacy
 
         public string Recent {
             get { lock (sync) return age.ElapsedMilliseconds < 5000 ? last : ""; }
+        }
+    }
+
+    // Detects active screen sharing across browsers (Chrome/Edge/Brave/Firefox WebRTC sharing bars),
+    // meeting/chat apps (Zoom, Teams, Discord, Slack, Webex), remote tools, and the native Windows
+    // Graphics Capture yellow border window without hooking global UI events.
+    public sealed class ScreenShareActivity
+    {
+        delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc proc, IntPtr lParam);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr hwnd, System.Text.StringBuilder buf, int max);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr hwnd, System.Text.StringBuilder buf, int max);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
+
+        public volatile string[] Active = new string[0];
+        public volatile bool HasCaptureBorder = false;
+        string lastKey = "";
+
+        public void Start(bool watch)
+        {
+            ScanOnce();
+            if (!watch) return;
+            var loop = new Thread(() => {
+                while (true) {
+                    Thread.Sleep(1500);
+                    try { ScanOnce(); } catch (Exception) { }
+                }
+            }) { IsBackground = true };
+            loop.Start();
+        }
+
+        static string FriendlyName(string processName)
+        {
+            if (String.IsNullOrWhiteSpace(processName)) return "Screen share";
+            switch (processName.ToLowerInvariant()) {
+                case "chrome": return "Chrome";
+                case "msedge": return "Edge";
+                case "brave": return "Brave";
+                case "vivaldi": return "Vivaldi";
+                case "opera": return "Opera";
+                case "arc": return "Arc";
+                case "firefox": return "Firefox";
+                case "zen": return "Zen";
+                case "floorp": return "Floorp";
+                case "librewolf": return "LibreWolf";
+                case "discord": case "discordptb": case "discordcanary": return "Discord";
+                case "vesktop": return "Vesktop";
+                case "legcord": return "Legcord";
+                case "zoom": return "Zoom";
+                case "ms-teams": case "teams": return "Teams";
+                case "slack": return "Slack";
+                case "webex": case "atmgr": case "ciscocollabhost": return "Webex";
+                case "quickassist": return "Quick Assist";
+                case "anydesk": return "AnyDesk";
+                case "teamviewer": return "TeamViewer";
+                case "parsec": return "Parsec";
+                case "rustdesk": return "RustDesk";
+                default: return processName;
+            }
+        }
+
+        // Pure helper so screen-share window heuristics can be unit-tested cleanly.
+        public static string MatchWindow(string processName, string className, string title)
+        {
+            string proc = (processName ?? "").Trim().ToLowerInvariant();
+            string cls = (className ?? "").Trim();
+            string ttl = (title ?? "").Trim().ToLowerInvariant();
+
+            if (String.Equals(cls, "GraphicsCaptureBorderWindow", StringComparison.OrdinalIgnoreCase))
+                return "__BORDER__";
+
+            // Zoom dedicated sharing toolbar window classes
+            if (proc == "zoom" && (
+                String.Equals(cls, "ZPControlPanelClass", StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(cls, "zShareStatusWnd", StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(cls, "ConfShareToolbarWnd", StringComparison.OrdinalIgnoreCase)))
+                return "Zoom";
+
+            if (ttl.Length == 0) return "";
+
+            // Browsers (Chromium & Gecko WebRTC sharing indicator bars)
+            if (proc == "chrome" || proc == "msedge" || proc == "brave" || proc == "vivaldi" ||
+                proc == "opera" || proc == "arc" || proc == "chromium" || proc == "thorium" ||
+                proc == "electron") {
+                if (ttl.Contains("is sharing your screen") || ttl.Contains("is sharing a window") ||
+                    ttl.Contains("is sharing a tab") || ttl.Contains("is sharing your entire screen") ||
+                    ttl.Contains("sharing this screen"))
+                    return FriendlyName(proc);
+            }
+            if (proc == "firefox" || proc == "zen" || proc == "floorp" || proc == "librewolf") {
+                if (ttl.Contains("sharing indicator") || ttl.Contains("is sharing your screen"))
+                    return FriendlyName(proc);
+            }
+
+            // Meeting, chat & remote-assistance sharing bars
+            if (proc == "zoom" && (ttl.Contains("you are screen sharing") || ttl.Contains("zoom sharing")))
+                return "Zoom";
+            if ((proc == "ms-teams" || proc == "teams") && (ttl.Contains("sharing control bar") || ttl.Contains("presenter toolbar") || ttl.Contains("screen sharing")))
+                return "Teams";
+            if ((proc == "discord" || proc == "discordptb" || proc == "discordcanary" || proc == "vesktop" || proc == "legcord") &&
+                (ttl.Contains("screen share") || ttl.Contains("stream preview") || ttl.Contains("is sharing your screen")))
+                return FriendlyName(proc);
+            if (proc == "slack" && (ttl.Contains("screen sharing") || ttl.Contains("you are sharing your screen")))
+                return "Slack";
+            if ((proc == "webex" || proc == "atmgr" || proc == "ciscocollabhost") && (ttl.Contains("you are sharing") || ttl.Contains("sharing control")))
+                return "Webex";
+            if ((proc == "quickassist" || proc == "anydesk" || proc == "teamviewer" || proc == "parsec" || proc == "rustdesk") &&
+                (ttl.Contains("screen sharing") || ttl.Contains("sharing your screen")))
+                return FriendlyName(proc);
+
+            return "";
+        }
+
+        public void ScanOnce()
+        {
+            var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool border = false;
+            var titleBuf = new System.Text.StringBuilder(256);
+            var classBuf = new System.Text.StringBuilder(128);
+            var pidCache = new Dictionary<int, string>();
+
+            EnumWindows((hwnd, lParam) => {
+                if (!IsWindowVisible(hwnd)) return true;
+                classBuf.Length = 0;
+                GetClassNameW(hwnd, classBuf, classBuf.Capacity);
+                string cls = classBuf.ToString();
+                titleBuf.Length = 0;
+                GetWindowTextW(hwnd, titleBuf, titleBuf.Capacity);
+                string ttl = titleBuf.ToString();
+                if (ttl.Length == 0 && !String.Equals(cls, "GraphicsCaptureBorderWindow", StringComparison.OrdinalIgnoreCase))
+                    return true;
+
+                int pid;
+                GetWindowThreadProcessId(hwnd, out pid);
+                string proc = "";
+                if (pid > 0 && !pidCache.TryGetValue(pid, out proc)) {
+                    proc = PrivacyMonitor.App(pid);
+                    pidCache[pid] = proc;
+                }
+
+                string matched = MatchWindow(proc, cls, ttl);
+                if (matched == "__BORDER__") border = true;
+                else if (matched.Length > 0) found.Add(matched);
+                return true;
+            }, IntPtr.Zero);
+
+            var sorted = new List<string>(found);
+            sorted.Sort(StringComparer.OrdinalIgnoreCase);
+            string key = (border ? "1|" : "0|") + String.Join(",", sorted);
+            if (key != lastKey) {
+                lastKey = key;
+                HasCaptureBorder = border;
+                Active = sorted.ToArray();
+                PrivacyMonitor.Changed.Set();
+            }
         }
     }
 }

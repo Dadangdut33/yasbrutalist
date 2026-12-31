@@ -43,6 +43,12 @@ function Get-ActivePrivacyApps([string]$capability) {
 
 function Send-PrivacySnapshot {
     $script:recent = if ($native) { $native::Screenshot } else { '' }
+    $shareApps = if ($native -and $native::ScreenShare.Active.Length -gt 0) { [string[]]@($native::ScreenShare.Active) } else { @() }
+    $regCapture = @(@(Get-ActivePrivacyApps 'graphicsCaptureProgrammatic') + @(Get-ActivePrivacyApps 'graphicsCaptureWithoutBorder') | Select-Object -Unique)
+    $allCapture = @($regCapture + $shareApps | Where-Object { $_ } | Sort-Object -Unique)
+    if ($native -and $native::ScreenShare.HasCaptureBorder -and $allCapture.Count -eq 0) {
+        $allCapture = @('Screen capture')
+    }
     $snapshot = [ordered]@{
         audioLive = [bool]($native -and $native::Audio.Available)
         cameraLive = [bool]($native -and $native::Camera.Available)
@@ -51,7 +57,8 @@ function Send-PrivacySnapshot {
         mic = @(Get-ActivePrivacyApps 'microphone')
         cam = @(Get-ActivePrivacyApps 'webcam')
         loc = @(Get-ActivePrivacyApps 'location')
-        capture = @(@(Get-ActivePrivacyApps 'graphicsCaptureProgrammatic') + @(Get-ActivePrivacyApps 'graphicsCaptureWithoutBorder') | Select-Object -Unique)
+        screenshare = @($shareApps)
+        capture = @($allCapture)
     }
     if ($native) {
         $snapshot.mic = @($snapshot.mic + $native::Audio.Active | Sort-Object -Unique)
