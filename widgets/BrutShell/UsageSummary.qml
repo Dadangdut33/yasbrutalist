@@ -24,14 +24,12 @@ Item {
         readonly property var log: Shell.networkLog
         property int span: 7
         property int selected: -1
-        property int hovering: -1
         property bool infoDismissed: false
         property string pickerAppId: ""
         property string pickerAppName: ""
         property int pickerCurrentMin: 0
-        readonly property int focusDay: hovering >= 0 ? hovering : selected
         readonly property var days: root.network ? Traffic.period(log.samples(), log.now, span).buckets : clock.days.slice(-span)
-        readonly property int activeIndex: focusDay >= 0 && focusDay < days.length ? focusDay : Math.max(0, days.length - 1)
+        readonly property int activeIndex: selected >= 0 && selected < days.length ? selected : Math.max(0, days.length - 1)
         readonly property var today: days[days.length - 1]
         readonly property var current: days[activeIndex] ?? today
         readonly property real ceiling: Math.max(1, ...days.map(day => total(day)))
@@ -55,7 +53,6 @@ Item {
             const cur = selected >= 0 ? selected : (days.length - 1)
             const next = Math.max(0, Math.min(days.length - 1, cur + delta))
             selected = next === days.length - 1 ? -1 : next
-            hovering = -1
         }
         function fmtTimer(mins) {
             if (!mins) return "Off"
@@ -181,7 +178,7 @@ Item {
                         required property int modelData
                         objectName: "usage-days-" + modelData; look: root.kit; height: 26
                         label: modelData + " days"; fill: summary.span === modelData ? root.kit.yellow : root.kit.face
-                        onClicked: { summary.selected = -1; summary.hovering = -1; summary.span = modelData }
+                        onClicked: { summary.selected = -1; summary.span = modelData }
                     }
                 }
             }
@@ -225,18 +222,25 @@ Item {
                     delegate: AbstractButton {
                         id: bin
                         required property int index
+                        objectName: "usage-bar-" + index
                         readonly property var point: summary.days[index]
-                        readonly property bool highlight: point === summary.current || visualFocus
+                        readonly property bool isSelected: index === summary.activeIndex
+                        readonly property bool highlight: isSelected || visualFocus
                         width: plot.width / summary.days.length; height: plot.height
                         x: width * index; padding: 0; hoverEnabled: true
                         Accessible.name: point ? Qt.formatDateTime(new Date(point.stamp), "d MMM") + " " + summary.amount(point) : ""
-                        onHoveredChanged: {
-                            if (hovered) summary.hovering = index
-                            else if (summary.hovering === index) summary.hovering = -1
+                        Accessible.checkable: true
+                        Accessible.checked: isSelected
+                        onClicked: {
+                            if (index === summary.days.length - 1) summary.selected = -1
+                            else summary.selected = summary.selected === index ? -1 : index
                         }
-                        onClicked: summary.selected = summary.selected === index ? -1 : index
-                        onVisualFocusChanged: if (visualFocus) summary.selected = index
-                        background: Rectangle { radius: 5; color: bin.highlight ? Qt.alpha(root.kit.text, 0.09) : "transparent" }
+                        background: Rectangle {
+                            radius: 5
+                            color: bin.highlight
+                                ? Qt.alpha(root.kit.text, 0.11)
+                                : bin.hovered ? Qt.alpha(root.kit.text, 0.06) : "transparent"
+                        }
                         contentItem: Item {
                             Rectangle {
                                 anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter
@@ -244,15 +248,18 @@ Item {
                                 height: Math.max(3, bin.point ? plot.height * summary.total(bin.point) / summary.ceiling : 0)
                                 radius: Math.min(5, height / 2)
                                 color: bin.highlight ? root.kit.yellow : root.network ? root.kit.sky : root.kit.teal
-                                border.width: height > 4 ? 1.5 : 0; border.color: root.kit.ink
+                                opacity: bin.highlight ? 1.0 : bin.hovered ? 0.92 : 0.78
+                                border.width: height > 4 ? (bin.highlight ? 2 : 1.5) : 0; border.color: root.kit.ink
                             }
                             LabelText {
                                 anchors.horizontalCenter: parent.horizontalCenter; y: parent.height + 5
                                 visible: summary.span === 7 || bin.index % 3 === 0
                                 text: bin.point ? Qt.formatDateTime(new Date(bin.point.stamp), summary.span === 7 ? "ddd" : "d") : ""
-                                color: bin.highlight ? root.kit.text : root.kit.secondary
+                                color: bin.highlight || bin.hovered ? root.kit.text : root.kit.secondary
+                                font.bold: bin.highlight
                             }
                         }
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
                     }
                 }
             }
