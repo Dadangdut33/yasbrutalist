@@ -580,12 +580,36 @@ def lookup(name, window=None):
         queue.extend(item.childItems())
     raise AssertionError(name)
 
-for page in range(19):
+assert evaluate(host, 'skin.readable("#004965","#121016")').toString() == "#ffffff"
+for page in range(20):
     editor.setProperty("page", page)
     if page == 2:
         evaluate(editor, f'draft.desktop.push({{kind:"Clock",screen:"primary",size:100,x:30,y:40,fill:"pink",format:"HH:mm"}}, {{kind:"Collage",screen:"primary",size:100,x:340,y:40,fill:"yellow",foreground:"onFill",preset:"scrapbook",images:["{wp_a}","{wp_b}"],gap:6,caption:"Memories"}})')
         editor.refresh()
     QTest.qWait(200)
+    if page == 4:
+        evaluate(lookup("colorful-widgets"),"clicked()")
+        assert evaluate(editor,"draft.colorfulWidgets").toBool()
+        evaluate(lookup("colorful-widgets"),"clicked()")
+    if page == 19:
+        import time
+        network = lookup("network-page")
+        traffic_log = network.property("log")
+        now = int(time.time()*1000)
+        start = now // 3600000 * 3600000
+        traffic_log.clear()
+        traffic_log.setProperty("rows", [[start-i*3600000, (1000+i*68129%320000)*240,
+            (2000+i*7000%180000)*150,3000000+i*4000,340000] for i in range(156,0,-1)])
+        for i in range(2):
+            evaluate(traffic_log, 'capture({adapterName:"Test",sessionDownloaded:%d,sessionUploaded:10,downloadRate:200},%d)' % (i*1000,now-5000+i*5000))
+        traffic_log.flush()
+        assert evaluate(traffic_log,"current[1]").toInt() == 1000
+        assert traffic_log.property("diskBytes") > 1000
+        evaluate(lookup("network-saved"),"clicked()")
+        evaluate(lookup("network-peaks"),"clicked()")
+        assert evaluate(network,"peakChart && subject.report.peakDown > 0").toBool()
+        evaluate(lookup("network-peaks"),"clicked()")
+        QTest.qWait(120)
     if page == 15:
         evaluate(lookup("launcher-backend-disk"), "clicked()")
         assert evaluate(editor, "draft.launcher.backend").toString() == "disk"
@@ -733,7 +757,7 @@ for page in range(19):
         image.save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"page-{page}.png"))
 
 # Reset the preview-only desktop tile so clean-state checks start clean
-evaluate(editor, "draft.desktop = []; delete subject.draft.launcher; delete subject.draft.quickMenus; delete subject.draft.lyrics")
+evaluate(editor, "draft.desktop = []; delete subject.draft.launcher; delete subject.draft.quickMenus; delete subject.draft.lyrics; delete subject.draft.colorfulWidgets")
 editor.refresh()
 QTest.qWait(60)
 assert not evaluate(editor, "hasChanges").toBool()
@@ -933,6 +957,20 @@ canvas_drag(.75,.70,.85,.75)
 assert evaluate(cw,"current.w").toInt()==500
 evaluate(lookup("canvas-undo",cw),"clicked()")
 assert evaluate(cw,"current.w").toInt()==400
+evaluate(lookup("canvas-right",cw),"clicked()")
+assert evaluate(cw,"current.rotation").toInt()==90
+canvas_drag(.5,.5,.45,.45)
+assert evaluate(cw,"current.rotation").toInt()==90
+index_field=lookup("canvas-index",cw)
+index_field.forceActiveFocus()
+index_field.setProperty("text","2")
+QTest.keyClick(cw,Qt.Key_Return)
+QTest.qWait(80)
+assert evaluate(cw,"boxes[1].rotation").toInt()==90
+assert lookup("canvas-image-1",cw).property("rotation")==90
+evaluate(lookup("canvas-rotation",cw),"value = -30; subject.moved()")
+assert evaluate(cw,"boxes[1].rotation").toInt()==-30
+cw.stack(2)
 lookup("canvas-width",cw).setProperty("text","540")
 QTest.qWait(120)
 if os.environ.get("SHELL_PREVIEWS"):
@@ -2832,6 +2870,7 @@ for panel in [bar, bar2]:
         if panel is bar and name == "Agenda":
             lookup("agenda-title", window).setProperty("text", "Design review")
             evaluate(lookup("agenda-add", window), "clicked()")
+            QTest.qWait(120)
             assert evaluate(chip, "entries.some(e => e.title === 'Design review')").toBool()
         if panel is bar and os.environ.get("SHELL_PREVIEWS"):
             window.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / (name.lower()+"-popup.png")))

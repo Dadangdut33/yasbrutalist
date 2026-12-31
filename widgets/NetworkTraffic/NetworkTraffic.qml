@@ -9,6 +9,7 @@ import Yasb.Themes
 import "../BrutKit"
 import "../BrutSkin"
 import "../BrutShell"
+import "../BrutShell/NetworkLog.js" as Log
 
 // Neo-brutalist live Network Traffic monitor widget using native Yasb NetworkTrafficMonitor.
 Item {
@@ -248,15 +249,17 @@ Item {
                 width: parent.width; height: 30
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - resetButton.width - 8
                     Text { text: "Network traffic"; font: root.look.titleFont; color: root.look.text }
                     Text {
+                        width: parent.width; elide: Text.ElideRight
                         text: (monitor.data?.profileName || monitor.data?.adapterName || "Active interface")
                             + (monitor.data?.ipAddress ? ("  ·  " + monitor.data.ipAddress) : "")
                         font: root.look.smallFont; color: root.look.secondary
                     }
                 }
                 Raised {
-                    objectName: "traffic-reset"
+                    id: resetButton; objectName: "traffic-reset"
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     look: root.look; height: 28; label: "Reset"
                     fill: root.look.face
@@ -278,8 +281,8 @@ Item {
                     color: root.look.sky; border.width: 2; border.color: root.look.ink
                     Column {
                         x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 2
-                        Text { text: "DOWNLOAD"; font: root.look.smallFont; color: root.look.onFill }
-                        Text { text: root.formatSpeed(root.downRate, false); font: root.look.titleFont; color: root.look.onFill }
+                        Text { text: "DOWNLOAD"; font: root.look.smallFont; color: Skin.readable(parent.parent.color) }
+                        Text { text: root.formatSpeed(root.downRate, false); font: root.look.titleFont; color: Skin.readable(parent.parent.color) }
                     }
                 }
                 Rectangle {
@@ -287,8 +290,8 @@ Item {
                     color: root.look.purple; border.width: 2; border.color: root.look.ink
                     Column {
                         x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 2
-                        Text { text: "UPLOAD"; font: root.look.smallFont; color: root.look.onFill }
-                        Text { text: root.formatSpeed(root.upRate, false); font: root.look.titleFont; color: root.look.onFill }
+                        Text { text: "UPLOAD"; font: root.look.smallFont; color: Skin.readable(parent.parent.color) }
+                        Text { text: root.formatSpeed(root.upRate, false); font: root.look.titleFont; color: Skin.readable(parent.parent.color) }
                     }
                 }
             }
@@ -335,6 +338,40 @@ Item {
                 }
             }
 
+            Item {
+                id: weekly
+                width: parent.width; height: 48
+                readonly property var report: popup.visible ? Log.period(Log.nativeRows(monitor.history?.daily), Date.now(), 7) : null
+                Row {
+                    id: spark
+                    spacing: 3; anchors.verticalCenter: parent.verticalCenter
+                    Repeater {
+                        model: weekly.report?.buckets ?? []
+                        delegate: Item {
+                            required property var modelData
+                            width: 7; height: 34
+                            Rectangle {
+                                width: parent.width; height: Math.max(2, parent.height * (modelData.down + modelData.up) / (weekly.report?.max ?? 1))
+                                anchors.bottom: parent.bottom; radius: 2
+                                color: modelData.samples ? root.look.sky : root.look.inset
+                            }
+                        }
+                    }
+                }
+                Column {
+                    anchors.left: spark.right; anchors.leftMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                    Text { text: "Adapter · 7 days"; color: root.look.secondary; font: root.look.smallFont }
+                    Text {
+                        text: weekly.report?.buckets.some(b => b.samples) ? Log.size(weekly.report.down + weekly.report.up) : "No samples"
+                        color: root.look.text; font: root.look.strongFont
+                    }
+                }
+                Raised {
+                    objectName: "traffic-history"; label: "History →"; look: root.look; fill: root.look.yellow
+                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                    onClicked: { popup.close(); Shell.openSettingsPage(19) }
+                }
+            }
             // Session totals
             Rectangle {
                 width: parent.width; height: 48; radius: 10

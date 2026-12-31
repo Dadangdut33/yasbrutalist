@@ -32,17 +32,10 @@ Item {
     readonly property bool isVisualizer: spec.kind === "Visualizer"
     readonly property bool isFrameless: (isGallery || isCollage || isVisualizer) && !!spec.frameless
     readonly property string weatherStyle: isWeather && Model.desktopWeatherStyleIds.includes(spec.weatherStyle) ? spec.weatherStyle : "classic"
-    function luminance(c) {
-        const linear = x => x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)
-        return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
-    }
     readonly property color fgColor: {
         const chosen = Qt.color(Model.resolvedColor(paletteSet, spec.foreground, isGallery || spec.kind === "Music" ? "text" : "onFill"))
         if (!isWeather) return chosen
-        const bg = luminance(Qt.color(Model.resolvedColor(paletteSet, spec.fill, "sky")))
-        const fg = luminance(chosen)
-        if ((Math.max(bg,fg) + 0.05) / (Math.min(bg,fg) + 0.05) >= 4.5) return chosen
-        return bg > 0.179 ? "#000000" : "#ffffff"
+        return Skin.readable(Model.resolvedColor(paletteSet, spec.fill, "sky"), chosen)
     }
     readonly property string mediaFolder: (isGallery || isCollage)
         ? Model.photoPath(spec.folder).replace(/%(\w+)%/g, (match, key) => Environment.value(key) || match).replace(/\//g, "\\") : ""

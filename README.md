@@ -85,9 +85,11 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 
 - Customizable **Bars & Frames** with multi-monitor targeting and corner priority ordering.
 - 30+ **Modular Widgets** with independent settings and colors, including Battery, Lock keys, Recording, Calendar and Reminders.
+- Turn on **Appearance → Colorful bar widgets** to use accents from the current palette. Individual color overrides still take priority.
+- Open **Network traffic → History** or **Settings → Network** for adapter usage, transfer totals and peak speeds. By default, the shell saves hourly totals and peaks while the traffic widget is configured. The oldest records expire after 30 days or when the file reaches 256 KiB. You can change both limits, check disk usage, pause recording or clear the file here.
 - Customizable bar right-click menus.
 - Built-in **Dock** or optional **Windhawk Windows 11 Taskbar Styler** integration.
-- Nine **Desktop Widgets** with drag, resize, click-through lock and snap grid. Music includes playback controls and optional lyrics. The visualizer can fade out when audio stops. Choose **Gallery → Draw canvas** to arrange up to 36 frames. **Use layout** returns to the widget editor, where you can save or discard the changes.
+- Nine **Desktop Widgets** with drag, resize, click-through lock and snap grid. Music includes playback controls and optional lyrics. The visualizer can fade out when audio stops. Choose **Gallery → Draw canvas** to arrange up to 36 frames. Rotate each photo inside its frame and change **Frame index** to move it through the stack. Frame 1 is at the back. **Use layout** returns to the widget editor, where you can save or discard the changes.
 - **Control Center** and  **Dashboard** with hotzones and global hotkeys / keybind support.
 - Clipboard integration with **Clipboard+** workspace, categorized history, pinned sidebar, ToDo list, sticky notes canvas, and searchable emoji chooser.
 - On-screen display (OSD) and animated notification toasts. Choose slide, fade, zoom or instant popups under **Appearance → Motion**.

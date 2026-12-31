@@ -380,7 +380,7 @@ var widgetMeta = {
     Weather: {icon: "\ue753", tone: "sky", desc: "Live temperature, hourly forecast and city search"},
     WallpaperChooser: {icon: "\ue91b", tone: "teal", desc: "Visual wallpaper gallery, search and monitor switcher"},
     Pomodoro: {icon: "\ue916", tone: "coral", desc: "Focus timer, breaks and stopwatch synced with desktop"},
-    NetworkTraffic: {icon: "\ueda3", tone: "sky", desc: "Live download/upload speeds, sparklines and session totals"},
+    NetworkTraffic: {icon: "\ueda3", tone: "sky", desc: "Live transfer rates, session totals and usage history"},
     Privacy: {icon: "\ue72e", tone: "coral", desc: "Windows microphone, camera, location and screen capture activity"},
     PowerPlan: {icon: "\ue945", tone: "yellow", desc: "Switch Windows power plans and Win11 power modes"},
     RecycleBin: {icon: "\ue74d", tone: "orange", desc: "Recycle Bin item count, size, open and safe empty"},
@@ -500,6 +500,13 @@ var optionMeta = {
     hideWhenEmpty: {label: "Hide when Recycle Bin is empty"}
 }
 function label(name) { return labels[name] ?? name }
+// Shared by the bar and its editor. Leave the tray and app icons on their original surfaces.
+var extraTones = { ActiveWindow:"purple", Gpu:"orange", Disk:"teal", Volume:"yellow",
+    Network:"green", NetworkTraffic:"teal", Weather:"sky", Lyrics:"purple", ClipboardPlus:"pink" }
+function colorfulTone(name) {
+    const tone = extraTones[name] ?? meta(name).tone
+    return ["face","tray","inset","slab"].includes(tone) ? "" : tone
+}
 function meta(name) { return widgetMeta[name] ?? {icon: "\ueca5", tone: "face", desc: ""} }
 function optionLabel(key) { return optionMeta[key]?.label ?? key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, c => c.toUpperCase()) }
 function formatOptionValue(key, value) {
@@ -1600,6 +1607,15 @@ function newBar(id, edge) {
         reserve: true, left: ["PowerMenu"], center: ["BrutClock"], right: ["Volume"], settings: {}}
 }
 
+function networkSettings(state) {
+    const cfg = state?.networkHistory ?? {}
+    const mode = ["widget","always","off"].includes(cfg.mode) ? cfg.mode : "widget"
+    const installed = (state?.bars ?? []).some(b => placed(b).some(name => widgetId(name) === "NetworkTraffic"))
+    return {mode, enabled: mode === "always" || (mode === "widget" && installed),
+        days: Number.isInteger(cfg.days) ? Math.max(1,Math.min(730,cfg.days)) : 30,
+        kib: Number.isInteger(cfg.kib) ? Math.max(4,Math.min(4096,cfg.kib)) : 256}
+}
+
 function defaults() {
     const bar = newBar("yasb-bar", "top")
     bar.left = ["PowerMenu", "WindowsDesktops", "ActiveWindow"]
@@ -1650,11 +1666,24 @@ function galleryFrames(spec) {
         {x:610, y:515, w:390, h:485, photo:2}
     ]
 }
-function galleryFrame(x, y, w, h, photo) {
+function galleryFrame(x, y, w, h, photo, rotation) {
     w = Math.max(40, Math.min(1000, Math.round(w)))
     h = Math.max(40, Math.min(1000, Math.round(h)))
-    return {x:Math.max(0, Math.min(1000-w, Math.round(x))),
+    const box = {x:Math.max(0, Math.min(1000-w, Math.round(x))),
             y:Math.max(0, Math.min(1000-h, Math.round(y))), w, h, photo}
+    if (rotation) box.rotation = rotation
+    return box
+}
+// Rotate around the photo center. Cover uses the inverse-rotated viewport's
+// bounding box, while Contain fits the entire rotated source inside the slot.
+function rotatedPhoto(w, h, aspect, degrees, fit) {
+    const r = degrees * Math.PI / 180
+    const c = Math.abs(Math.cos(r)), s = Math.abs(Math.sin(r))
+    if (fit) {
+        const height = Math.min(w / (c * aspect + s), h / (s * aspect + c))
+        return {width: aspect * height, height}
+    }
+    return {width: c*w+s*h, height:s*w+c*h}
 }
 function tileBaseWidth(kind, spec) {
     if (kind === "Gallery" && spec?.galleryLayout === "canvas") return spec.canvasWidth ?? 480
@@ -1789,6 +1818,17 @@ function newTile(kind) {
 }
 
 function validate(state, screens) {
+    if (state.networkHistory !== undefined) {
+        const cfg = state.networkHistory
+        if (!cfg || typeof cfg !== "object" || Array.isArray(cfg) || !["widget","always","off"].includes(cfg.mode ?? "widget"))
+            return "Choose when to record network history."
+        if (cfg.days !== undefined && (!Number.isInteger(cfg.days) || cfg.days < 1 || cfg.days > 730))
+            return "Keep network history for 1–730 days."
+        if (cfg.kib !== undefined && (!Number.isInteger(cfg.kib) || cfg.kib < 4 || cfg.kib > 4096))
+            return "Choose a network history size of 4–4096 KiB."
+    }
+    if (state.colorfulWidgets !== undefined && typeof state.colorfulWidgets !== "boolean")
+        return "Choose whether to use colorful bar widgets."
     if (!popupEffects.includes(state.popupEffect ?? "slide")) return "Choose a popup animation."
     if (!speeds.includes(state.animation ?? "Normal")) return "Choose an animation speed."
     for (const tile of state.desktop ?? []) {
@@ -1804,6 +1844,7 @@ function validate(state, screens) {
             if (tile.frames !== undefined && (!Array.isArray(tile.frames) || !tile.frames.length ||
                 tile.frames.length > maxGalleryFrames || tile.frames.some(f => !f ||
                 ![f.x,f.y,f.w,f.h,f.photo].every(Number.isInteger) || f.photo < 0 ||
+                (f.rotation !== undefined && (!Number.isInteger(f.rotation) || Math.abs(f.rotation) > 180)) ||
                 f.x < 0 || f.y < 0 || f.w < 40 || f.h < 40 || f.x+f.w > 1000 || f.y+f.h > 1000)))
                 return "Keep each Gallery frame within the canvas."
         }

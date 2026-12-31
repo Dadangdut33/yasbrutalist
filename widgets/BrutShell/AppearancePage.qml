@@ -158,6 +158,27 @@ Column {
         subtitle: "Applies immediately across all displays, bars, widgets and popups."
 
         Row {
+            width: parent.width; spacing: 12
+            Column {
+                width: parent.width - 66; spacing: 4
+                Text { text: "Colorful bar widgets"; font: page.kit.strongFont; color: page.kit.text }
+                Text {
+                    width: parent.width; wrapMode: Text.Wrap
+                    text: "Use more colors from the active palette. Custom colors and groups take priority."
+                    font: page.kit.smallFont; color: page.kit.secondary
+                }
+            }
+            BrutSwitch {
+                objectName: "colorful-widgets"; anchors.verticalCenter: parent.verticalCenter
+                look: page.kit; checked: !!page.win.draft.colorfulWidgets
+                Accessible.name: "Colorful bar widgets"; activeFocusOnTab: true
+                Keys.onSpacePressed: clicked()
+                Keys.onReturnPressed: clicked()
+                onClicked: page.win.setValue(page.win.draft, "colorfulWidgets", !checked)
+            }
+        }
+
+        Row {
             spacing: 8
             Repeater {
                 model: [

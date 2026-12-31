@@ -79,9 +79,15 @@ Window {
         selected = Math.min(i,boxes.length-1)
         drawing = !boxes.length
     }
+    function turn(angle, remember) {
+        if (!current) return
+        if (remember) saveStep()
+        const rotation = Math.round(angle)
+        replace(Object.assign({}, current, {rotation:rotation > 180 ? rotation-360 : rotation < -180 ? rotation+360 : rotation}))
+    }
     function stack(delta) {
         const i = selected, j = i + delta
-        if (j < 0 || j >= boxes.length) return
+        if (!current || !Number.isInteger(j) || i === j || j < 0 || j >= boxes.length) return
         saveStep()
         const a = boxes.slice()
         a.splice(j,0,a.splice(i,1)[0])
@@ -92,8 +98,8 @@ Window {
         if (!current || previewing) return
         saveStep()
         const f = current
-        replace(resize ? Model.galleryFrame(f.x, f.y, Math.min(1000-f.x,f.w+dx), Math.min(1000-f.y,f.h+dy), f.photo)
-                       : Model.galleryFrame(f.x+dx,f.y+dy,f.w,f.h,f.photo))
+        replace(resize ? Model.galleryFrame(f.x, f.y, Math.min(1000-f.x,f.w+dx), Math.min(1000-f.y,f.h+dy), f.photo, f.rotation)
+                       : Model.galleryFrame(f.x+dx,f.y+dy,f.w,f.h,f.photo,f.rotation))
     }
     function point(v) { return Math.max(0, Math.min(1000, snap ? Math.round(v/25)*25 : Math.round(v))) }
 
@@ -190,6 +196,18 @@ Window {
                     color: studio.kit.ink; opacity: 0.27
                 }
             }
+            Repeater {
+                model: studio.previewing ? 0 : studio.boxes.length
+                Rectangle {
+                    required property int index
+                    readonly property var frame: studio.boxes[index]
+                    x: (frame?.x ?? 0)*board.width/1000 + 6
+                    y: (frame?.y ?? 0)*board.height/1000 + 6
+                    width: 24; height: 21; radius: 5; color: index === studio.selected ? studio.kit.yellow : studio.kit.paper
+                    border.color: studio.kit.ink; border.width: 2
+                    Text { anchors.centerIn: parent; text: parent.index+1; font: studio.kit.smallFont; color: Skin.readable(parent.color) }
+                }
+            }
             Rectangle {
                 id: outline
                 readonly property var box: pointer.pending ?? studio.current
@@ -260,13 +278,13 @@ Window {
                     if (!moved) { studio.saveStep(); moved = true }
                     const f = original
                     if (corner < 0) {
-                        studio.replace(Model.galleryFrame(studio.point(f.x+x-origin.x),studio.point(f.y+y-origin.y),f.w,f.h,f.photo))
+                        studio.replace(Model.galleryFrame(studio.point(f.x+x-origin.x),studio.point(f.y+y-origin.y),f.w,f.h,f.photo,f.rotation))
                     } else {
                         const l = corner%2 ? f.x : Math.min(px, f.x+f.w-40)
                         const t = corner>=2 ? f.y : Math.min(py, f.y+f.h-40)
                         const r = corner%2 ? Math.max(f.x+40,px) : f.x+f.w
                         const b = corner>=2 ? Math.max(f.y+40,py) : f.y+f.h
-                        studio.replace(Model.galleryFrame(l,t,r-l,b-t,f.photo))
+                        studio.replace(Model.galleryFrame(l,t,r-l,b-t,f.photo,f.rotation))
                     }
                 }
                 onReleased: {
@@ -286,7 +304,7 @@ Window {
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: BrutScrollBar { look: studio.kit }
             Column {
-                id: tools; x: 3; width: parent.width - 14; spacing: 12
+                id: tools; x: 3; width: parent.width - 14; spacing: 9
                 Label { text: "Canvas size" }
                 Row {
                     spacing: 6
@@ -340,7 +358,41 @@ Window {
                 }
                 Rectangle { width: parent.width; height: 1; color: studio.kit.ink }
                 Column {
-                    width: parent.width; spacing: 10; visible: !!studio.current
+                    width: parent.width; spacing: 7; visible: !!studio.current
+                    Row {
+                        spacing: 6
+                        Label { text: "Frame index"; width: 103; height: 32; verticalAlignment: Text.AlignVCenter }
+                        Dimension {
+                            id: indexInput; objectName: "canvas-index"
+                            Accessible.name: "Move frame to index, 1 is backmost"
+                            validator: IntValidator { bottom: 1; top: studio.boxes.length }
+                            Binding { target: indexInput; property: "text"; value: String(studio.selected+1); when: !indexInput.activeFocus }
+                            onEditingFinished: {
+                                if (acceptableInput) studio.stack(Number(text)-1-studio.selected)
+                                text = String(studio.selected+1)
+                            }
+                        }
+                    }
+                    Row {
+                        spacing: 8
+                        Button { label: "Back"; width: 84; enabled: studio.selected > 0; onClicked: studio.stack(-1) }
+                        Button { label: "Forward"; width: 92; enabled: studio.selected < studio.boxes.length-1; onClicked: studio.stack(1) }
+                    }
+                    Label { text: "Rotation   " + (studio.current?.rotation ?? 0) + "°" }
+                    BrutSlider {
+                        id: angle; objectName: "canvas-rotation"; look: studio.kit
+                        width: parent.width - 5
+                        from: -180; to: 180; stepSize: 1; value: studio.current?.rotation ?? 0
+                        Accessible.name: "Photo rotation in degrees"
+                        onPressedChanged: if (pressed) studio.saveStep()
+                        onMoved: studio.turn(value, !pressed)
+                    }
+                    Row {
+                        spacing: 6
+                        Button { objectName: "canvas-left"; width: 56; label: "−90°"; onClicked: studio.turn((studio.current?.rotation ?? 0)-90,true) }
+                        Button { width: 58; label: "Reset"; onClicked: studio.turn(0,true) }
+                        Button { objectName: "canvas-right"; width: 56; label: "+90°"; onClicked: studio.turn((studio.current?.rotation ?? 0)+90,true) }
+                    }
                     Label { text: "Starting photo" }
                     Row {
                         spacing: 7
@@ -360,11 +412,6 @@ Window {
                                 }
                             }
                         }
-                    }
-                    Row {
-                        spacing: 8
-                        Button { label: "Back"; width: 84; enabled: studio.selected > 0; onClicked: studio.stack(-1) }
-                        Button { label: "Forward"; width: 92; enabled: studio.selected < studio.boxes.length-1; onClicked: studio.stack(1) }
                     }
                     Button {
                         label: "Remove frame"; glyph: "\ue74d"; fill: studio.kit.coral; width: parent.width - 4

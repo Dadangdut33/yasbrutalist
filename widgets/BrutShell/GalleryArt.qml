@@ -31,9 +31,14 @@ Item {
             clip: true
             Image {
                 id: photo
-                anchors.fill: parent
+                objectName: "canvas-image-" + slot.index
+                anchors.centerIn: parent
+                rotation: slot.frame?.rotation ?? 0
+                readonly property var dimensions: Model.rotatedPhoto(slot.width, slot.height,
+                    implicitHeight && implicitWidth ? implicitWidth / implicitHeight : 1, rotation, art.spec.fit === "contain")
+                width: dimensions.width; height: dimensions.height
                 source: slot.path; asynchronous: true; autoTransform: true
-                sourceSize.width: Math.max(64, Math.round(width * 1.5))
+                sourceSize.width: Math.max(64, Math.round(Math.max(slot.width, slot.height) * 1.5))
                 retainWhileLoading: true
                 fillMode: art.spec.fit === "contain" ? Image.PreserveAspectFit : Image.PreserveAspectCrop
                 opacity: art.reveal

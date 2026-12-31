@@ -14,6 +14,7 @@ Item {
     property color accent: look.face
     property color foreground: look.text
     property int panelWidth: 326
+    property bool showHeading: true
     property alias panel: panel
     property alias kit: look
     property alias popupOpen: popup.visible
@@ -58,14 +59,14 @@ Item {
             verticalItemAlignment: Grid.AlignVCenter
             Text {
                 text: chip.glyph; visible: text !== ""
-                font: look.iconFont; color: area.containsMouse ? look.text : chip.foreground
+                font: look.iconFont; color: area.containsMouse ? look.text : Skin.readable(chip.accent, chip.foreground)
             }
             Text {
                 text: chip.label; visible: text !== ""
                 font.family: look.strongFont.family; font.bold: true
                 font.pixelSize: chip.bar.vertical ? 10 : 12
                 textFormat: Text.PlainText
-                color: area.containsMouse ? look.text : chip.foreground
+                color: area.containsMouse ? look.text : Skin.readable(chip.accent, chip.foreground)
             }
         }
     }
@@ -79,7 +80,7 @@ Item {
         Card {
             id: panel
             width: chip.panelWidth; look: chip.kit; spacing: 12; attachEdge: chip.bar.edge
-            Text { text: chip.heading; color: chip.kit.text; font: chip.kit.titleFont }
+            Text { visible: chip.showHeading; text: chip.heading; color: chip.kit.text; font: chip.kit.titleFont }
             Loader { width: parent.width; sourceComponent: chip.details }
         }
     }

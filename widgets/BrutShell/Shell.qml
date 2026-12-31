@@ -19,6 +19,8 @@ QtObject {
     // YASB can replace every bar without recreating this singleton.
     property string source: FileStore.read(path)
     readonly property var state: Model.parse(source)
+    // One writer across all bars, dashboards, and displays.
+    readonly property NetworkHistory networkLog: NetworkHistory { policy: Model.networkSettings(shell.state) }
     readonly property var bars: Model.surfaces(state ?? Model.defaults())
     property Window editor: null
     property var center: null
@@ -132,6 +134,7 @@ QtObject {
         onTriggered: {
             if (shell.shuttingDown) return
             AgendaStore.start()
+            shell.networkLog.start()
             shell.syncLockKeysWatcher()
             shell.syncNativeSuppression()
         }
@@ -140,6 +143,7 @@ QtObject {
     function teardown() {
         if (shuttingDown) return
         shuttingDown = true
+        networkLog.flush()
         startupStage1.stop()
         startupStage2.stop()
         startupStage3.stop()

@@ -171,6 +171,22 @@ QtObject {
     readonly property string file: dataFolder.file("theme.json")
     readonly property string matugenFile: dataFolder.file("matugen.json")
 
+    function luminance(value) {
+        const c = Qt.color(value)
+        const linear = x => x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)
+        return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+    }
+    function chipText(fill) {
+        return readable(fill, luminance(fill) > 0.179 ? "#141210" : "#f7f4ee")
+    }
+    function readable(fill, preferred) {
+        const bg = luminance(fill)
+        const fg = luminance(preferred ?? current.onFill)
+        if ((Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05) >= 4.5)
+            return preferred ?? current.onFill
+        return bg > 0.179 ? "#000000" : "#ffffff"
+    }
+
     function select(id: string) {
         currentId = id
         FileStore.write(file, JSON.stringify({ theme: id }))

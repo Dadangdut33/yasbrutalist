@@ -613,13 +613,13 @@ Window {
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 text: tBtn.modelData.icon
                                                 font.family: dash.kit.iconFont.family; font.pixelSize: 13
-                                                color: tBtn.active ? dash.kit.onFill : dash.kit.text
+                                                color: tBtn.active ? Skin.readable(dash.kit.yellow) : dash.kit.text
                                             }
                                             Text {
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 text: tBtn.modelData.label
                                                 font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
-                                                color: tBtn.active ? dash.kit.onFill : dash.kit.text
+                                                color: tBtn.active ? Skin.readable(dash.kit.yellow) : dash.kit.text
                                             }
                                         }
                                     }
@@ -718,7 +718,7 @@ Window {
                                     color: eventRow.modelData.editable ? dash.kit.green : dash.kit.sky
                                     border.width: 2; border.color: dash.kit.ink
                                     Text {
-                                        anchors.centerIn: parent; color: dash.kit.onFill; font: dash.kit.strongFont
+                                        anchors.centerIn: parent; color: Skin.readable(parent.color); font: dash.kit.strongFont
                                         text: Qt.formatDate(new Date(eventRow.modelData.start),"d MMM")
                                     }
                                 }
@@ -793,7 +793,7 @@ Window {
                                             anchors.centerIn: parent
                                             text: Qt.formatTime(dash.now, parent.modelData)
                                             font.family: "Cascadia Mono"; font.pixelSize: Math.min(32, parent.width * 0.52); font.bold: true
-                                            color: parent.modelData === "HH" ? dash.kit.onFill : dash.kit.text
+                                            color: Skin.readable(parent.color, parent.modelData === "HH" ? dash.kit.onFill : dash.kit.text)
                                         }
                                     }
                                 }
@@ -802,7 +802,7 @@ Window {
                                     Rectangle {
                                         width: parent.width; height: 24; topLeftRadius: 9; topRightRadius: 9
                                         color: dash.kit.yellow; border.width: 2; border.color: dash.kit.ink
-                                        Text { anchors.centerIn: parent; text: Qt.formatDate(dash.now,"dddd").toUpperCase(); font: dash.kit.smallFont; color: dash.kit.onFill }
+                                        Text { anchors.centerIn: parent; text: Qt.formatDate(dash.now,"dddd").toUpperCase(); font: dash.kit.smallFont; color: Skin.readable(parent.color) }
                                     }
                                     Text { y: 30; anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDate(dash.now,"MMM d"); font: dash.kit.strongFont; color: dash.kit.text }
                                 }
@@ -878,6 +878,7 @@ Window {
                         // Weather summary card
                         Rectangle {
                             id: weatherSummary
+                            readonly property color foreground: Skin.readable(color)
                             width: parent.width; height: 84; radius: 12
                             color: dash.kit.sky
                             border.width: 2; border.color: dash.kit.ink
@@ -895,7 +896,7 @@ Window {
                                     id: summaryTemp
                                     text: weather.ready ? (weather.values.temp ?? "--") : "--"
                                     font.family: "Segoe UI"; font.pixelSize: 32; font.weight: Font.Black
-                                    color: dash.kit.onFill
+                                    color: weatherSummary.foreground
                                 }
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -903,18 +904,18 @@ Window {
                                     Text {
                                         width: parent.width; elide: Text.ElideRight
                                         text: weather.hasLocation ? (weather.location.name || "Weather") : "Set location"
-                                        font: dash.kit.strongFont; color: dash.kit.onFill
+                                        font: dash.kit.strongFont; color: weatherSummary.foreground
                                     }
                                     Text {
                                         width: parent.width; elide: Text.ElideRight
                                         text: weather.ready ? (weather.values.condition_text ?? "") : "Click for forecast"
-                                        font: dash.kit.smallFont; color: dash.kit.onFill
+                                        font: dash.kit.smallFont; color: weatherSummary.foreground
                                     }
                                     Text {
                                         width: parent.width; elide: Text.ElideRight; visible: weather.ready
                                         text: (weather.values.feelslike ? "Feels " + weather.values.feelslike + "  ·  " : "")
                                             + "H " + (weather.values.max_temp ?? "—") + "  L " + (weather.values.min_temp ?? "—")
-                                        font: dash.kit.smallFont; color: dash.kit.onFill; opacity: 0.9
+                                        font: dash.kit.smallFont; color: weatherSummary.foreground
                                     }
                                 }
                             }
@@ -959,8 +960,8 @@ Window {
                         Rectangle {
                             id: dashMiniMedia
                             readonly property color cardBg: dash.hasMedia ? (Skin.isDark ? dash.kit.face : dash.kit.pink) : dash.kit.inset
-                            readonly property color cardFg: dash.hasMedia ? (Skin.isDark ? dash.kit.text : dash.kit.onFill) : dash.kit.text
-                            readonly property color cardSub: dash.hasMedia ? (Skin.isDark ? dash.kit.secondary : dash.kit.onFill) : dash.kit.secondary
+                            readonly property color cardFg: Skin.readable(cardBg, dash.hasMedia && !Skin.isDark ? dash.kit.onFill : dash.kit.text)
+                            readonly property color cardSub: Skin.readable(cardBg, dash.hasMedia && !Skin.isDark ? dash.kit.onFill : dash.kit.secondary)
                             width: parent.width; height: 84; radius: 12
                             color: cardBg
                             Rectangle {
@@ -1055,8 +1056,8 @@ Window {
                     Rectangle {
                         id: dashBigMedia
                         readonly property color cardBg: dash.hasMedia ? (Skin.isDark ? dash.kit.face : dash.kit.pink) : dash.kit.inset
-                        readonly property color cardFg: dash.hasMedia ? (Skin.isDark ? dash.kit.text : dash.kit.onFill) : dash.kit.text
-                        readonly property color cardSub: dash.hasMedia ? (Skin.isDark ? dash.kit.secondary : dash.kit.onFill) : dash.kit.secondary
+                        readonly property color cardFg: Skin.readable(cardBg, dash.hasMedia && !Skin.isDark ? dash.kit.onFill : dash.kit.text)
+                        readonly property color cardSub: Skin.readable(cardBg, dash.hasMedia && !Skin.isDark ? dash.kit.onFill : dash.kit.secondary)
                         width: parent.width; height: 156; radius: 12
                         color: cardBg
                         border.width: 2; border.color: dash.kit.ink
@@ -1193,7 +1194,7 @@ Window {
                                     highlighted: output.highlightedIndex === index
                                     contentItem: Text {
                                         text: modelData.name; elide: Text.ElideRight; textFormat: Text.PlainText
-                                        color: modelData.current ? dash.kit.onFill : dash.kit.text; font: dash.kit.strongFont
+                                        color: modelData.current ? Skin.readable(dash.kit.green) : dash.kit.text; font: dash.kit.strongFont
                                     }
                                     background: Rectangle {
                                         radius: 6

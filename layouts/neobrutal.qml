@@ -62,19 +62,18 @@ Bar {
     property bool _optionsAppliedOnce: false
     property var _paintedKeys: ({})
 
+    readonly property bool colorful: Shell.state?.colorfulWidgets === true
     function chipFillFor(name) {
         const group = Model.groupOf(spec, name)
         const leader = mode === "frame" ? name : (group?.[0] ?? name)
         const fill = spec?.paint?.[leader]?.background
-        return fill ? Model.resolvedColor(Skin.current, fill, "face") : (chipColors[leader] ?? chipColor)
+        if (fill) return Model.resolvedColor(Skin.current, fill, "face")
+        const tone = colorful && Model.colorfulTone(leader)
+        return tone && Skin.current[tone] ? Skin.current[tone] : (chipColors[leader] ?? chipColor)
     }
 
-    // Automatic WCAG contrast text color against the widget's ACTUAL painted chip fill
-    // (guarantees Weather, NetworkTraffic, Clock, etc. stay legible on Dark, Matugen, and custom hex chips!).
     function autoForegroundFor(name) {
-        const c = Qt.color(chipFillFor(name))
-        const luma = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
-        return luma > 0.45 ? "#141210" : "#F7F4EE"
+        return Skin.chipText(chipFillFor(name))
     }
 
     function applyOptions() {
@@ -364,10 +363,8 @@ Bar {
                 const from = start + (vertical ? widget.y : widget.x)
                 const background = spec?.paint?.[name]?.background
                 const group = Model.groupOf(spec, name)
-                const shared = group?.[0] ?? (!background && mode !== "separated" && mode !== "frame" && capsule.includes(name) ? "system" : "")
-                const leader = mode === "frame" ? name : group?.[0] ?? name
-                const fill = spec?.paint?.[leader]?.background
-                const tone = fill ? Model.resolvedColor(Skin.current, fill, "face") : chipColors[leader] ?? chipColor
+                const shared = group?.[0] ?? (!colorful && !background && mode !== "separated" && mode !== "frame" && capsule.includes(name) ? "system" : "")
+                const tone = chipFillFor(name)
                 const last = runs[runs.length - 1]
                 if (shared && last?.shared === shared) {
                     const joint = (last.to + from) / 2

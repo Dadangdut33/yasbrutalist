@@ -503,7 +503,7 @@ assert.equal(m.tileBaseHeight("Gallery"), 236)
 {
     const state = m.defaults()
     const canvas = {...gal, galleryLayout:"canvas", canvasWidth:640, canvasHeight:380,
-        frames:[m.galleryFrame(-50, 20, 430, 850, 1), m.galleryFrame(800, 500, 300, 600, 0)]}
+        frames:[m.galleryFrame(-50, 20, 430, 850, 1, -37), m.galleryFrame(800, 500, 300, 600, 0)]}
     state.desktop.push(canvas)
     assert.equal(canvas.frames[0].x, 0)
     assert.equal(canvas.frames[1].x, 700)
@@ -513,6 +513,12 @@ assert.equal(m.tileBaseHeight("Gallery"), 236)
     assert.equal(m.tileBaseWidth("Gallery",saved), 640)
     assert.equal(m.tileBaseHeight("Gallery",saved), 380)
     assert.deepEqual(saved.frames, m.copy(canvas.frames))
+    assert.equal(saved.frames[0].rotation, -37)
+    assert.equal(m.rotatedPhoto(160,90,2,90,true).width, 90)
+    assert.ok(Math.abs(m.rotatedPhoto(160,90,2,90,false).height-160)<1e-6)
+    canvas.frames[0].rotation = 181
+    assert.ok(m.validate(state))
+    canvas.frames[0].rotation = 0
     canvas.canvasHeight = 0
     assert.match(m.validate(state), /dimensions/)
     canvas.canvasHeight = 380
@@ -908,4 +914,50 @@ assert.equal(feed.events.length, 1)
 const dates = cal.occurrenceStarts(feed.events[0], +new Date(2027, 0, 1), +new Date(2027, 1, 1))
 assert.deepEqual(Array.from(dates, t => cal.dayKey(t)), ["2027-01-04", "2027-01-18"])
 assert.ok(cal.parseIcs("invalid").error)
+{
+    const state = m.defaults()
+    state.bars[0].right = ["NetworkTraffic"]
+    assert.equal(m.networkSettings(state).enabled,true)
+    assert.equal(m.networkSettings(state).days,30)
+    assert.equal(m.networkSettings(state).kib,256)
+    assert.equal(!!state.colorfulWidgets,false)
+    state.networkHistory = {mode:"off",days:10,kib:64}
+    state.colorfulWidgets = true
+    assert.equal(m.validate(state),"")
+    const config = m.parse(m.render(state))
+    assert.equal(config.colorfulWidgets,true)
+    assert.notEqual(m.colorfulTone("Volume"),m.colorfulTone("NetworkTraffic"))
+    assert.deepEqual({...config.networkHistory},state.networkHistory)
+    assert.equal(m.networkSettings(config).enabled,false)
+    for (const invalid of [{days:731},{days:0},{kib:4097},{kib:3},{mode:"all"}]) {
+        state.networkHistory = invalid
+        assert.ok(m.validate(state))
+    }
+}
+{
+    const log = vm.createContext({})
+    vm.runInContext(fs.readFileSync("widgets/BrutShell/NetworkLog.js","utf8"),log)
+    const now = +new Date(2026,11,31,15,14)
+    const hour = log.hour(now)
+    const start = log.snapshot({adapterName:"A", sessionDownloaded:200, sessionUploaded:100},now-5000)
+    const next = {...start,at:now,down:300,up:120,downRate:50,upRate:4}
+    const first = log.sample(start,next)
+    assert.deepEqual([...first],[hour,100,20,50,4])
+    for (const reset of [{adapter:"B"},{down:0},{up:0},{at:start.at},{at:now+100000}])
+        assert.equal(log.sample(start,{...next,...reset},first),null)
+    assert.deepEqual([...log.sample(next,{...next,at:now+5000,down:380,downRate:3},first)],[hour,180,20,50,4])
+    const rows = Array.from({length:800},(_,i)=>[hour-(799-i)*3600000,30000,2000,i,300])
+    const raw = log.encode(rows,now,90,4).raw
+    assert.ok(Buffer.byteLength(raw)<=4096)
+    const restored = log.decode(raw)
+    assert.equal(restored.at(-1)[0],hour)
+    assert.ok(restored.length>1 && restored.length<800)
+    assert.equal(log.encode(rows,now,1,256).rows.length,24)
+    assert.throws(()=>log.decode('{"version":1,"rows":[[1,2,-1,4,5]]}'))
+    const week = log.period(rows,now,7)
+    assert.equal(week.buckets.length,7)
+    assert.equal(week.peakDown,799)
+    assert.equal(week.buckets.at(-1).down,16*30000)
+    assert.equal(log.period(log.nativeRows([{stamp:hour,downloaded:3,uploaded:7}]),now,1).up,7)
+}
 console.log("Shell model tests passed")

@@ -11,6 +11,7 @@ Column {
     required property Look kit
     property date day: new Date()
     property var editing: null
+    readonly property bool editingEvent: editor.active
     property string problem: ""
     readonly property var entries: {
         const rev = AgendaStore.revision

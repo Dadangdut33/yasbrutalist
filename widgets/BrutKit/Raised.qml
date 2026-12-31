@@ -16,7 +16,7 @@ Item {
 
     // Hovered or plain it is a neutral button; with a color of its own it takes the text for colored fills
     readonly property color labelColor: area.containsMouse || Qt.colorEqual(fill, look.face)
-        || Qt.colorEqual(fill, look.paper) || Qt.colorEqual(fill, look.inset) ? look.text : look.onFill
+        || Qt.colorEqual(fill, look.paper) || Qt.colorEqual(fill, look.inset) ? look.text : Skin.readable(fill, look.onFill)
 
     signal clicked
 

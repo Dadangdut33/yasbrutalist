@@ -76,14 +76,15 @@ Column {
     }
 
     function contrastFor(col) {
-        const c = Qt.color(col)
-        const luma = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
-        return luma > 0.45 ? "#141210" : "#F7F4EE"
+        return Skin.chipText(col)
     }
 
     function resolvedChipBg(widgetName) {
+        if (bar.style !== "frame") widgetName = Model.groupOf(bar, widgetName)?.[0] ?? widgetName
         const custom = bar.paint?.[widgetName]?.background
         if (custom) return Model.resolvedColor(Skin.current, custom, "face")
+        const vivid = win.draft.colorfulWidgets && Model.colorfulTone(widgetName)
+        if (vivid && Skin.current[vivid]) return Skin.current[vivid]
         // Mirror layouts/neobrutal.qml's real chip colors (including dark/Matugen neutral faces)
         if (widgetName === "Divider") return Skin.current.inset
         if (widgetName === "ControlCenter" || widgetName === "Performance") return Skin.current.face

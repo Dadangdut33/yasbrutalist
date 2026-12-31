@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import "../BrutKit"
+import "../BrutSkin"
 import "agenda.js" as Cal
 
 Column {
@@ -100,7 +101,7 @@ Column {
                 contentItem: Text {
                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                     text: cell.n; font.family: "Segoe UI"; font.pixelSize: month.compact ? 11 : 13; font.bold: true
-                    color: cell.selected ? month.kit.onFill : month.kit.text
+                    color: cell.selected ? Skin.readable(month.kit.yellow) : month.kit.text
                     Rectangle {
                         visible: !!month.marked[cell.n]
                         width: 5; height: 5; radius: 3; x: parent.width - 8; y: 3

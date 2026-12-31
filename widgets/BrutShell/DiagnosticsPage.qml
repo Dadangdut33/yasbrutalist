@@ -8,6 +8,7 @@ import "../BrutKit"
 import "../BrutSkin"
 import "../Media"
 import "Model.js" as Model
+import "NetworkLog.js" as Log
 
 // System Diagnostics & Storage Inspector page in Shell Settings.
 // Checks installed vs missing tools, Windows backdrop/font support, live log health,
@@ -31,6 +32,10 @@ Column {
         id: "lyrics-cache", label: "Lyrics cache and song timing", kind: "file",
         path: LyricsStore.displayCachePath, exists: FileStore.exists(LyricsStore.cachePath),
         info: LyricsStore.cacheSizeLabel
+    }, {
+        id: "network-history", label: "Network usage history", kind: "file",
+        path: Shell.networkLog.location, exists: Shell.networkLog.diskBytes > 0,
+        info: Log.size(Shell.networkLog.diskBytes)
     }])
     readonly property var hotkeyProbes: report?.hotkeyProbes ?? []
     readonly property var logHealth: report?.logHealth ?? null
