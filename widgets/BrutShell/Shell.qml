@@ -416,9 +416,13 @@ QtObject {
         }
     }
 
-    function playNotificationSound(soundId) {
+    property double lastNotificationSoundAt: 0
+    function playNotificationSound(soundId, force) {
         const id = soundId || "none"
         if (id === "none" || shuttingDown) return
+        const now = Date.now()
+        if (!force && (now - lastNotificationSoundAt) < 1200) return
+        lastNotificationSoundAt = now
         const map = {
             "default": "message",
             "chime": "message_instant",

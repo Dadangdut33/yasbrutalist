@@ -696,7 +696,7 @@ Column {
                             fill: page.notif.sound === modelData.id ? page.kit.yellow : page.kit.paper
                             onClicked: {
                                 page.setNotif("sound", modelData.id)
-                                if (modelData.id !== "none") Shell.playNotificationSound(modelData.id)
+                                if (modelData.id !== "none") Shell.playNotificationSound(modelData.id, true)
                             }
                         }
                     }

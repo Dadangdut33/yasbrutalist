@@ -28,8 +28,25 @@ QtObject {
     readonly property int toastCount: toastModel.count
     property var seenNativeIds: ({})
     property bool nativeSeeded: false
+    property bool startupArmed: false
     property int nextSeq: 1
     property var hoveredUids: ({})
+
+    // Hold off native Action Center hydration bursts for 2.5s after YASB startup so
+    // pre-existing unread notifications are seeded silently instead of flooding popups & audio.
+    readonly property Timer startupArmTimer: Timer {
+        interval: 2500
+        running: true
+        repeat: false
+        onTriggered: {
+            const items = center.notifications ?? []
+            const map = Object.assign({}, ctrl.seenNativeIds)
+            for (let i = 0; i < items.length; ++i) map[String(items[i].id)] = true
+            ctrl.seenNativeIds = map
+            ctrl.nativeSeeded = true
+            ctrl.startupArmed = true
+        }
+    }
 
     function uidAt(index) {
         return index >= 0 && index < toastModel.count ? toastModel.get(index).uid : ""
@@ -117,7 +134,7 @@ QtObject {
         beginDismiss(uid)
     }
 
-    function pushToast(appName, titleText, bodyText, urgency, iconGlyph, nativeId, screenshotUrl) {
+    function pushToast(appName, titleText, bodyText, urgency, iconGlyph, nativeId, screenshotUrl, silent) {
         if (Shell.shuttingDown || !hasDestination) return
         const dur = Math.max(0, Number(cfg.timeout ?? 5000))
         const uid = "t-" + (nextSeq++)
@@ -144,7 +161,7 @@ QtObject {
             toastModel.insert(0, entry)
             while (toastModel.count > maxVis) removeIndex(toastModel.count - 1)
         }
-        playNotificationSound()
+        if (!silent) playNotificationSound()
     }
 
     function indexOfUid(uid) {
@@ -209,8 +226,8 @@ QtObject {
 
     function syncFromCenter() {
         const items = center.notifications ?? []
-        if (!nativeSeeded) {
-            const map = {}
+        if (!nativeSeeded || !startupArmed) {
+            const map = Object.assign({}, seenNativeIds)
             for (let i = 0; i < items.length; ++i) map[String(items[i].id)] = true
             seenNativeIds = map
             nativeSeeded = true
@@ -231,7 +248,7 @@ QtObject {
         if (cfg.respectDnd && center.doNotDisturb) return
         for (let i = 0; i < fresh.length; ++i) {
             const n = fresh[i]
-            pushToast(n.appName || "Windows", n.title || n.appName || "Notification", n.body || "", "normal", "\uea8f", n.id)
+            pushToast(n.appName || "Windows", n.title || n.appName || "Notification", n.body || "", "normal", "\uea8f", n.id, "", i > 0)
         }
     }
 
