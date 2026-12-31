@@ -1199,15 +1199,15 @@ Column {
                     spacing: 10
                     Repeater {
                         model: [
-                            { id: "popup", label: "Open Clock & Calendar popup" },
-                            { id: "dashboard", label: "Open Dashboard" }
+                            { id: "dashboard", label: "Open Dashboard" },
+                            { id: "popup", label: "Open Clock & Calendar popup" }
                         ]
                         delegate: Raised {
                             required property var modelData
                             objectName: "pill-BrutClock-clickAction-" + modelData.id
                             look: page.kit; height: 32
                             label: modelData.label
-                            fill: (page.bar.settings.BrutClock?.clickAction ?? "popup") === modelData.id ? page.kit.yellow : page.kit.paper
+                            fill: (page.bar.settings.BrutClock?.clickAction ?? "dashboard") === modelData.id ? page.kit.yellow : page.kit.paper
                             onClicked: page.setWidgetOption("BrutClock", "clickAction", modelData.id)
                         }
                     }

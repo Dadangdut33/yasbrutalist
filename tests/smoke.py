@@ -2582,8 +2582,8 @@ evaluate(fresh_clock, 'settings.orientation = "vertical"')
 evaluate(fresh_clock, 'settings.format = "HH:mm"')
 QTest.qWait(40)
 fresh_clock.togglePopup()
-# Item 10: Clock clickAction = "dashboard" opens Dashboard directly!
-evaluate(fresh_clock, "settings.clickAction = 'dashboard'")
+# Item 10: Clock clickAction defaults to "dashboard" and opens Dashboard directly!
+assert evaluate(fresh_clock, "settings.clickAction").toString() == "dashboard"
 fresh_clock.activatePrimary()
 QTest.qWait(120)
 clk_dash = next((w for w in app.topLevelWindows() if w.objectName() == "top-dashboard-drawer" and w.isVisible()), None)

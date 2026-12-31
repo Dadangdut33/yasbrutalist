@@ -383,7 +383,7 @@ var options = {
     Network: {hideIfEthernet: [false, true], signalInterval: [1000, 2000, 5000]},
     BrutTheme: {iconSize: [15, 18, 20, 22]},
     BrutClock: {format: ["HH:mm", "HH:mm:ss", "h:mm AP"], dateFormat: ["dddd, MMM d", "yyyy-MM-dd", "ddd, d MMM yyyy"],
-        orientation: ["vertical", "horizontal", "auto"], clickAction: ["popup", "dashboard"],
+        orientation: ["vertical", "horizontal", "auto"], clickAction: ["dashboard", "popup"],
         showAnalog: toggles, showCalendar: toggles, showPopupWeather: toggles, units: ["metric", "imperial"]},
     Divider: {dividerStyle: ["line", "dots", "dash", "pill", "spacer"], length: [16, 10, 20, 28], thickness: [2, 1, 3, 4], opacity: [65, 35, 85, 100]},
     Notifications: {hideEmpty: [false, true], iconSize: [15, 18, 20, 22]},

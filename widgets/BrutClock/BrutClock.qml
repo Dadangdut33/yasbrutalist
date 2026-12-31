@@ -24,7 +24,7 @@ Label {
         property string format: "HH:mm"
         property string dateFormat: "dddd, MMM d"
         property string orientation: "vertical" // Popup orientation: "vertical", "horizontal", "auto"
-        property string clickAction: "popup" // "popup" or "dashboard"
+        property string clickAction: "dashboard" // "dashboard" or "popup"
         property bool showAnalog: true
         property bool showCalendar: true
         property bool showPopupWeather: true

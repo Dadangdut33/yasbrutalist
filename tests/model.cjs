@@ -467,7 +467,7 @@ assert.equal(m.hotzonePopups.find(p => p.id === "dashboard").name, "Dashboard")
 assert.equal(m.hotkeyActions.find(a => a.id === "dashboard").name, "Dashboard")
 assert.ok(m.hotzonePopupIds.includes("launcher") && m.hotkeyActionIds.includes("launcher"))
 assert.equal(m.label("Launcher"), "App Launcher")
-assert.deepEqual(Array.from(m.options.BrutClock.clickAction), ["popup", "dashboard"])
+assert.deepEqual(Array.from(m.options.BrutClock.clickAction), ["dashboard", "popup"])
 assert.deepEqual(Array.from(m.options.Taskbar.launcherPosition), ["start", "center", "end"])
 assert.deepEqual(Array.from(m.options.Taskbar.everythingBackend), ["auto", "everything", "disk"])
 
