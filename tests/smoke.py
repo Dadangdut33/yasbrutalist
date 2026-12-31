@@ -3004,6 +3004,25 @@ for ov_kind in ["volume", "brightness", "volumeBrightness", "controlCenter", "no
     QTest.qWait(40)
     assert not ov_win.isVisible(), f"Drawer {ov_kind} failed to auto-close when cursor left bounds"
 
+# Exercise keybind-openable Quick Controls & Per-App Volume Mixer Deck (quickDeck)
+host2.openOverlay("quickDeck")
+QTest.qWait(220)
+qd_win = next((w for w in app.topLevelWindows() if w.objectName() == "quick-deck-overlay" and w.isVisible()), None)
+assert qd_win is not None, "Quick Controls Deck overlay should open via quickDeck action"
+assert lookup("quick-deck-mixer", qd_win) is not None
+assert lookup("quick-deck-app-0", qd_win) is not None
+assert lookup("quick-deck-app-1", qd_win) is not None
+assert lookup("quick-deck-tile-dnd", qd_win) is not None
+assert lookup("quick-deck-tile-power", qd_win) is not None
+if os.environ.get("SHELL_PREVIEWS"):
+    qd_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "quick-deck.png"))
+evaluate(lookup("quick-deck-devices-btn", qd_win), "clicked()")
+QTest.qWait(50)
+assert lookup("quick-deck-devices-panel", qd_win).isVisible()
+host2.openOverlay("quickDeck")
+QTest.qWait(60)
+assert not qd_win.isVisible(), "Triggering quickDeck again must toggle it closed"
+
 # Exercise NEW Yasbelestia-style Top Dashboard drawer across all 4 tabs + cursor-outside auto-close
 host2.openOverlay("dashboard")
 QTest.qWait(140)
@@ -3480,9 +3499,10 @@ for panel in [bar, bar2]:
             assert witem.property("micActive") and not witem.property("captured")
             evaluate(witem, 'applyStatus({cam:["Camera"]})')
             assert witem.property("camActive") and not witem.property("micActive")
-            evaluate(witem, 'applyStatus({mic:["Discord"], cam:["OBS"], loc:[], capture:["Screen share"]})')
+            evaluate(witem, 'applyStatus({mic:["Discord"], cam:["OBS"], loc:[], screenshare:["Chrome"], capture:["Screen share"]})')
             QTest.qWait(30)
-            assert witem.property("captured")
+            assert witem.property("captured") and witem.property("sharing")
+            assert evaluate(witem, "captureApps.includes('Chrome')").toBool()
             assert witem.property("shown") and witem.implicitWidth() > 0 and witem.implicitHeight() > 0
             if panel is bar:
                 witem.togglePopup()

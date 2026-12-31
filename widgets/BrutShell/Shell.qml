@@ -50,6 +50,7 @@ QtObject {
     property Window quickDrawer: null
     property Window dashboardDrawer: null
     property Window launcherOverlay: null
+    property Window quickDeckOverlay: null
     property Window wallpaperPicker: null
     property Window clipboardPlus: null
     // Read the foreground HWND before creating a tool window changes focus.
@@ -191,7 +192,7 @@ QtObject {
                 if (o) try { o.hide() } catch (_) {}
             }
         }
-        for (const w of [editor, desktopEditor, quickDrawer, dashboardDrawer, launcherOverlay, wallpaperPicker, clipboardPlus, adminWindow, onboarding, osdOverlay, toastStack, center]) {
+        for (const w of [editor, desktopEditor, quickDrawer, dashboardDrawer, launcherOverlay, quickDeckOverlay, wallpaperPicker, clipboardPlus, adminWindow, onboarding, osdOverlay, toastStack, center]) {
             if (!w) continue
             try {
                 if (typeof w.hideAll === "function") w.hideAll()
@@ -1179,6 +1180,10 @@ QtObject {
             openLauncher(display?.name ?? "")
             return
         }
+        if (kind === "quickDeck") {
+            openQuickDeck(display?.name ?? "")
+            return
+        }
         if (kind === "wallpapers") {
             openWallpaperPicker(display?.name ?? "", edge)
             return
@@ -1240,6 +1245,22 @@ QtObject {
             return
         }
         launcherOverlay.openLauncher(screenName || Qt.application.screens[0]?.name || "")
+    }
+
+    function openQuickDeck(screenName) {
+        const themeObj = activeTheme
+        if (!themeObj) return
+        if (!quickDeckOverlay) {
+            const comp = Qt.createComponent(Qt.resolvedUrl("QuickDeckOverlay.qml"))
+            if (comp.status !== Component.Ready) { console.error(comp.errorString()); return }
+            quickDeckOverlay = comp.createObject(null, { theme: themeObj })
+        }
+        if (!quickDeckOverlay) return
+        if (quickDeckOverlay.visible) {
+            quickDeckOverlay.closeDeck()
+            return
+        }
+        quickDeckOverlay.openDeck(screenName || Qt.application.screens[0]?.name || "")
     }
 
     function openClipboardPlus(screenName, target) {
@@ -1380,6 +1401,7 @@ QtObject {
         switch (actionId) {
         case "launcher": openLauncher(sn); break
         case "dashboard": openDashboard(display, barObj?.edge, "center", true); break
+        case "quickDeck": openQuickDeck(sn); break
         case "controlCenter":
             if (barObj) controlCenter(barObj, barObj)
             else toggleQuickOverlay("controlCenter", sn)
@@ -1466,6 +1488,7 @@ QtObject {
         }
         switch (actionId) {
         case "launcher": openLauncher(screenName); break
+        case "quickDeck": openQuickDeck(screenName); break
         case "dashboard": toggleQuickOverlay("dashboard", screenName); break
         case "wallpapers": openWallpaperPicker(screenName); break
         case "clipboardPlus": openClipboardPlus(screenName, target); break

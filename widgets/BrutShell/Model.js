@@ -105,6 +105,7 @@ var notificationSoundIds = notificationSounds.map(s => s.id)
 var hotzonePopups = [
     { id: "dashboard", name: "Dashboard", icon: "\ue8a9", tone: "accent" },
     { id: "launcher", name: "Launcher", icon: "\ue721", tone: "yellow" },
+    { id: "quickDeck", name: "Quick Controls", icon: "\ue9e9", tone: "purple" },
     { id: "volume", name: "Volume", icon: "\ue767", tone: "accent" },
     { id: "brightness", name: "Brightness", icon: "\ue706", tone: "yellow" },
     { id: "volumeBrightness", name: "Vol + Bright", icon: "\ue995", tone: "yellow" },
@@ -168,6 +169,7 @@ var hotzoneAligns = ["start", "center", "end"]
 var hotkeyActions = [
     { id: "launcher", name: "App & File Launcher", icon: "\ue721", desc: "Search installed apps, Everything files, calculator & commands", suggested: "Alt+Shift+Space" },
     { id: "dashboard", name: "Dashboard", icon: "\ue8a9", desc: "Slide-down Overview, Media, Performance & Weather hub", suggested: "Alt+Shift+D" },
+    { id: "quickDeck", name: "Quick Controls & App Mixer", icon: "\ue9e9", desc: "Per-app volume mixer, output/mic, brightness, media & one-tap toggles", suggested: "Alt+Shift+Q" },
     { id: "clipboardPlus", name: "Clipboard+ workspace", icon: "\uf0e3", desc: "Open the full-screen Clipboard+, sticky notes & ToDo workspace", suggested: "Alt+Shift+X" },
     { id: "wallpapers", name: "Wallpaper chooser", icon: "\ue91b", desc: "Open the visual wallpaper picker on the cursor's monitor", suggested: "Alt+Shift+W" },
     { id: "nextWallpaper", name: "Next wallpaper", icon: "\ue895", desc: "Change wallpaper on the shortcut’s target display", suggested: "Alt+Shift+R" },
@@ -1016,6 +1018,7 @@ function notificationSettings(state) {
 var barMenuActions = [
     { id: "launcher", label: "App Launcher", glyph: "\ue721", group: "Quick panels", desc: "Open the App & Everything file launcher" },
     { id: "dashboard", label: "Dashboard", glyph: "\ue8a9", group: "Quick panels", desc: "Slide down the Overview, Media, Perf & Weather hub" },
+    { id: "quickDeck", label: "Quick Controls", glyph: "\ue9e9", group: "Quick panels", desc: "Open the per-app volume mixer, brightness, media & quick toggles deck" },
     { id: "controlCenter", label: "Control Center", glyph: "\ue9e9", group: "Quick panels", desc: "Quick toggles, audio, brightness, weather & media" },
     { id: "wallpapers", label: "Wallpaper Chooser", glyph: "\ue91b", group: "Quick panels", desc: "Open the visual wallpaper gallery for this display" },
     { id: "nextWallpaper", label: "Next Wallpaper", glyph: "\ue895", group: "Quick panels", desc: "Cycle to the next wallpaper immediately" },
