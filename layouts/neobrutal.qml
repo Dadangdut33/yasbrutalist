@@ -156,6 +156,19 @@ Bar {
                 id: press
                 acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
             }
+            // Right-clicking directly over a bar widget opens its dedicated Widget Settings context menu by default.
+            // Skip Systray & Taskbar so native Windows tray/app icon right-click menus keep working.
+            TapHandler {
+                readonly property string wName: fx.parent?.modelData?.name ? Model.widgetId(fx.parent.modelData.name) : ""
+                enabled: Model.barMenuSettings(Shell.state).widgetContextMenu
+                    && wName !== "" && wName !== "Systray" && wName !== "Taskbar"
+                acceptedButtons: Qt.RightButton
+                grabPermissions: PointerHandler.CanTakeOverFromAnything
+                onTapped: eventPoint => {
+                    const gp = fx.mapToGlobal(eventPoint.position.x, eventPoint.position.y)
+                    Shell.openWidgetContextMenu(bar, wName, gp, false)
+                }
+            }
             Binding {
                 target: fx.parent
                 property: "scale"

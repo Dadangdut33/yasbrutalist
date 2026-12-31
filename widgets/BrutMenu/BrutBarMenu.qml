@@ -8,7 +8,8 @@ import "../BrutShell"
 import "../BrutShell/Model.js" as Model
 
 // Dynamic, user-customizable bar right-click context menu driven by Model.barMenuSettings(Shell.state).
-// Supports toggling built-ins, reordering, custom labels/icons, headers, dividers, and custom commands/URLs/actions.
+// When right-clicking over a bar widget (and widgetContextMenu is enabled), shows a focused Widget Settings
+// menu for that widget with a 1-click option to switch to the full Bar Menu.
 Window {
     id: barMenu
 
@@ -16,11 +17,33 @@ Window {
     required property point position
     required property rect area
     property bool selfManaged: true
+    property string targetWidget: ""
+    property bool forceBarMenu: false
 
     readonly property var cfg: Model.barMenuSettings(Shell.state)
     readonly property Look look: Look {
         theme: barMenu.bar.theme
     }
+    property string resolvedWidget: ""
+
+    // Dedicated Settings pages owned by specific widgets (shown as a 1-click shortcut in Widget Settings menu)
+    readonly property var dedicatedPages: ({
+        Notifications: { page: 22, label: "Notification Settings", glyph: "\uea8f" },
+        ScreenTime: { page: 20, label: "Screen Time Settings", glyph: "\ue916" },
+        FileShelf: { page: 21, label: "File Shelf Settings", glyph: "\ue8b7" },
+        NetworkTraffic: { page: 19, label: "Network Settings", glyph: "\ueda3" },
+        Lyrics: { page: 17, label: "Lyrics Settings", glyph: "\ue8d6" },
+        Media: { page: 17, label: "Lyrics Settings", glyph: "\ue8d6" },
+        Agenda: { page: 18, label: "Calendar Settings", glyph: "\ue787" },
+        Reminder: { page: 18, label: "Calendar Settings", glyph: "\ue787" },
+        WallpaperChooser: { page: 7, label: "Wallpaper Settings", glyph: "\ue91b" },
+        Clipboard: { page: 10, label: "Clipboard Settings", glyph: "\ue77f" },
+        ClipboardPlus: { page: 10, label: "Clipboard Settings", glyph: "\ue77f" },
+        Launcher: { page: 15, label: "Launcher Settings", glyph: "\ue721" },
+        Dashboard: { page: 16, label: "Dashboard Settings", glyph: "\ue8a9" },
+        ControlCenter: { page: 6, label: "Control Center Settings", glyph: "\ue9e9" },
+        Taskbar: { page: 3, label: "Dock Settings", glyph: "\ue8a1" }
+    })
 
     // At the click, opening away from the bar's edge, and inside the screen
     readonly property real menuX: Math.max(area.x, Math.min(bar.edge === "right" ? position.x - menu.width : position.x,
@@ -28,13 +51,38 @@ Window {
     readonly property real menuY: Math.max(area.y, Math.min(bar.edge === "bottom" ? position.y - menu.implicitHeight : position.y,
         area.y + area.height - menu.implicitHeight))
 
-    title: "Bar menu"
+    title: resolvedWidget ? "Widget menu" : "Bar menu"
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
     color: "transparent"
     x: menuX
     y: menuY
     width: menu.width
     height: menu.implicitHeight
+
+    function detectWidgetAt(pos) {
+        if (!bar || !bar.slots) return ""
+        const pad = Number(bar.chipPadding ?? 8)
+        const crossPad = 6
+        for (const slot of bar.slots) {
+            if (!slot?.content?.children) continue
+            for (const loader of slot.content.children) {
+                if (!loader || !loader.visible || !loader.modelData?.name) continue
+                const rawName = String(loader.modelData.name)
+                if (rawName === "BrutHotkeys") continue
+                const w = Number(loader.width) || 0
+                const h = Number(loader.height) || 0
+                if (w <= 0 || h <= 0) continue
+                const tl = loader.mapToGlobal(0, 0)
+                const px = bar.vertical ? crossPad : pad
+                const py = bar.vertical ? pad : crossPad
+                if (pos.x >= tl.x - px && pos.x <= tl.x + w + px
+                        && pos.y >= tl.y - py && pos.y <= tl.y + h + py) {
+                    return Model.widgetId(rawName)
+                }
+            }
+        }
+        return ""
+    }
 
     function resolveDynamicLabel(entry) {
         if (entry.label) return entry.label
@@ -61,6 +109,24 @@ Window {
 
     function executeEntry(entry) {
         if (!entry) return
+        if (entry.type === "widgetSettings") {
+            Shell.openWidgetSettings(barMenu.bar, entry.widget)
+            return
+        }
+        if (entry.type === "barSettings") {
+            Shell.openBarSettings(barMenu.bar)
+            return
+        }
+        if (entry.type === "settingsPage") {
+            Shell.openSettingsPage(entry.page)
+            return
+        }
+        if (entry.type === "openBarMenu") {
+            const b = barMenu.bar
+            const p = barMenu.position
+            Qt.callLater(() => Shell.openWidgetContextMenu(b, "", p, true))
+            return
+        }
         if (entry.type === "builtin") {
             Shell.triggerBarMenuAction(entry.action, barMenu.bar)
             return
@@ -76,7 +142,66 @@ Window {
         }
     }
 
+    function rebuildWidgetMenu(widgetName) {
+        const hostItem = menu.contentItem
+        const showIcons = barMenu.cfg.showIcons
+        const wLabel = Model.label(widgetName)
+        const h = headerComp.createObject(hostItem, {
+            title: wLabel,
+            divider: false
+        })
+        if (h) menu.addItem(h)
+
+        const wsItem = itemComp.createObject(hostItem, {
+            objectName: "widget-ctx-settings",
+            entryData: { type: "widgetSettings", widget: widgetName },
+            text: "Widget Settings",
+            glyph: showIcons ? "\ue713" : "",
+            glyphSize: 14
+        })
+        if (wsItem) menu.addItem(wsItem)
+
+        const ded = barMenu.dedicatedPages[widgetName]
+        if (ded) {
+            const dedItem = itemComp.createObject(hostItem, {
+                objectName: "widget-ctx-dedicated",
+                entryData: { type: "settingsPage", page: ded.page },
+                text: ded.label,
+                glyph: showIcons ? ded.glyph : "",
+                glyphSize: 14
+            })
+            if (dedItem) menu.addItem(dedItem)
+        }
+
+        const bsItem = itemComp.createObject(hostItem, {
+            objectName: "widget-ctx-bar-settings",
+            entryData: { type: "barSettings" },
+            text: "Bar Settings",
+            glyph: showIcons ? "\ue7f4" : "",
+            glyphSize: 14
+        })
+        if (bsItem) menu.addItem(bsItem)
+
+        const sep = sepComp.createObject(hostItem, {})
+        if (sep) menu.addItem(sep)
+
+        const fullItem = itemComp.createObject(hostItem, {
+            objectName: "widget-ctx-bar-menu",
+            entryData: { type: "openBarMenu" },
+            text: "Open Bar Menu",
+            glyph: showIcons ? "\ue700" : "",
+            glyphSize: 14
+        })
+        if (fullItem) menu.addItem(fullItem)
+    }
+
     function rebuildMenu() {
+        resolvedWidget = forceBarMenu ? ""
+            : (targetWidget || (barMenu.cfg.widgetContextMenu ? detectWidgetAt(position) : ""))
+        if (resolvedWidget !== "") {
+            rebuildWidgetMenu(resolvedWidget)
+            return
+        }
         const list = barMenu.cfg.items ?? []
         const hostItem = menu.contentItem
         let addedAny = false
@@ -153,8 +278,10 @@ Window {
     }
 
     onVisibleChanged: {
-        if (!visible && selfManaged)
+        if (!visible && selfManaged) {
+            if (Shell.activeBarContextMenu === barMenu) Shell.activeBarContextMenu = null
             destroy()
+        }
     }
 
     BrutMenu {

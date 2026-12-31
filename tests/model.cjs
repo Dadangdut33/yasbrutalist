@@ -675,8 +675,13 @@ assert.equal(defMenu.width, 248)
 assert.equal(defMenu.maxHeight, 480)
 assert.equal(defMenu.showHeaders, true)
 assert.equal(defMenu.showIcons, true)
+assert.equal(defMenu.widgetContextMenu, true)
 assert.ok(defMenu.items.length >= 15)
 assert.ok(defMenu.items.some(it => it.type === "builtin" && it.action === "launcher"))
+assert.deepEqual(
+    Array.from(defMenu.items.filter(it => it.enabled && it.type === "builtin").map(it => it.action)),
+    ["wallpapers", "nextWallpaper", "addDesktopWidget", "takeScreenshot", "taskManager", "settings", "reloadYasb", "exitYasb"]
+)
 assert.equal(defMenu.items.filter(it => it.enabled && it.action === "takeScreenshot").length, 1)
 assert.equal(m.barMenuActionMeta("takeScreenshot").label, "Take Screenshot")
 const customCmd = m.newBarMenuEntry(defMenu.items, "custom", { label: "Terminal", glyph: "\ue756", kind: "command", command: "wt.exe" })

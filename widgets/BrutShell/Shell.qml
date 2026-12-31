@@ -1277,6 +1277,49 @@ QtObject {
         if (editor && typeof pageIndex === "number") editor.page = pageIndex
     }
 
+    function openWidgetSettings(barObj, widgetName) {
+        if (barObj) open(barObj)
+        else openSettingsPage(1)
+        if (!editor) return
+        const barId = barObj?.name ?? state?.bars?.[0]?.id ?? "yasb-bar"
+        if (typeof editor.focusBarWidget === "function") editor.focusBarWidget(barId, widgetName)
+        else {
+            editor.openWidget = widgetName || ""
+            editor.page = 1
+        }
+    }
+
+    function openBarSettings(barObj) {
+        if (barObj) open(barObj)
+        else openSettingsPage(0)
+        if (!editor) return
+        const barId = barObj?.name ?? state?.bars?.[0]?.id ?? "yasb-bar"
+        if (typeof editor.focusBar === "function") editor.focusBar(barId)
+        else editor.page = 0
+    }
+
+    property var activeBarContextMenu: null
+    function openWidgetContextMenu(barObj, widgetName, globalPos, forceBar) {
+        if (!barObj) return
+        if (activeBarContextMenu) {
+            try { activeBarContextMenu.close() } catch (_) {}
+            activeBarContextMenu = null
+        }
+        const screen = Qt.application.screens.find(s => s.name === barObj.screenName) ?? Qt.application.screens[0]
+        const areaRect = screen
+            ? Qt.rect(screen.virtualX, screen.virtualY, screen.width, screen.height)
+            : Qt.rect(0, 0, 1920, 1080)
+        const comp = Qt.createComponent(Qt.resolvedUrl("../BrutMenu/BrutBarMenu.qml"))
+        if (comp.status !== Component.Ready) { console.error(comp.errorString()); return }
+        activeBarContextMenu = comp.createObject(null, {
+            bar: barObj,
+            position: globalPos,
+            area: areaRect,
+            targetWidget: forceBar ? "" : (widgetName || ""),
+            forceBarMenu: !!forceBar
+        })
+    }
+
     readonly property Process customCmdRunner: Process {
         timeout: 10000
         onFinished: code => {

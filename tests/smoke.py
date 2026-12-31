@@ -3860,7 +3860,7 @@ QTest.qWait(90)
 assert bmenu.isVisible()
 bm_inner = bmenu.findChild(QObject, "bar-context-menu")
 assert bm_inner is not None
-assert evaluate(bm_inner, "count").toInt() >= 15
+assert evaluate(bm_inner, "count").toInt() >= 12
 bm_texts = [evaluate(bm_inner, f"itemAt({i}).text").toString() for i in range(evaluate(bm_inner, "count").toInt())]
 assert "Windows Terminal" in bm_texts, bm_texts
 assert bm_texts.count("Take Screenshot") == 1, bm_texts
@@ -3873,6 +3873,22 @@ bmenu.close()
 QTest.qWait(60)
 assert context.property("screenshots") == 1
 assert context2.property("screenshots") == 0
+# Verify widget-specific right-click context menu shows Widget Settings + dedicated settings + Open Bar Menu
+wmenu = create("widgets/BrutMenu/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56), area=QRect(0, 0, 1280, 720), selfManaged=False, targetWidget="Notifications")
+QTest.qWait(90)
+assert wmenu.isVisible()
+assert str(wmenu.property("resolvedWidget")) == "Notifications"
+wm_inner = wmenu.findChild(QObject, "bar-context-menu")
+assert wm_inner is not None
+wm_texts = [evaluate(wm_inner, f"itemAt({i}).text").toString() for i in range(evaluate(wm_inner, "count").toInt())]
+assert "Widget Settings" in wm_texts, wm_texts
+assert "Notification Settings" in wm_texts, wm_texts
+assert "Bar Settings" in wm_texts, wm_texts
+assert "Open Bar Menu" in wm_texts, wm_texts
+if os.environ.get("SHELL_PREVIEWS"):
+    wmenu.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "widget-context-menu.png"))
+wmenu.close()
+QTest.qWait(40)
 assert host2.property("toastStack").property("toastCount") == 1
 assert evaluate(host2, 'toastStack.toastModel.get(0).screenshotUrl').toString() == "file:///test.png"
 

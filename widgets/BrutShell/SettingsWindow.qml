@@ -37,6 +37,27 @@ Window {
         openWidget = ""
         scroll.contentY = 0
     }
+    function focusBarWidget(barId, widgetName) {
+        searchDismissed = true
+        const idx = draft.bars.findIndex(b => b.id === barId)
+        if (idx >= 0) selected = idx
+        openWidget = widgetName || ""
+        page = 1
+        Qt.callLater(() => {
+            if (scroll && body.item) {
+                const maxY = Math.max(0, scroll.contentHeight - scroll.height)
+                scroll.contentY = Math.min(maxY, Math.max(0, Math.round(maxY * 0.42)))
+            }
+        })
+    }
+    function focusBar(barId) {
+        searchDismissed = true
+        const idx = draft.bars.findIndex(b => b.id === barId)
+        if (idx >= 0) selected = idx
+        openWidget = ""
+        page = 0
+        scroll.contentY = 0
+    }
     function moveSelected(delta) {
         const index = Model.moveBar(draft, selected, delta)
         refresh()

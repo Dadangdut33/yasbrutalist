@@ -358,6 +358,17 @@ Column {
                             Text { text: "Show menu icons"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
                         }
                     }
+
+                    Row {
+                        spacing: 10; height: 30
+                        BrutSwitch {
+                            objectName: "bm-toggle-widgetMenu"
+                            look: page.kit; anchors.verticalCenter: parent.verticalCenter
+                            checked: page.cfg.widgetContextMenu
+                            onClicked: page.setMenuProp("widgetContextMenu", !page.cfg.widgetContextMenu)
+                        }
+                        Text { text: "Right-clicking a bar widget opens Widget Settings menu"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                    }
                 }
             }
         }

@@ -1064,25 +1064,25 @@ function barMenuActionMeta(actionId) {
 function defaultBarMenuItems() {
     return [
         { id: "hdr-quick", type: "header", label: "Quick panels", enabled: true },
-        { id: "act-launcher", type: "builtin", action: "launcher", enabled: true },
-        { id: "act-dashboard", type: "builtin", action: "dashboard", enabled: true },
-        { id: "act-controlCenter", type: "builtin", action: "controlCenter", enabled: true },
+        { id: "act-launcher", type: "builtin", action: "launcher", enabled: false },
+        { id: "act-dashboard", type: "builtin", action: "dashboard", enabled: false },
+        { id: "act-controlCenter", type: "builtin", action: "controlCenter", enabled: false },
         { id: "act-wallpapers", type: "builtin", action: "wallpapers", enabled: true },
         { id: "act-nextWallpaper", type: "builtin", action: "nextWallpaper", enabled: true },
-        { id: "act-clipboardPlus", type: "builtin", action: "clipboardPlus", enabled: true },
-        { id: "act-notes", type: "builtin", action: "notes", enabled: true },
-        { id: "act-tasks", type: "builtin", action: "tasks", enabled: true },
+        { id: "act-clipboardPlus", type: "builtin", action: "clipboardPlus", enabled: false },
+        { id: "act-notes", type: "builtin", action: "notes", enabled: false },
+        { id: "act-tasks", type: "builtin", action: "tasks", enabled: false },
         { id: "hdr-desktop", type: "header", label: "Desktop", enabled: true },
         { id: "act-addDesktopWidget", type: "builtin", action: "addDesktopWidget", enabled: true },
-        { id: "act-toggleGrid", type: "builtin", action: "toggleGrid", enabled: true },
+        { id: "act-toggleGrid", type: "builtin", action: "toggleGrid", enabled: false },
         { id: "hdr-bar", type: "header", label: "This bar", enabled: true },
-        { id: "act-toggleAutoHide", type: "builtin", action: "toggleAutoHide", enabled: true },
+        { id: "act-toggleAutoHide", type: "builtin", action: "toggleAutoHide", enabled: false },
         { id: "act-takeScreenshot", type: "builtin", action: "takeScreenshot", enabled: true },
         { id: "act-taskManager", type: "builtin", action: "taskManager", enabled: true },
         { id: "hdr-yasb", type: "header", label: "Yasbrutalist", enabled: true },
         { id: "act-settings", type: "builtin", action: "settings", enabled: true },
-        { id: "act-diagnostics", type: "builtin", action: "diagnostics", enabled: true },
-        { id: "act-onboarding", type: "builtin", action: "onboarding", enabled: true },
+        { id: "act-diagnostics", type: "builtin", action: "diagnostics", enabled: false },
+        { id: "act-onboarding", type: "builtin", action: "onboarding", enabled: false },
         { id: "act-reloadYasb", type: "builtin", action: "reloadYasb", enabled: true },
         { id: "act-exitYasb", type: "builtin", action: "exitYasb", enabled: true }
     ]
@@ -1137,6 +1137,7 @@ function barMenuSettings(state) {
         maxHeight: Number.isInteger(bm.maxHeight) ? Math.max(240, Math.min(720, bm.maxHeight)) : 480,
         showHeaders: bm.showHeaders !== false,
         showIcons: bm.showIcons !== false,
+        widgetContextMenu: bm.widgetContextMenu !== false,
         items: items
     }
 }
