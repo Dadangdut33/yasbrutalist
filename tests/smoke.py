@@ -955,6 +955,26 @@ for page in range(22):
         evaluate(lookup("add-dashboard-controlCenter"), "clicked()")
         assert evaluate(editor, "draft.quickMenus.dashboard.length").toInt() == 4
         evaluate(lookup("remove-dashboard-controlCenter"), "clicked()")
+        evaluate(lookup("edit-dashboard-notes"), "clicked()")
+        QTest.qWait(80)
+        evaluate(lookup("dashboard-pick-icon-1"), "clicked()")
+        evaluate(lookup("save-dashboard-launch"), "clicked()")
+        QTest.qWait(80)
+        assert evaluate(editor,"draft.dashboardShortcuts[0].icon").toString() == "\ue8b7"
+        evaluate(lookup("new-dashboard-launch"), "clicked()")
+        QTest.qWait(80)
+        assert not lookup("save-dashboard-launch").isEnabled()
+        lookup("dashboard-launch-name").setProperty("text","Terminal")
+        lookup("dashboard-launch-command").setProperty("text","wt.exe")
+        evaluate(lookup("dashboard-pick-icon-0"), "clicked()")
+        if os.environ.get("SHELL_PREVIEWS"):
+            editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dashboard-shortcut-editor.png"))
+        evaluate(lookup("save-dashboard-launch"), "clicked()")
+        QTest.qWait(80)
+        assert evaluate(editor,"draft.dashboardShortcuts[1].command").toString() == "wt.exe"
+        launch_id = evaluate(editor,"draft.quickMenus.dashboard[3]").toString()
+        evaluate(lookup("remove-dashboard-"+launch_id),"clicked()")
+        assert evaluate(editor,"draft.dashboardShortcuts.length").toInt() == 1
         evaluate(lookup("move-dash-tab-down-overview"), "clicked()")
         assert evaluate(editor, "draft.dashboardTabs[1]").toString() == "overview"
         evaluate(lookup("move-dash-tab-up-overview"), "clicked()")
@@ -971,7 +991,7 @@ for page in range(22):
         image.save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"page-{page}.png"))
 
 # Reset the preview-only desktop tile so clean-state checks start clean
-evaluate(editor, "draft.desktop = []; delete subject.draft.launcher; delete subject.draft.quickMenus; delete subject.draft.lyrics; delete subject.draft.colorfulWidgets; delete subject.draft.networkHistory; delete subject.draft.screenTime; delete subject.draft.dashboardTabs; delete subject.draft.dashboardCompactTabs; delete subject.draft.fileShelf")
+evaluate(editor, "draft.desktop = []; delete subject.draft.launcher; delete subject.draft.quickMenus; delete subject.draft.dashboardShortcuts; delete subject.draft.lyrics; delete subject.draft.colorfulWidgets; delete subject.draft.networkHistory; delete subject.draft.screenTime; delete subject.draft.dashboardTabs; delete subject.draft.dashboardCompactTabs; delete subject.draft.fileShelf")
 editor.refresh()
 QTest.qWait(60)
 # Exercise Settings right-pane search results and jump to Matugen sub-tab

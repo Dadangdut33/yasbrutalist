@@ -742,7 +742,8 @@ Item {
                                             look: dash.kit
                                             width: Math.floor(dashboardButtons.btnW)
                                             height: 32
-                                            glyph: modelData.icon
+                                            image: modelData.image ?? ""
+                                            glyph: image ? "" : modelData.icon
                                             glyphSize: dashboardButtons.iconOnly ? 14 : 13
                                             label: dashboardButtons.iconOnly ? "" : modelData.name
                                             Accessible.name: modelData.name

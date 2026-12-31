@@ -26,9 +26,24 @@ Column {
         win.draft.launcher = Object.assign({}, config, {[key]:value})
         win.refresh()
     }
-    function save(list) {
+    function save(list, shortcuts) {
+        if (!launcher && (shortcuts || win.draft.dashboardShortcuts)) {
+            const edits = shortcuts ?? win.draft.dashboardShortcuts
+            win.draft.dashboardShortcuts = edits.filter(e => list.includes(e.id))
+        }
         win.draft.quickMenus = Object.assign({}, win.draft.quickMenus, {[panel]:list})
         win.refresh()
+    }
+    DashboardShortcutEditor {
+        id: shortcutEditor
+        kit: page.kit
+        onSaved: entry => {
+            const edits = (page.win.draft.dashboardShortcuts ?? []).filter(e => e.id !== entry.id)
+            const creating = !page.ids.includes(entry.id)
+            if (creating && page.ids.length >= page.limit) return
+            if (entry.command || entry.image || entry.icon) edits.push(entry)
+            page.save(creating ? page.ids.concat(entry.id) : page.ids, edits)
+        }
     }
     function move(index, by) {
         const list = ids.slice()
@@ -383,7 +398,20 @@ Column {
         Hint { text: "Online sources send track details to LRCLIB while the Media tab is open." }
     }
     Card {
-        Heading { text: page.launcher ? "Launcher quick menu" : "Dashboard shortcuts" }
+        Item {
+            width: parent.width; height: 34
+            Heading {
+                anchors.verticalCenter: parent.verticalCenter
+                text: page.launcher ? "Launcher quick menu" : "Dashboard shortcuts"
+            }
+            Raised {
+                objectName: "new-dashboard-launch"
+                anchors.right: parent.right; visible: !page.launcher
+                look: page.kit; height: 32; fill: page.kit.green
+                label: "+ Custom launch"; enabled: page.ids.length < page.limit
+                onClicked: shortcutEditor.edit(null)
+            }
+        }
         Hint { text: page.launcher
             ? ("Choose up to " + page.limit + " buttons below the results. Remove all to hide the row.")
             : ("Choose up to " + page.limit + " shortcuts under the calendar. With 4 or more shortcuts, they automatically collapse into compact icon buttons.") }
@@ -395,8 +423,20 @@ Column {
                 required property int index
                 spacing: 8; width: parent.width
                 Tag { look: page.kit; label: String(row.index + 1); fill: page.kit[row.modelData.tone]; anchors.verticalCenter: parent.verticalCenter }
+                Raised {
+                    objectName: "edit-dashboard-" + row.modelData.id
+                    visible: !page.launcher
+                    look: page.kit; width: 88; height: 30
+                    image: row.modelData.image ?? ""
+                    glyph: image ? "" : row.modelData.icon
+                    label: row.modelData.command ? "Edit" : "Icon"
+                    fill: page.kit[row.modelData.tone]
+                    Accessible.name: "Edit " + row.modelData.name
+                    onClicked: shortcutEditor.edit(row.modelData)
+                }
                 Text {
-                    text: row.modelData.name; elide: Text.ElideRight; width: row.width - 280
+                    text: row.modelData.name; textFormat: Text.PlainText
+                    elide: Text.ElideRight; width: row.width - (page.launcher ? 280 : 376)
                     anchors.verticalCenter: parent.verticalCenter; color: page.kit.text; font: page.kit.strongFont
                 }
                 Raised { look: page.kit; label: "Up"; height: 30; enabled: row.index > 0; onClicked: page.move(row.index,-1) }
@@ -424,7 +464,12 @@ Column {
         }
         Raised {
             look: page.kit; height: 32; label: "Restore default buttons"; fill: page.kit.accent
-            onClicked: page.save(Model.quickMenuDefaults[page.panel].slice())
+            onClicked: {
+                const restore = () => page.save(Model.quickMenuDefaults[page.panel].slice(), [])
+                if (!page.launcher && page.win.draft.dashboardShortcuts?.length)
+                    page.win.askConfirm("Restore dashboard shortcuts?", "Remove your custom launches and icon changes from this dashboard?", "Restore", restore)
+                else restore()
+            }
         }
     }
 }

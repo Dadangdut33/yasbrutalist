@@ -140,6 +140,19 @@ function quickCatalog(state, panel) {
     items.push({id:"lock", name:"Lock PC", tone:"coral", icon:"\ue72e"})
     for (const c of hotkeySettings(state).custom)
         if (c.command.trim()) items.push({id: "custom:" + c.id, name: c.name, icon:"\ue8a7", tone:"yellow"})
+    if (panel === "dashboard") {
+        for (const item of items) item.defaultIcon = item.icon
+        for (const extra of Array.isArray(state?.dashboardShortcuts) ? state.dashboardShortcuts : []) {
+            if (typeof extra?.id !== "string") continue
+            if (extra.id.startsWith("launch:"))
+                items.push({id:extra.id, name:extra.name, command:extra.command, tone:"sky", icon:"\ue8a7"})
+            const item = items.find(a => a.id === extra.id)
+            if (item) {
+                if (extra.icon) item.icon = extra.icon
+                if (extra.image) item.image = photoUrl(extra.image)
+            }
+        }
+    }
     return items
 }
 function quickMenu(state, panel) {
@@ -2044,6 +2057,24 @@ function newTile(kind) {
 }
 
 function validate(state, screens) {
+    if (state.dashboardShortcuts !== undefined) {
+        const shortcuts = state.dashboardShortcuts
+        if (!Array.isArray(shortcuts) || shortcuts.length > 8)
+            return "Keep up to eight dashboard shortcut settings."
+        const seen = new Set()
+        for (const entry of shortcuts) {
+            if (!entry || typeof entry.id !== "string" || !entry.id || seen.has(entry.id))
+                return "Each dashboard shortcut needs a unique ID."
+            seen.add(entry.id)
+            if (entry.id.startsWith("launch:") && (typeof entry.name !== "string" || !entry.name.trim()
+                || typeof entry.command !== "string" || !entry.command.trim() || /[\r\n\0]/.test(entry.command)))
+                return "Enter a name and an app, command or URL for your dashboard shortcut."
+            if (entry.icon && (typeof entry.icon !== "string" || Array.from(entry.icon).length !== 1))
+                return "Choose a single icon for each dashboard shortcut."
+            if (entry.image && (typeof entry.image !== "string" || !/^[a-z]:\/.+\.(png|svg|jpe?g|webp|ico)$/i.test(photoPath(entry.image))))
+                return "Choose a local PNG, SVG, JPEG, WebP or ICO shortcut icon."
+        }
+    }
     if (state.dashboardCompactTabs !== undefined && typeof state.dashboardCompactTabs !== "boolean")
         return "Choose whether to collapse inactive dashboard tabs."
     if (state.dashboardTabs !== undefined && (!Array.isArray(state.dashboardTabs) || !state.dashboardTabs.length ||

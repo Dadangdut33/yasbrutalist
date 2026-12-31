@@ -108,6 +108,8 @@ Column {
                 const idx = hk.custom.findIndex(c => c.id === id)
                 if (idx >= 0) hk.custom.splice(idx, 1)
                 for (const panel of ["dashboard", "launcher"]) {
+                    if (panel === "dashboard" && win.draft.dashboardShortcuts)
+                        win.draft.dashboardShortcuts = win.draft.dashboardShortcuts.filter(a => a.id !== "custom:" + id)
                     const ids = win.draft.quickMenus?.[panel]
                     if (Array.isArray(ids)) win.draft.quickMenus[panel] = ids.filter(a => a !== "custom:" + id)
                 }

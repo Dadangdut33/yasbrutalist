@@ -827,6 +827,17 @@ assert.equal(savedPanels.bars[0].settings.Visualizer.barCount, 48)
 assert.equal(savedPanels.bars[0].settings.Visualizer.autoStretch, true)
 assert.equal(savedPanels.launcher.remember, true)
 assert.equal(savedPanels.quickMenus.launcher.length, 0)
+const withLaunch = m.defaults()
+withLaunch.quickMenus = {dashboard:["launch:1","notes"],launcher:["notes"]}
+withLaunch.dashboardShortcuts = [{id:"launch:1",name:"Terminal",command:'wt.exe -d "C:\\My Folder"',image:"C:/Icons/My App.png"}, {id:"notes",icon:"\ue8b7"}]
+assert.equal(m.validate(withLaunch),"")
+const dashboardSaved = m.quickMenu(m.parse(m.render(withLaunch)), "dashboard")
+assert.equal(dashboardSaved[0].command,withLaunch.dashboardShortcuts[0].command)
+assert.equal(dashboardSaved[0].image,"file:///C:/Icons/My%20App.png")
+assert.equal(dashboardSaved[1].icon,"\ue8b7")
+assert.notEqual(m.quickMenu(withLaunch,"launcher")[0].icon,"\ue8b7")
+withLaunch.dashboardShortcuts[0].command = " "
+assert.ok(m.validate(withLaunch))
 assert.equal(defClip2.initialFocus, "history")
 assert.equal(defClip2.pasteOnSelect, true)
 assert.equal(defClip2.pasteDelayMs, 50)

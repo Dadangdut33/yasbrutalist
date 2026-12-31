@@ -1359,6 +1359,11 @@ QtObject {
     }
 
     function runQuickAction(id, display, edge, align, rect) {
+        if (id.startsWith("launch:")) {
+            const action = Model.quickMenu(state, "dashboard").find(a => a.id === id)
+            if (action?.command) runCustomCommand(action.command)
+            return
+        }
         if (id === "settings" || id === "taskmgr" || id === "terminal" || id === "snip" || id === "lock" || id.startsWith("custom:"))
             triggerAction(id, display?.name ?? "")
         else openQuickOverlay(id, display, edge || (id === "dashboard" ? "top" : "right"), align || "center", true, rect)
