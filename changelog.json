@@ -1,6 +1,55 @@
 {
-  "current": "0.2.0",
+  "current": "0.3.0",
   "releases": [
+    {
+      "version": "0.3.0",
+      "tag": "v0.3.0",
+      "date": "2027-01-01",
+      "title": "What’s new in v0.3.0",
+      "highlights": [
+        {
+          "category": "Quick Control",
+          "items": [
+            "New Quick Control overlay for instant access to master volume, microphone, brightness, per-app volume mixing, media playback, and one-tap system toggles from a global shortcut, hotzone, or bar menu.",
+            "Added a dedicated Quick Control settings page to choose visible sections, customize quick action tiles, and toggle the dimmed backdrop and click-outside dismissal."
+          ]
+        },
+        {
+          "category": "Bar & Settings Experience",
+          "items": [
+            "Revamped Bar Widgets with a visual widget catalogue showing live previews of every widget using your bar’s real theme and options.",
+            "Added a focused right-click menu on bar widgets to jump straight into that widget’s settings, alongside a cleaner default bar context menu.",
+            "Grouped the Settings sidebar into clear categories and revamped the Wallpapers page for faster navigation.",
+            "Split OSD and Notifications into separate settings pages, enabled hiding native Windows OSDs and toasts by default, muted media OSD sounds by default, and set left-clicking the Clock to open the Dashboard.",
+            "Added an automatic update checker option in Settings and first-run onboarding so you decide whether Yasbrutalist checks GitHub for new releases automatically."
+          ]
+        },
+        {
+          "category": "Widgets & Privacy",
+          "items": [
+            "Added active screen-sharing detection to the Privacy indicator across browsers, meeting apps, and capture sessions.",
+            "Improved the Screen Time chart so clicking a day selects it instead of switching days accidentally on hover."
+          ]
+        },
+        {
+          "category": "Yasbrutalist Manager & Diagnostics",
+          "items": [
+            "Improved Overview check speed in Yasbrutalist Manager so bar status and file differences load much faster.",
+            "Unified system and tool diagnostics across Yasbrutalist Manager and Bar Settings, including detection of whether Yasbrutalist Manager and its CLI tool are installed.",
+            "Added a dedicated Manager update indicator so Yasbrutalist Manager notifies you when a newer Manager build is available separately from the shell."
+          ]
+        },
+        {
+          "category": "Fixes",
+          "items": [
+            "Fixed the bar freezing until a launched app closed when opening local files or folders from File Shelf, Launcher, or Settings.",
+            "Fixed glitchy notification sound bursts when YASB starts with existing Windows notifications.",
+            "Fixed Caps Lock, Num Lock, Scroll Lock, and Insert detection when working inside elevated administrator windows.",
+            "Fixed live meter previews for CPU, RAM, GPU, Storage, and System Monitor in Bar Widgets settings."
+          ]
+        }
+      ]
+    },
     {
       "version": "0.2.0",
       "tag": "v0.2.0",
