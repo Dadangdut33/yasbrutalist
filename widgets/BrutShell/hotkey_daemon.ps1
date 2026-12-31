@@ -246,7 +246,8 @@ public static class YbHotkeyDaemon {
             long target = act == "clipboardPlus" ? GetForegroundWindow().ToInt64() : 0;
             // When Windows grants the hotkey recipient activation rights, pass them
             // to our parent, which owns the actual Qt window.
-            if (target != 0 && ShellProcessId != 0) AllowSetForegroundWindow(ShellProcessId);
+            if (ShellProcessId != 0 && (act == "clipboardPlus" || act == "wallpapers" || act == "launcher"))
+                AllowSetForegroundWindow(ShellProcessId);
             Console.WriteLine("{\"action\":\"" + EscapeJson(act) + "\",\"target\":" + target + ",\"hasPt\":" + (hasPt ? "true" : "false") + ",\"x\":" + px + ",\"y\":" + py + "}");
         }
         Console.Out.Flush();
@@ -566,7 +567,7 @@ public static class YbHotkeyDaemon {
 }
 '@
 
-if ($Spec -match '(^|;)clipboardPlus=') {
+if ($Spec -match '(^|;)(clipboardPlus|wallpapers|launcher)=') {
     $ownerId = (Get-CimInstance -ClassName Win32_Process -Filter "ProcessId=$PID").ParentProcessId
     if ($ownerId -and (Get-Process -Id $ownerId).ProcessName -eq 'yasb') {
         [YbHotkeyDaemon]::ShellProcessId = $ownerId

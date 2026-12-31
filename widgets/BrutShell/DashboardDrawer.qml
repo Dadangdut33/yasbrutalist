@@ -96,11 +96,25 @@ Window {
         smallFont.family: "Segoe UI"
         smallFont.pixelSize: 12
     }
-    readonly property var insets: Model.safeInsets(Shell.state, display?.name ?? "", Qt.application.screens[0]?.name ?? "")
+    readonly property var insets: Model.safeInsets(Shell.editor ? Shell.editor.draft : Shell.state, display?.name ?? "", Qt.application.screens[0]?.name ?? "")
     readonly property int cardWidth: Math.min(824, Math.max(540, (display?.width ?? 1280) - insets.left - insets.right - 36))
     readonly property int availableHeight: Math.max(360, (display?.height ?? 800) - insets.top - insets.bottom - (connected ? 20 : 56))
     readonly property int cardHeight: Math.min(Math.max(360, bodyCol.implicitHeight + 34), availableHeight)
-    readonly property int shadowSize: connected ? 0 : kit.shadow
+    readonly property int shadowSize: connected || Skin.popupOpacity < 1 ? 0 : kit.shadow
+    readonly property string backdrop: Skin.backdropMode === "none" && Skin.blurEnabled ? "blur" : Skin.backdropMode
+    function refreshBackdrop() {
+        if (visible) Shell.applyWindowBackdrop(dash.title, dash.backdrop, -1, dash.connected)
+    }
+    onBackdropChanged: refreshBackdrop()
+    onConnectedChanged: { refreshBackdrop(); if (visible) place() }
+    Connections {
+        target: Shell
+        function onBackdropDaemonReadyChanged() { if (Shell.backdropDaemonReady) dash.refreshBackdrop() }
+    }
+    Connections {
+        target: Skin
+        function onIsDarkChanged() { if (dash.visible) dash.refreshBackdrop() }
+    }
     readonly property bool hovered: bodyHover.hovered
     readonly property string cursorScript: decodeURIComponent(Qt.resolvedUrl("cursor_watch.ps1").toString().replace("file:///", ""))
     readonly property string effectiveEdge: {
@@ -177,10 +191,11 @@ Window {
         const scr = display ?? Qt.application.screens[0]
         if (!scr) return
         const pad = connected ? 0 : 12
-        const minX = scr.virtualX + insets.left + pad
-        const maxX = Math.max(minX, scr.virtualX + scr.width - width - insets.right - pad)
-        const minY = scr.virtualY + insets.top + pad
-        const maxY = Math.max(minY, scr.virtualY + scr.height - height - insets.bottom - pad)
+        const overlap = connected ? 2 : 0
+        const minX = scr.virtualX + insets.left + pad - (effectiveEdge === "left" ? overlap : 0)
+        const maxX = Math.max(minX, scr.virtualX + scr.width - width - insets.right - pad + (effectiveEdge === "right" ? overlap : 0))
+        const minY = scr.virtualY + insets.top + pad - (effectiveEdge === "top" ? overlap : 0)
+        const maxY = Math.max(minY, scr.virtualY + scr.height - height - insets.bottom - pad + (effectiveEdge === "bottom" ? overlap : 0))
         const side = effectiveEdge === "left" || effectiveEdge === "right"
         const midX = triggerRect.width > 0 ? triggerRect.x + (triggerRect.width - width) / 2 : (minX + maxX) / 2
         const midY = triggerRect.height > 0 ? triggerRect.y + (triggerRect.height - height) / 2 : (minY + maxY) / 2
@@ -220,6 +235,7 @@ Window {
         place()
         show()
         raise()
+        Qt.callLater(refreshBackdrop)
         if (pinned) requestActivate()
         else {
             startCursorWatch()
@@ -489,7 +505,7 @@ Window {
 
         // Offset neo-brutalist slab shadow (floating mode)
         Rectangle {
-            visible: !dash.connected
+            visible: dash.shadowSize > 0
             x: dash.kit.shadow; y: dash.kit.shadow
             width: dash.cardWidth; height: dash.cardHeight
             radius: 16
@@ -506,6 +522,17 @@ Window {
             bottomRightRadius: dash.connected && (dash.effectiveEdge === "bottom" || dash.effectiveEdge === "right") ? 0 : 16
             color: Qt.alpha(dash.kit.paper, Skin.popupOpacity)
             border.width: 2; border.color: dash.kit.ink
+
+            // Crisp accent dock strip along the attached bar/frame edge (matches Card.qml)
+            Rectangle {
+                objectName: "dashboard-connect-strip"
+                visible: dash.connected && ["top", "bottom", "left", "right"].includes(dash.effectiveEdge)
+                color: dash.kit.accent
+                x: dash.effectiveEdge === "right" ? parent.width - 5 : 2
+                y: dash.effectiveEdge === "bottom" ? parent.height - 5 : 2
+                width: (dash.effectiveEdge === "left" || dash.effectiveEdge === "right") ? 3 : Math.max(0, parent.width - 4)
+                height: (dash.effectiveEdge === "top" || dash.effectiveEdge === "bottom") ? 3 : Math.max(0, parent.height - 4)
+            }
 
             Column {
                 id: bodyCol

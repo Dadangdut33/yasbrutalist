@@ -18,9 +18,15 @@ Window {
     property string query: ""
     property int selectedIndex: 0
     property bool expanded: true
-    readonly property int pageSize: Math.max(2, Math.floor((width - 45) / 154))
+    property bool fitImage: false
+    property bool wasActivated: false
+    property bool pendingCurrentSelect: false
+    readonly property int pageSize: Math.max(2, Math.floor((width - 48) / 212))
     readonly property bool strip: !expanded
+    onWidthChanged: if (visible) place()
     onHeightChanged: if (visible) place()
+    onConnectedChanged: { refreshBackdrop(); if (visible) place() }
+    onAnchorEdgeChanged: if (visible) place()
     property bool opening: false
     property real reveal: 0
 
@@ -57,7 +63,7 @@ Window {
 
     readonly property bool connected: Skin.popupConnected
     readonly property int shadowSize: connected || Skin.popupOpacity < 1 ? 0 : kit.shadow
-    readonly property var insets: Model.safeInsets(Shell.state, display?.name ?? "", Qt.application.screens[0]?.name ?? "")
+    readonly property var insets: Model.safeInsets(Shell.editor ? Shell.editor.draft : Shell.state, display?.name ?? "", Qt.application.screens[0]?.name ?? "")
     property string originEdge: ""
     readonly property string anchorEdge: {
         if (originEdge) return originEdge
@@ -74,28 +80,61 @@ Window {
     transientParent: null
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
     color: "transparent"
-    width: Math.min(900, (display?.width ?? 1280) - insets.left - insets.right - 32) + shadowSize
-    height: Math.min(strip ? 310 : 576, (display?.height ?? 720) - insets.top - insets.bottom - 30) + shadowSize
+    width: Math.min(940, Math.max(460, (display?.width ?? 1280) - insets.left - insets.right - (connected ? 0 : 24))) + shadowSize
+    height: Math.min(strip ? 304 : 600, Math.max(240, (display?.height ?? 720) - insets.top - insets.bottom - (connected ? 0 : 24))) + shadowSize
     visible: false
+
+    function normPath(p) {
+        return String(p || "").replace(/\\/g, "/").replace(/^file:\/\/\//i, "").toLowerCase()
+    }
+
+    function selectActiveWallpaper() {
+        if (!filteredImages.length) return false
+        const scrs = Qt.application.screens
+        const lookupName = targetScreen === "all" ? (display?.name || scrs[0]?.name || "") : targetScreen
+        let targetPath = ""
+        let libIdx = -1
+        if (lookupName && typeof lib.currentIndex === "function") {
+            libIdx = lib.currentIndex(lookupName)
+            if (libIdx >= 0 && libIdx < rawImages.length) targetPath = rawImages[libIdx]?.path || ""
+        }
+        if (!targetPath) {
+            const scrIdx = Math.max(0, scrs.findIndex(s => s.name === lookupName))
+            targetPath = Shell.wallpapers?.lastSharedByMonitor?.[String(scrIdx)] || Shell.wallpapers?.lastSharedPath || ""
+        }
+        if (!targetPath) return false
+        const norm = normPath(targetPath)
+        const matchIdx = filteredImages.findIndex(img => normPath(img.path) === norm)
+        if (matchIdx < 0) return false
+        selectedIndex = matchIdx
+        pendingCurrentSelect = false
+        Qt.callLater(() => { if (picker.visible) grid.positionViewAtIndex(matchIdx, GridView.Center) })
+        return true
+    }
 
     WallpaperLibrary {
         id: lib
         folders: picker.activeProfile.folder ? [picker.activeProfile.folder] : []
         transition: ""
         transitionDuration: picker.activeProfile.duration ?? 800
+        onImagesChanged: if (picker.visible && picker.pendingCurrentSelect && !scanning) picker.selectActiveWallpaper()
+        onCurrentChanged: if (picker.visible && picker.pendingCurrentSelect && !scanning) picker.selectActiveWallpaper()
+        onScanningChanged: if (!scanning && picker.visible && picker.pendingCurrentSelect) picker.selectActiveWallpaper()
     }
 
     function place() {
         const scr = display
         if (!scr) return
+        if (picker.screen !== scr) picker.screen = scr
         const pad = connected ? 0 : 12
-        const left = scr.virtualX + insets.left + pad
-        const right = Math.max(left, scr.virtualX + scr.width - width - insets.right - pad)
-        const top = scr.virtualY + insets.top + pad
-        const bottom = Math.max(top, scr.virtualY + scr.height - height - insets.bottom - pad)
+        const overlap = connected ? 2 : 0
         const side = connected || originEdge ? anchorEdge : ""
-        x = side === "left" ? left : side === "right" ? right : Math.round((left + right) / 2)
-        y = side === "top" ? top : side === "bottom" ? bottom : Math.round((top + bottom) / 2)
+        const left = scr.virtualX + insets.left + pad - (side === "left" ? overlap : 0)
+        const right = Math.max(left, scr.virtualX + scr.width - width - insets.right - pad + (side === "right" ? overlap : 0))
+        const top = scr.virtualY + insets.top + pad - (side === "top" ? overlap : 0)
+        const bottom = Math.max(top, scr.virtualY + scr.height - height - insets.bottom - pad + (side === "bottom" ? overlap : 0))
+        x = Math.round(side === "left" ? left : side === "right" ? right : (left + right) / 2)
+        y = Math.round(side === "top" ? top : side === "bottom" ? bottom : (top + bottom) / 2)
     }
 
     function openPicker(screenName, edge) {
@@ -109,8 +148,11 @@ Window {
         place()
         query = ""
         selectedIndex = 0
+        wasActivated = false
+        pendingCurrentSelect = true
         opening = true
         lib.refresh()
+        selectActiveWallpaper()
         show()
         raise()
         requestActivate()
@@ -122,12 +164,23 @@ Window {
 
     readonly property string backdrop: Skin.backdropMode === "none" && Skin.blurEnabled ? "blur" : Skin.backdropMode
     function refreshBackdrop() {
-        if (visible) Shell.applyWindowBackdrop(title, backdrop)
+        if (visible) Shell.applyWindowBackdrop(title, backdrop, -1, connected)
     }
     onBackdropChanged: refreshBackdrop()
     Connections {
         target: Shell
         function onBackdropDaemonReadyChanged() { if (Shell.backdropDaemonReady) picker.refreshBackdrop() }
+    }
+    Connections {
+        target: Skin
+        function onIsDarkChanged() { if (picker.visible) picker.refreshBackdrop() }
+    }
+    Connections {
+        target: Qt.application
+        function onStateChanged() {
+            if (picker.visible && !picker.opening && Qt.application.state !== Qt.ApplicationActive)
+                picker.closePicker()
+        }
     }
 
     function closePicker() {
@@ -161,19 +214,38 @@ Window {
 
     function moveSelection(delta) {
         if (!filteredImages.length) return
+        pendingCurrentSelect = false
         selectedIndex = Math.max(0, Math.min(filteredImages.length - 1, selectedIndex + delta))
         grid.positionViewAtIndex(selectedIndex, GridView.Contain)
     }
 
     onActiveChanged: {
-        if (!active && visible && !opening) {
+        if (active) {
+            wasActivated = true
+            return
+        }
+        if (visible && !opening) {
             Qt.callLater(() => {
                 if (picker.visible && !picker.active && !picker.opening) picker.closePicker()
             })
         }
     }
 
-    Timer { id: openGuard; interval: 200; onTriggered: picker.opening = false }
+    Timer {
+        id: openGuard
+        interval: 260
+        onTriggered: {
+            picker.opening = false
+            if (picker.visible && !picker.active && picker.wasActivated)
+                picker.closePicker()
+        }
+    }
+    Timer {
+        id: activateRetry
+        interval: 80
+        running: picker.visible && picker.opening && !picker.active
+        onTriggered: if (picker.visible && !picker.active) picker.requestActivate()
+    }
     NumberAnimation {
         id: revealAnim
         target: picker; property: "reveal"
@@ -193,8 +265,8 @@ Window {
         Keys.onEscapePressed: picker.closePicker()
         Keys.onLeftPressed: picker.moveSelection(-1)
         Keys.onRightPressed: picker.moveSelection(1)
-        Keys.onUpPressed: picker.moveSelection(-Math.max(1, Math.floor(grid.width / grid.cellWidth)))
-        Keys.onDownPressed: picker.moveSelection(Math.max(1, Math.floor(grid.width / grid.cellWidth)))
+        Keys.onUpPressed: picker.moveSelection(-grid.cols)
+        Keys.onDownPressed: picker.moveSelection(grid.cols)
         Keys.onReturnPressed: picker.applySelected(picker.pickedItem)
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Slash) { searchField.forceActiveFocus(); event.accepted = true }
@@ -213,14 +285,34 @@ Window {
 
         // Main card (attaches flush to bar/frame edge when Skin.popupConnected)
         Rectangle {
+            id: pickerCard
             width: picker.width - picker.shadowSize
             height: picker.height - picker.shadowSize
-            topLeftRadius: picker.connected && (picker.anchorEdge === "top" || picker.anchorEdge === "left") ? 0 : 16
-            topRightRadius: picker.connected && (picker.anchorEdge === "top" || picker.anchorEdge === "right") ? 0 : 16
-            bottomLeftRadius: picker.connected && (picker.anchorEdge === "bottom" || picker.anchorEdge === "left") ? 0 : 16
-            bottomRightRadius: picker.connected && (picker.anchorEdge === "bottom" || picker.anchorEdge === "right") ? 0 : 16
+            readonly property bool flushLeft: picker.connected && picker.insets.left > 0 && picker.x <= (picker.display?.virtualX ?? 0) + picker.insets.left + 2
+            readonly property bool flushRight: picker.connected && picker.insets.right > 0 && picker.x + picker.width >= (picker.display?.virtualX ?? 0) + (picker.display?.width ?? 1280) - picker.insets.right - 2
+            readonly property bool flushTop: picker.connected && picker.insets.top > 0 && picker.y <= (picker.display?.virtualY ?? 0) + picker.insets.top + 2
+            readonly property bool flushBottom: picker.connected && picker.insets.bottom > 0 && picker.y + picker.height >= (picker.display?.virtualY ?? 0) + (picker.display?.height ?? 720) - picker.insets.bottom - 2
+            readonly property bool sqTop: picker.connected && (picker.anchorEdge === "top" || flushTop)
+            readonly property bool sqBottom: picker.connected && (picker.anchorEdge === "bottom" || flushBottom)
+            readonly property bool sqLeft: picker.connected && (picker.anchorEdge === "left" || flushLeft)
+            readonly property bool sqRight: picker.connected && (picker.anchorEdge === "right" || flushRight)
+            topLeftRadius: (sqTop || sqLeft) ? 0 : 16
+            topRightRadius: (sqTop || sqRight) ? 0 : 16
+            bottomLeftRadius: (sqBottom || sqLeft) ? 0 : 16
+            bottomRightRadius: (sqBottom || sqRight) ? 0 : 16
             color: Qt.alpha(picker.kit.paper, Skin.popupOpacity)
-            border.width: 3; border.color: picker.kit.ink
+            border.width: picker.connected ? 2 : 3; border.color: picker.kit.ink
+
+            // Crisp accent dock strip along the attached bar/frame edge (matches Card.qml)
+            Rectangle {
+                objectName: "picker-connect-strip"
+                visible: picker.connected && ["top", "bottom", "left", "right"].includes(picker.anchorEdge)
+                color: picker.kit.accent
+                x: picker.anchorEdge === "right" ? parent.width - 5 : 2
+                y: picker.anchorEdge === "bottom" ? parent.height - 5 : 2
+                width: (picker.anchorEdge === "left" || picker.anchorEdge === "right") ? 3 : Math.max(0, parent.width - 4)
+                height: (picker.anchorEdge === "top" || picker.anchorEdge === "bottom") ? 3 : Math.max(0, parent.height - 4)
+            }
 
             Column {
                 anchors { fill: parent; margins: 18 }
@@ -255,6 +347,14 @@ Window {
                     Row {
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         spacing: 8
+                        Raised {
+                            objectName: "wp-aspect"
+                            visible: picker.filteredImages.length > 0
+                            look: picker.kit; height: 30; glyph: "\ue799"
+                            label: picker.fitImage ? "Fit" : "16:9"
+                            Accessible.name: picker.fitImage ? "Show original aspect ratio" : "Crop previews to 16:9"
+                            onClicked: picker.fitImage = !picker.fitImage
+                        }
                         Raised {
                             objectName: "wp-layout"
                             visible: picker.filteredImages.length > 0
@@ -302,7 +402,7 @@ Window {
                         placeholderText: "Filter wallpapers (/)…"
                         Accessible.name: "Filter wallpapers"
                         text: picker.query
-                        onTextEdited: { picker.query = text; picker.selectedIndex = 0 }
+                        onTextEdited: { picker.pendingCurrentSelect = false; picker.query = text; picker.selectedIndex = 0 }
                         Keys.onEscapePressed: picker.closePicker()
                         Keys.onReturnPressed: picker.applySelected(picker.pickedItem)
                     }
@@ -317,14 +417,20 @@ Window {
                                 look: picker.kit; height: 32
                                 label: modelData.label
                                 fill: picker.targetScreen === modelData.id ? picker.kit.yellow : picker.kit.face
-                                onClicked: { picker.targetScreen = modelData.id; picker.selectedIndex = 0 }
+                                onClicked: {
+                                    picker.targetScreen = modelData.id
+                                    picker.pendingCurrentSelect = picker.query.trim() === ""
+                                    picker.selectedIndex = 0
+                                    if (picker.pendingCurrentSelect) picker.selectActiveWallpaper()
+                                }
                             }
                         }
                     }
                 }
 
-                // Thumbnail GridView
+                // Thumbnail GridView (16:9 widescreen default)
                 Rectangle {
+                    id: gridArea
                     width: parent.width
                     height: parent.height - pickerFilters.height - 104
                     radius: 12
@@ -333,15 +439,25 @@ Window {
                     GridView {
                         id: grid
                         objectName: "wp-picker-grid"
+                        readonly property int cols: Math.max(2, Math.floor((gridArea.width - 12) / 220))
+                        readonly property int visibleCols: Math.max(1, Math.min(cols, Math.max(1, count)))
+                        readonly property int cardW: picker.strip
+                            ? Math.round((Math.max(96, height - 20) * 16) / 9) + 20
+                            : Math.min(276, Math.floor((gridArea.width - 12) / visibleCols))
+                        readonly property int cardH: picker.strip
+                            ? Math.max(116, height - 8)
+                            : Math.round((cardW - 20) * 9 / 16) + 20
                         anchors.centerIn: parent
-                        width: Math.min(parent.width, Math.max(1,count) * 202)
+                        width: picker.strip
+                            ? Math.min(gridArea.width, Math.max(1, count) * cardW)
+                            : Math.min(gridArea.width, visibleCols * cardW)
                         height: parent.height
                         flow: picker.strip ? GridView.FlowTopToBottom : GridView.FlowLeftToRight
                         currentIndex: picker.selectedIndex
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
-                        cellWidth: Math.floor(width / Math.max(1, Math.min(picker.pageSize, count)))
-                        cellHeight: picker.strip ? height : Math.floor(height / 3)
+                        cellWidth: cardW
+                        cellHeight: cardH
                         model: picker.filteredImages
                         ScrollBar.vertical: BrutScrollBar { look: picker.kit; visible: !picker.strip }
                         ScrollBar.horizontal: BrutScrollBar { look: picker.kit; visible: picker.strip }
@@ -375,24 +491,29 @@ Window {
                                 border.color: picker.kit.ink
                                 clip: true
 
-                                Image {
-                                    x: 4; y: 4
-                                    width: parent.width - 8
-                                    height: parent.height - 8; clip: true
-                                    asynchronous: true
-                                    cache: true
-                                    fillMode: Image.PreserveAspectCrop
-                                    sourceSize: Qt.size(320, 180)
-                                    source: cell.modelData.path ? "file:///" + String(cell.modelData.path).replace(/\\/g, "/") : ""
+                                Rectangle {
+                                    anchors { fill: parent; margins: 4 }
+                                    radius: 6
+                                    color: picker.kit.inset
+                                    clip: true
 
-                                    Rectangle {
+                                    Image {
                                         anchors.fill: parent
-                                        visible: parent.status !== Image.Ready
-                                        color: picker.kit.inset
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: "\ue91b"; font.family: picker.kit.iconFont.family; font.pixelSize: 22
-                                            color: picker.kit.secondary
+                                        asynchronous: true
+                                        cache: true
+                                        fillMode: picker.fitImage ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+                                        sourceSize: Qt.size(480, 270)
+                                        source: cell.modelData.path ? "file:///" + String(cell.modelData.path).replace(/\\/g, "/") : ""
+
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            visible: parent.status !== Image.Ready
+                                            color: picker.kit.inset
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: "\ue91b"; font.family: picker.kit.iconFont.family; font.pixelSize: 22
+                                                color: picker.kit.secondary
+                                            }
                                         }
                                     }
                                 }
@@ -408,6 +529,7 @@ Window {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
+                                        picker.pendingCurrentSelect = false
                                         if (picker.selectedIndex === cell.index) picker.applySelected(cell.modelData)
                                         else picker.selectedIndex = cell.index
                                     }

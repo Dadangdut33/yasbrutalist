@@ -985,24 +985,26 @@ QtObject {
             if (shell.pendingBackdrop) {
                 const next = shell.pendingBackdrop
                 shell.pendingBackdrop = null
-                shell.applyWindowBackdrop(next.title, next.mode, next.alpha)
+                shell.applyWindowBackdrop(next.title, next.mode, next.alpha, next.square)
             }
         }
     }
 
-    function applyWindowBackdrop(windowTitle, modeOverride, alphaOverride) {
+    function applyWindowBackdrop(windowTitle, modeOverride, alphaOverride, squareCorners) {
         if (!windowTitle) return
         const mode = modeOverride ?? liveBackdrop.mode
         const alpha = alphaOverride !== undefined && alphaOverride !== null ? Math.round(alphaOverride) : -1
+        const square = !!squareCorners
         // Fast zero-delay queued path via resident pre-compiled backdrop daemon (< 10 ms, safe for simultaneous multi-monitor toasts)
         if (enqueueDaemonCmd({
             title: windowTitle,
             mode: mode,
             dark: Skin.isDark ? 1 : 0,
-            alpha: alpha
+            alpha: alpha,
+            square: square
         })) return
         if (dwmRunner.running) {
-            pendingBackdrop = { title: windowTitle, mode: mode, alpha: alpha }
+            pendingBackdrop = { title: windowTitle, mode: mode, alpha: alpha, square: square }
             return
         }
         dwmRunner.command = [

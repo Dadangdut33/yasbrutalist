@@ -2,7 +2,8 @@
     [Parameter(Mandatory = $true)][string]$Title,
     [ValidateSet('none', 'blur', 'acrylic', 'mica', 'mica_alt')][string]$Mode = 'none',
     [int]$Dark = 0,
-    [int]$Alpha = -1
+    [int]$Alpha = -1,
+    [switch]$Square
 )
 
 $ErrorActionPreference = 'SilentlyContinue'
@@ -68,7 +69,7 @@ public static class YbDwmBackdrop {
         }
     }
 
-    public static bool Apply(string title, string mode, int dark, int alphaOverride) {
+    public static bool Apply(string title, string mode, int dark, int alphaOverride, bool squareCorners) {
         IntPtr hwnd = FindWindowW(null, title);
         if (hwnd == IntPtr.Zero) return false;
 
@@ -119,6 +120,8 @@ public static class YbDwmBackdrop {
         uint abgr = (alpha << 24) | (b << 16) | (g << 8) | r;
 
         if (isFrameless) {
+            int cornerPref = squareCorners ? 1 : 2; // DWMWCP_DONOTROUND when connected flush
+            DwmSetWindowAttribute(hwnd, 33, ref cornerPref, 4);
             int noneType = 1;
             DwmSetWindowAttribute(hwnd, 38, ref noneType, 4);
             return SetAccent(hwnd, 4, 2, abgr); // ACCENT_ENABLE_ACRYLICBLURBEHIND
@@ -145,7 +148,7 @@ public static class YbDwmBackdrop {
 
 $applied = $false
 try {
-    $applied = [YbDwmBackdrop]::Apply($Title, $Mode, $Dark, $Alpha)
+    $applied = [YbDwmBackdrop]::Apply($Title, $Mode, $Dark, $Alpha, $Square.IsPresent)
 } catch {}
 
 ConvertTo-Json -Compress -InputObject @{

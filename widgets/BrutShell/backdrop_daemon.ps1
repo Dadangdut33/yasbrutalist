@@ -330,7 +330,7 @@ public static class YbBackdropDaemon {
         }
     }
 
-    public static bool ApplyNow(string title, string mode, int dark, int alphaOverride) {
+    public static bool ApplyNow(string title, string mode, int dark, int alphaOverride, bool squareCorners) {
         IntPtr hwnd = IntPtr.Zero;
         for (int attempt = 0; attempt < 12; ++attempt) {
             hwnd = FindWindowW(null, title);
@@ -382,7 +382,7 @@ public static class YbBackdropDaemon {
         uint abgr = (alpha << 24) | (b << 16) | (g << 8) | r;
 
         if (isFrameless) {
-            int cornerPref = 2; // DWMWCP_ROUND
+            int cornerPref = squareCorners ? 1 : 2; // DWMWCP_DONOTROUND when flush-connected, DWMWCP_ROUND otherwise
             DwmSetWindowAttribute(hwnd, 33, ref cornerPref, 4);
             int noneType = 1;
             DwmSetWindowAttribute(hwnd, 38, ref noneType, 4);
@@ -522,7 +522,8 @@ public static class YbBackdropDaemon {
                 string mode = JsonString(raw, "mode");
                 int dark = JsonInt(raw, "dark", 0);
                 int alpha = JsonInt(raw, "alpha", -1);
-                bool ok = ApplyNow(title, mode, dark, alpha);
+                bool square = JsonBool(raw, "square");
+                bool ok = ApplyNow(title, mode, dark, alpha, square);
                 Console.WriteLine("{\"seq\":\"" + seq.Replace("\"", "") + "\",\"applied\":" + (ok ? "true" : "false") + "}");
                 Console.Out.Flush();
             }
