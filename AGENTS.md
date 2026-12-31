@@ -1,5 +1,14 @@
 # Yasbrutalist
 
+## Changelog
+
+- Keep bullets short and focus on what users can do. Summarize a feature once and leave out lists of controls, file naming options and minor layout changes.
+- Use everyday terms such as “automatic language detection”. Leave implementation details and class names out.
+- Mention fixes only for problems present in a previous public release. Omit bugs introduced and resolved during the current development cycle.
+- Include interface polish separately only when it makes a meaningful difference on its own.
+
+## Shell development
+
 - Work in the root shell and preserve existing attribution. Treat temporary reference material as out of scope. Ignore its folders and contents unless the user explicitly asks to use them as a reference. Omit temporary reference details from project documentation and reports.
 - Target Windows YASB 3, Qt Quick and the installed Yasb modules. Check the actual BarBase, WidgetSlot, service types and widget Settings before assuming a Linux Quickshell API exists.
 - Use BrutSkin/Skin and BrutKit for paper, ink, hard offset shadows, bold type and limited bright accents. Check Paper and Night. Keep labels legible, controls keyboard accessible and popups inside the originating screen.
