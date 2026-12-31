@@ -4,6 +4,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 public static class YbLockKeyWatcher {
     private const int WH_KEYBOARD_LL = 13;
@@ -11,6 +12,7 @@ public static class YbLockKeyWatcher {
     private const int WM_SYSKEYDOWN = 0x0104;
     private const int WM_KEYUP = 0x0101;
     private const int WM_SYSKEYUP = 0x0105;
+    private const uint WM_TIMER = 0x0113;
 
     private const int VK_CAPITAL = 0x14;
     private const int VK_NUMLOCK = 0x90;
@@ -35,7 +37,7 @@ public static class YbLockKeyWatcher {
     public struct MSG {
         public IntPtr hwnd;
         public uint message;
-        public IntPtr wParam;
+        public UIntPtr wParam;
         public IntPtr lParam;
         public uint time;
         public POINT pt;
@@ -63,39 +65,38 @@ public static class YbLockKeyWatcher {
     private static extern IntPtr DispatchMessageW(ref MSG lpMsg);
 
     [DllImport("user32.dll")]
-    private static extern uint SetTimer(IntPtr hWnd, IntPtr nIDEvent, uint uElapse, IntPtr lpTimerFunc);
+    private static extern UIntPtr SetTimer(IntPtr hWnd, UIntPtr nIDEvent, uint uElapse, IntPtr lpTimerFunc);
 
     [DllImport("user32.dll")]
-    private static extern bool KillTimer(IntPtr hWnd, IntPtr nIDEvent);
+    private static extern bool KillTimer(IntPtr hWnd, UIntPtr nIDEvent);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr GetModuleHandleW(string lpModuleName);
 
+    private static readonly object _sync = new object();
     private static IntPtr _hook = IntPtr.Zero;
     private static LowLevelKeyboardProc _proc;
+    private static UIntPtr _hookTimer = UIntPtr.Zero;
+    private static volatile bool _running = true;
     private static bool _caps, _num, _scroll, _ins;
-    private static int _pendingVk = 0;
 
     private static bool IsOn(int vk) { return (GetKeyState(vk) & 1) != 0; }
 
-    private static void Emit(string name, bool on) {
+    private static void EmitLocked(string name, bool on) {
         Console.WriteLine("{\"key\":\"" + name + "\",\"on\":" + (on ? "true" : "false") + "}");
         Console.Out.Flush();
     }
 
-    private static void CheckKey(int vk) {
-        if (vk == VK_CAPITAL) {
-            bool cur = IsOn(VK_CAPITAL);
-            if (cur != _caps) { _caps = cur; Emit("capslock", cur); }
-        } else if (vk == VK_NUMLOCK) {
-            bool cur = IsOn(VK_NUMLOCK);
-            if (cur != _num) { _num = cur; Emit("numlock", cur); }
-        } else if (vk == VK_SCROLL) {
-            bool cur = IsOn(VK_SCROLL);
-            if (cur != _scroll) { _scroll = cur; Emit("scrolllock", cur); }
-        } else if (vk == VK_INSERT) {
-            bool cur = IsOn(VK_INSERT);
-            if (cur != _ins) { _ins = cur; Emit("insertKey", cur); }
+    private static void CheckAll() {
+        bool c = IsOn(VK_CAPITAL);
+        bool n = IsOn(VK_NUMLOCK);
+        bool s = IsOn(VK_SCROLL);
+        bool i = IsOn(VK_INSERT);
+        lock (_sync) {
+            if (c != _caps)   { _caps = c;   EmitLocked("capslock", c); }
+            if (n != _num)    { _num = n;    EmitLocked("numlock", n); }
+            if (s != _scroll) { _scroll = s; EmitLocked("scrolllock", s); }
+            if (i != _ins)    { _ins = i;    EmitLocked("insertKey", i); }
         }
     }
 
@@ -106,41 +107,63 @@ public static class YbLockKeyWatcher {
                 var info = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
                 int vk = (int)info.vkCode;
                 if (vk == VK_CAPITAL || vk == VK_NUMLOCK || vk == VK_SCROLL || vk == VK_INSERT) {
-                    _pendingVk = vk;
-                    SetTimer(IntPtr.Zero, (IntPtr)1, 25, IntPtr.Zero);
+                    if (_hookTimer != UIntPtr.Zero) KillTimer(IntPtr.Zero, _hookTimer);
+                    _hookTimer = SetTimer(IntPtr.Zero, UIntPtr.Zero, 20, IntPtr.Zero);
                 }
             }
         }
         return CallNextHookEx(_hook, nCode, wParam, lParam);
     }
 
+    // Background non-GUI poller reads the session toggle state even when an elevated (Admin)
+    // foreground window blocks WH_KEYBOARD_LL under Windows UIPI.
+    private static void PollLoop() {
+        while (_running) {
+            Thread.Sleep(80);
+            try { CheckAll(); } catch {}
+        }
+    }
+
     public static void Run() {
-        _caps = IsOn(VK_CAPITAL);
-        _num = IsOn(VK_NUMLOCK);
-        _scroll = IsOn(VK_SCROLL);
-        _ins = IsOn(VK_INSERT);
-        Console.WriteLine("{\"initial\":{\"capslock\":" + (_caps ? 1 : 0) + ",\"numlock\":" + (_num ? 1 : 0)
-            + ",\"scrolllock\":" + (_scroll ? 1 : 0) + ",\"insertKey\":" + (_ins ? 1 : 0) + "}}");
+        lock (_sync) {
+            _caps = IsOn(VK_CAPITAL);
+            _num = IsOn(VK_NUMLOCK);
+            _scroll = IsOn(VK_SCROLL);
+            _ins = IsOn(VK_INSERT);
+            Console.WriteLine("{\"initial\":{\"capslock\":" + (_caps ? 1 : 0) + ",\"numlock\":" + (_num ? 1 : 0)
+                + ",\"scrolllock\":" + (_scroll ? 1 : 0) + ",\"insertKey\":" + (_ins ? 1 : 0) + "}}");
+            Console.Out.Flush();
+        }
+
+        var poller = new Thread(PollLoop);
+        poller.IsBackground = true;
+        poller.Start();
+
         _proc = HookCallback;
         _hook = SetWindowsHookExW(WH_KEYBOARD_LL, _proc, GetModuleHandleW(null), 0);
-        Console.WriteLine("{\"ready\":true,\"hooked\":" + (_hook != IntPtr.Zero ? "true" : "false") + "}");
-        Console.Out.Flush();
-        if (_hook == IntPtr.Zero) return;
+        lock (_sync) {
+            Console.WriteLine("{\"ready\":true,\"hooked\":" + (_hook != IntPtr.Zero ? "true" : "false") + ",\"poller\":true}");
+            Console.Out.Flush();
+        }
+
         try {
-            MSG msg;
-            while (GetMessageW(out msg, IntPtr.Zero, 0, 0) > 0) {
-                if (msg.message == 0x0113) { // WM_TIMER
-                    KillTimer(IntPtr.Zero, msg.wParam);
-                    if (_pendingVk != 0) {
-                        int vk = _pendingVk;
-                        _pendingVk = 0;
-                        CheckKey(vk);
+            if (_hook != IntPtr.Zero) {
+                MSG msg;
+                while (GetMessageW(out msg, IntPtr.Zero, 0, 0) > 0) {
+                    if (msg.message == WM_TIMER && msg.wParam == _hookTimer) {
+                        KillTimer(IntPtr.Zero, _hookTimer);
+                        _hookTimer = UIntPtr.Zero;
+                        CheckAll();
                     }
+                    TranslateMessage(ref msg);
+                    DispatchMessageW(ref msg);
                 }
-                TranslateMessage(ref msg);
-                DispatchMessageW(ref msg);
+            } else {
+                while (_running) Thread.Sleep(500);
             }
         } finally {
+            _running = false;
+            if (_hookTimer != UIntPtr.Zero) KillTimer(IntPtr.Zero, _hookTimer);
             if (_hook != IntPtr.Zero) UnhookWindowsHookEx(_hook);
         }
     }
