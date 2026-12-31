@@ -8,30 +8,34 @@
       "title": "What’s new in v0.2.0",
       "highlights": [
         {
-          "category": "Desktop and dashboard",
+          "category": "New Feature",
           "items": [
-            "Follow synced lyrics on the desktop, bar or dashboard.",
-            "Build photo collages with rotating images and custom layouts.",
-            "Keep an interactive dashboard on your desktop with customizable tabs.",
-            "Browse recent files by folder in File shelf.",
-            "Manage events and reminders, and subscribe to calendars."
+            "Lyrics widget with bar and music widgets integration, you can now Follow synced lyrics on the desktop, bar or dashboard.",
+            "Improved photo gallery and collages widget with customizable layouts ",
+            "New music and dashboard desktop widget",
+            "New widgets: obs indicator, calendar, reminders, events, komorebi workspace, glazewm workspace, keyboard layouts, and many more"
           ]
         },
         {
-          "category": "Activity and system controls",
+          "category": "New Screen Time Tracker and Network History",
           "items": [
-            "Track screen time and network usage, and set daily app limits.",
-            "Switch keyboard layouts and check battery, lock keys and recording status from the bar.",
-            "Manage Komorebi and GlazeWM workspaces from the bar."
+            "Added a local screen time / digital wellbeing tracker network usage, and set daily app limits.",
+            "Added a new network history usage feature",
+            "All of these can be turned off and always stays local"
           ]
         },
         {
           "category": "Setup and customization",
           "items": [
-            "Install, update and restore the shell with the new Windows manager.",
-            "Search settings and customize widget colors, system monitors and popup animations.",
-            "Search apps faster and find files with Everything 1.5a.",
-            "Paste directly from Clipboard+ into the active app."
+            "New GUI Manager to help Install, update and restore the shell",
+            "Setting windows now have search feature"
+          ]
+        },
+        {
+          "category": "Fixes",
+          "items": [
+            "Fix slow searching in launcher and fix integration with everyhting",
+            "Can now paste directly from Clipboard+ into the active app."
           ]
         }
       ]
