@@ -316,7 +316,7 @@ var spectrumRates = [0, 15, 24, 30, 48, 60, 75, 90, 120, 144, 165, 180, 240]
 var options = {
     Battery: {hideOnAC: [false, true], showEstimate: [false, true], lowThreshold: [20, 15, 25, 30]},
     KeyboardInput: {showIcon: toggles, showCountry: [false, true]},
-    ActiveKeys: {hideWhenIdle: toggles, showCaps: toggles, showNum: toggles, showScroll: toggles, showInsert: [false,true]},
+    ActiveKeys: {openPopupOnClick: toggles, hideWhenIdle: toggles, showCaps: toggles, showNum: toggles, showScroll: toggles, showInsert: [false,true]},
     Recording: {hideWhenIdle: toggles, showStreaming: toggles, showDuration: toggles, port: [4455, 4444]},
     Reminder: {showLabel: toggles, hideWhenIdle: [false, true]},
     Agenda: {showLabel: toggles},
@@ -465,6 +465,7 @@ var optionMeta = {
     showEstimate: {label: "Time remaining"},
     showStreaming: {label: "Show streaming"},
     showDuration: {label: "Elapsed time"},
+    openPopupOnClick: {label: "Open popup instead of toggling keys on click"},
     showCaps: {label: "Caps Lock"},
     showNum: {label: "Num Lock"},
     showScroll: {label: "Scroll Lock"},

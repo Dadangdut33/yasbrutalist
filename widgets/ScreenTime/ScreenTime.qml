@@ -147,11 +147,6 @@ Item {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: chip.togglePopup()
-        ToolTip.visible: containsMouse && !chip.popupOpen
-        ToolTip.delay: 420
-        ToolTip.text: chip.log.policy.enabled
-            ? ("Screen time: " + Activity.durationLong(chip.log.today) + " / " + chip.log.policy.goal + "h daily limit")
-            : "Screen time tracking is paused"
     }
 
     MotionPopup {

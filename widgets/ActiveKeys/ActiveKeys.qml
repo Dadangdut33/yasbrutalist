@@ -12,6 +12,7 @@ Item {
     readonly property string heading: "Lock keys"
     readonly property QtObject settings: QtObject {
         property bool hideWhenIdle: true
+        property bool openPopupOnClick: true
         property bool showCaps: true
         property bool showNum: true
         property bool showScroll: true
@@ -124,9 +125,6 @@ Item {
                 border.width: 2
                 border.color: chip.kit.ink
                 opacity: modelData.on || pillArea.containsMouse ? 1 : 0.72
-                ToolTip.visible: pillArea.containsMouse
-                ToolTip.delay: 350
-                ToolTip.text: modelData.name + ": " + (modelData.on ? "ON" : "OFF") + " (Click to toggle · Right-click for menu)"
 
                 Text {
                     anchors.centerIn: parent
@@ -143,7 +141,7 @@ Item {
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
                     onClicked: mouse => {
-                        if (mouse.button === Qt.RightButton) chip.togglePopup()
+                        if (mouse.button === Qt.RightButton || chip.settings.openPopupOnClick) chip.togglePopup()
                         else Shell.toggleLockKey(pill.modelData.id)
                     }
                 }

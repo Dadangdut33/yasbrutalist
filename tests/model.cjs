@@ -1169,4 +1169,11 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
     dashboard.startTab = "invalid"
     assert.ok(m.validate(config))
 }
+{
+    const keys = m.defaults()
+    keys.bars[0].right.push("ActiveKeys")
+    keys.bars[0].settings.ActiveKeys = {openPopupOnClick:false}
+    assert.equal(m.options.ActiveKeys.openPopupOnClick[0],true)
+    assert.equal(m.parse(m.render(keys)).bars[0].settings.ActiveKeys.openPopupOnClick,false)
+}
 console.log("Shell model tests passed")
