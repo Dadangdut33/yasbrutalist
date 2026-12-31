@@ -397,21 +397,21 @@ var optionMeta = {
     showNum: {label: "Num Lock"},
     showScroll: {label: "Scroll Lock"},
     showInsert: {label: "Insert"},
-    lowThreshold: {label: "Low battery", unit: "%"},
+    lowThreshold: {label: "Low battery", unit: "%", control: "slider", min: 5, max: 50, step: 5},
     showLyrics: {label: "Fetch lyrics"},
     showPomodoro: {label: "Show Pomodoro timer"},
+    popupWidth: {label: "Popup content width", unit: "px", control: "slider", min: 260, max: 560, step: 10},
     popupLayout: {label: "Popup layout", choices: {classic: "Classic", compact: "Compact"}},
-    maxWidth: {label: "Max lyrics width", unit: "px"},
+    maxWidth: {label: "Max lyrics width", unit: "px", control: "slider", min: 80, max: 640, step: 10},
     fixedWidth: {label: "Keep fixed width"},
     align: {label: "Text alignment", choices: {left: "Left", center: "Center", right: "Right"}, order: ["left", "center", "right"]},
     scrollLong: {label: "Scroll long lyric lines"},
     verticalMode: {label: "On vertical bar", choices: {icon: "Icon only", hide: "Hide"}},
-    popupWidth: {label: "Popup content width", unit: "px"},
-    port: {label: "Local OBS WebSocket port"},
-    iconSize: {label: "Icon size", unit: "px"},
-    squareSize: {label: "Tile size", unit: "px"},
+    port: {label: "Local OBS WebSocket port", control: "number", min: 1024, max: 65535},
+    iconSize: {label: "Icon size", unit: "px", control: "slider", min: 12, max: 28, step: 1},
+    squareSize: {label: "Tile size", unit: "px", control: "slider", min: 14, max: 32, step: 1},
     scrollSwitching: {label: "Scroll to switch desktops"},
-    maxLength: {label: "Max title length", unit: "chars"},
+    maxLength: {label: "Max title length", unit: "chars", control: "slider", min: 8, max: 80, step: 2},
     monitorExclusive: {label: "Only windows on this display"},
     hideEmpty: {label: "Hide when empty"},
     hidePaused: {label: "Hide when paused"},
@@ -419,39 +419,39 @@ var optionMeta = {
     showTitle: {label: "Show track title"},
     showArtist: {label: "Show artist name"},
     showProgress: {label: "Show progress line"},
-    controls: {label: "Playback buttons", choices: {play: "Play", all: "All", none: "None"}},
+    controls: {label: "Playback buttons", choices: {none: "None", play: "Play", all: "All"}, order: ["none", "play", "all"]},
     verticalTitle: {label: "Rotate title on vertical bar"},
-    maxLabelWidth: {label: "Max label width", unit: "px"},
+    maxLabelWidth: {label: "Max label width", unit: "px", control: "slider", min: 80, max: 480, step: 10},
     style: {label: "Visualizer style", choices: {wave: "Wave", bars: "Bars", dots: "Dots"}},
-    length: {label: "Visualizer length", unit: "px"},
-    sensitivity: {label: "Sensitivity", unit: "%"},
+    length: {label: "Visualizer length", unit: "px", control: "slider", min: 32, max: 600, step: 4},
+    sensitivity: {label: "Sensitivity", unit: "%", control: "slider", min: 1, max: 100, step: 1},
     hideIdle: {label: "Hide when nothing is playing"},
     hideNoMedia: {label: "Require active media playback"},
-    idleAfter: {label: "Idle hide delay", unit: "ms"},
-    framerate: {label: "Frame rate", unit: "fps"},
+    idleAfter: {label: "Idle hide delay", unit: "ms", control: "slider", min: 500, max: 10000, step: 100},
+    framerate: {label: "Frame rate", unit: "fps", control: "combo"},
     showVolume: {label: "Show volume percentage"},
-    display: {label: "Display style"},
-    updateInterval: {label: "Refresh interval", unit: "ms"},
+    display: {label: "Display style", control: "combo"},
+    updateInterval: {label: "Refresh interval", unit: "ms", control: "combo"},
     graphGrid: {label: "Show graph grid"},
     gpuIndex: {label: "GPU index"},
-    drive: {label: "Drive letter"},
-    iconsPerRow: {label: "Icons per row"},
+    drive: {label: "Drive letter", control: "combo"},
+    iconsPerRow: {label: "Icons per row", control: "slider", min: 2, max: 12, step: 1},
     showBattery: {label: "Show battery indicator"},
-    scrollStep: {label: "Scroll volume step", unit: "%"},
+    scrollStep: {label: "Scroll volume step", unit: "%", control: "slider", min: 1, max: 20, step: 1},
     showValue: {label: "Show volume percentage on bar"},
-    volumeStep: {label: "Volume scroll step", unit: "%"},
-    brightnessStep: {label: "Brightness scroll step", unit: "%"},
+    volumeStep: {label: "Volume scroll step", unit: "%", control: "slider", min: 1, max: 20, step: 1},
+    brightnessStep: {label: "Brightness scroll step", unit: "%", control: "slider", min: 1, max: 25, step: 1},
     showValues: {label: "Show percentage values on bar"},
     invertWheel: {label: "Invert scroll wheel"},
-    orientation: {label: "Popup orientation", choices: {vertical: "Vertical (Stacked)", horizontal: "Horizontal (Wide)", auto: "Auto (match bar)"}},
+    orientation: {label: "Popup orientation", choices: {auto: "Auto", horizontal: "Horizontal", vertical: "Vertical"}, order: ["auto", "horizontal", "vertical"]},
     showEmpty: {label: "Show placeholder when no window is active"},
     emptyText: {label: "Placeholder text"},
     emptyIcon: {label: "Placeholder icon"},
-    dividerStyle: {label: "Divider style", choices: {line: "Line", dots: "Dots", dash: "Dashed", pill: "Pill", spacer: "Spacer"}},
-    thickness: {label: "Line thickness", unit: "px"},
-    opacity: {label: "Opacity", unit: "%"},
+    dividerStyle: {label: "Divider style", control: "combo", choices: {line: "Line", dots: "Dots", dash: "Dashed", pill: "Pill", spacer: "Spacer"}},
+    thickness: {label: "Line thickness", unit: "px", control: "slider", min: 1, max: 8, step: 1},
+    opacity: {label: "Opacity", unit: "%", control: "slider", min: 10, max: 100, step: 5},
     hideIfEthernet: {label: "Hide on wired Ethernet"},
-    signalInterval: {label: "Signal refresh", unit: "ms"},
+    signalInterval: {label: "Signal refresh", unit: "ms", control: "combo"},
     units: {label: "Weather units", choices: {metric: "Metric (°C)", imperial: "Imperial (°F)"}},
     clickAction: {label: "On left click", choices: {popup: "Clock popup", dashboard: "Open Dashboard"}},
     showAnalog: {label: "Show analog clock face in popup"},
@@ -467,27 +467,27 @@ var optionMeta = {
     everythingBackend: {label: "File search engine", choices: {auto: "Auto (Everything + Disk)", everything: "Everything only", disk: "Windows Disk"}},
     preview: {label: "Show live window previews"},
     showProcessStats: {label: "Show CPU, RAM, GPU & process count on preview"},
-    previewWidth: {label: "Preview card width", unit: "px"},
-    previewDelay: {label: "Preview hover delay", unit: "ms"},
+    previewWidth: {label: "Preview card width", unit: "px", control: "slider", min: 180, max: 420, step: 10},
+    previewDelay: {label: "Preview hover delay", unit: "ms", control: "slider", min: 0, max: 1500, step: 50},
     peek: {label: "Aero peek on preview hover"},
     hoverOpen: {label: "Open dashboard on hover"},
-    maxItems: {label: "History limit", unit: "items"},
+    maxItems: {label: "History limit", unit: "items", control: "slider", min: 10, max: 500, step: 5},
     openMode: {label: "Left-click action", choices: {popup: "Compact popup", workspace: "Clipboard+ workspace"}},
     showCount: {label: "Show item count on bar"},
     autoCapture: {label: "Auto-capture Windows clipboard"},
-    showIcon: {label: "Show weather icon"},
+    showIcon: {label: "Show icon"},
     showTemp: {label: "Show temperature"},
     showCondition: {label: "Show condition text"},
-    hours: {label: "Forecast hours", unit: "hrs"},
+    hours: {label: "Forecast hours", unit: "hrs", control: "slider", min: 3, max: 12, step: 1},
     consistentWidth: {label: "Use consistent fixed width"},
-    minWidth: {label: "Fixed width", unit: "px"},
+    minWidth: {label: "Fixed width", unit: "px", control: "slider", min: 96, max: 280, step: 4},
     showMic: {label: "Watch microphone access"},
     showCamera: {label: "Watch camera access"},
     showLocation: {label: "Watch location access"},
     showLabel: {label: "Show text label"},
-    focusMinutes: {label: "Focus length", unit: "min"},
-    shortBreakMinutes: {label: "Short break", unit: "min"},
-    longBreakMinutes: {label: "Long break", unit: "min"},
+    focusMinutes: {label: "Focus length", unit: "min", control: "slider", min: 5, max: 90, step: 5},
+    shortBreakMinutes: {label: "Short break", unit: "min", control: "slider", min: 1, max: 30, step: 1},
+    longBreakMinutes: {label: "Long break", unit: "min", control: "slider", min: 5, max: 60, step: 5},
     showMode: {label: "Show mode tag on bar"},
     notifyOnFinish: {label: "Notify when session finishes"},
     unitBits: {label: "Display in bits/sec (Mbps)"},
@@ -501,11 +501,53 @@ function meta(name) { return widgetMeta[name] ?? {icon: "\ueca5", tone: "face", 
 function optionLabel(key) { return optionMeta[key]?.label ?? key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, c => c.toUpperCase()) }
 function formatOptionValue(key, value) {
     const info = optionMeta[key]
+    if (key === "framerate" && value === 0) return "Match display"
     if (info?.choices && info.choices[value] !== undefined) return info.choices[value]
-    if (info?.unit === "ms" && typeof value === "number") return (value >= 1000 && value % 1000 === 0) ? (value / 1000) + " s" : value + " ms"
+    if (info?.unit === "ms" && typeof value === "number") return value >= 1000 ? (Math.round(value / 100) / 10) + " s" : value + " ms"
     if (info?.unit && typeof value === "number") return value + " " + info.unit
     if (typeof value === "boolean") return value ? "On" : "Off"
     return String(value)
+}
+function sortedOptionValues(key, values) {
+    const list = Array.from(values ?? [])
+    const info = optionMeta[key]
+    if (Array.isArray(info?.order)) {
+        return info.order.filter(v => list.includes(v)).concat(list.filter(v => !info.order.includes(v)))
+    }
+    if (list.length > 1 && list.every(v => typeof v === "number")) {
+        return list.slice().sort((a, b) => a - b)
+    }
+    if (key === "drive") {
+        return list.slice().sort()
+    }
+    return list
+}
+function optionControlSpec(widgetName, key, values) {
+    const info = optionMeta[key] ?? {}
+    const ordered = sortedOptionValues(key, values)
+    const fallback = values?.[0]
+    let control = info.control ?? (ordered.length > 4 ? "combo" : "pills")
+    let min = info.min ?? 0
+    let max = info.max ?? 100
+    let step = info.step ?? 1
+    if (widgetName === "Taskbar" && key === "iconSize") {
+        min = 16; max = 40; step = 1
+    }
+    if (widgetName === "Divider" && key === "length") {
+        min = 6; max = 48; step = 2
+    }
+    if (widgetName === "Battery" && key === "lowThreshold") {
+        min = 5; max = 50; step = 5
+    }
+    return {
+        control: control,
+        values: ordered,
+        fallback: fallback,
+        min: min,
+        max: max,
+        step: step,
+        unit: info.unit ?? ""
+    }
 }
 function edgePaddingRows(edge) {
     if (edge === "left") return [

@@ -543,14 +543,15 @@ Window {
                     id: setting
                     required property string modelData
                     readonly property var vals: Model.options[prefs.widget][setting.modelData]
+                    readonly property var ordered: Model.sortedOptionValues(setting.modelData, vals)
                     readonly property var cur: prefs.owner.settings[prefs.widget]?.[setting.modelData] ?? vals[0]
                     spacing: 6
                     Hint { text: Model.optionLabel(setting.modelData); font: win.kit.smallFont }
                     Row {
-                        visible: setting.vals.length <= 4
+                        visible: setting.ordered.length <= 4
                         spacing: 8
                         Repeater {
-                            model: setting.vals
+                            model: setting.ordered
                             delegate: ButtonChip {
                                 required property var modelData
                                 height: 32
@@ -560,13 +561,15 @@ Window {
                             }
                         }
                     }
-                    Choice {
-                        visible: setting.vals.length > 4
+                    BrutCombo {
+                        visible: setting.ordered.length > 4
                         objectName: "setting-" + prefs.widget + "-" + setting.modelData
-                        width: 170
-                        model: setting.vals
-                        value: setting.cur
-                        onPicked: entry => prefs.change(setting.modelData, entry)
+                        look: win.kit
+                        width: 190
+                        model: setting.ordered
+                        currentIndex: Math.max(0, model.indexOf(setting.cur))
+                        labelFormatter: v => Model.formatOptionValue(setting.modelData, v)
+                        onActivated: idx => prefs.change(setting.modelData, model[idx])
                     }
                 }
             }

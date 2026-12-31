@@ -1257,12 +1257,15 @@ Column {
                 Column {
                     width: parent.width - 266; spacing: 6
                     Text { text: "Refresh interval"; font: page.kit.smallFont; color: page.kit.secondary }
-                    SegmentedPills {
-                        widgetName: "Performance"
-                        optionKey: "updateInterval"
-                        values: Model.options.Performance.updateInterval
-                        currentValue: page.bar.settings.Performance?.updateInterval ?? Model.options.Performance.updateInterval[0]
-                        onPicked: val => page.setWidgetOption("Performance", "updateInterval", val)
+                    BrutCombo {
+                        objectName: "setting-Performance-updateInterval"
+                        look: page.kit
+                        width: 220; height: 36
+                        model: Model.sortedOptionValues("updateInterval", Model.options.Performance.updateInterval)
+                        currentIndex: Math.max(0, model.indexOf(page.bar.settings.Performance?.updateInterval ?? Model.options.Performance.updateInterval[0]))
+                        labelFormatter: v => Model.formatOptionValue("updateInterval", v)
+                        Accessible.name: "Performance refresh interval"
+                        onActivated: idx => page.setWidgetOption("Performance", "updateInterval", model[idx])
                     }
                 }
             }
@@ -1594,10 +1597,10 @@ Column {
             readonly property var choiceKeys: allKeys.filter(k => typeof Model.options[page.activeWidget][k][0] !== "boolean")
 
             Text {
-                visible: page.activeWidget === "Media"
+                visible: page.activeWidget === "Media" || page.activeWidget === "Lyrics"
                 width: parent.width; wrapMode: Text.WordWrap
                 font: page.kit.smallFont; color: page.kit.secondary
-                text: "Fetching lyrics sends the song title, artist, album and duration to LRCLIB while the popup is open."
+                text: "Lyrics use the provider priority list, caching, underline mode, and manual-search rules in Shell Settings → Lyrics."
             }
 
             // Boolean options as a clean 2-column switch grid
@@ -1644,7 +1647,7 @@ Column {
                 }
             }
 
-            // Choice & numeric options as segmented pills (<= 4 choices) or clean dropdowns (> 4 choices)
+            // Typed numeric, dropdown, and segmented options driven by Model.optionControlSpec
             Flow {
                 visible: parent.choiceKeys.length > 0
                 width: parent.width
@@ -1655,58 +1658,87 @@ Column {
                         id: optCol
                         required property string modelData
                         readonly property var vals: Model.options[page.activeWidget]?.[modelData] ?? []
-                        readonly property var cur: page.bar.settings[page.activeWidget]?.[modelData] ?? vals[0]
-                        readonly property bool usePills: vals.length <= 4
-                        width: usePills ? Math.max(220, Math.min(parent.width, vals.length * 94)) : 220
+                        readonly property var spec: Model.optionControlSpec(page.activeWidget, optCol.modelData, optCol.vals)
+                        readonly property var cur: page.bar.settings[page.activeWidget]?.[modelData] ?? spec.fallback
+                        width: spec.control === "slider"
+                            ? Math.min(parent.width, Math.max(260, Math.floor((parent.width - 16) / 2)))
+                            : spec.control === "pills"
+                                ? Math.max(220, Math.min(parent.width, spec.values.length * 102))
+                                : 220
                         spacing: 6
 
-                        Text {
-                            text: Model.optionLabel(optCol.modelData)
-                            font: page.kit.smallFont
-                            color: page.kit.secondary
+                        Item {
+                            width: parent.width
+                            height: optLbl.implicitHeight
+                            Text {
+                                id: optLbl
+                                text: Model.optionLabel(optCol.modelData)
+                                font: page.kit.smallFont
+                                color: page.kit.secondary
+                            }
+                            Text {
+                                visible: optCol.spec.control === "slider"
+                                anchors.right: parent.right
+                                text: Model.formatOptionValue(optCol.modelData, optCol.cur)
+                                font: page.kit.strongFont
+                                color: page.kit.text
+                            }
                         }
+
+                        Row {
+                            visible: optCol.spec.control === "slider"
+                            width: parent.width
+                            spacing: 8
+                            BrutSlider {
+                                id: optSlider
+                                objectName: "slider-" + page.activeWidget + "-" + optCol.modelData
+                                look: page.kit
+                                width: parent.width
+                                anchors.verticalCenter: parent.verticalCenter
+                                from: optCol.spec.min
+                                to: optCol.spec.max
+                                stepSize: optCol.spec.step
+                                value: Math.max(optCol.spec.min, Math.min(optCol.spec.max, Number(optCol.cur ?? optCol.spec.fallback ?? optCol.spec.min)))
+                                Accessible.name: Model.optionLabel(optCol.modelData)
+                                onMoved: page.setWidgetOption(page.activeWidget, optCol.modelData, Math.round(value / optCol.spec.step) * optCol.spec.step)
+                            }
+                        }
+
+                        BrutField {
+                            id: optNum
+                            objectName: "number-" + page.activeWidget + "-" + optCol.modelData
+                            visible: optCol.spec.control === "number"
+                            look: page.kit
+                            width: 140
+                            text: String(optCol.cur ?? optCol.spec.fallback ?? "")
+                            validator: IntValidator { bottom: optCol.spec.min; top: optCol.spec.max }
+                            Accessible.name: Model.optionLabel(optCol.modelData)
+                            onEditingFinished: {
+                                if (acceptableInput) page.setWidgetOption(page.activeWidget, optCol.modelData, parseInt(text, 10))
+                                else text = String(optCol.cur ?? optCol.spec.fallback ?? "")
+                            }
+                        }
+
                         SegmentedPills {
-                            visible: optCol.usePills
+                            visible: optCol.spec.control === "pills"
                             widgetName: page.activeWidget
                             optionKey: optCol.modelData
-                            values: optCol.vals
+                            values: optCol.spec.values
                             currentValue: optCol.cur
                             onPicked: val => page.setWidgetOption(page.activeWidget, optCol.modelData, val)
                         }
-                        ComboBox {
+
+                        BrutCombo {
                             id: optDrop
                             objectName: "setting-" + page.activeWidget + "-" + optCol.modelData
-                            visible: !optCol.usePills
+                            visible: optCol.spec.control === "combo"
+                            look: page.kit
                             width: 210; height: 36
-                            model: optCol.vals
-                            currentIndex: model.indexOf(optCol.cur)
+                            model: optCol.spec.values
+                            currentIndex: Math.max(0, model.indexOf(optCol.cur))
+                            labelFormatter: v => Model.formatOptionValue(optCol.modelData, v)
+                            Accessible.name: Model.optionLabel(optCol.modelData)
                             onActivated: idx => page.setWidgetOption(page.activeWidget, optCol.modelData, model[idx])
-                            background: Rectangle { color: optDrop.hovered ? page.kit.highlight : page.kit.face; radius: 7; border.width: 2; border.color: page.kit.ink }
-                            contentItem: Text {
-                                text: Model.formatOptionValue(optCol.modelData, optCol.cur)
-                                color: page.kit.text; font: page.kit.strongFont
-                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                                leftPadding: 10; rightPadding: 26; elide: Text.ElideRight
-                            }
-                            indicator: Text { x: optDrop.width - 22; anchors.verticalCenter: parent.verticalCenter; text: "▾"; color: page.kit.text }
-                            delegate: ItemDelegate {
-                                required property var modelData
-                                width: optDrop.width - 8; height: 32
-                                contentItem: Text { text: Model.formatOptionValue(optCol.modelData, parent.modelData); color: page.kit.text; font: page.kit.strongFont; verticalAlignment: Text.AlignVCenter; leftPadding: 10 }
-                                background: Rectangle { radius: 5; color: parent.hovered || parent.highlighted ? page.kit.highlight : page.kit.face }
-                            }
-                            popup: Popup {
-                                y: optDrop.height + 4; width: optDrop.width
-                                height: Math.min(228, optDropList.contentHeight + 10); padding: 4
-                                contentItem: ListView {
-                                    id: optDropList; clip: true; implicitHeight: contentHeight
-                                    model: optDrop.popup.visible ? optDrop.delegateModel : null
-                                    currentIndex: optDrop.highlightedIndex; boundsBehavior: Flickable.StopAtBounds
-                                    ScrollBar.vertical: BrutScrollBar { look: page.kit }
-                                    SmoothWheel { flickable: optDropList; step: 84 }
-                                }
-                                background: Rectangle { radius: 8; color: page.kit.face; border.width: 2; border.color: page.kit.ink }
-                            }
                         }
                     }
                 }

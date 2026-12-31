@@ -109,19 +109,15 @@ Column {
         SwitchLine { visible: !panel.desktop; field: "hideNoMedia"; title: "Require a playing media session" }
     }
     Caption { text: "Frame rate limit" }
-    Flow {
-        width: parent.width; spacing: 8
-        Repeater {
-            model: Model.spectrumRates
-            delegate: Raised {
-                required property int modelData
-                objectName: "visual-rate-" + modelData
-                look: panel.kit; height: 30
-                label: modelData ? modelData + " fps" : "Match display"
-                fill: (panel.options.framerate ?? 0) === modelData ? panel.kit.yellow : panel.kit.face
-                onClicked: panel.edited("framerate", modelData)
-            }
-        }
+    BrutCombo {
+        objectName: "visual-rate-combo"
+        look: panel.kit
+        width: Math.min(260, panel.width)
+        model: Model.spectrumRates
+        currentIndex: Math.max(0, model.indexOf(panel.options.framerate ?? 0))
+        labelFormatter: v => Model.formatOptionValue("framerate", v)
+        Accessible.name: "Visualizer frame rate limit"
+        onActivated: idx => panel.edited("framerate", model[idx])
     }
     Text {
         width: parent.width; wrapMode: Text.Wrap
