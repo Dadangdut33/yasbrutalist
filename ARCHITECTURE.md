@@ -56,6 +56,12 @@ When screen time is enabled, the [Windows helper](widgets/BrutShell/backdrop_dae
 
 [FileShelfService.qml](widgets/BrutShell/FileShelfService.qml) scans configured folders recursively via [fileshelf_scan.ps1](widgets/BrutShell/fileshelf_scan.ps1), automatically tagging files by their relative subfolder path for both the bar widget and the Dashboard **Files** tab.
 
+## Tiling window manager integration
+
+[KomorebiWorkspaces](widgets/KomorebiWorkspaces/KomorebiWorkspaces.qml) and [KomorebiControl](widgets/KomorebiControl/KomorebiControl.qml) bind YASB’s native `KomorebiWorkspacesModel` per display and invoke `komorebic` for layout changes, monocle/tiling toggles and daemon lifecycle actions.
+
+[GlazewmWorkspaces](widgets/GlazewmWorkspaces/GlazewmWorkspaces.qml) and [GlazeWmControl](widgets/GlazeWmControl/GlazeWmControl.qml) bind YASB’s native `GlazewmWorkspaceList`, `GlazewmTiling` and `GlazewmBindingModes` services to a configurable WebSocket URI (`ws://localhost:6123` by default), supporting GlazeWM v3 and GlazeWM v3-compatible IPC servers. On-demand window and server commands (`toggle-floating`, `toggle-fullscreen`, `toggle-minimized`, `set-tiling`, `wm-toggle-pause`, `wm-reload-config`, `wm-redraw`) and live paused/focused state queries execute via [glazewm_ipc.ps1](widgets/BrutShell/glazewm_ipc.ps1) over `.NET ClientWebSocket` without requiring `glazewm.exe`.
+
 ## Adding a widget
 
 1. Follow [Battery.qml](widgets/Battery/Battery.qml) for a bar widget. Bind the YASB service there and expose options through `settings`. [StatusChip](widgets/BrutKit/StatusChip.qml) handles the label and popup.

@@ -98,7 +98,8 @@ Column {
         if (widgetName === "Divider") return Skin.current.inset
         if (widgetName === "ControlCenter" || widgetName === "Performance") return Skin.current.face
         const darkNeutral = ["Clipboard", "ClipboardPlus", "Notes", "Tasks", "Weather",
-            "WallpaperChooser", "NetworkTraffic", "PowerPlan", "RecycleBin", "VolumeBrightness"]
+            "WallpaperChooser", "NetworkTraffic", "PowerPlan", "RecycleBin", "VolumeBrightness",
+            "KomorebiControl", "GlazeWmControl"]
         if (Skin.isDark && darkNeutral.includes(widgetName)) return Skin.current.face
         const tone = Model.meta(widgetName).tone
         return Skin.current[tone] ?? kit.face
@@ -1888,6 +1889,18 @@ Column {
                 font: page.kit.smallFont; color: page.kit.secondary
                 text: "Lyrics use the provider priority list, caching, underline mode, and manual-search rules in Shell Settings → Lyrics."
             }
+            Text {
+                visible: page.activeWidget === "GlazewmWorkspaces" || page.activeWidget === "GlazeWmControl"
+                width: parent.width; wrapMode: Text.WordWrap
+                font: page.kit.smallFont; color: page.kit.secondary
+                text: "Connects to GlazeWM v3 or any GlazeWM v3-compatible WebSocket IPC server (default ws://localhost:6123). Middle-click GlazeWM control on the bar to flip split direction instantly."
+            }
+            Text {
+                visible: page.activeWidget === "KomorebiWorkspaces" || page.activeWidget === "KomorebiControl"
+                width: parent.width; wrapMode: Text.WordWrap
+                font: page.kit.smallFont; color: page.kit.secondary
+                text: "Connects to Komorebi via YASB's live state model and komorebic commands. Middle-click Komorebi control on the bar to toggle Monocle mode."
+            }
 
             // Boolean options as a clean 2-column switch grid
             Grid {
@@ -1946,7 +1959,9 @@ Column {
                         readonly property var vals: Model.options[page.activeWidget]?.[modelData] ?? []
                         readonly property var spec: Model.optionControlSpec(page.activeWidget, optCol.modelData, optCol.vals)
                         readonly property var cur: page.bar.settings[page.activeWidget]?.[modelData] ?? spec.fallback
-                        width: spec.control === "slider"
+                        width: spec.control === "text"
+                            ? parent.width
+                            : spec.control === "slider"
                             ? Math.min(parent.width, Math.max(260, Math.floor((parent.width - 16) / 2)))
                             : spec.control === "pills"
                                 ? Math.max(220, Math.min(parent.width, spec.values.length * 102))
@@ -1988,6 +2003,19 @@ Column {
                                 Accessible.name: Model.optionLabel(optCol.modelData)
                                 onMoved: page.setWidgetOption(page.activeWidget, optCol.modelData, Math.round(value / optCol.spec.step) * optCol.spec.step)
                             }
+                        }
+
+                        BrutField {
+                            id: optText
+                            objectName: "text-" + page.activeWidget + "-" + optCol.modelData
+                            visible: optCol.spec.control === "text"
+                            look: page.kit
+                            width: Math.min(parent.width, 360)
+                            placeholderText: optCol.spec.placeholder || String(optCol.spec.fallback ?? "")
+                            text: String(optCol.cur ?? optCol.spec.fallback ?? "")
+                            Accessible.name: Model.optionLabel(optCol.modelData)
+                            onTextEdited: page.setWidgetOption(page.activeWidget, optCol.modelData, text.trim())
+                            onEditingFinished: if (!text.trim() && optCol.spec.fallback) page.setWidgetOption(page.activeWidget, optCol.modelData, optCol.spec.fallback)
                         }
 
                         BrutField {

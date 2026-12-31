@@ -134,7 +134,7 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 ## What's Inside
 
 - Customizable **Bars & Frames** with multi-monitor targeting and corner priority ordering.
-- 30+ **Modular Widgets** with independent settings and colors, including System monitor (custom icons & individual per-GPU labels, styles and colors), Battery, clickable Lock keys, Recording, Calendar, Reminders and File shelf.
+- 35+ **Modular Widgets** with independent settings and colors, including **Komorebi** and **GlazeWM v3** workspaces & control popups, System monitor (custom icons & individual per-GPU labels, styles and colors), Battery, clickable Lock keys, Recording, Calendar, Reminders and File shelf.
 - **App & Everything File Launcher** with in-memory app indexing, direct **Everything 1.4 & 1.5a** IPC integration, live connection diagnostics and automatic disk fallback.
 - Turn on **Appearance → Colorful bar widgets** to use accents from the current palette. Individual color overrides still take priority.
 - Open **Network traffic → History** or **Settings → Network** for adapter usage, transfer totals and peak speeds. The shell saves hourly totals and peaks while YASB runs. You can also limit recording to when the traffic widget is configured. The oldest records expire after 30 days or when the file reaches 256 KiB, or you can choose **Unlimited** retention. You can change both limits, check disk usage, pause recording or clear the file here.
@@ -153,6 +153,8 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 
 | Widget | How to use it |
 | --- | --- |
+| Komorebi workspaces & control | Add **Komorebi workspaces** and **Komorebi control** from **Settings → Bar widgets**. Uses YASB’s live `KomorebiWorkspacesModel` for per-monitor workspaces, optional app icons and layer badges, plus a visual 9-layout picker, Monocle/Tiling/Flip/Retile controls, Start/Stop/Reload (`--whkd`, `--masir`, `--bar`), and an optional `whkdrc` hotkeys viewer. |
+| GlazeWM v3 workspaces & control | Add **GlazeWM workspaces** and **GlazeWM control** from **Settings → Bar widgets**. Connects to GlazeWM v3 or any GlazeWM v3-compatible WebSocket IPC server (default `ws://localhost:6123`, configurable per bar in **IPC WebSocket URI**). Shows workspaces, live Horizontal/Vertical split orientation and active binding mode pills, with a popup for split switching, workspace jumps, Float/Fullscreen/Minimize/Force Tiling, Pause/Resume, Reload Config and Redraw. |
 | Calendar & Reminders | Add a one-time or repeating event and choose when to be reminded. **Settings → Calendar** lets you edit local events and subscribe to a local `.ics` file or an HTTPS or Webcal subscription. Subscriptions are read-only and refresh every 30 minutes. |
 | Recording | Enable the WebSocket server in OBS Studio. The widget connects to localhost on port 4455 by default. Set the `OBS_PASSWORD` environment variable before starting YASB if authentication is enabled. |
 | Privacy | Shows microphone, camera, location and capture activity reported by Windows. Some screen sharing and recording tools do not register capture activity with Windows. |
