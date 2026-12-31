@@ -267,40 +267,39 @@ Column {
                 }
 
                 // Selected hour live readout header (updates smoothly while scrubbing/dragging)
-                Item {
+                RowLayout {
                     id: hourReadout
                     visible: forecast.ready && hourlyBox.activeHour !== null
                     x: 10; y: 6
                     width: parent.width - 20
                     height: 24
+                    spacing: 7
 
-                    Row {
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 7
-                        Tag {
-                            objectName: "weather-hour-badge"
-                            look: popup.look
-                            fill: popup.look.yellow
-                            label: hourlyBox.activeHour?.now ? "Now" : (hourlyBox.activeHour?.timeText ?? "")
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: hourlyBox.activeHour?.temperatureText ?? (Number.isFinite(popup.tempNumber(hourlyBox.activeHour)) ? (Math.round(popup.tempNumber(hourlyBox.activeHour)) + "°") : "--")
-                            font: popup.look.strongFont
-                            color: popup.look.text
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 118
-                            elide: Text.ElideRight
-                            text: hourlyBox.activeHour?.text ?? (forecast.values.condition_text ?? "")
-                            font: popup.look.smallFont
-                            color: popup.look.secondary
-                        }
+                    Tag {
+                        objectName: "weather-hour-badge"
+                        Layout.alignment: Qt.AlignVCenter
+                        look: popup.look
+                        fill: popup.look.yellow
+                        label: hourlyBox.activeHour?.now ? "Now" : (hourlyBox.activeHour?.timeText ?? "")
                     }
-
                     Text {
-                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        Layout.alignment: Qt.AlignVCenter
+                        text: hourlyBox.activeHour?.temperatureText ?? (Number.isFinite(popup.tempNumber(hourlyBox.activeHour)) ? (Math.round(popup.tempNumber(hourlyBox.activeHour)) + "°") : "--")
+                        font: popup.look.strongFont
+                        color: popup.look.text
+                    }
+                    Text {
+                        objectName: "weather-hour-condition"
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: hourlyBox.activeHour?.text ?? (forecast.values.condition_text ?? "")
+                        font: popup.look.smallFont
+                        color: popup.look.secondary
+                    }
+                    Text {
+                        Layout.alignment: Qt.AlignVCenter
                         text: popup.chanceText(hourlyBox.activeHour)
                             ? ("💧 " + popup.chanceText(hourlyBox.activeHour))
                             : "Drag to scrub"
