@@ -165,13 +165,17 @@ $null = [YbHotkeyDaemon]::Configure(@(), @())
 if ($adminKeysField.GetValue($null).Count -ne 0) { throw 'Configure did not clear _adminKeys' }
 
 $helperPath = Join-Path $widgets 'BrutShell\win_v_admin.ps1'
-foreach ($bad in @('bad', '0', '99999999')) {
+# Use an owner with no active channel so a regression can never request elevation.
+foreach ($bad in @('bad', '0', '99999999', '65537', '524374,0')) {
     $rejected = $false
     try {
-        & powershell.exe -NoProfile -NonInteractive -File $helperPath -OwnerId $PID -Keys $bad -Mode Start *> $null
-        $rejected = $LASTEXITCODE -ne 0
+        & $helperPath -OwnerId 2147483647 -Keys $bad -Mode Start
     } catch {
-        $rejected = $true
+        $rejected = if ($bad -in @('bad', '99999999')) {
+            $_.Exception -is [System.Management.Automation.ParameterBindingException]
+        } else {
+            $_.Exception.Message -eq 'Invalid shortcut code'
+        }
     }
     if (-not $rejected) { throw "win_v_admin.ps1 accepted invalid -Keys '$bad'" }
 }

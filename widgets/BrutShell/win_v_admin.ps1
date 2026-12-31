@@ -12,6 +12,16 @@ if ($Mode -eq 'Stop') {
     exit 0
 }
 if (!$Keys) { throw 'Missing shortcut codes.' }
+# Reject malformed chords before opening the session or asking for elevation.
+# The listener independently validates its input at the privilege boundary.
+foreach ($item in $Keys.Split(',')) {
+    $code = [int]$item
+    $modifiers = $code -shr 16
+    $vk = $code -band 65535
+    if ($modifiers -lt 1 -or $modifiers -gt 15 -or $vk -lt 8 -or $vk -gt 254) {
+        throw 'Invalid shortcut code'
+    }
+}
 if ($Mode -eq 'Start') {
     $active = [Threading.EventWaitHandle]::OpenExisting("$channel.Active")
     try {
