@@ -338,38 +338,114 @@ Item {
                 }
             }
 
-            Item {
+            // 7-day adapter usage card with labeled daily bars & hover breakdown
+            Rectangle {
                 id: weekly
-                width: parent.width; height: 48
+                width: parent.width
+                height: 112
+                radius: 10
+                color: root.look.inset
+                border.width: 2
+                border.color: root.look.ink
+                property int hoveredDay: -1
                 readonly property var report: popup.visible ? Log.period(Log.nativeRows(monitor.history?.daily), Date.now(), 7) : null
+                readonly property var buckets: report?.buckets ?? []
+                readonly property bool hasData: buckets.some(b => b.samples)
+                readonly property var activeDay: hoveredDay >= 0 && hoveredDay < buckets.length ? buckets[hoveredDay] : null
+                readonly property real scaleMax: Math.max(1, report?.max ?? 1)
+
+                Item {
+                    id: weeklyHead
+                    x: 12; y: 9; width: parent.width - 24; height: 32
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - historyBtn.width - 8
+                        spacing: 1
+                        Text {
+                            width: parent.width; elide: Text.ElideRight
+                            text: weekly.activeDay
+                                ? (Qt.formatDateTime(new Date(weekly.activeDay.stamp), "ddd, d MMM") + "  ·  " + (weekly.activeDay.samples ? Log.size(weekly.activeDay.down + weekly.activeDay.up) : "No data"))
+                                : ("Last 7 days  ·  " + (weekly.hasData ? Log.size((weekly.report?.down ?? 0) + (weekly.report?.up ?? 0)) : "No data"))
+                            color: root.look.text; font: root.look.strongFont
+                        }
+                        Text {
+                            width: parent.width; elide: Text.ElideRight
+                            text: weekly.activeDay
+                                ? (weekly.activeDay.samples ? ("↓ " + Log.size(weekly.activeDay.down) + "   ↑ " + Log.size(weekly.activeDay.up)) : "Hover bars to inspect each day")
+                                : (weekly.hasData ? ("↓ " + Log.size(weekly.report?.down ?? 0) + "   ↑ " + Log.size(weekly.report?.up ?? 0) + "   ·   Active adapter") : "Daily totals reported by this adapter")
+                            color: root.look.secondary; font: root.look.smallFont
+                        }
+                    }
+                    Raised {
+                        id: historyBtn
+                        objectName: "traffic-history"; label: "History →"; look: root.look; height: 28; fill: root.look.yellow
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        onClicked: { popup.close(); Shell.openSettingsPage(19) }
+                    }
+                }
+
                 Row {
                     id: spark
-                    spacing: 3; anchors.verticalCenter: parent.verticalCenter
+                    x: 12; y: 47
+                    width: parent.width - 24
+                    height: 54
+                    spacing: 6
                     Repeater {
-                        model: weekly.report?.buckets ?? []
+                        model: weekly.buckets
                         delegate: Item {
+                            id: dayBar
                             required property var modelData
-                            width: 7; height: 34
+                            required property int index
+                            readonly property real total: modelData.down + modelData.up
+                            readonly property real barH: Math.max(3, Math.round(36 * total / weekly.scaleMax))
+                            readonly property real downH: total > 0 ? Math.round(barH * modelData.down / total) : 0
+                            readonly property real upH: Math.max(0, barH - downH)
+                            readonly property bool isHover: weekly.hoveredDay === index
+                            width: (spark.width - 6 * 6) / 7
+                            height: spark.height
+
                             Rectangle {
-                                width: parent.width; height: Math.max(2, parent.height * (modelData.down + modelData.up) / (weekly.report?.max ?? 1))
-                                anchors.bottom: parent.bottom; radius: 2
-                                color: modelData.samples ? root.look.sky : root.look.inset
+                                anchors.fill: parent
+                                radius: 5
+                                color: dayBar.isHover ? Qt.alpha(root.look.text, 0.1) : "transparent"
+                            }
+                            Item {
+                                anchors { horizontalCenter: parent.horizontalCenter; bottom: dayLbl.top; bottomMargin: 3 }
+                                width: Math.max(12, parent.width - 8)
+                                height: 36
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: dayBar.modelData.samples ? dayBar.barH : 3
+                                    radius: 3
+                                    color: dayBar.modelData.samples ? root.look.sky : Qt.alpha(root.look.text, 0.16)
+                                    border.width: dayBar.modelData.samples ? 1 : 0
+                                    border.color: root.look.ink
+                                    clip: true
+                                    Rectangle {
+                                        visible: dayBar.modelData.samples && dayBar.upH >= 2
+                                        anchors { top: parent.top; left: parent.left; right: parent.right }
+                                        height: dayBar.upH
+                                        color: root.look.purple
+                                    }
+                                }
+                            }
+                            Text {
+                                id: dayLbl
+                                anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
+                                text: Qt.formatDateTime(new Date(dayBar.modelData.stamp), "ddd").slice(0, 2)
+                                font.family: "Segoe UI"; font.pixelSize: 9
+                                font.weight: dayBar.isHover || dayBar.index === 6 ? Font.Black : Font.DemiBold
+                                color: dayBar.isHover || dayBar.index === 6 ? root.look.text : root.look.secondary
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onEntered: weekly.hoveredDay = dayBar.index
+                                onExited: if (weekly.hoveredDay === dayBar.index) weekly.hoveredDay = -1
                             }
                         }
                     }
-                }
-                Column {
-                    anchors.left: spark.right; anchors.leftMargin: 12; anchors.verticalCenter: parent.verticalCenter
-                    Text { text: "Adapter · 7 days"; color: root.look.secondary; font: root.look.smallFont }
-                    Text {
-                        text: weekly.report?.buckets.some(b => b.samples) ? Log.size(weekly.report.down + weekly.report.up) : "No samples"
-                        color: root.look.text; font: root.look.strongFont
-                    }
-                }
-                Raised {
-                    objectName: "traffic-history"; label: "History →"; look: root.look; fill: root.look.yellow
-                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    onClicked: { popup.close(); Shell.openSettingsPage(19) }
                 }
             }
             // Session totals

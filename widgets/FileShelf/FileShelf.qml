@@ -1,20 +1,32 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Layouts
+import Yasb.Bar
 import "../BrutKit"
+import "../BrutSkin"
 import "../BrutShell"
 
-StatusChip {
+// Neo-brutalist File Shelf bar widget:
+// Renders directly inside the bar chip (no double border) and opens Recent / Grouped subfolder-tagged files.
+Item {
     id: chip
-    heading: "File shelf"
-    showHeading: false
+    required property BarBase bar
+    readonly property string heading: "File shelf"
     readonly property QtObject settings: QtObject {
         property bool showLabel: true
         property bool showCount: true
         property int iconSize: 15
+        property color textColor: chip.kit.text
+    }
+    readonly property Look kit: Look {
+        theme: chip.bar.theme
+        titleFont.family: "Segoe UI"; titleFont.weight: Font.Bold
+        strongFont.family: "Segoe UI"; strongFont.pixelSize: 14
+        smallFont.family: "Segoe UI"; smallFont.pixelSize: 12
     }
     readonly property var service: Shell.fileShelf
-    glyph: "\ue8b7"
-    label: {
+    readonly property alias popupOpen: popup.visible
+    readonly property string labelText: {
         if (bar.vertical) return ""
         const count = service.items?.length ?? 0
         if (settings.showLabel && settings.showCount && count > 0) return "Files · " + count
@@ -22,15 +34,82 @@ StatusChip {
         if (settings.showCount && count > 0) return String(count)
         return ""
     }
-    accent: kit.sky
-    foreground: kit.onFill
-    panelWidth: Math.min(468, (bar.screen?.width ?? 900) - (bar.vertical ? bar.width : 0) - 40)
-    onOpened: service.refresh(false)
-    details: FileShelfPanel {
-        kit: chip.kit
-        compact: true
-        maxListHeight: Math.min(380, Math.max(200, (chip.bar.screen?.height ?? 800) - 240))
-        onManage: { chip.closePopup(); Shell.openSettingsPage(21) }
-        onCloseRequested: chip.closePopup()
+
+    implicitWidth: barContent.implicitWidth
+    implicitHeight: barContent.implicitHeight
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: "File shelf " + labelText
+    Accessible.onPressAction: togglePopup()
+    Keys.onReturnPressed: togglePopup()
+    Keys.onSpacePressed: togglePopup()
+    Component.onDestruction: popup.hide()
+
+    function togglePopup() {
+        if (popup.visible) { popup.close(); return }
+        service.refresh(false)
+        Shell.placePopup(popup, chip, bar, "center")
+        popup.open()
+    }
+    function closePopup() { popup.close() }
+
+    GridLayout {
+        id: barContent
+        anchors.centerIn: parent
+        columns: chip.bar.vertical || chip.labelText === "" ? 1 : 2
+        rowSpacing: 2
+        columnSpacing: 5
+
+        Text {
+            Layout.alignment: Qt.AlignCenter
+            text: "\ue8b7"
+            font.family: chip.kit.iconFont.family
+            font.pixelSize: chip.settings.iconSize
+            color: chip.settings.textColor
+        }
+
+        Text {
+            Layout.alignment: Qt.AlignCenter
+            visible: chip.labelText !== ""
+            text: chip.labelText
+            textFormat: Text.PlainText
+            font: chip.bar.theme.bar.font
+            color: chip.settings.textColor
+        }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: chip.togglePopup()
+    }
+
+    MotionPopup {
+        id: popup
+        objectName: "fileshelf-popup"
+        title: chip.heading
+        anchor: chip
+        theme: chip.bar.theme
+        backdropItem: panel.backdropTarget
+        width: Math.min(468, (chip.bar.screen?.width ?? 900) - (chip.bar.vertical ? chip.bar.width : 0) - 40) + (Skin.popupConnected ? 0 : chip.kit.shadow)
+        height: panel.implicitHeight + (Skin.popupConnected ? 0 : chip.kit.shadow)
+        onHeightChanged: if (visible) Shell.placePopup(popup, chip, chip.bar, "center")
+
+        Card {
+            id: panel
+            width: popup.width - (Skin.popupConnected ? 0 : chip.kit.shadow)
+            look: chip.kit
+            spacing: 12
+            attachEdge: chip.bar.edge
+
+            FileShelfPanel {
+                width: parent.width
+                kit: chip.kit
+                compact: true
+                maxListHeight: Math.min(380, Math.max(200, (chip.bar.screen?.height ?? 800) - 240))
+                onManage: { chip.closePopup(); Shell.openSettingsPage(21) }
+                onCloseRequested: chip.closePopup()
+            }
+        }
     }
 }
