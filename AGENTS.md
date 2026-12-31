@@ -2,6 +2,9 @@
 
 ## Changelog
 
+- Write release notes as announcements. Lead with the feature name or what changed (“New”, “Added”, “Improved”, “Fixed”) and describe the benefit in the same bullet. Avoid a list of instructions.
+- Group related widgets together. Give major additions their own headings and keep fixes in a separate section. For features that record activity, explain where data stays and how users can opt out.
+
 - Keep bullets short and focus on what users can do. Summarize a feature once and leave out lists of controls, file naming options and minor layout changes.
 - Use everyday terms such as “automatic language detection”. Leave implementation details and class names out.
 - Mention fixes only for problems present in a previous public release. Omit bugs introduced and resolved during the current development cycle.
