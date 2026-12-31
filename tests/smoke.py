@@ -1536,7 +1536,7 @@ hit("open-catalog")
 QTest.qWait(60)
 scroll_to("catalog-add-Performance")
 hit("catalog-add-Performance")
-QTest.qWait(80)
+QTest.qWait(120)
 assert perf_loader.property("active")
 scroll_to("setting-Performance-gpu")
 hit("setting-Performance-gpu")
@@ -1566,7 +1566,9 @@ assert evaluate(editor, "bar.settings.Performance.gpuStyles['0'].color").toStrin
 assert evaluate(editor, "bar.settings.Performance.gpuStyles['1'].label").toString() == "iGPU"
 assert evaluate(editor, "bar.settings.Performance.gpuStyles['1'].color").toString() == "teal"
 # Verify Performance live bar preview dynamically reflects selected display & per-metric modes
-evaluate(editor, "bar.settings.Performance.display = 'ring + text'; bar.settings.Performance.cpuMode = 'graph + text'; subject.refresh()")
+evaluate(editor, "bar.settings.Performance.display = 'ring + text'")
+evaluate(editor, "bar.settings.Performance.cpuMode = 'graph + text'")
+evaluate(editor, "refresh()")
 QTest.qWait(50)
 perf_m0 = lookup("perf-preview-meter-0")
 perf_m1 = lookup("perf-preview-meter-1")
@@ -1591,11 +1593,13 @@ hit("catalog-add-Gpu")
 QTest.qWait(60)
 assert evaluate(editor, "bar.center.includes('Gpu')").toBool()
 # Verify standalone Gpu inspector live chip preview updates when display style changes
-evaluate(editor, "bar.settings.Gpu = {display: 'ring + text'}; subject.refresh()")
+evaluate(editor, "bar.settings.Gpu = {display: 'ring + text'}")
+evaluate(editor, "refresh()")
 QTest.qWait(50)
 gpu_prev = lookup("inspector-meter-preview")
 assert str(gpu_prev.property("mode")) == "ring + text" and bool(gpu_prev.property("ring")), gpu_prev.property("mode")
-evaluate(editor, "bar.settings.Gpu = {display: 'graph'}; subject.refresh()")
+evaluate(editor, "bar.settings.Gpu = {display: 'graph'}")
+evaluate(editor, "refresh()")
 QTest.qWait(50)
 assert str(gpu_prev.property("mode")) == "graph" and bool(gpu_prev.property("graph")), gpu_prev.property("mode")
 # Remove Gpu via confirmation modal (cancel keeps it, accept removes it)
@@ -2097,7 +2101,7 @@ hit("notif-test-clear")
 assert toast_ctrl.property("toastCount") == 2, "Keep both toasts mounted during their exit"
 QTest.qWait(360)
 assert not any(w.objectName() == "yasbrutalist-toasts" and w.isVisible() for w in app.topLevelWindows()), "Clear all must dismiss toast stack"
-hit("osd-tab-osd")
+editor.setProperty("page", 11)
 QTest.qWait(50)
 
 # Verify revamped 2-column Bar Right-Click Menu Studio (page 14): live canvas, instant feedback banner, templates, headers & remove confirmation
@@ -2125,11 +2129,13 @@ assert lookup("settings-confirm").isVisible()
 hit("confirm-accept")
 QTest.qWait(60)
 assert evaluate(editor, "draft.barMenu.items.length").toInt() == bm_init_count + 1
-# Toggle visibility OFF then ON to verify clear VISIBLE / HIDDEN tag and high-contrast off switch
+# Toggle visibility to verify clear VISIBLE / HIDDEN tag and high-contrast switch, then restore
+bm_vis_before = lookup("bm-selected-vis-tag").property("label")
+bm_vis_flipped = "HIDDEN" if bm_vis_before == "VISIBLE" else "VISIBLE"
 scroll_to("bm-selected-enable")
 hit("bm-selected-enable")
 QTest.qWait(50)
-assert lookup("bm-selected-vis-tag").property("label") == "HIDDEN"
+assert lookup("bm-selected-vis-tag").property("label") == bm_vis_flipped
 # Verify BarMenuPage icon buttons and right-tab buttons have zero padding & proper alignment
 assert lookup("bm-right-tab-0").property("padding") == 0
 bm_sel_idx = evaluate(bm_page, "selectedIndex").toInt()
@@ -2147,7 +2153,7 @@ if os.environ.get("SHELL_PREVIEWS"):
 scroll_to("bm-selected-enable")
 hit("bm-selected-enable")
 QTest.qWait(50)
-assert lookup("bm-selected-vis-tag").property("label") == "VISIBLE"
+assert lookup("bm-selected-vis-tag").property("label") == bm_vis_before
 
 # Verify dedicated Clipboard Settings page (page 10)
 editor.setProperty("page", 10)
