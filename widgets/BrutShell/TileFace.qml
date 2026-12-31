@@ -83,24 +83,81 @@ Item {
     }
     property int galleryIndex: 0
     property var deck: []
+    property var slotPhotos: []
+    property int slotCursor: 0
     readonly property bool shuffle: !!spec.random
+    readonly property bool isCanvasGallery: isGallery && spec.galleryLayout === "canvas"
+    readonly property bool isMultiFrame: isCollage || isCanvasGallery
+    readonly property int activeSlotCount: isCollage
+        ? Math.max(1, collageCanvas.slotCount)
+        : isCanvasGallery ? Math.max(1, Model.galleryFrames(spec).length) : 1
+    // Per-image independent scheduling for multi-frame Collages & Gallery Canvases when random delay is enabled
+    readonly property bool perImageMode: isMultiFrame && !!spec.randomInterval && (spec.interval ?? 0) > 0 && mediaImages.length >= 2
     readonly property string photoSet: JSON.stringify(mediaImages)
-    readonly property string timing: [spec.interval, spec.randomInterval, spec.minInterval].join("/")
+    readonly property string timing: [spec.interval, spec.randomInterval, spec.minInterval, isMultiFrame, activeSlotCount].join("/")
     readonly property var playback: shuffle && deck.length === mediaImages.length ? deck : mediaImages
     onPhotoSetChanged: resetPhotos()
     onShuffleChanged: resetPhotos()
-    onTimingChanged: schedulePhoto()
+    onTimingChanged: {
+        if (perImageMode && slotPhotos.length !== activeSlotCount) seedSlotPhotos()
+        schedulePhoto()
+        for (let i = 0; i < slotTimerPool.count; ++i) slotTimerPool.objectAt(i)?.arm()
+    }
+    function seedSlotPhotos() {
+        const list = playback
+        if (!list || !list.length) { slotPhotos = []; slotCursor = 0; return }
+        const count = Math.max(1, activeSlotCount)
+        const seeded = []
+        for (let i = 0; i < count; ++i) {
+            const baseIdx = isCanvasGallery ? (Model.galleryFrames(spec)[i]?.photo ?? i) : i
+            seeded.push(list[(galleryIndex + baseIdx) % list.length])
+        }
+        slotPhotos = seeded
+        slotCursor = count % list.length
+    }
     function resetPhotos() {
         galleryIndex = 0
         deck = shuffle ? Model.shuffledPhotos(mediaImages) : []
+        seedSlotPhotos()
         schedulePhoto()
     }
     function schedulePhoto() {
         if (!photoTimer) return
         photoTimer.stop()
         if (!(isGallery || isCollage) || mediaImages.length < 2 || !spec.interval) return
+        if (perImageMode) return
         photoTimer.interval = Model.photoDelay(spec)
         photoTimer.start()
+    }
+    function advanceSlot(slotIdx) {
+        const list = playback
+        if (list.length < 2) return
+        const cur = slotPhotos.length === activeSlotCount ? slotPhotos.slice() : []
+        while (cur.length < activeSlotCount) cur.push(list[cur.length % list.length])
+        const prev = cur[slotIdx]
+        let chosen = ""
+        if (shuffle) {
+            // Prefer photos not currently visible in any slot; fall back to any photo other than this slot's current photo
+            const occupied = new Set(cur)
+            const fresh = list.filter(p => !occupied.has(p))
+            const pool = fresh.length ? fresh : list.filter(p => p !== prev)
+            chosen = pool.length ? pool[Math.floor(Math.random() * pool.length)] : list[0]
+        } else {
+            for (let step = 0; step < list.length; ++step) {
+                const cand = list[(slotCursor + step) % list.length]
+                if (cand !== prev && (list.length <= activeSlotCount || !cur.includes(cand))) {
+                    chosen = cand
+                    slotCursor = (slotCursor + step + 1) % list.length
+                    break
+                }
+            }
+            if (!chosen) {
+                const idx = list.indexOf(prev)
+                chosen = list[(Math.max(0, idx) + 1) % list.length]
+            }
+        }
+        cur[slotIdx] = chosen
+        slotPhotos = cur
     }
     property real mediaReveal: 1
     property int slideDir: 1
@@ -131,10 +188,13 @@ Item {
             }
             galleryIndex = next
         }
+        if (isMultiFrame) seedSlotPhotos()
         runMediaTransition(delta)
         schedulePhoto()
     }
     function collageImageAt(slotIdx) {
+        if (perImageMode && slotIdx >= 0 && slotIdx < slotPhotos.length && slotPhotos[slotIdx])
+            return Model.photoUrl(slotPhotos[slotIdx])
         return slotIdx >= playback.length ? "" : Model.photoUrl(playback[(galleryIndex + slotIdx) % playback.length])
     }
     function triggerMusicControl(index) {
@@ -166,6 +226,29 @@ Item {
         objectName: "photo-timer"
         onTriggered: tile.advancePhoto(1)
         Component.onCompleted: tile.schedulePhoto()
+    }
+
+    // Independent per-image timers when Random per image is active on Collage / Gallery Canvas
+    Instantiator {
+        id: slotTimerPool
+        model: tile.perImageMode ? tile.activeSlotCount : 0
+        delegate: Timer {
+            id: sTimer
+            required property int index
+            objectName: "slot-photo-timer-" + index
+            repeat: false
+            function arm() {
+                stop()
+                if (!tile.perImageMode) return
+                interval = Math.max(250, Model.photoDelay(tile.spec))
+                start()
+            }
+            Component.onCompleted: arm()
+            onTriggered: {
+                tile.advanceSlot(index)
+                arm()
+            }
+        }
     }
 
     Instantiator {
@@ -868,6 +951,8 @@ Item {
                     visible: galleryBox.canvas
                     frames: visible ? Model.galleryFrames(tile.spec) : []
                     spec: tile.spec; photos: tile.playback
+                    slotPhotos: tile.perImageMode ? tile.slotPhotos : []
+                    perSlotReveal: tile.perImageMode
                     offset: tile.galleryIndex; reveal: tile.mediaReveal; direction: tile.slideDir
                 }
                 // Empty state placeholder
@@ -1102,6 +1187,7 @@ Item {
                                 clip: true
 
                                 Image {
+                                    id: colImg
                                     objectName: "collage-photo-" + cSlot.index
                                     visible: cSlot.src !== ""
                                     anchors.fill: parent
@@ -1112,11 +1198,27 @@ Item {
                                     fillMode: Image.PreserveAspectCrop
                                     asynchronous: true
                                     smooth: true
+                                    property real slotReveal: 1
+                                    NumberAnimation {
+                                        id: slotAnim
+                                        target: colImg; property: "slotReveal"
+                                        from: 0; to: 1; duration: Motion.ms(280); easing.type: Easing.OutCubic
+                                    }
+                                    onSourceChanged: {
+                                        if (tile.perImageMode && (tile.spec.transition || "fade") !== "none" && Motion.speed > 0) {
+                                            slotAnim.stop()
+                                            slotReveal = 0
+                                            slotAnim.start()
+                                        } else {
+                                            slotReveal = 1
+                                        }
+                                    }
+                                    readonly property real effReveal: tile.perImageMode ? slotReveal : tile.mediaReveal
                                     readonly property string trMode: tile.spec.transition || "fade"
-                                    opacity: trMode === "none" ? 1 : (trMode === "fade" ? tile.mediaReveal : (0.4 + 0.6 * tile.mediaReveal))
-                                    scale: trMode === "zoom" ? (1.07 - 0.07 * tile.mediaReveal) : 1
+                                    opacity: trMode === "none" ? 1 : (trMode === "fade" ? effReveal : (0.4 + 0.6 * effReveal))
+                                    scale: trMode === "zoom" ? (1.07 - 0.07 * effReveal) : 1
                                     transform: Translate {
-                                        x: (tile.spec.transition || "fade") === "slide" ? (1 - tile.mediaReveal) * 18 : 0
+                                        x: (tile.spec.transition || "fade") === "slide" ? (1 - colImg.effReveal) * 18 : 0
                                     }
                                 }
 

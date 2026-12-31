@@ -688,31 +688,18 @@ Window {
                             onClicked: preview.folderLib.refresh()
                         }
                     }
-                    Row {
-                        width: parent.width; spacing: 8
-                        Caption { width: 84; text: "Auto change"; anchors.verticalCenter: parent.verticalCenter }
-                        BrutSlider {
-                            id: intervalSlider
-                            objectName: "desktop-media-interval"
-                            look: edit.kit
-                            width: Math.max(100, parent.width - 160)
-                            anchors.verticalCenter: parent.verticalCenter
-                            from: 0; to: Model.photoIntervalSteps.length - 1; stepSize: 1
-                            value: Model.photoIntervalIndex(edit.draft.interval ?? 0)
-                            Accessible.name: "Auto change interval"
-                            onMoved: edit.update("interval", Model.photoIntervalSteps[Math.round(value)] ?? 0)
-                        }
-                        Tag {
-                            anchors.verticalCenter: parent.verticalCenter
-                            look: edit.kit
-                            fill: (edit.draft.interval ?? 0) > 0 ? edit.kit.yellow : edit.kit.inset
-                            label: Model.formatPhotoInterval(edit.draft.interval ?? 0)
-                        }
-                    }
-                    Row {
-                        id: minDelayRow
-                        visible: (edit.draft.interval ?? 0) > 2; spacing: 8; width: parent.width
-                        readonly property var minSteps: Model.photoMinSteps(edit.draft.interval ?? 10)
+                    // Revamped Slideshow Timing Card (clearly separates Fixed vs Per-Image Random scheduling)
+                    Rectangle {
+                        id: timingCard
+                        width: parent.width
+                        height: timingCol.implicitHeight + 20
+                        radius: 10
+                        color: edit.kit.inset
+                        border.width: 2; border.color: edit.kit.ink
+                        readonly property int maxSec: edit.draft.interval ?? 0
+                        readonly property bool isMulti: edit.draft.kind === "Collage" || (edit.draft.kind === "Gallery" && edit.draft.galleryLayout === "canvas")
+                        readonly property bool randomOn: !!edit.draft.randomInterval && maxSec > 2
+                        readonly property var minSteps: Model.photoMinSteps(Math.max(5, maxSec))
                         readonly property int currentMinIdx: {
                             const cur = edit.draft.minInterval ?? 2
                             let best = 0, dist = Math.abs(minSteps[0] - cur)
@@ -722,32 +709,93 @@ Window {
                             }
                             return best
                         }
-                        BrutSwitch {
-                            objectName: "desktop-media-random-interval"; look: edit.kit
-                            anchors.verticalCenter: parent.verticalCenter
-                            checked: !!edit.draft.randomInterval
-                            Accessible.name: "Random delay"; activeFocusOnTab: true
-                            Keys.onSpacePressed: clicked()
-                            onClicked: edit.update("randomInterval", !checked)
-                        }
-                        Caption { text: "Random delay"; anchors.verticalCenter: parent.verticalCenter }
-                        BrutSlider {
-                            visible: !!edit.draft.randomInterval
-                            width: Math.max(68, parent.width - 266)
-                            objectName: "desktop-media-min-interval"; look: edit.kit
-                            anchors.verticalCenter: parent.verticalCenter
-                            from: 0; to: Math.max(1, minDelayRow.minSteps.length - 1)
-                            stepSize: 1; value: minDelayRow.currentMinIdx
-                            Accessible.name: "Minimum delay between photos"
-                            onMoved: {
-                                const chosen = minDelayRow.minSteps[Math.round(value)] ?? 1
-                                edit.update("minInterval", chosen)
+
+                        Column {
+                            id: timingCol
+                            x: 10; y: 10
+                            width: parent.width - 20
+                            spacing: 8
+
+                            Row {
+                                width: parent.width; spacing: 8
+                                Caption {
+                                    width: 90
+                                    text: timingCard.randomOn ? "Max wait" : "Auto change"
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                BrutSlider {
+                                    id: intervalSlider
+                                    objectName: "desktop-media-interval"
+                                    look: edit.kit
+                                    width: Math.max(96, parent.width - 170)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    from: 0; to: Model.photoIntervalSteps.length - 1; stepSize: 1
+                                    value: Model.photoIntervalIndex(timingCard.maxSec)
+                                    Accessible.name: "Auto change interval"
+                                    onMoved: edit.update("interval", Model.photoIntervalSteps[Math.round(value)] ?? 0)
+                                }
+                                Tag {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    look: edit.kit
+                                    fill: timingCard.maxSec > 0 ? edit.kit.yellow : edit.kit.face
+                                    label: Model.formatPhotoInterval(timingCard.maxSec)
+                                }
                             }
-                        }
-                        Caption {
-                            visible: !!edit.draft.randomInterval
-                            text: Model.formatPhotoInterval(edit.draft.minInterval ?? 2) + "–" + Model.formatPhotoInterval(edit.draft.interval ?? 0)
-                            anchors.verticalCenter: parent.verticalCenter
+
+                            Row {
+                                visible: timingCard.maxSec > 2
+                                width: parent.width; spacing: 8
+                                Caption { width: 90; text: "Schedule"; anchors.verticalCenter: parent.verticalCenter }
+                                Tool {
+                                    objectName: "desktop-media-fixed-interval"
+                                    height: 28; label: "Fixed"
+                                    fill: !edit.draft.randomInterval ? edit.kit.yellow : edit.kit.face
+                                    onClicked: edit.update("randomInterval", false)
+                                }
+                                Tool {
+                                    objectName: "desktop-media-random-interval"
+                                    height: 28; label: timingCard.isMulti ? "Random per image" : "Random wait"
+                                    fill: !!edit.draft.randomInterval ? edit.kit.yellow : edit.kit.face
+                                    onClicked: edit.update("randomInterval", !edit.draft.randomInterval)
+                                }
+                            }
+
+                            Row {
+                                id: minDelayRow
+                                visible: timingCard.randomOn
+                                width: parent.width; spacing: 8
+                                Caption { width: 90; text: "Min wait"; anchors.verticalCenter: parent.verticalCenter }
+                                BrutSlider {
+                                    width: Math.max(96, parent.width - 170)
+                                    objectName: "desktop-media-min-interval"; look: edit.kit
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    from: 0; to: Math.max(1, timingCard.minSteps.length - 1)
+                                    stepSize: 1; value: timingCard.currentMinIdx
+                                    Accessible.name: "Minimum wait per image"
+                                    onMoved: {
+                                        const chosen = timingCard.minSteps[Math.round(value)] ?? 1
+                                        edit.update("minInterval", chosen)
+                                    }
+                                }
+                                Tag {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    look: edit.kit; fill: edit.kit.teal
+                                    label: Model.formatPhotoInterval(edit.draft.minInterval ?? 2)
+                                }
+                            }
+
+                            Text {
+                                visible: timingCard.maxSec > 0
+                                width: parent.width; wrapMode: Text.WordWrap
+                                font: edit.kit.smallFont; color: edit.kit.secondary
+                                text: timingCard.randomOn
+                                    ? (timingCard.isMulti
+                                        ? ("Each photo frame changes independently every " + Model.formatPhotoInterval(edit.draft.minInterval ?? 2) + " – " + Model.formatPhotoInterval(timingCard.maxSec) + ".")
+                                        : ("Each photo waits a random " + Model.formatPhotoInterval(edit.draft.minInterval ?? 2) + " – " + Model.formatPhotoInterval(timingCard.maxSec) + " before changing."))
+                                    : (timingCard.isMulti
+                                        ? ("All frames advance together every " + Model.formatPhotoInterval(timingCard.maxSec) + ".")
+                                        : ("Photo advances every " + Model.formatPhotoInterval(timingCard.maxSec) + "."))
+                            }
                         }
                     }
                     Text {
