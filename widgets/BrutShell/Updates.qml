@@ -189,6 +189,41 @@ Column {
         badge: "Installed  v" + updates.version
         badgeFill: updates.look.sky
 
+        // Automatic update check toggle (controls both Yasbrutalist & YASB update_check)
+        Rectangle {
+            width: parent.width
+            height: autoCol.implicitHeight + 20
+            radius: 10
+            color: updates.look.inset
+            border.width: 2; border.color: updates.look.ink
+
+            Column {
+                id: autoCol
+                x: 12; y: 10
+                width: parent.width - 82
+                spacing: 2
+                Text {
+                    text: "Check for updates automatically"
+                    font: updates.look.strongFont; color: updates.look.text
+                }
+                Text {
+                    width: parent.width; wrapMode: Text.WordWrap
+                    text: "Checks GitHub for newer Yasbrutalist & YASB releases in the background. Turn off to check manually only."
+                    font: updates.look.smallFont; color: updates.look.secondary
+                }
+            }
+            BrutSwitch {
+                objectName: "updates-auto-check"
+                look: updates.look
+                anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                activeFocusOnTab: true
+                Accessible.name: "Check for updates automatically"
+                checked: updates.settingsWindow?.draft?.autoUpdateCheck !== false
+                Keys.onSpacePressed: clicked()
+                onClicked: updates.settingsWindow.setValue(updates.settingsWindow.draft, "autoUpdateCheck", !checked)
+            }
+        }
+
         Detail {
             text: "Choose which builds to check on GitHub. Checking leaves your files unchanged."
         }

@@ -10,6 +10,7 @@ import "../BrutSkin"
 import "../Agenda"
 import "../Clipboard"
 import "Model.js" as Model
+import "Release.js" as Release
 
 QtObject {
     id: shell
@@ -176,7 +177,7 @@ QtObject {
         gridHideTimer.stop()
         hotkeyRestartTimer.stop()
         suppressRestartTimer.stop()
-        for (const proc of [privacyWatcher, hotkeyDaemon, nativeSuppressor, lockKeysDaemon, backdropDaemon, taskbarKeeper, customCmdRunner]) {
+        for (const proc of [privacyWatcher, hotkeyDaemon, nativeSuppressor, lockKeysDaemon, backdropDaemon, taskbarKeeper, customCmdRunner, autoUpdateProc]) {
             if (proc && proc.running) {
                 try {
                     if (typeof proc.kill === "function") proc.kill()
@@ -1067,6 +1068,45 @@ QtObject {
     property bool firstRunChecked: false
     readonly property DataFolder shellData: DataFolder {}
     readonly property string onboardingFile: shellData.file("onboarding.json")
+    readonly property string updateCheckFile: shellData.file("update_check.json")
+    readonly property string updaterScript: decodeURIComponent(Qt.resolvedUrl("updater.ps1").toString().replace("file:///", ""))
+
+    readonly property Process autoUpdateProc: Process {
+        id: autoUpdateProc
+        format: "json"
+        timeout: 20000
+        onFinished: {
+            if (shell.shuttingDown || !data?.ok || !data.revision) return
+            let curVer = ""
+            try { curVer = JSON.parse(FileStore.read(Qt.resolvedUrl("../../manifest.json"))).shellVersion ?? "" } catch (_) {}
+            const diff = curVer ? Release.compare(data.revision, curVer) : null
+            FileStore.write(shell.updateCheckFile, JSON.stringify({ checkedAt: Date.now(), latest: data.revision }))
+            if (diff !== null && diff > 0) {
+                shell.showToast("Yasbrutalist", "Update " + data.revision + " available",
+                    "Open Shell Settings → Updates to review and install.", "normal", "\ue895")
+            }
+        }
+    }
+
+    readonly property Timer autoUpdateTimer: Timer {
+        interval: 12000
+        repeat: false
+        onTriggered: shell.runAutoUpdateCheck()
+    }
+
+    function runAutoUpdateCheck() {
+        if (shuttingDown || !historyReady || !Model.autoUpdateCheck(state) || autoUpdateProc.running) return
+        try {
+            const prev = JSON.parse(FileStore.read(updateCheckFile) || "{}")
+            if (prev.checkedAt && (Date.now() - Number(prev.checkedAt)) < 86400000) return
+        } catch (_) {}
+        autoUpdateProc.command = [
+            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", updaterScript, "-Action", "check", "-Channel", "release", "-Repo", "Dadangdut33/yasbrutalist"
+        ]
+        if (typeof autoUpdateProc.run === "function") autoUpdateProc.run()
+        else if (typeof autoUpdateProc.start === "function") autoUpdateProc.start()
+    }
 
     function checkFirstRun() {
         if (firstRunChecked) return
@@ -1082,8 +1122,11 @@ QtObject {
         } catch (_) {}
         if (!seen || !seen.completed) {
             Qt.callLater(() => openOnboarding(0))
-        } else if (seen.seenVersion && seen.seenVersion !== currentVersion) {
-            Qt.callLater(() => openOnboarding(1))
+        } else {
+            if (seen.seenVersion && seen.seenVersion !== currentVersion) {
+                Qt.callLater(() => openOnboarding(1))
+            }
+            if (Model.autoUpdateCheck(state)) autoUpdateTimer.restart()
         }
     }
 

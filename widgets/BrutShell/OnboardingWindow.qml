@@ -318,6 +318,13 @@ Window {
                     explanation: "Include app names and usage times in your screen time history."
                 }
 
+                Preference {
+                    visible: guide.step === 0
+                    key: "autoUpdateCheck"; initial: true
+                    heading: "Automatic update checks"
+                    explanation: "Check GitHub for newer Yasbrutalist and YASB releases automatically. Turn off to check only when you open Settings → Updates."
+                }
+
                 // Step 1: Starter Palette
                 Rectangle {
                     visible: guide.step === 1

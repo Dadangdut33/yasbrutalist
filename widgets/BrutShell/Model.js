@@ -2535,9 +2535,13 @@ function hasActiveHotkeys(state) {
         || hk.blocked.some(b => b.enabled && b.keys)
 }
 
+function autoUpdateCheck(state) {
+    return state?.autoUpdateCheck !== false
+}
+
 var prefix = "# Yasbrutalist v1 "
 function render(state, legacy) {
-    const lines = [prefix + JSON.stringify(state), "update_check: true", "theme: neobrutal", "bars:"]
+    const lines = [prefix + JSON.stringify(state), "update_check: " + (autoUpdateCheck(state) ? "true" : "false"), "theme: neobrutal", "bars:"]
     const isNoHotkeys = legacy === "noHotkeys"
     const isBorderTop = legacy === "borderTop"
     const isLegacyLayout = !!legacy && !isNoHotkeys && !isBorderTop
