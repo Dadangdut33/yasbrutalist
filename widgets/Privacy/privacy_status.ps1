@@ -1,5 +1,13 @@
-param([switch]$Watch)
-$ErrorActionPreference = 'SilentlyContinue'
+param([switch]$Watch, [string]$ScreenshotFolder = '')
+$ErrorActionPreference = 'Stop'
+try {
+    Add-Type -Path @((Join-Path $PSScriptRoot 'AudioActivity.cs'), (Join-Path $PSScriptRoot 'PrivacyMonitor.cs')) -ReferencedAssemblies System.Windows.Forms,System,System.Core
+    [Yasbrutalist.Privacy.PrivacyMonitor]::Start([bool]$Watch, $ScreenshotFolder)
+    $native = [Yasbrutalist.Privacy.PrivacyMonitor]
+} catch {
+    [Console]::Error.WriteLine($_.Exception.Message)
+    $native = $null
+}
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
 $keyPath = 'Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore'
@@ -34,12 +42,20 @@ function Get-ActivePrivacyApps([string]$capability) {
 }
 
 function Send-PrivacySnapshot {
+    $script:recent = if ($native) { $native::Screenshot } else { '' }
     $snapshot = [ordered]@{
+        audioLive = [bool]($native -and $native::Audio.Available)
+        cameraLive = [bool]($native -and $native::Camera.Available)
+        screenshot = $script:recent
         ok = $true
         mic = @(Get-ActivePrivacyApps 'microphone')
         cam = @(Get-ActivePrivacyApps 'webcam')
         loc = @(Get-ActivePrivacyApps 'location')
         capture = @(@(Get-ActivePrivacyApps 'graphicsCaptureProgrammatic') + @(Get-ActivePrivacyApps 'graphicsCaptureWithoutBorder') | Select-Object -Unique)
+    }
+    if ($native) {
+        $snapshot.mic = @($snapshot.mic + $native::Audio.Active | Sort-Object -Unique)
+        $snapshot.cam = @($snapshot.cam + $native::Camera.Active | Sort-Object -Unique)
     }
     $line = ConvertTo-Json -InputObject $snapshot -Compress
     if ($line -ne $script:last) {
@@ -62,6 +78,7 @@ public static class ConsentWatch {
 '@
 $roots = @([Microsoft.Win32.Registry]::CurrentUser, [Microsoft.Win32.Registry]::LocalMachine)
 $signals = @([Threading.AutoResetEvent]::new($false), [Threading.AutoResetEvent]::new($false))
+if ($native) { $signals += $native::Changed }
 $handles = @($null, $null)
 try {
     do {
@@ -78,8 +95,9 @@ try {
         }
         Send-PrivacySnapshot
         # Recover missed writes after suspend without adding duplicate registry watches.
-        $changed = [Threading.WaitHandle]::WaitAny([Threading.WaitHandle[]]$signals, 30000)
-        if ($changed -ne [Threading.WaitHandle]::WaitTimeout) {
+        $timeout = if ($script:recent) { 5100 } else { 30000 }
+        $changed = [Threading.WaitHandle]::WaitAny([Threading.WaitHandle[]]$signals, $timeout)
+        if ($changed -lt $roots.Count) {
             $handles[$changed].Dispose()
             $handles[$changed] = $null
             Start-Sleep -Milliseconds 100

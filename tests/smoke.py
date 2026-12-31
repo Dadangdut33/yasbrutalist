@@ -3367,6 +3367,12 @@ for panel in [bar, bar2]:
         if wname == "Privacy":
             # Idle hidden by default; lights up cleanly when Mic/Camera/Location apps are active
             assert witem.implicitWidth() == 0 and not witem.property("shown")
+            evaluate(witem, 'applyStatus({screenshot:"ShareX"})')
+            assert witem.property("shown") and witem.property("captured")
+            evaluate(witem, 'applyStatus({mic:["Voice"]})')
+            assert witem.property("micActive") and not witem.property("captured")
+            evaluate(witem, 'applyStatus({cam:["Camera"]})')
+            assert witem.property("camActive") and not witem.property("micActive")
             evaluate(witem, 'applyStatus({mic:["Discord"], cam:["OBS"], loc:[], capture:["Screen share"]})')
             QTest.qWait(30)
             assert witem.property("captured")

@@ -19,6 +19,7 @@ class PrivacyWatch(unittest.TestCase):
         root = "Software\\YasbrutalistTest-" + uuid.uuid4().hex
         path = root + r"\microphone\NonPackaged\C:#Tools#[test].exe"
         with tempfile.TemporaryDirectory() as folder:
+            # Omit the native modules here to exercise the registry fallback alone.
             script = Path(folder) / source.name
             script.write_text(source.read_text(encoding="utf-8").replace(
                 r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore",
@@ -28,7 +29,8 @@ class PrivacyWatch(unittest.TestCase):
                 winreg.SetValueEx(key, "LastUsedTimeStop", 0, winreg.REG_QWORD, 100)
                 with subprocess.Popen(
                     ["powershell.exe", "-NoProfile", "-NonInteractive", "-File", str(script), "-Watch"],
-                    stdout=subprocess.PIPE, encoding="utf-8-sig", creationflags=subprocess.CREATE_NO_WINDOW,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8-sig",
+                    creationflags=subprocess.CREATE_NO_WINDOW,
                 ) as watcher:
                     lines = Queue()
                     def read_lines():
@@ -37,7 +39,9 @@ class PrivacyWatch(unittest.TestCase):
                     reader = Thread(target=read_lines, daemon=True)
                     reader.start()
                     try:
-                        self.assertEqual(json.loads(lines.get(timeout=10))["mic"], [])
+                        initial = json.loads(lines.get(timeout=10))
+                        self.assertFalse(initial["audioLive"])
+                        self.assertEqual(initial["mic"], [])
                         winreg.SetValueEx(key, "LastUsedTimeStart", 0, winreg.REG_QWORD, 200)
                         self.assertEqual(json.loads(lines.get(timeout=4))["mic"], ["[test]"])
                         winreg.SetValueEx(key, "LastUsedTimeStop", 0, winreg.REG_QWORD, 300)
@@ -52,3 +56,42 @@ class PrivacyWatch(unittest.TestCase):
         while path != "Software":
             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
             path = path.rsplit("\\", 1)[0]
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows privacy services")
+class PrivacyTests(unittest.TestCase):
+    def test_capture_and_expiry(self):
+        script = Path(__file__).resolve().parents[1] / "widgets/Privacy/privacy_status.ps1"
+        with tempfile.TemporaryDirectory() as temp:
+            events = Queue()
+            proc = subprocess.Popen(
+                ["powershell.exe", "-Mta", "-NoProfile", "-NonInteractive",
+                 "-ExecutionPolicy", "Bypass", "-File", str(script),
+                 "-Watch", "-ScreenshotFolder", temp],
+                stdout=subprocess.PIPE, encoding="utf-8-sig",
+            )
+
+            def read_events():
+                for line in proc.stdout:
+                    events.put(json.loads(line))
+
+            reader = Thread(target=read_events, daemon=True)
+            reader.start()
+            try:
+                first = events.get(timeout=20)
+                self.assertIsInstance(first["audioLive"], bool)
+                self.assertIsInstance(first["cameraLive"], bool)
+                self.assertIsInstance(first["mic"], list)
+                self.assertIsInstance(first["cam"], list)
+                self.assertFalse(first["screenshot"])
+                folder = Path(temp, "month")
+                folder.mkdir()
+                (folder / "ignored.txt").touch()
+                (folder / "test.png").touch()
+                self.assertEqual(events.get(timeout=8)["screenshot"], "Screenshots folder")
+                self.assertFalse(events.get(timeout=9)["screenshot"])
+            finally:
+                proc.kill()
+                proc.wait(timeout=5)
+                reader.join(timeout=2)
+                proc.stdout.close()

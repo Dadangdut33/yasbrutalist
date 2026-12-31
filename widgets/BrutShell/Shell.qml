@@ -404,8 +404,11 @@ QtObject {
     }
     function startPrivacyWatcher() {
         if (shuttingDown || privacyUsers < 1 || privacyWatcher.running) return
-        privacyWatcher.command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+        const args = ["powershell.exe", "-Mta", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", configDir + "/widgets/Privacy/privacy_status.ps1", "-Watch"]
+        const folder = Model.fileShelfSettings(state).categories.find(c => c.id === "screenshots")?.path
+        if (folder) args.push("-ScreenshotFolder", folder)
+        privacyWatcher.command = args
         privacyWatcher.run()
     }
     readonly property Process privacyWatcher: Process {

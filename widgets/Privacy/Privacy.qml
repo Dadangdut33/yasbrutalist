@@ -36,8 +36,9 @@ Item {
         property color textColor: root.look.onFill
     }
 
+    property string screenshot: ""
     property var captureApps: []
-    readonly property bool captured: settings.showCapture && captureApps.length > 0
+    readonly property bool captured: settings.showCapture && (captureApps.length > 0 || screenshot.length > 0)
     property var micApps: []
     property var camApps: []
     property var locApps: []
@@ -63,6 +64,7 @@ Item {
             if (Array.isArray(arr)) return arr.filter(Boolean).map(String)
             return []
         }
+        screenshot = String(obj.screenshot || "")
         captureApps = norm(obj.capture)
         micApps = norm(obj.mic)
         camApps = norm(obj.cam)
@@ -72,7 +74,7 @@ Item {
     function pollStatus() {
         if (probe.running || Shell.shuttingDown) return
         probe.command = [
-            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "powershell.exe", "-Mta", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", scriptPath
         ]
         if (typeof probe.run === "function") probe.run()
@@ -82,7 +84,7 @@ Item {
     Process {
         id: probe
         format: "json"
-        timeout: 4000
+        timeout: 8500
         onFinished: {
             if (data) root.applyStatus(data)
             else if (output) root.applyStatus(output)
@@ -180,7 +182,7 @@ Item {
         Text {
             visible: root.captured
             objectName: "privacy-capture"
-            text: root.bar.vertical ? "\ue7f4" : "Captured!"
+            text: root.bar.vertical ? "\ue7f4" : root.screenshot ? "Captured!" : "Sharing"
             font.family: root.bar.vertical ? root.look.iconFont.family : root.look.strongFont.family
             font.pixelSize: 13; font.bold: true; color: root.settings.textColor
         }
@@ -237,7 +239,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         look: root.look
                         fill: root.anyActive ? root.look.coral : root.look.green
-                        label: root.anyActive ? "Active" : "All clear"
+                        label: root.captured && root.screenshot ? "Captured" : root.anyActive ? "Active" : "Idle"
                     }
                 }
                 Raised {
@@ -305,9 +307,12 @@ Item {
                             width: parent.width
                             wrapMode: Text.WordWrap
                             textFormat: Text.PlainText
-                            text: sCard.live
-                                ? ("In use by: " + sCard.modelData.apps.join(", "))
-                                : "No apps currently using " + sCard.modelData.title.toLowerCase() + "."
+                            text: {
+                                const recent = sCard.modelData.id === "capture" && root.screenshot
+                                const activity = sCard.live ? "In use by " + sCard.modelData.apps.join(", ") : ""
+                                if (recent) return "Recent screenshot · " + root.screenshot + (activity ? "\n" + activity : "")
+                                return activity || "No active apps reported."
+                            }
                             font: root.look.smallFont
                             color: sCard.live ? root.look.text : root.look.secondary
                         }
