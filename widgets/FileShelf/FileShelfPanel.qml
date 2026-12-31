@@ -25,7 +25,6 @@ Column {
     property string viewMode: service.config.defaultView || "recent"
     property string query: ""
     property var collapsedGroups: ({})
-    property var expandedGroups: ({})
     property string copiedPath: ""
 
     spacing: 10
@@ -43,12 +42,6 @@ Column {
         if (next[key]) delete next[key]
         else next[key] = true
         collapsedGroups = next
-    }
-
-    function expandAllInGroup(key) {
-        const next = Object.assign({}, expandedGroups)
-        next[key] = true
-        expandedGroups = next
     }
 
     function kindMeta(kind) {
@@ -77,7 +70,6 @@ Column {
         }
         return Array.from(counts.entries())
             .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-            .slice(0, 12)
             .map(([name, count]) => ({ name, count }))
     }
 
@@ -152,73 +144,81 @@ Column {
     }
 
     // 2. Category pills (All, Downloads, Screenshots, ...)
-    Flow {
-        width: parent.width
-        spacing: 6
-
-        Raised {
-            objectName: "fileshelf-cat-all"
-            look: panel.kit; height: 28
-            label: "All (" + (panel.service.items?.length ?? 0) + ")"
-            fill: panel.activeCategory === "all" ? panel.kit.yellow : panel.kit.face
-            onClicked: { panel.activeCategory = "all"; panel.activeTag = "" }
+    // Two fixed-height selectors leave room for files even with many detected folders.
+    Row {
+        width: parent.width; spacing: 8
+        BrutCombo {
+            id: folders
+            objectName: "fileshelf-folders"
+            look: panel.kit; Accessible.name: "Source folder"
+            width: tags.visible ? Math.floor((parent.width-8)*0.45) : parent.width
+            maxPopupHeight: Math.min(216, panel.maxListHeight)
+            model: [{id:"all", name:"All folders", count:panel.service.items.length}].concat(
+                panel.service.categories.length ? panel.service.categories : panel.config.categories)
+            labelFormatter: c => c.name + (c.count !== undefined ? " · " + c.count : "")
+            currentIndex: Math.max(0, model.findIndex(c => c.id === panel.activeCategory))
+            onActivated: idx => { panel.activeCategory = model[idx].id; panel.activeTag = "" }
         }
-
-        Repeater {
-            model: panel.service.categories.length ? panel.service.categories : panel.config.categories
-            delegate: Raised {
+        BrutCombo {
+            id: tags
+            objectName: "fileshelf-tags"
+            visible: panel.availableTags.length > 0
+            look: panel.kit; Accessible.name: "Subfolder tags"
+            width: parent.width - folders.width - 8
+            itemHeight: 46; maxPopupHeight: Math.min(238, panel.maxListHeight)
+            model: [{name:"",count:panel.categoryItems.length}].concat(panel.availableTags)
+            currentIndex: Math.max(0,model.findIndex(t => t.name === panel.activeTag))
+            labelFormatter: t => t.name ? t.name.split("/").pop() + " · " + t.count : "All tags · " + panel.availableTags.length
+            ToolTip.visible: hovered && !!panel.activeTag
+            ToolTip.text: panel.activeTag
+            onActivated: idx => panel.activeTag = model[idx].name
+            delegate: ItemDelegate {
+                id: tagRow
+                required property int index
                 required property var modelData
-                objectName: "fileshelf-cat-" + modelData.id
-                look: panel.kit; height: 28
-                glyph: modelData.icon || "\ue8b7"; glyphSize: 12
-                label: modelData.name + (modelData.count !== undefined ? (" · " + modelData.count) : "")
-                fill: panel.activeCategory === modelData.id
-                    ? Model.resolvedColor(Skin.current, modelData.tone, "sky")
-                    : panel.kit.face
-                onClicked: { panel.activeCategory = modelData.id; panel.activeTag = "" }
-            }
-        }
-    }
-
-    // 3. Search filter + automatic subfolder tag pills
-    Column {
-        width: parent.width
-        spacing: 6
-
-        BrutField {
-            objectName: "fileshelf-search"
-            width: parent.width
-            look: panel.kit
-            placeholderText: "Filter files or folder tags…"
-            text: panel.query
-            selectByMouse: true
-            onTextEdited: panel.query = text
-        }
-
-        Flow {
-            visible: panel.availableTags.length > 0 && panel.viewMode === "recent"
-            width: parent.width
-            spacing: 5
-
-            Raised {
-                look: panel.kit; height: 24
-                label: "All tags"
-                fill: panel.activeTag === "" ? panel.kit.teal : panel.kit.inset
-                onClicked: panel.activeTag = ""
-            }
-            Repeater {
-                model: panel.availableTags
-                delegate: Raised {
-                    required property var modelData
-                    objectName: "fileshelf-tag-" + modelData.name
-                    look: panel.kit; height: 24
-                    glyph: "\ue8b7"; glyphSize: 11
-                    label: modelData.name + " (" + modelData.count + ")"
-                    fill: panel.activeTag === modelData.name ? panel.kit.teal : panel.kit.inset
-                    onClicked: panel.activeTag = (panel.activeTag === modelData.name ? "" : modelData.name)
+                readonly property string path: modelData.name
+                objectName: "fileshelf-tag-" + path
+                width: tags.width - 8; height: tags.itemHeight
+                Accessible.name: (path || "All tags") + ", " + modelData.count + " files"
+                highlighted: tags.highlightedIndex === index
+                ToolTip.visible: hovered && path.length > 16
+                ToolTip.text: path
+                background: Rectangle {
+                    radius: 7
+                    color: tagRow.highlighted ? panel.kit.highlight : panel.kit.face
+                    border.width: tagRow.index === tags.currentIndex ? 2 : 0
+                    border.color: panel.kit.teal
+                }
+                contentItem: Item {
+                    Column {
+                        width: parent.width - tagCount.width - 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        Text {
+                            width: parent.width; elide: Text.ElideMiddle; textFormat: Text.PlainText
+                            font: panel.kit.strongFont; color: panel.kit.text
+                            text: tagRow.path.split("/").pop() || "All tags"
+                        }
+                        Text {
+                            width: parent.width; elide: Text.ElideLeft; textFormat: Text.PlainText
+                            font: panel.kit.smallFont; color: panel.kit.secondary
+                            text: !tagRow.path ? "Include root files" : tagRow.path.split("/").slice(0,-1).join("/") || "Top level"
+                        }
+                    }
+                    Tag {
+                        id: tagCount; look: panel.kit; fill: panel.kit.teal; label: String(tagRow.modelData.count)
+                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                    }
                 }
             }
         }
+    }
+    onAvailableTagsChanged: if (activeTag && !availableTags.some(t => t.name === activeTag)) activeTag = ""
+    BrutField {
+        objectName: "fileshelf-search"
+        width: parent.width; look: panel.kit
+        placeholderText: "Search files and folder paths…"
+        text: panel.query; selectByMouse: true
+        onTextEdited: panel.query = text
     }
 
     // Reusable file item row component
@@ -359,13 +359,23 @@ Column {
         }
     }
 
-    // 4. Virtualized Recent list OR Grouped subfolder view
+    // Flatten the group headers alongside files so even unlimited scans only paint visible rows.
+    readonly property var groupedRows: {
+        const rows = []
+        for (const section of groupedSections) {
+            rows.push({section})
+            if (!collapsedGroups[section.key])
+                for (const entry of section.items) rows.push({entry})
+        }
+        return rows
+    }
+    readonly property int groupHeight: groupedSections.length * 40 + (groupedRows.length - groupedSections.length) * 60
     Item {
         width: parent.width
         height: panel.filteredItems.length === 0 ? 100
             : panel.viewMode === "recent"
                 ? Math.min(Math.max(110, panel.filteredItems.length * 60 + 4), panel.maxListHeight)
-                : Math.min(Math.max(110, groupContent.implicitHeight + 4), panel.maxListHeight)
+                : Math.min(Math.max(110, panel.groupHeight + 4), panel.maxListHeight)
 
         // Empty / Error / Scanning state
         Rectangle {
@@ -410,106 +420,56 @@ Column {
             }
         }
 
-        // GROUPED VIEW — grouped automatically by subfolder tag with per-group lazy expansion
-        Flickable {
+        ListView {
             id: groupScroll
             visible: panel.viewMode === "grouped" && panel.filteredItems.length > 0
-            anchors.fill: parent
-            contentWidth: width
-            contentHeight: groupContent.implicitHeight + 4
-            interactive: contentHeight > height + 1
+            anchors.fill: parent; clip: true
+            spacing: 6; cacheBuffer: 240
+            model: visible ? panel.groupedRows : []
             boundsBehavior: Flickable.StopAtBounds
-            clip: true
             ScrollBar.vertical: BrutScrollBar { look: panel.kit }
             SmoothWheel { flickable: groupScroll; step: 96 }
-
-            Column {
-                id: groupContent
-                width: groupScroll.width - (groupScroll.interactive ? 10 : 0)
-                spacing: 6
-
-                Repeater {
-                    model: panel.viewMode === "grouped" ? panel.groupedSections : []
-                    delegate: Column {
-                        id: grp
-                        required property var modelData
-                        readonly property bool collapsed: !!panel.collapsedGroups[modelData.key]
-                        readonly property bool showAll: !!panel.expandedGroups[modelData.key]
-                        readonly property int limit: showAll ? modelData.items.length : 25
-                        width: groupContent.width
-                        spacing: 5
-
-                        Rectangle {
-                            objectName: "fileshelf-group-" + grp.modelData.tag
-                            width: parent.width; height: 34; radius: 8
-                            color: grpHeadArea.containsMouse ? panel.kit.highlight : panel.kit.face
-                            border.width: 2; border.color: panel.kit.ink
-
-                            MouseArea {
-                                id: grpHeadArea
-                                anchors.fill: parent; hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: panel.toggleGroup(grp.modelData.key)
-                            }
-
-                            Row {
-                                anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
-                                spacing: 8
-
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: grp.collapsed ? "▸" : "▾"
-                                    font.family: "Segoe UI"; font.pixelSize: 13; font.weight: Font.Black
-                                    color: panel.kit.text
-                                }
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: "\ue8b7"
-                                    font.family: panel.kit.iconFont.family; font.pixelSize: 14
-                                    color: Model.resolvedColor(Skin.current, grp.modelData.categoryTone, "sky")
-                                }
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: Math.max(60, parent.width - 156)
-                                    elide: Text.ElideRight
-                                    text: grp.modelData.isRoot ? (grp.modelData.categoryName + " (Root)") : grp.modelData.tag
-                                    font: panel.kit.strongFont; color: panel.kit.text
-                                }
-                                Tag {
-                                    visible: !grp.modelData.isRoot && panel.activeCategory === "all"
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    look: panel.kit
-                                    fill: Model.resolvedColor(Skin.current, grp.modelData.categoryTone, "sky")
-                                    label: grp.modelData.categoryName
-                                }
-                                Tag {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    look: panel.kit; fill: panel.kit.yellow
-                                    label: String(grp.modelData.items.length)
-                                }
-                            }
+            delegate: Loader {
+                id: grp
+                required property var modelData
+                readonly property var section: modelData.section
+                width: groupScroll.width - 14
+                height: section ? 34 : 54
+                sourceComponent: section ? header : file
+                Component {
+                    id: file
+                    FileRow { entry: grp.modelData.entry }
+                }
+                Component {
+                    id: header
+                    AbstractButton {
+                        id: button
+                        readonly property string title: grp.section.isRoot ? grp.section.categoryName + " (Root)" : grp.section.tag
+                        objectName: "fileshelf-group-" + grp.section.tag
+                        Accessible.name: title
+                        padding: 8
+                        onClicked: panel.toggleGroup(grp.section.key)
+                        background: Rectangle {
+                            color: button.hovered || button.visualFocus ? panel.kit.highlight : panel.kit.face
+                            border.width: 2; border.color: panel.kit.ink; radius: 8
                         }
-
-                        Column {
-                            visible: !grp.collapsed
-                            x: 10
-                            width: parent.width - 10
-                            spacing: 5
-                            Repeater {
-                                model: grp.collapsed ? [] : grp.modelData.items.slice(0, grp.limit)
-                                delegate: FileRow {
-                                    required property var modelData
-                                    entry: modelData
-                                    width: parent.width
-                                }
+                        contentItem: Item {
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - badges.width - 8
+                                font: panel.kit.strongFont; color: panel.kit.text
+                                textFormat: Text.PlainText; elide: Text.ElideMiddle
+                                text: (panel.collapsedGroups[grp.section.key] ? "▸  " : "▾  ") + button.title
                             }
-                            Raised {
-                                visible: !grp.collapsed && grp.modelData.items.length > grp.limit
-                                look: panel.kit
-                                height: 28
-                                label: "Show all " + grp.modelData.items.length + " files (+" + (grp.modelData.items.length - grp.limit) + ")"
-                                fill: panel.kit.paper
-                                onClicked: panel.expandAllInGroup(grp.modelData.key)
+                            Row {
+                                id: badges; spacing: 6
+                                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                Tag {
+                                    visible: !grp.section.isRoot && panel.activeCategory === "all" && implicitWidth < grp.width/3
+                                    look: panel.kit; fill: Model.resolvedColor(Skin.current, grp.section.categoryTone, "sky")
+                                    label: grp.section.categoryName
+                                }
+                                Tag { look: panel.kit; fill: panel.kit.yellow; label: String(grp.section.items.length) }
                             }
                         }
                     }

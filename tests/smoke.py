@@ -2899,6 +2899,16 @@ for t_idx in [1, 2, 3, 5, 6, 7, 0]:
         assert lookup("fileshelf-view-grouped", dash_win).isVisible()
         if os.environ.get("SHELL_PREVIEWS"):
             dash_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dashboard-files-recent.png"))
+        tag_picker = lookup("fileshelf-tags",dash_win)
+        evaluate(tag_picker,"popup.open()")
+        QTest.qWait(120)
+        assert lookup("fileshelf-tag-Wallpapers",dash_win)
+        if os.environ.get("SHELL_PREVIEWS"):
+            dash_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dashboard-files-tags.png"))
+        evaluate(tag_picker,"popup.close()")
+        evaluate(tag_picker,"activated(1)")
+        assert tag_picker.property("currentIndex") == 1
+        evaluate(tag_picker,"activated(0)")
         evaluate(lookup("fileshelf-view-grouped", dash_win), "clicked()")
         QTest.qWait(50)
         assert lookup("fileshelf-group-Wallpapers", dash_win).isVisible()

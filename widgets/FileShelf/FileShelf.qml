@@ -109,7 +109,7 @@ Item {
                 width: parent.width
                 kit: chip.kit
                 compact: true
-                maxListHeight: Math.min(380, Math.max(200, (chip.bar.screen?.height ?? 800) - 240))
+                maxListHeight: Math.min(300, Math.max(90, (chip.bar.screen?.height ?? 800) - (chip.bar.vertical ? 0 : chip.bar.height) - 224))
                 onManage: { chip.closePopup(); Shell.openSettingsPage(21) }
                 onCloseRequested: chip.closePopup()
             }
