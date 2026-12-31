@@ -843,7 +843,8 @@ Item {
             anchors.margins: tile.isFrameless ? 0 : 10
             visible: tile.isGallery
 
-            readonly property string currentSrc: tile.isGallery && tile.mediaImages.length > 0
+            readonly property bool canvas: tile.isGallery && tile.spec.galleryLayout === "canvas"
+            readonly property string currentSrc: tile.isGallery && !canvas && tile.mediaImages.length > 0
                 ? Model.photoUrl(tile.mediaImages[tile.galleryIndex % tile.mediaImages.length]) : ""
             readonly property string captionTxt: String(tile.spec.caption ?? "").trim()
 
@@ -854,8 +855,8 @@ Item {
                     bottomMargin: (!tile.isFrameless && galleryCaption.visible) ? 8 : 0
                 }
                 radius: tile.isFrameless ? 12 : 8
-                color: (tile.isFrameless && galleryBox.currentSrc !== "") ? "transparent" : tile.paletteSet.inset
-                border.width: tile.isFrameless ? (galleryBox.currentSrc === "" ? 2 : 0) : 2
+                color: galleryBox.canvas || (tile.isFrameless && galleryBox.currentSrc !== "") ? "transparent" : tile.paletteSet.inset
+                border.width: galleryBox.canvas ? 0 : tile.isFrameless ? (galleryBox.currentSrc === "" ? 2 : 0) : 2
                 border.color: tile.paletteSet.ink
                 clip: true
 
@@ -877,9 +878,16 @@ Item {
                     }
                 }
 
+                GalleryArt {
+                    anchors.fill: parent
+                    visible: galleryBox.canvas
+                    frames: visible ? Model.galleryFrames(tile.spec) : []
+                    spec: tile.spec; photos: tile.mediaImages
+                    offset: tile.galleryIndex; reveal: tile.mediaReveal; direction: tile.slideDir
+                }
                 // Empty state placeholder
                 Column {
-                    visible: galleryBox.currentSrc === ""
+                    visible: !galleryBox.canvas && galleryBox.currentSrc === ""
                     anchors.centerIn: parent
                     spacing: 6
                     Text {

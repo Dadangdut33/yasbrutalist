@@ -87,7 +87,7 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 - 30+ **Modular Widgets** with independent settings and colors, including Battery, Lock keys, Recording, Calendar and Reminders.
 - Customizable bar right-click menus.
 - Built-in **Dock** or optional **Windhawk Windows 11 Taskbar Styler** integration.
-- Nine **Desktop Widgets** with drag, resize, click-through lock and snap grid. Music includes playback controls and optional lyrics. The visualizer can fade out when audio stops.
+- Nine **Desktop Widgets** with drag, resize, click-through lock and snap grid. Music includes playback controls and optional lyrics. The visualizer can fade out when audio stops. Choose **Gallery → Draw canvas** to arrange up to 36 frames. **Use layout** returns to the widget editor, where you can save or discard the changes.
 - **Control Center** and  **Dashboard** with hotzones and global hotkeys / keybind support.
 - Clipboard integration with **Clipboard+** workspace, categorized history, pinned sidebar, ToDo list, sticky notes canvas, and searchable emoji chooser.
 - On-screen display (OSD) and animated notification toasts. Choose slide, fade, zoom or instant popups under **Appearance → Motion**.
@@ -97,10 +97,10 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 
 | Widget | How to use it |
 | --- | --- |
-| Calendar & Reminders | Add a one-time or repeating event and choose when to be reminded. **Manage calendars** accepts a local `.ics` file or an HTTPS or Webcal subscription. Subscriptions are read-only and refresh every 30 minutes. |
+| Calendar & Reminders | Add a one-time or repeating event and choose when to be reminded. **Settings → Calendar** lets you edit local events and subscribe to a local `.ics` file or an HTTPS or Webcal subscription. Subscriptions are read-only and refresh every 30 minutes. |
 | Recording | Enable the WebSocket server in OBS Studio. The widget connects to localhost on port 4455 by default. Set the `OBS_PASSWORD` environment variable before starting YASB if authentication is enabled. |
 | Privacy | Shows microphone, camera, location and capture activity reported by Windows. Some screen sharing and recording tools do not register capture activity with Windows. |
-| Music & Media player | Enable lyrics per bar, desktop tile or dashboard. **Settings → Lyrics** sets the preferred player, lyrics source and providers. Leave both app fields empty to follow Windows playback. The music note in the player overrides those choices for the session. The clock beside a synced line adjusts timing for that song. Online lookup sends track metadata to the enabled providers. Local LRC files also work offline. |
+| Music & Media player | Enable lyrics per bar, desktop tile or dashboard. **Settings → Lyrics** sets the preferred player, lyrics source and providers. Leave both app fields empty to follow Windows playback. The music note in the player overrides those choices for the session. The clock beside a synced line adjusts timing for that song. Online lookup sends track metadata to the enabled providers. Local LRC files also work offline. Reopen search to compare the last results for a track. The eight most recent searches stay in memory until the shell restarts. |
 
 ---
 

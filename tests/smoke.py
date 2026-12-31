@@ -580,7 +580,7 @@ def lookup(name, window=None):
         queue.extend(item.childItems())
     raise AssertionError(name)
 
-for page in range(18):
+for page in range(19):
     editor.setProperty("page", page)
     if page == 2:
         evaluate(editor, f'draft.desktop.push({{kind:"Clock",screen:"primary",size:100,x:30,y:40,fill:"pink",format:"HH:mm"}}, {{kind:"Collage",screen:"primary",size:100,x:340,y:40,fill:"yellow",foreground:"onFill",preset:"scrapbook",images:["{wp_a}","{wp_b}"],gap:6,caption:"Memories"}})')
@@ -593,6 +593,22 @@ for page in range(18):
         evaluate(lookup("add-launcher-notes"), "clicked()")
         assert evaluate(editor, "draft.quickMenus.launcher.length").toInt() == 5
         evaluate(lookup("remove-launcher-notes"), "clicked()")
+    if page == 18:
+        evaluate(lookup("calendar-new"), "clicked()")
+        QTest.qWait(50)
+        lookup("calendar-event-title").setProperty("text","Planning")
+        lookup("calendar-event-date").setProperty("text","2027-02-30")
+        evaluate(lookup("calendar-event-save"), "clicked()")
+        assert lookup("calendar-event-title").property("text") == "Planning"
+        lookup("calendar-event-date").setProperty("text","2027-02-28")
+        evaluate(lookup("calendar-event-save"), "clicked()")
+        QTest.qWait(50)
+        evaluate(lookup("calendar-edit-0"), "clicked()")
+        QTest.qWait(40)
+        assert lookup("calendar-event-title").property("text") == "Planning"
+        lookup("calendar-event-title").setProperty("text","Planning review")
+        evaluate(lookup("calendar-event-save"), "clicked()")
+        QTest.qWait(80)
     if page == 17:
         evaluate(lookup("lyrics-source-local"), "clicked()")
         assert evaluate(editor, "draft.lyrics.source").toString() == "local"
@@ -892,6 +908,42 @@ w_tile = desktop_window("Desktop widget · Weather")
 assert w_tile.isVisible()
 if os.environ.get("SHELL_PREVIEWS"):
     w_tile.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-weather.png"))
+# The canvas is a separate draft. Drawing, moving and resizing affect only the draft.
+evaluate(editor, "launchDesktop(-1, 'Gallery')")
+QTest.qWait(100)
+gdlg = next(w for w in app.topLevelWindows() if w.title()=="Add desktop widget" and w.isVisible())
+evaluate(gdlg, f'addPhotos(["{wp_a}", "{wp_b}"])')
+evaluate(lookup("gallery-canvas", gdlg), "clicked()")
+QTest.qWait(140)
+cw=next(w for w in app.topLevelWindows() if w.title()=="Gallery canvas" and w.isVisible())
+board=lookup("canvas-board",cw)
+def canvas_drag(ax,ay,bx,by):
+    start = board.mapToScene(QPointF(board.width()*ax,board.height()*ay)).toPoint()
+    end = board.mapToScene(QPointF(board.width()*bx,board.height()*by)).toPoint()
+    QTest.mousePress(cw,Qt.LeftButton,Qt.NoModifier,start)
+    QTest.mouseMove(cw,end)
+    QTest.mouseRelease(cw,Qt.LeftButton,Qt.NoModifier,end)
+    QTest.qWait(60)
+evaluate(lookup("canvas-draw",cw),"clicked()")
+canvas_drag(.25,.25,.65,.65)
+assert evaluate(cw,"boxes.length").toInt()==4
+canvas_drag(.35,.35,.45,.4)
+assert evaluate(cw,"current.x").toInt()==350
+canvas_drag(.75,.70,.85,.75)
+assert evaluate(cw,"current.w").toInt()==500
+evaluate(lookup("canvas-undo",cw),"clicked()")
+assert evaluate(cw,"current.w").toInt()==400
+lookup("canvas-width",cw).setProperty("text","540")
+QTest.qWait(120)
+if os.environ.get("SHELL_PREVIEWS"):
+    cw.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"])/"gallery-canvas.png"))
+evaluate(lookup("canvas-apply",cw),"clicked()")
+QTest.qWait(80)
+assert evaluate(gdlg,"draft.frames.length").toInt()==4 and evaluate(gdlg,"draft.canvasWidth").toInt()==540
+assert lookup("canvas-photo-3",gdlg)
+gdlg.close()
+QTest.qWait(80)
+
 # Gallery + Collage Book desktop widget test
 evaluate(editor, "launchDesktop(-1, 'Collage')")
 QTest.qWait(70)
@@ -2405,7 +2457,10 @@ for panel in [bar, bar2]:
                 session.setProperty("sessionCount", 2)
                 session.setProperty("appName", "Other")
                 selection.selectPreferred()
-                QTest.qWait(350)
+                for _ in range(50):
+                    if not selection.property("selecting"):
+                        break
+                    QTest.qWait(20)
                 assert session.property("switchCalls") == 2 and not selection.property("selecting")
                 session.setProperty("sessionCount", 1)
                 session.setProperty("appName", "Audio")
@@ -2459,6 +2514,26 @@ for panel in [bar, bar2]:
                     mp_lyr.property("searchProvider"), sp_combo.property("currentIndex"), sp_combo.property("displayText"))
                 if os.environ.get("SHELL_PREVIEWS"):
                     mp_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "media-compact-lyrics-search.png"))
+                lstore.setProperty("searchTargetKey",mp_lyr.property("bKey"))
+                lstore.rememberSearch(dict(key=mp_lyr.property("bKey"),title="Studio version",artist="Example",provider="netease",results=[],selected=-1))
+                lstore.setProperty("searching", True)
+                QTest.qWait(100)
+                assert lookup("lyrics-search-status",mp_win)
+                if os.environ.get("SHELL_PREVIEWS"):
+                    mp_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"])/"lyrics-search-busy.png"))
+                lstore.finishSearch({"ok":True,"candidates":[dict(provider="netease",title="Recording A",hasSynced=True,syncedLyrics="[00:00.00]Sample A"),dict(provider="netease",title="Recording B",hasSynced=True,syncedLyrics="[00:00.00]Sample B")]}, "")
+                QTest.qWait(80)
+                evaluate(lookup("lyrics-cand-1",mp_win),"clicked()")
+                QTest.qWait(50)
+                assert not mp_lyr.property("searchOpen")
+                mp_lyr.openSearch()
+                QTest.qWait(100)
+                assert mp_lyr.property("searchTitle")=="Studio version"
+                assert mp_lyr.property("searchProvider")=="netease"
+                assert lookup("lyrics-search-results",mp_win).property("count")==2
+                assert lookup("lyrics-search-results",mp_win).property("currentIndex")==1
+                if os.environ.get("SHELL_PREVIEWS"):
+                    mp_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"])/"lyrics-search-cache.png"))
                 mp_lyr.closeSearch()
                 QTest.qWait(30)
                 item.togglePopup(item)
@@ -2546,6 +2621,9 @@ for t_idx in [1, 2, 3, 0]:
         dash_win.setProperty("perfCustomizeOpen", False)
 evaluate(lookup("dashboard-sync", dash_win), "clicked()")
 assert lookup("calendar-name", dash_win)
+QTest.qWait(80)
+if os.environ.get("SHELL_PREVIEWS"):
+    dash_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dashboard-calendars.png"))
 dash_win.calendar(False)
 assert lookup("dash-upcoming", dash_win)
 dash_win.setProperty("currentTab", 0)
@@ -2713,10 +2791,25 @@ nw = next(w for w in app.topLevelWindows() if w.title() == "Notifications" and w
 assert notes.property("popupOpen")
 evaluate(lookup("notifications-clear", nw), "clicked()")
 assert nc.property("count") == 1
-QTest.qWait(115)
-assert lookup("notification-list-body", nw).x() > 0
-QTest.qWait(155)
+# Sample the two animation phases independently. The saved Fast preset runs at 65% duration.
+tray = lookup("notification-tray", nw)
+empty_card = next(c for c in tray.childItems() if c.objectName() == "notification-empty")
+outgoing = lookup("notification-list-body", nw)
+slide_positions, empty_opacities = [], []
+for _ in range(100):
+    QTest.qWait(12)
+    if nc.property("count"):
+        slide_positions.append(outgoing.x())
+    else:
+        empty_opacities.append(empty_card.opacity())
+        if empty_card.opacity() == 1:
+            break
+assert any(0 < x < outgoing.width() for x in slide_positions), slide_positions
 assert nc.property("count") == 0
+assert any(0 < a < 1 for a in empty_opacities), empty_opacities
+QTest.qWait(60)
+assert lookup("notification-empty", nw).opacity() == 1
+assert lookup("notification-tray", nw).height() == 112
 notes.togglePopup()
 QTest.qWait(190)
 

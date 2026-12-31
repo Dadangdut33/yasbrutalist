@@ -250,16 +250,16 @@ Item {
         }
     }
 
+    readonly property var lastSearch: LyricsStore.searchFor(bKey)
+    readonly property bool busy: LyricsStore.searching && LyricsStore.searchTargetKey === bKey
     function openSearch() {
-        searchTitle = String(player?.title || "")
-        searchArtist = String(player?.artist || "")
-        searchProvider = "auto"
+        searchTitle = lastSearch?.title ?? String(player?.title || "")
+        searchArtist = lastSearch?.artist ?? String(player?.artist || "")
+        searchProvider = lastSearch?.provider ?? "auto"
         searchComboOpen = false
         providerMenuOpen = false
         searchOpen = true
         collapsed = false
-        LyricsStore.searchResults = []
-        LyricsStore.searchError = ""
         inputFocused()
     }
 
@@ -318,19 +318,25 @@ Item {
     implicitHeight: preferredHeight
     clip: true
 
-    Rectangle {
-        id: progressStrip
-        objectName: "lyrics-loading"
-        visible: lyrics.loading || delay.running || !!lyrics.player?.selection?.selecting || (lyrics.searchOpen && LyricsStore.searching)
-        anchors.top: parent.top; width: parent.width; height: 3; radius: 1
-        color: Qt.alpha(lyrics.ink, 0.16)
-        Rectangle {
-            width: parent.width / 3; height: 3; radius: 1; color: lyrics.ink
-            SequentialAnimation on x {
-                running: progressStrip.visible && Motion.speed > 0
-                loops: Animation.Infinite
-                NumberAnimation { to: lyrics.width * 2 / 3; duration: 600; easing.type: Easing.InOutSine }
-                NumberAnimation { to: 0; duration: 600; easing.type: Easing.InOutSine }
+    component Pulse: Row {
+        spacing: 3
+        height: 18
+        Repeater {
+            model: 4
+            Rectangle {
+                id: beat
+                required property int index
+                width: 4; height: 6 + index % 3 * 4; radius: 2
+                anchors.verticalCenter: parent.verticalCenter
+                color: lyrics.ink
+                SequentialAnimation on height {
+                    running: beat.visible && Motion.speed > 0
+                    loops: Animation.Infinite
+                    PauseAnimation { duration: 85 * beat.index }
+                    NumberAnimation { to: 17; duration: 270; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 5; duration: 300; easing.type: Easing.InOutSine }
+                    PauseAnimation { duration: 85 * (3 - beat.index) }
+                }
             }
         }
     }
@@ -386,11 +392,17 @@ Item {
                 }
             }
 
+            Pulse {
+                id: loadingMark
+                objectName: "lyrics-loading"
+                visible: !lyrics.searchOpen && (lyrics.loading || delay.running || !!lyrics.player?.selection?.selecting)
+                anchors.verticalCenter: parent.verticalCenter
+            }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(20, parent.width - (collapseBtn.visible ? 30 : 0) - (badgeBtn.visible ? badgeBtn.width + 6 : 0))
+                width: Math.max(20, parent.width - (loadingMark.visible ? 31 : 0) - (collapseBtn.visible ? 30 : 0) - (badgeBtn.visible ? badgeBtn.width + 6 : 0))
                 text: {
-                    if (lyrics.loading) return "Loading…"
+                    if (loadingMark.visible) return "Finding lyrics"
                     if (lyrics.searchOpen) return "Search lyrics"
                     if (lyrics.hasLyrics && lyrics.collapsed)
                         return lyrics.lines[lyrics.current]?.value || lyrics.plain.split(/\r?\n/)[0] || "Lyrics"
@@ -707,6 +719,7 @@ Item {
                     objectName: "lyrics-search-go"
                     look: kit; width: 32; height: 30; glyph: "\ue721"
                     fill: kit.yellow
+                    enabled: !LyricsStore.searching && !!(lyrics.searchTitle.trim() || lyrics.searchArtist.trim())
                     Accessible.name: "Run lyrics search"
                     onClicked: lyrics.submitSearch()
                 }
@@ -744,13 +757,28 @@ Item {
                     }
                 }
             }
-            Text {
-                visible: LyricsStore.searching || LyricsStore.searchError !== ""
-                width: parent.width; horizontalAlignment: Text.AlignHCenter
-                text: LyricsStore.searching
-                    ? ("Searching " + (lyrics.searchProvider === "auto" ? "configured providers…" : (LyricsStore.providerLabel(lyrics.searchProvider) + "…")))
-                    : LyricsStore.searchError
-                font: kit.smallFont; color: lyrics.ink; opacity: 0.78
+            Rectangle {
+                objectName: "lyrics-search-status"
+                width: parent.width - 2; height: 104; radius: 10
+                visible: lyrics.busy || !lyrics.lastSearch?.results?.length
+                color: Qt.alpha(lyrics.ink, 0.055)
+                border.color: Qt.alpha(lyrics.ink, 0.15)
+                Column {
+                    width: parent.width - 16; anchors.centerIn: parent; spacing: 7
+                    Pulse { visible: lyrics.busy; anchors.horizontalCenter: parent.horizontalCenter }
+                    Text {
+                        width: parent.width; horizontalAlignment: Text.AlignHCenter
+                        text: lyrics.busy ? "Searching for matches" : lyrics.lastSearch?.error || "Find a different version"
+                        color: lyrics.ink; font: kit.strongFont; elide: Text.ElideRight
+                    }
+                    Text {
+                        width: parent.width; horizontalAlignment: Text.AlignHCenter
+                        text: lyrics.busy ? lyrics.searchProviderLabel(lyrics.lastSearch.provider)
+                            : LyricsStore.searching ? "Another track is being searched"
+                            : "Adjust the title, artist or provider and press Enter"
+                        font: kit.smallFont; color: lyrics.ink; opacity: 0.8; wrapMode: Text.Wrap
+                    }
+                }
             }
             ListView {
                 id: resultList
@@ -760,7 +788,9 @@ Item {
                 visible: count > 0
                 clip: true; spacing: 4
                 boundsBehavior: Flickable.StopAtBounds
-                model: LyricsStore.searchResults
+                model: lyrics.lastSearch?.results ?? []
+                currentIndex: lyrics.lastSearch?.selected ?? -1
+                Component.onCompleted: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
                 ScrollBar.vertical: BrutScrollBar { look: kit }
                 delegate: AbstractButton {
                     id: candBtn
@@ -770,14 +800,19 @@ Item {
                     width: resultList.width - 4; height: 34; padding: 0
                     onClicked: {
                         lyrics.restoreLinesBinding()
-                        LyricsStore.applyManualCandidate(lyrics.bKey, candBtn.modelData)
+                        const chosen = candBtn.modelData
+                        const previous = lyrics.lastSearch
+                        const pick = index
+                        LyricsStore.applyManualCandidate(lyrics.bKey, chosen)
+                        LyricsStore.rememberSearch(Object.assign({}, previous, {selected: pick}))
                         lyrics.searchOpen = false
                         lyrics.searchComboOpen = false
                     }
                     background: Rectangle {
                         radius: 7
                         color: candBtn.hovered ? kit.highlight : kit.face
-                        border.width: 1; border.color: kit.ink
+                        border.width: candBtn.index === lyrics.lastSearch?.selected ? 3 : 1
+                        border.color: candBtn.index === lyrics.lastSearch?.selected ? kit.accent : kit.ink
                     }
                     contentItem: Item {
                         anchors.fill: parent

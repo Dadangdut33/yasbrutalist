@@ -500,6 +500,25 @@ col.images = ["C:\\a.png", "C:\\b.png", "C:\\c.png"]
 assert.equal(m.tileBaseWidth("Collage"), 344)
 assert.equal(m.tileBaseHeight("Collage"), 256)
 assert.equal(m.tileBaseHeight("Gallery"), 236)
+{
+    const state = m.defaults()
+    const canvas = {...gal, galleryLayout:"canvas", canvasWidth:640, canvasHeight:380,
+        frames:[m.galleryFrame(-50, 20, 430, 850, 1), m.galleryFrame(800, 500, 300, 600, 0)]}
+    state.desktop.push(canvas)
+    assert.equal(canvas.frames[0].x, 0)
+    assert.equal(canvas.frames[1].x, 700)
+    assert.equal(canvas.frames[1].y, 400)
+    assert.equal(m.validate(state), "")
+    const saved = m.parse(m.render(state)).desktop[0]
+    assert.equal(m.tileBaseWidth("Gallery",saved), 640)
+    assert.equal(m.tileBaseHeight("Gallery",saved), 380)
+    assert.deepEqual(saved.frames, m.copy(canvas.frames))
+    canvas.canvasHeight = 0
+    assert.match(m.validate(state), /dimensions/)
+    canvas.canvasHeight = 380
+    canvas.frames[0].x = 999
+    assert.match(m.validate(state), /within the canvas/)
+}
 assert.equal(m.collagePresets.length, 7)
 assert.equal(gal.showCounter, true)
 assert.equal(m.photoUrl('"C:\\Family #1\\100% summer.jpg"'), "file:///C:/Family%20%231/100%25%20summer.jpg")

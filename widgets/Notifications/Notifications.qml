@@ -153,7 +153,7 @@ Item {
         }
     }
 
-    readonly property bool shown: !settings.hideEmpty || center.notifications.length > 0
+    readonly property bool shown: popup.visible || !settings.hideEmpty || center.notifications.length > 0
 
     implicitWidth: shown ? label.implicitWidth : 0
     implicitHeight: shown ? label.implicitHeight : 0
@@ -282,12 +282,24 @@ Item {
     }
 
     function dismissItem(item, callback) {
-        if (Motion.popupMs(200) <= 0) { callback(); return }
-        if (clearAnimation.running) return
+        if (Motion.popupMs(235) <= 0) { callback(); return }
+        if (clearAnimation.running || restoreDelay.running) return
         clearAnimation.item = item
         clearAnimation.callback = callback
         clearAnimation.start()
     }
+    // The Windows notification model can acknowledge a dismissal asynchronously.
+    // Keep the outgoing card offscreen until the new model arrives.
+    function restoreDismissal() {
+        restoreDelay.stop()
+        if (clearAnimation.item) {
+            clearAnimation.item.x = 0
+            clearAnimation.item.opacity = 1
+            clearAnimation.item = null
+        }
+    }
+    Timer { id: restoreDelay; interval: 1500; onTriggered: notifications.restoreDismissal() }
+    onGroupsChanged: if (restoreDelay.running) restoreDismissal()
     ParallelAnimation {
         id: clearAnimation
         property Item item
@@ -295,20 +307,18 @@ Item {
         NumberAnimation {
             target: clearAnimation.item; property: "x"
             to: clearAnimation.item?.width ?? 0
-            duration: Motion.popupMs(200); easing.type: Easing.InCubic
+            duration: Motion.popupMs(235); easing.type: Easing.InOutCubic
         }
         NumberAnimation {
             target: clearAnimation.item; property: "opacity"; to: 0
-            duration: Motion.popupMs(200); easing.type: Easing.InQuad
+            duration: Motion.popupMs(235); easing.type: Easing.InQuad
         }
         onFinished: {
             const fn = callback
             callback = null
-            if (item) {
-                fn()
-                if (item) { item.x = 0; item.opacity = 1 }
-            }
-            item = null
+            if (!item) return
+            restoreDelay.start()
+            fn()
         }
     }
 
@@ -392,297 +402,317 @@ Item {
                         }
                     }
 
-                    Rectangle {
-                        width: parent.width - 3
-                        height: 112
-                        visible: notifications.groups.length === 0
-                        radius: 10
-                        color: notifications.look.inset
-                        border.width: 2
-                        border.color: notifications.look.ink
-
-                        Column {
-                            anchors.centerIn: parent
-                            width: parent.width - 32
-                            spacing: 10
-
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: notifications.settings.popupIcons.empty
-                                color: notifications.look.text
-                                font.family: notifications.look.iconFont.family
-                                font.pixelSize: notifications.settings.emptyIconSize
+                    Item {
+                        id: tray
+                        objectName: "notification-tray"
+                        readonly property bool empty: notifications.groups.length === 0
+                        width: parent.width
+                        height: empty ? 112 : Math.max(1, Math.min(column.implicitHeight, notifications.settings.popupHeight - 150))
+                        clip: true
+                        Behavior on height {
+                            enabled: popup.visible && Motion.popupMs(1) > 0
+                            NumberAnimation { duration: Motion.popupMs(240); easing.type: Easing.OutCubic }
+                        }
+                        Rectangle {
+                            width: parent.width - 3
+                            height: 112
+                            objectName: "notification-empty"
+                            anchors.verticalCenter: parent.verticalCenter
+                            opacity: tray.empty ? 1 : 0
+                            visible: opacity > 0
+                            scale: 0.96 + 0.04 * opacity
+                            Behavior on opacity {
+                                enabled: popup.visible && Motion.popupMs(1) > 0
+                                NumberAnimation { duration: Motion.popupMs(230); easing.type: Easing.InOutSine }
                             }
+                            radius: 10
+                            color: notifications.look.inset
+                            border.width: 2
+                            border.color: notifications.look.ink
 
-                            Text {
-                                width: parent.width
-                                horizontalAlignment: Text.AlignHCenter
-                                wrapMode: Text.WordWrap
-                                text: center.allowed ? "No new notifications"
-                                    : "Notification access is turned off in Windows privacy settings"
-                                color: notifications.look.secondary
-                                font: notifications.look.smallFont
+                            Column {
+                                anchors.centerIn: parent
+                                width: parent.width - 32
+                                spacing: 10
+
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: notifications.settings.popupIcons.empty
+                                    color: notifications.look.text
+                                    font.family: notifications.look.iconFont.family
+                                    font.pixelSize: notifications.settings.emptyIconSize
+                                }
+
+                                Text {
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignHCenter
+                                    wrapMode: Text.WordWrap
+                                    text: center.allowed ? "No new notifications"
+                                        : "Notification access is turned off in Windows privacy settings"
+                                    color: notifications.look.secondary
+                                    font: notifications.look.smallFont
+                                }
                             }
                         }
-                    }
 
-                    Flickable {
-                        id: list
+                        Flickable {
+                            id: list
 
-                        width: parent.width
-                        height: Math.min(column.implicitHeight, notifications.settings.popupHeight - 150)
-                        visible: notifications.groups.length > 0
-                        contentHeight: column.implicitHeight
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        ScrollBar.vertical: BrutScrollBar { look: notifications.look }
-                        SmoothWheel { flickable: list; step: 96 }
+                            width: parent.width
+                            height: parent.height
+                            visible: notifications.groups.length > 0
+                            contentHeight: column.implicitHeight
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            ScrollBar.vertical: BrutScrollBar { look: notifications.look }
+                            SmoothWheel { flickable: list; step: 96 }
 
-                        Column {
-                            id: column
-                            objectName: "notification-list-body"
+                            Column {
+                                id: column
+                                objectName: "notification-list-body"
 
-                            width: list.width - 4
-                            spacing: 14
-                            bottomPadding: 4
+                                width: list.width - 4
+                                spacing: 14
+                                bottomPadding: 4
 
-                            Repeater {
-                                model: notifications.groups
+                                Repeater {
+                                    model: notifications.groups
 
-                                delegate: Column {
-                                    id: group
+                                    delegate: Column {
+                                        id: group
 
-                                    required property var modelData
+                                        required property var modelData
 
-                                    width: column.width
-                                    spacing: 9
+                                        width: column.width
+                                        spacing: 9
 
-                                    Item {
-                                        width: parent.width - 3
-                                        height: 26
+                                        Item {
+                                            width: parent.width - 3
+                                            height: 26
 
-                                        Row {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            width: parent.width - 36
-                                            spacing: 8
-
-                                            Image {
+                                            Row {
                                                 anchors.verticalCenter: parent.verticalCenter
-                                                width: 16
-                                                height: 16
-                                                visible: group.modelData.icon !== ""
-                                                source: group.modelData.icon
-                                                sourceSize: Qt.size(16, 16)
-                                            }
-
-                                            Text {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                width: parent.width - 24
-                                                text: group.modelData.appName
-                                                textFormat: Text.PlainText
-                                                elide: Text.ElideRight
-                                                font: notifications.look.strongFont
-                                                color: notifications.look.text
-                                            }
-                                        }
-
-                                        Raised {
-                                            anchors.right: parent.right
-                                            visible: group.modelData.appId !== ""
-                                            look: notifications.look
-                                            implicitWidth: 24
-                                            implicitHeight: 24
-                                            glyph: notifications.settings.popupIcons.dismiss
-                                            glyphSize: 9
-                                            Accessible.name: `Clear ${group.modelData.appName}`
-                                            onClicked: notifications.dismissItem(group, () => center.clearApp(group.modelData.appId))
-                                        }
-                                    }
-
-                                    Repeater {
-                                        model: group.modelData.items
-
-                                        delegate: Item {
-                                            id: note
-
-                                            required property var modelData
-
-                                            width: group.width - 3
-                                            height: body.implicitHeight + 22
-                                            Accessible.role: Accessible.Button
-                                            Accessible.name: `${modelData.title}. ${modelData.body}`
-                                            Accessible.onPressAction: {
-                                                center.activate(modelData.id)
-                                                popup.close()
-                                            }
-
-                                            HoverHandler {
-                                                id: hover
-                                            }
-
-                                            Rectangle {
-                                                x: 3
-                                                y: 3
-                                                width: parent.width
-                                                height: parent.height
-                                                radius: 10
-                                                color: notifications.look.ink
-                                            }
-
-                                            Rectangle {
-                                                anchors.fill: parent
-                                                radius: 10
-                                                color: hover.hovered ? notifications.look.highlight : notifications.look.face
-                                                border.width: 2
-                                                border.color: notifications.look.ink
-                                            }
-
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    center.activate(note.modelData.id)
-                                                    popup.close()
-                                                }
-                                            }
-
-                                            ColumnLayout {
-                                                id: body
-
-                                                x: 11
-                                                y: 11
-                                                width: parent.width - 22
+                                                width: parent.width - 36
                                                 spacing: 8
 
                                                 Image {
-                                                    Layout.fillWidth: true
-                                                    Layout.preferredHeight: Math.round(width / 2)
-                                                    visible: note.modelData.hero !== ""
-                                                    source: note.modelData.hero
-                                                    sourceSize.width: width * 2
-                                                    fillMode: Image.PreserveAspectCrop
-                                                    asynchronous: true
-                                                    clip: true
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    width: 16
+                                                    height: 16
+                                                    visible: group.modelData.icon !== ""
+                                                    source: group.modelData.icon
+                                                    sourceSize: Qt.size(16, 16)
                                                 }
 
-                                                RowLayout {
-                                                    Layout.fillWidth: true
-                                                    spacing: 10
+                                                Text {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    width: parent.width - 24
+                                                    text: group.modelData.appName
+                                                    textFormat: Text.PlainText
+                                                    elide: Text.ElideRight
+                                                    font: notifications.look.strongFont
+                                                    color: notifications.look.text
+                                                }
+                                            }
 
-                                                    Item {
-                                                        Layout.preferredWidth: 36
-                                                        Layout.preferredHeight: 36
-                                                        Layout.alignment: Qt.AlignTop
-                                                        visible: note.modelData.logo !== ""
+                                            Raised {
+                                                anchors.right: parent.right
+                                                visible: group.modelData.appId !== ""
+                                                look: notifications.look
+                                                implicitWidth: 24
+                                                implicitHeight: 24
+                                                glyph: notifications.settings.popupIcons.dismiss
+                                                glyphSize: 9
+                                                Accessible.name: `Clear ${group.modelData.appName}`
+                                                onClicked: notifications.dismissItem(group, () => center.clearApp(group.modelData.appId))
+                                            }
+                                        }
 
-                                                        Image {
-                                                            id: logo
+                                        Repeater {
+                                            model: group.modelData.items
 
-                                                            anchors.fill: parent
-                                                            visible: !note.modelData.logoCircle
-                                                            source: note.modelData.logo
-                                                            sourceSize: Qt.size(72, 72)
-                                                            fillMode: Image.PreserveAspectCrop
-                                                            asynchronous: true
-                                                        }
+                                            delegate: Item {
+                                                id: note
 
-                                                        MultiEffect {
-                                                            anchors.fill: parent
-                                                            visible: note.modelData.logoCircle
-                                                            source: logo
-                                                            maskEnabled: true
-                                                            maskSource: circle
-                                                        }
+                                                required property var modelData
 
-                                                        Rectangle {
-                                                            id: circle
+                                                width: group.width - 3
+                                                height: body.implicitHeight + 22
+                                                Accessible.role: Accessible.Button
+                                                Accessible.name: `${modelData.title}. ${modelData.body}`
+                                                Accessible.onPressAction: {
+                                                    center.activate(modelData.id)
+                                                    popup.close()
+                                                }
 
-                                                            anchors.fill: parent
-                                                            radius: width / 2
-                                                            visible: false
-                                                            layer.enabled: true
-                                                        }
+                                                HoverHandler {
+                                                    id: hover
+                                                }
+
+                                                Rectangle {
+                                                    x: 3
+                                                    y: 3
+                                                    width: parent.width
+                                                    height: parent.height
+                                                    radius: 10
+                                                    color: notifications.look.ink
+                                                }
+
+                                                Rectangle {
+                                                    anchors.fill: parent
+                                                    radius: 10
+                                                    color: hover.hovered ? notifications.look.highlight : notifications.look.face
+                                                    border.width: 2
+                                                    border.color: notifications.look.ink
+                                                }
+
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        center.activate(note.modelData.id)
+                                                        popup.close()
+                                                    }
+                                                }
+
+                                                ColumnLayout {
+                                                    id: body
+
+                                                    x: 11
+                                                    y: 11
+                                                    width: parent.width - 22
+                                                    spacing: 8
+
+                                                    Image {
+                                                        Layout.fillWidth: true
+                                                        Layout.preferredHeight: Math.round(width / 2)
+                                                        visible: note.modelData.hero !== ""
+                                                        source: note.modelData.hero
+                                                        sourceSize.width: width * 2
+                                                        fillMode: Image.PreserveAspectCrop
+                                                        asynchronous: true
+                                                        clip: true
                                                     }
 
-                                                    ColumnLayout {
+                                                    RowLayout {
                                                         Layout.fillWidth: true
-                                                        spacing: 2
+                                                        spacing: 10
 
-                                                        RowLayout {
+                                                        Item {
+                                                            Layout.preferredWidth: 36
+                                                            Layout.preferredHeight: 36
+                                                            Layout.alignment: Qt.AlignTop
+                                                            visible: note.modelData.logo !== ""
+
+                                                            Image {
+                                                                id: logo
+
+                                                                anchors.fill: parent
+                                                                visible: !note.modelData.logoCircle
+                                                                source: note.modelData.logo
+                                                                sourceSize: Qt.size(72, 72)
+                                                                fillMode: Image.PreserveAspectCrop
+                                                                asynchronous: true
+                                                            }
+
+                                                            MultiEffect {
+                                                                anchors.fill: parent
+                                                                visible: note.modelData.logoCircle
+                                                                source: logo
+                                                                maskEnabled: true
+                                                                maskSource: circle
+                                                            }
+
+                                                            Rectangle {
+                                                                id: circle
+
+                                                                anchors.fill: parent
+                                                                radius: width / 2
+                                                                visible: false
+                                                                layer.enabled: true
+                                                            }
+                                                        }
+
+                                                        ColumnLayout {
                                                             Layout.fillWidth: true
-                                                            spacing: 6
+                                                            spacing: 2
+
+                                                            RowLayout {
+                                                                Layout.fillWidth: true
+                                                                spacing: 6
+
+                                                                Text {
+                                                                    Layout.fillWidth: true
+                                                                    text: note.modelData.title
+                                                                    textFormat: Text.PlainText
+                                                                    elide: Text.ElideRight
+                                                                    font: notifications.look.strongFont
+                                                                    color: notifications.look.text
+                                                                }
+
+                                                                Item {
+                                                                    Layout.preferredWidth: 30
+                                                                    Layout.preferredHeight: 22
+
+                                                                    Text {
+                                                                        anchors.right: parent.right
+                                                                        anchors.verticalCenter: parent.verticalCenter
+                                                                        visible: !hover.hovered
+                                                                        text: notifications.age(note.modelData.time)
+                                                                        font: notifications.look.smallFont
+                                                                        color: notifications.look.secondary
+                                                                    }
+
+                                                                    Raised {
+                                                                        anchors.right: parent.right
+                                                                        anchors.rightMargin: 3
+                                                                        visible: hover.hovered
+                                                                        look: notifications.look
+                                                                        implicitWidth: 22
+                                                                        implicitHeight: 22
+                                                                        fill: notifications.look.coral
+                                                                        glyph: notifications.settings.popupIcons.dismiss
+                                                                        glyphSize: 9
+                                                                        Accessible.name: "Dismiss"
+                                                                        onClicked: notifications.dismissItem(group.modelData.items.length === 1 ? group : note, () => center.dismiss(note.modelData.id))
+                                                                    }
+                                                                }
+                                                            }
 
                                                             Text {
                                                                 Layout.fillWidth: true
-                                                                text: note.modelData.title
+                                                                visible: text !== ""
+                                                                text: note.modelData.body
+                                                                textFormat: Text.PlainText
+                                                                wrapMode: Text.Wrap
+                                                                maximumLineCount: 4
+                                                                elide: Text.ElideRight
+                                                                font: notifications.look.smallFont
+                                                                color: notifications.look.secondary
+                                                            }
+
+                                                            Text {
+                                                                Layout.fillWidth: true
+                                                                visible: text !== ""
+                                                                text: note.modelData.attribution
                                                                 textFormat: Text.PlainText
                                                                 elide: Text.ElideRight
-                                                                font: notifications.look.strongFont
-                                                                color: notifications.look.text
+                                                                font: notifications.look.smallFont
+                                                                color: notifications.look.tertiary
                                                             }
-
-                                                            Item {
-                                                                Layout.preferredWidth: 30
-                                                                Layout.preferredHeight: 22
-
-                                                                Text {
-                                                                    anchors.right: parent.right
-                                                                    anchors.verticalCenter: parent.verticalCenter
-                                                                    visible: !hover.hovered
-                                                                    text: notifications.age(note.modelData.time)
-                                                                    font: notifications.look.smallFont
-                                                                    color: notifications.look.secondary
-                                                                }
-
-                                                                Raised {
-                                                                    anchors.right: parent.right
-                                                                    anchors.rightMargin: 3
-                                                                    visible: hover.hovered
-                                                                    look: notifications.look
-                                                                    implicitWidth: 22
-                                                                    implicitHeight: 22
-                                                                    fill: notifications.look.coral
-                                                                    glyph: notifications.settings.popupIcons.dismiss
-                                                                    glyphSize: 9
-                                                                    Accessible.name: "Dismiss"
-                                                                    onClicked: notifications.dismissItem(note, () => center.dismiss(note.modelData.id))
-                                                                }
-                                                            }
-                                                        }
-
-                                                        Text {
-                                                            Layout.fillWidth: true
-                                                            visible: text !== ""
-                                                            text: note.modelData.body
-                                                            textFormat: Text.PlainText
-                                                            wrapMode: Text.Wrap
-                                                            maximumLineCount: 4
-                                                            elide: Text.ElideRight
-                                                            font: notifications.look.smallFont
-                                                            color: notifications.look.secondary
-                                                        }
-
-                                                        Text {
-                                                            Layout.fillWidth: true
-                                                            visible: text !== ""
-                                                            text: note.modelData.attribution
-                                                            textFormat: Text.PlainText
-                                                            elide: Text.ElideRight
-                                                            font: notifications.look.smallFont
-                                                            color: notifications.look.tertiary
                                                         }
                                                     }
-                                                }
 
-                                                Image {
-                                                    Layout.fillWidth: true
-                                                    Layout.preferredHeight: Math.min(160, implicitHeight * width / Math.max(1, implicitWidth))
-                                                    visible: note.modelData.image !== ""
-                                                    source: note.modelData.image
-                                                    sourceSize.width: width * 2
-                                                    fillMode: Image.PreserveAspectFit
-                                                    horizontalAlignment: Image.AlignLeft
-                                                    asynchronous: true
+                                                    Image {
+                                                        Layout.fillWidth: true
+                                                        Layout.preferredHeight: Math.min(160, implicitHeight * width / Math.max(1, implicitWidth))
+                                                        visible: note.modelData.image !== ""
+                                                        source: note.modelData.image
+                                                        sourceSize.width: width * 2
+                                                        fillMode: Image.PreserveAspectFit
+                                                        horizontalAlignment: Image.AlignLeft
+                                                        asynchronous: true
+                                                    }
                                                 }
                                             }
                                         }
@@ -690,6 +720,7 @@ Item {
                                 }
                             }
                         }
+
                     }
 
                     Raised {

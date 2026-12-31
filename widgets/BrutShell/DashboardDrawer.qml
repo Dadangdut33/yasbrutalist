@@ -32,6 +32,11 @@ Window {
     property int currentTab: 0
     property bool feeds: false
     property int months: 1
+    property var pickedDay: null
+    readonly property var agendaItems: {
+        const rev = AgendaStore.revision
+        return pickedDay ? AgendaStore.itemsFor(pickedDay) : upcoming
+    }
     readonly property var upcoming: {
         const rev = AgendaStore.revision
         const from = AgendaStore.lastCheck
@@ -44,6 +49,8 @@ Window {
     }
     function calendar(sync) {
         pinForInput()
+        pickedDay = null
+        months = 1
         feeds = sync
         currentTab = 4
     }
@@ -191,17 +198,6 @@ Window {
 
     function fmtGb(bytes) {
         return ((bytes || 0) / 1073741824).toFixed(1) + " GB"
-    }
-
-    function monthCells(dt) {
-        const y = dt.getFullYear()
-        const m = dt.getMonth()
-        const first = new Date(y, m, 1).getDay()
-        const total = new Date(y, m + 1, 0).getDate()
-        const cells = []
-        for (let i = 0; i < first; ++i) cells.push({ day: 0, today: false })
-        for (let d = 1; d <= total; ++d) cells.push({ day: d, today: d === dt.getDate() })
-        return cells
     }
 
     function place() {
@@ -371,7 +367,7 @@ Window {
     onActiveChanged: {
         if (!active && pinned && visible && !opening) {
             Qt.callLater(() => {
-                if (dash.visible && dash.pinned && !dash.active && !dash.opening)
+                if (dash.visible && dash.pinned && !dash.active && !dash.opening && !feedPanel.choosing)
                     dash.closeDashboard()
             })
         }
@@ -654,51 +650,108 @@ Window {
                     }
                 }
 
-                Column {
-                    width: parent.width; spacing: 12
+                Rectangle {
+                    id: calendarPanel
                     visible: dash.currentTab === 4
+                    width: parent.width; height: Math.min(360, dash.availableHeight - 96)
+                    radius: 12; color: dash.kit.face; border.width: 2; border.color: dash.kit.ink
                     Row {
+                        anchors { left: parent.left; top: parent.top; margins: 14 }
                         spacing: 8
-                        Raised { look: dash.kit; label: "Overview"; onClicked: dash.currentTab = 0 }
-                        Raised { look: dash.kit; label: "Upcoming"; fill: !dash.feeds ? dash.kit.yellow : dash.kit.face; onClicked: dash.feeds = false }
-                        Raised { look: dash.kit; label: "Sync calendars"; fill: dash.feeds ? dash.kit.yellow : dash.kit.face; onClicked: dash.feeds = true }
+                        Raised {
+                            look: dash.kit; glyph: "\ue72b"; width: 32; Accessible.name: "Back to dashboard"
+                            onClicked: dash.currentTab = 0
+                        }
+                        Raised {
+                            look: dash.kit; label: "Agenda"; glyph: "\ue8fd"
+                            fill: !dash.feeds ? dash.kit.yellow : dash.kit.inset
+                            onClicked: dash.calendar(false)
+                        }
+                        Raised {
+                            look: dash.kit; label: "Calendars"; glyph: "\ue895"
+                            fill: dash.feeds ? dash.kit.yellow : dash.kit.inset
+                            onClicked: dash.feeds = true
+                        }
                     }
+                    Raised {
+                        anchors { right: parent.right; top: parent.top; margins: 14 }
+                        look: dash.kit; label: "Manage"; glyph: "\ue713"; fill: dash.kit.sky
+                        objectName: "dashboard-calendar-settings"
+                        Accessible.name: "Manage events and calendars in settings"
+                        onClicked: { dash.closeDashboard(); Shell.openSettingsPage(18) }
+                    }
+                    Rectangle { x: 14; y: 58; width: parent.width - 28; height: 1; color: dash.kit.ink }
                     Flickable {
                         visible: dash.feeds
-                        width: parent.width; height: Math.min(feedPanel.implicitHeight, dash.availableHeight - 160)
-                        contentHeight: feedPanel.implicitHeight; clip: true
+                        x: 16; y: 70; width: parent.width - 24; height: parent.height - 82
+                        contentHeight: feedPanel.implicitHeight + 6; clip: true
+                        boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.vertical: BrutScrollBar { look: dash.kit }
-                        AgendaPanel { id: feedPanel; width: parent.width - 14; kit: dash.kit; feeds: true; feedsOnly: true }
+                        CalendarFeeds { id: feedPanel; width: parent.width - 12; kit: dash.kit }
                     }
-                    ListView {
-                        objectName: "dash-upcoming"
+                    Item {
                         visible: !dash.feeds
-                        width: parent.width; height: Math.min(348, dash.availableHeight - 160)
-                        model: visible ? dash.upcoming : []
-                        clip: true; spacing: 6
-                        ScrollBar.vertical: BrutScrollBar { look: dash.kit }
-                        delegate: Rectangle {
-                            required property var modelData
-                            width: ListView.view.width - 14; height: 58; color: dash.kit.face
-                            border.width: 2; border.color: dash.kit.ink; radius: 9
-                            Column {
-                                x: 12; width: parent.width - 24; anchors.verticalCenter: parent.verticalCenter; spacing: 4
-                                Text {
-                                    width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                                    text: modelData.title; font: dash.kit.strongFont; color: dash.kit.text
+                        x: 14; y: 70; width: parent.width - 26; height: parent.height - 82
+                        Text {
+                            width: parent.width - 130; height: 30; verticalAlignment: Text.AlignVCenter
+                            text: dash.pickedDay ? Qt.formatDate(dash.pickedDay, "dddd, d MMMM") : "Upcoming events"
+                            font: dash.kit.strongFont; color: dash.kit.text
+                        }
+                        Raised {
+                            visible: !!dash.pickedDay; anchors { right: parent.right; rightMargin: 5 }
+                            label: "All upcoming"; look: dash.kit; onClicked: dash.calendar(false)
+                        }
+                        ListView {
+                            objectName: "dash-upcoming"
+                            y: 38; width: parent.width; height: parent.height - 38
+                            model: visible ? dash.agendaItems : []
+                            clip: true; spacing: 8
+                            boundsBehavior: Flickable.StopAtBounds
+                            ScrollBar.vertical: BrutScrollBar { look: dash.kit }
+                            delegate: Rectangle {
+                                id: eventRow
+                                required property var modelData
+                                width: ListView.view.width - 14; height: 64
+                                radius: 9; color: dash.kit.inset; border.width: 1; border.color: dash.kit.ink
+                                Rectangle {
+                                    x: 9; y: 8; width: 66; height: 48; radius: 7
+                                    color: eventRow.modelData.editable ? dash.kit.green : dash.kit.sky
+                                    border.width: 2; border.color: dash.kit.ink
+                                    Text {
+                                        anchors.centerIn: parent; color: dash.kit.onFill; font: dash.kit.strongFont
+                                        text: Qt.formatDate(new Date(eventRow.modelData.start),"d MMM")
+                                    }
                                 }
-                                Text {
-                                    width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                                    text: Qt.formatDateTime(new Date(modelData.start), modelData.allDay ? "ddd, d MMM · 'All day'" : "ddd, d MMM · HH:mm")
-                                        + "    " + (AgendaStore.calendars.find(c => c.id === modelData.source)?.name || "Local calendar")
-                                    font: dash.kit.smallFont; color: dash.kit.secondary
+                                Column {
+                                    x: 88; width: parent.width - 102; anchors.verticalCenter: parent.verticalCenter; spacing: 4
+                                    Text {
+                                        width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                                        text: eventRow.modelData.title; font: dash.kit.strongFont; color: dash.kit.text
+                                    }
+                                    Text {
+                                        width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                                        text: (eventRow.modelData.allDay ? "All day" : Qt.formatTime(new Date(eventRow.modelData.start), "HH:mm"))
+                                            + "   ·   " + (AgendaStore.calendars.find(c => c.id === eventRow.modelData.source)?.name || "Local calendar")
+                                            + (eventRow.modelData.location ? "   ·   " + eventRow.modelData.location : "")
+                                        font: dash.kit.smallFont; color: dash.kit.secondary
+                                    }
                                 }
                             }
-                        }
-                        footer: Raised {
-                            look: dash.kit; height: 30
-                            label: (dash.upcoming.length ? "Showing " : "No events in ") + dash.months + (dash.months === 1 ? " month" : " months") + " · Show more"
-                            onClicked: dash.months += 3
+                            footer: Column {
+                                width: ListView.view.width - 14; spacing: 10
+                                topPadding: dash.agendaItems.length ? 6 : 24
+                                Text {
+                                    visible: !dash.agendaItems.length; anchors.horizontalCenter: parent.horizontalCenter
+                                    text: dash.pickedDay ? "Nothing scheduled for this day" : dash.months === 1 ? "No events in the next month" : "No events in the next " + dash.months + " months"
+                                    font: dash.kit.strongFont; color: dash.kit.secondary
+                                }
+                                Raised {
+                                    visible: !dash.pickedDay && dash.months < 120
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    look: dash.kit; label: "Show 3 more months"; height: 30
+                                    onClicked: dash.months += 3
+                                }
+                            }
                         }
                     }
                 }
@@ -761,47 +814,13 @@ Window {
                             width: parent.width; height: calCol.implicitHeight + 20; radius: 12
                             color: dash.kit.face
                             border.width: 2; border.color: dash.kit.ink
-                            Column {
+                            AgendaMonth {
                                 id: calCol
-                                Row {
-                                    spacing: 6
-                                    Raised { objectName: "dashboard-sync"; look: dash.kit; label: "Sync calendars"; height: 26; onClicked: dash.calendar(true) }
-                                    Raised { objectName: "dashboard-events"; look: dash.kit; label: "Upcoming"; height: 26; onClicked: dash.calendar(false) }
-                                }
-                                x: 12; y: 10; width: parent.width - 24; spacing: 6
-                                Row {
-                                    width: parent.width
-                                    Repeater {
-                                        model: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
-                                        delegate: Text {
-                                            required property string modelData
-                                            width: calCol.width / 7
-                                            horizontalAlignment: Text.AlignHCenter
-                                            text: modelData
-                                            font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black
-                                            color: dash.kit.secondary
-                                        }
-                                    }
-                                }
-                                Grid {
-                                    width: parent.width; columns: 7; rowSpacing: 2
-                                    Repeater {
-                                        model: dash.monthCells(dash.now)
-                                        delegate: Rectangle {
-                                            required property var modelData
-                                            width: calCol.width / 7; height: 22; radius: 6
-                                            color: modelData.today ? dash.kit.yellow : "transparent"
-                                            border.width: modelData.today ? 2 : 0; border.color: dash.kit.ink
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: modelData.day > 0 ? String(modelData.day) : ""
-                                                font.family: "Segoe UI"; font.pixelSize: 11
-                                                font.weight: modelData.today ? Font.Black : Font.DemiBold
-                                                color: modelData.today ? dash.kit.onFill : dash.kit.text
-                                            }
-                                        }
-                                    }
-                                }
+                                x: 12; y: 10; width: parent.width - 24
+                                compact: true; kit: dash.kit; day: new Date(AgendaStore.today + "T12:00:00")
+                                onSyncRequested: dash.calendar(true)
+                                onAgendaRequested: dash.calendar(false)
+                                onPicked: value => { dash.calendar(false); dash.pickedDay = value }
                             }
                         }
 

@@ -1641,7 +1641,23 @@ function desktopCaption(tile) {
     if (tile.kind === "Gallery" || tile.kind === "Collage") return tile.caption ?? ""
     return tile.captionFormat ?? (tile.kind === "Clock" ? "ddd, d MMM" : tile.kind === "Date" ? "dddd" : "'Note'")
 }
+// Canvas boxes use thousandths of the photo area, independent of widget DPI and scale.
+var maxGalleryFrames = 36
+function galleryFrames(spec) {
+    return spec?.frames?.length ? spec.frames : [
+        {x:0, y:0, w:590, h:1000, photo:0},
+        {x:610, y:0, w:390, h:485, photo:1},
+        {x:610, y:515, w:390, h:485, photo:2}
+    ]
+}
+function galleryFrame(x, y, w, h, photo) {
+    w = Math.max(40, Math.min(1000, Math.round(w)))
+    h = Math.max(40, Math.min(1000, Math.round(h)))
+    return {x:Math.max(0, Math.min(1000-w, Math.round(x))),
+            y:Math.max(0, Math.min(1000-h, Math.round(y))), w, h, photo}
+}
 function tileBaseWidth(kind, spec) {
+    if (kind === "Gallery" && spec?.galleryLayout === "canvas") return spec.canvasWidth ?? 480
     if (kind === "Music") return 398
     if (kind === "Visualizer") return Math.max(128, Math.min(900, spec?.length ?? 356))
     if (kind === "Collage") return 344
@@ -1654,6 +1670,7 @@ function tileBaseWidth(kind, spec) {
     return 276
 }
 function tileBaseHeight(kind, spec) {
+    if (kind === "Gallery" && spec?.galleryLayout === "canvas") return spec.canvasHeight ?? 320
     if (kind === "Music") return spec?.showLyrics ? 300 : 158
     if (kind === "Visualizer") return Math.max(64, Math.min(480, spec?.graphHeight ?? 152))
     if (kind === "Collage") return 256
@@ -1777,6 +1794,19 @@ function validate(state, screens) {
     for (const tile of state.desktop ?? []) {
         if (tile.kind === "Gallery" && tile.showCounter !== undefined && typeof tile.showCounter !== "boolean")
             return "Choose whether to show the Gallery counter."
+        if (tile.kind === "Gallery") {
+            if (!["single","canvas"].includes(tile.galleryLayout ?? "single")) return "Choose a Gallery layout."
+            for (const key of ["canvasWidth","canvasHeight"]) {
+                const n = tile[key]
+                if (n !== undefined && (!Number.isInteger(n) || n < 120 || n > 1920))
+                    return "Gallery canvas dimensions must be 120–1920 pixels."
+            }
+            if (tile.frames !== undefined && (!Array.isArray(tile.frames) || !tile.frames.length ||
+                tile.frames.length > maxGalleryFrames || tile.frames.some(f => !f ||
+                ![f.x,f.y,f.w,f.h,f.photo].every(Number.isInteger) || f.photo < 0 ||
+                f.x < 0 || f.y < 0 || f.w < 40 || f.h < 40 || f.x+f.w > 1000 || f.y+f.h > 1000)))
+                return "Keep each Gallery frame within the canvas."
+        }
         if (tile.kind !== "Collage") continue
         if (tile.customColumns !== undefined && typeof tile.customColumns !== "boolean")
             return "Choose rows or columns for the collage."

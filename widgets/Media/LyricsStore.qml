@@ -48,8 +48,23 @@ QtObject {
     property int cacheSizeBytes: 0
 
     property bool searching: false
-    property string searchError: ""
-    property var searchResults: []
+    // Session only. A result can be retried from another player surface without
+    // mixing providers, queries or candidates between tracks.
+    property var searches: []
+    function searchFor(key) { return searches.find(s => s.key === key) }
+    function rememberSearch(entry) {
+        searches = [entry].concat(searches.filter(s => s.key !== entry.key)).slice(0, 8)
+    }
+    function finishSearch(data, error) {
+        const entry = searchFor(searchTargetKey)
+        if (entry) {
+            const results = data?.ok ? Array.from(data.candidates ?? []) : []
+            rememberSearch(Object.assign({}, entry, {results, error: error ||
+                (!data?.ok ? "Search failed" : results.length ? "" : "No matches found")}))
+        }
+        searching = false
+        searchTargetKey = ""
+    }
     property string searchTargetKey: ""
 
     readonly property int cacheCount: {
@@ -179,8 +194,7 @@ QtObject {
         offsets = ({})
         cache = ({})
         manualOverrides = ({})
-        searchResults = []
-        searchError = ""
+        searches = []
         searchTargetKey = ""
         cacheSizeBytes = 0
         try {
@@ -562,13 +576,11 @@ QtObject {
         const qt = String(queryTitle || "").trim()
         const qa = String(queryArtist || "").trim()
         if (!qt && !qa) return
-        if (searchProc.running && typeof searchProc.kill === "function") {
-            try { searchProc.kill() } catch (_) {}
-        }
+        if (searching || !targetBaseKey) return
+        searchTargetKey = targetBaseKey
         searching = true
-        searchError = ""
-        searchResults = []
-        searchTargetKey = targetBaseKey || ""
+        rememberSearch({key: targetBaseKey, title: qt, artist: qa, provider: providerOverride || "auto",
+                        results: [], error: "", selected: -1})
         searchProc.command = buildSearchArgs(qt, qa, duration, cfg, providerOverride)
         if (typeof searchProc.run === "function") searchProc.run()
         else if (typeof searchProc.start === "function") searchProc.start()
@@ -621,21 +633,8 @@ QtObject {
         id: searchProc
         format: "json"
         timeout: 22000
-        onFinished: {
-            store.searching = false
-            if (data && data.ok && data.candidates && data.candidates.length !== undefined) {
-                store.searchResults = data.candidates
-                store.searchError = data.candidates.length ? "" : "No matches found"
-            } else {
-                store.searchResults = []
-                store.searchError = "Search failed"
-            }
-        }
-        onFailed: {
-            store.searching = false
-            store.searchResults = []
-            store.searchError = "Search timed out"
-        }
+        onFinished: store.finishSearch(data, "")
+        onFailed: store.finishSearch(null, "Search timed out")
     }
 
     Component.onCompleted: loadCache()

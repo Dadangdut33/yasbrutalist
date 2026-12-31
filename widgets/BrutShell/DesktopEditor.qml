@@ -20,6 +20,11 @@ Window {
     property bool pinned: false
     property bool opening: true
     property bool pickingFiles: false
+    property bool canvasOpen: false
+    readonly property Loader canvasLoader: Loader {
+        active: edit.canvasOpen
+        sourceComponent: GalleryCanvas { editor: edit; photos: preview.mediaImages }
+    }
     title: adding ? "Add desktop widget" : "Edit " + draft.kind.toLowerCase()
     flags: Qt.Tool | Qt.WindowTitleHint | Qt.WindowCloseButtonHint | Qt.WindowStaysOnTopHint
     transientParent: null
@@ -28,7 +33,7 @@ Window {
     height: Math.min(body.height + 92, Math.min(620, Math.max(360, display.height - 96)))
     color: kit.paper
     Component.onCompleted: {
-        const right = draft.x + Model.tileBaseWidth(draft.kind) * draft.size / 100 + 14
+        const right = draft.x + Model.tileBaseWidth(draft.kind, draft) * draft.size / 100 + 14
         const left = right + width < display.width ? right : draft.x - width - 14
         x = display.virtualX + Math.max(12, Math.min(left, display.width - width - 12))
         y = display.virtualY + Math.max(48, Math.min(draft.y, display.height - height - 24))
@@ -45,9 +50,9 @@ Window {
             opening = false
             return
         }
-        if (!opening && !pinned && !pickingFiles && visible && !confirmModal.active) {
+        if (!opening && !pinned && !pickingFiles && !canvasOpen && visible && !confirmModal.active) {
             Qt.callLater(() => {
-                if (edit.visible && !edit.active && !edit.opening && !edit.pinned && !edit.pickingFiles && !confirmModal.active)
+                if (edit.visible && !edit.active && !edit.opening && !edit.pinned && !edit.pickingFiles && !edit.canvasOpen && !confirmModal.active)
                     edit.close()
             })
         }
@@ -173,7 +178,9 @@ Window {
         const target = Qt.application.screens.find(s => s.name === draft.screen) ?? Qt.application.screens[0]
         const next = Model.copy(draft)
         if (!next.clickThrough) delete next.clickThrough
-        if (adding || next.size !== Model.parse(baseline)?.desktop[widgetIndex]?.size)
+        const old = Model.parse(baseline)?.desktop[widgetIndex]
+        if (adding || !old || next.size !== old.size || Model.tileBaseWidth(next.kind, next) !== Model.tileBaseWidth(old.kind, old)
+                || Model.tileBaseHeight(next.kind, next) !== Model.tileBaseHeight(old.kind, old))
             Model.editTile(next, next.x, next.y, next.size, target.width, target.height,
                 Shell.gridEnabled ? { enabled: true, size: Shell.gridSize } : null)
         problem = Shell.saveWidget(widgetIndex, remove ? null : next, baseline)
@@ -290,7 +297,7 @@ Window {
                 objectName: "desktop-edit-preview"
                 anchors.horizontalCenter: parent.horizontalCenter
                 readonly property real baseWidth: Model.tileBaseWidth(edit.draft.kind, edit.draft)
-                readonly property real previewScale: Math.min(0.82, body.width / baseWidth)
+                readonly property real previewScale: Math.min(0.82, body.width / baseWidth, 290 / Model.tileBaseHeight(edit.draft.kind, edit.draft))
                 spec: Object.assign({}, edit.draft, {size: previewScale * 100})
                 width: Math.round(baseWidth * previewScale)
                 height: Math.round(Model.tileBaseHeight(edit.draft.kind, edit.draft) * previewScale)
@@ -324,6 +331,22 @@ Window {
             Column {
                 visible: edit.draft.kind === "Gallery" || edit.draft.kind === "Collage"
                 width: parent.width; spacing: 10
+
+                Row {
+                    visible: edit.draft.kind === "Gallery"; width: parent.width; spacing: 8
+                    Caption { text: "Layout"; width: 64; anchors.verticalCenter: parent.verticalCenter }
+                    Tool {
+                        objectName: "gallery-single"; label: "Single"; height: 32
+                        fill: edit.draft.galleryLayout !== "canvas" ? edit.kit.yellow : edit.kit.face
+                        onClicked: edit.update("galleryLayout", "single")
+                    }
+                    Tool {
+                        objectName: "gallery-canvas"; height: 32
+                        label: edit.draft.galleryLayout === "canvas" ? "Edit canvas" : "Draw canvas"
+                        fill: edit.draft.galleryLayout === "canvas" ? edit.kit.yellow : edit.kit.face
+                        onClicked: edit.canvasOpen = true
+                    }
+                }
 
                 Row {
                     width: parent.width; spacing: 8

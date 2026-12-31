@@ -47,11 +47,11 @@ Window {
     }
     readonly property var monitors: ["**", "primary"].concat(Qt.application.screens.map(s => s.name).filter(Boolean))
     readonly property bool vertical: ["left", "right"].includes(bar.edge)
-    readonly property var pages: ["Bars", "Bar widgets", "Desktop widgets", "Dock", "Appearance", "Updates", "Control center", "Wallpapers", "Hotzones", "Hotkeys", "Clipboard", "OSD & Toasts", "Diagnostics", "About", "Bar menu", "Launcher", "Dashboard", "Lyrics"]
+    readonly property var pages: ["Bars", "Bar widgets", "Desktop widgets", "Dock", "Appearance", "Updates", "Control center", "Wallpapers", "Hotzones", "Hotkeys", "Clipboard", "OSD & Toasts", "Diagnostics", "About", "Bar menu", "Launcher", "Dashboard", "Lyrics", "Calendar"]
     readonly property var details: ["Position, style & frame", "Modules, order & colors", "Monitors, clocks & galleries",
-        "Taskbar, launcher & Windhawk", "Themes, backdrop & motion", "Version, CLI & releases", "Quick settings & tiles", "Folders, effects & timers", "Edge, corner & free zones", "Global shortcuts", "Limits, blur & Clip+", "Custom OSD & notifications", "Health, tools & paths", "Version, credits & support", "Right-click actions & custom items", "Apps, files & quick menu", "Quick buttons & order", "Source, timing & display"]
-    readonly property var icons: ["\ue7f4","\ueca5","\ue8a9","\ue8a1","\ue790","\ue895","\ue9e9","\ue91b","\ue740","\ue765","\ue77f","\uea8f","\ue9d9","\ue946","\ue700","\ue721","\ue8a9","\ue8d6"]
-    readonly property var accents: [kit.yellow,kit.pink,kit.green,kit.accent,kit.purple,kit.coral,kit.accent,kit.teal,kit.orange,kit.sky,kit.teal,kit.coral,kit.sky,kit.pink,kit.orange,kit.teal,kit.yellow,kit.sky]
+        "Taskbar, launcher & Windhawk", "Themes, backdrop & motion", "Version, CLI & releases", "Quick settings & tiles", "Folders, effects & timers", "Edge, corner & free zones", "Global shortcuts", "Limits, blur & Clip+", "Custom OSD & notifications", "Health, tools & paths", "Version, credits & support", "Right-click actions & custom items", "Apps, files & quick menu", "Quick buttons & order", "Source, timing & display", "Events, reminders & sync"]
+    readonly property var icons: ["\ue7f4","\ueca5","\ue8a9","\ue8a1","\ue790","\ue895","\ue9e9","\ue91b","\ue740","\ue765","\ue77f","\uea8f","\ue9d9","\ue946","\ue700","\ue721","\ue8a9","\ue8d6","\ue787"]
+    readonly property var accents: [kit.yellow,kit.pink,kit.green,kit.accent,kit.purple,kit.coral,kit.accent,kit.teal,kit.orange,kit.sky,kit.teal,kit.coral,kit.sky,kit.pink,kit.orange,kit.teal,kit.yellow,kit.sky,kit.green]
     property bool grouping: false
     property string primaryWidget: "Media"
     property string secondaryWidget: "Visualizer"
@@ -153,6 +153,10 @@ Window {
         destroy()
     }
     onPageChanged: scroll.contentY = 0
+    function revealCalendarEditor(top, height) {
+        if (page === 18 && top + height > scroll.contentY + scroll.height)
+            scroll.contentY = Math.min(top, Math.max(0, top + height - scroll.height + 12))
+    }
     Shortcut {
         sequence: "Escape"
         enabled: confirmModal.active
@@ -719,9 +723,10 @@ Window {
                 "bar menu right click context menu custom entry command url shortcut header divider order",
                 "launcher apps files everything backend quick menu search recent",
                 "dashboard walls notes tasks quick actions clock media lyrics",
-                "lyrics sync music lrclib local lrc timing offset underline playback"
+                "lyrics sync music lrclib local lrc timing offset underline playback",
+                "agenda events ics webcal local calendars subscriptions reminders recurring"
             ]
-            readonly property var matches: [0,1,14,2,16,17,15,7,8,9,10,11,3,6,4,12,5,13].filter(i => (win.pages[i]+" "+win.details[i]+" "+terms[i])
+            readonly property var matches: [0,1,14,2,16,18,17,15,7,8,9,10,11,3,6,4,12,5,13].filter(i => (win.pages[i]+" "+win.details[i]+" "+terms[i])
                 .toLowerCase().replace(/\s/g,"").includes(search.text.toLowerCase().replace(/\s/g,"")))
             Column {
                 id: links
@@ -850,11 +855,12 @@ Window {
                 from: 0.35; to: 1; duration: Motion.ms(140)
                 easing.type: Easing.OutCubic
             }
-            sourceComponent: [bars, widgets, desktop, dock, palettePage, updatesPage, quickPage, wallpapersPage, hotzonesPage, hotkeysPage, clipboardPage, osdNotificationsPage, diagnosticsPage, aboutPage, barMenuPage, launcherPage, dashboardPage, lyricsPage][win.page]
+            sourceComponent: [bars, widgets, desktop, dock, palettePage, updatesPage, quickPage, wallpapersPage, hotzonesPage, hotkeysPage, clipboardPage, osdNotificationsPage, diagnosticsPage, aboutPage, barMenuPage, launcherPage, dashboardPage, lyricsPage, calendarPage][win.page]
         }
     }
 
     Component { id: launcherPage; QuickMenuPage { win: win; kit: win.kit; panel: "launcher" } }
+    Component { id: calendarPage; CalendarPage { win: win; kit: win.kit } }
     Component { id: lyricsPage; LyricsPage { win: win; kit: win.kit } }
     Component { id: dashboardPage; QuickMenuPage { win: win; kit: win.kit; panel: "dashboard" } }
 
@@ -1103,7 +1109,7 @@ Window {
             anchors.verticalCenter: parent.verticalCenter
             text: win.message || win.fileError || win.savedNotice
                 || (win.hasChanges ? "You have unsaved changes. Apply writes a backup and keeps this window open."
-                    : (win.page === 2 ? "Desktop widgets save independently. No pending shell changes." : "All changes saved."))
+                    : (win.page === 18 ? "Events and calendar changes save independently." : win.page === 2 ? "Desktop widgets save independently. No pending shell changes." : "All changes saved."))
             color: win.message || win.fileError ? win.theme.colors.critical
                 : win.savedNotice ? win.theme.colors.success : win.kit.secondary
         }
