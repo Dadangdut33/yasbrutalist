@@ -478,7 +478,7 @@ Item {
         anchor: media.popupAnchor
         font: media.settings.popupFont
         theme: media.theme
-        backdropItem: surface
+        backdropItem: mainCard.backdropTarget
         onHeightChanged: if (visible) media.placePopup()
         onVisibleChanged: {
             if (!visible) reveal = 0
@@ -505,6 +505,7 @@ Item {
                 spacing: 14
 
                 Card {
+                    id: mainCard
                     look: media.look
                     width: parent.width
                     attachEdge: media.edge

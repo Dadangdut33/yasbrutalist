@@ -929,7 +929,7 @@ assert.ok(cal.parseIcs("invalid").error)
     assert.notEqual(m.colorfulTone("Volume"),m.colorfulTone("NetworkTraffic"))
     assert.deepEqual({...config.networkHistory},state.networkHistory)
     assert.equal(m.networkSettings(config).enabled,false)
-    for (const invalid of [{days:731},{days:0},{kib:4097},{kib:3},{mode:"all"}]) {
+    for (const invalid of [{days:731},{days:-1},{kib:4097},{kib:3},{kib:-1},{mode:"all"}]) {
         state.networkHistory = invalid
         assert.ok(m.validate(state))
     }
@@ -1001,5 +1001,50 @@ assert.ok(cal.parseIcs("invalid").error)
     assert.equal(activity.elapsed(midnight,midnight+5000,false),0)
     assert.equal(activity.elapsed(midnight,midnight+300000,true),0)
     assert.throws(()=>activity.decode('{"version":1,"hours":[[10,-1]]}'))
+
+    // Unlimited retention for Network history & Screen time, long gallery slider helpers, selective click-through, and File shelf
+    assert.equal(m.formatPhotoInterval(0), "Off")
+    assert.equal(m.formatPhotoInterval(3600), "1h")
+    assert.equal(m.formatPhotoInterval(5400), "1h 30m")
+    assert.equal(m.photoIntervalSteps[m.photoIntervalIndex(3600)], 3600)
+    assert.ok(m.photoMinSteps(3600).includes(1800) && !m.photoMinSteps(3600).includes(3600))
+    assert.equal(m.photoMinSteps(10).length, 9)
+
+    const unlim = m.defaults()
+    unlim.networkHistory = {mode:"always", days:0, kib:0}
+    unlim.screenTime = {enabled:true, idle:5, goal:8, days:0}
+    unlim.bars[0].right.push("FileShelf")
+    unlim.dashboardTabs = ["overview", "files", "wellbeing", "network"]
+    unlim.fileShelf = {
+        categories: [
+            {id:"downloads", name:"Downloads", path:"", icon:"\ue896", tone:"sky"},
+            {id:"screenshots", name:"Screenshots", path:"%USERPROFILE%\\Pictures\\Screenshots", icon:"\ue722", tone:"pink"}
+        ],
+        maxPerCategory: 80, maxDepth: 4, showHidden: false, defaultView: "grouped"
+    }
+    unlim.desktop.push({...m.newTile("Music"), clickThrough: true, interactiveControls: true})
+    assert.equal(m.validate(unlim), "")
+    const unlimAgain = m.parse(m.render(unlim))
+    assert.equal(m.networkSettings(unlimAgain).days, 0)
+    assert.equal(m.networkSettings(unlimAgain).kib, 0)
+    assert.equal(m.screenTimeSettings(unlimAgain).days, 0)
+    assert.equal(m.fileShelfSettings(unlimAgain).categories.length, 2)
+    assert.equal(m.fileShelfSettings(unlimAgain).defaultView, "grouped")
+    assert.ok(m.dashboardTabs(unlimAgain).some(t => t.id === "files" && t.tab === 7))
+    assert.equal(unlimAgain.desktop[0].interactiveControls, true)
+    assert.ok(m.validate({...unlim, desktop: [{...m.newTile("Music"), interactiveControls: "yes"}]}))
+    assert.ok(m.validate({...unlim, fileShelf: {categories: []}}))
+
+    // NetworkLog unlimited (days=0, kib=0) retains ancient rows without byte cap
+    const netLog = vm.createContext({})
+    vm.runInContext(fs.readFileSync("widgets/BrutShell/NetworkLog.js","utf8"), netLog)
+    const oldRows = [[midnight - 900 * 86400000, 1000, 500, 100, 50], [midnight, 2000, 800, 200, 80]]
+    assert.equal(netLog.encode(oldRows, midnight + 1000, 0, 0).rows.length, 2)
+    assert.equal(netLog.encode(oldRows, midnight + 1000, 30, 256).rows.length, 1)
+
+    // Activity.trim unlimited (keepDays=0) keeps ancient hours
+    const ancientAct = [[midnight - 400 * 86400000, 60000], [midnight, 120000]]
+    assert.equal(activity.trim(ancientAct, midnight + 1000, 0).length, 2)
+    assert.equal(activity.trim(ancientAct, midnight + 1000, 30).length, 1)
 }
 console.log("Shell model tests passed")

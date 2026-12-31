@@ -12,6 +12,7 @@ import "../Weather"
 import "../Media"
 import "../Agenda"
 import "../Clipboard"
+import "../FileShelf"
 import "Model.js" as Model
 
 // Tab IDs stay stable when the menu is customized. Page 4 is the calendar detail view.
@@ -121,11 +122,27 @@ Window {
     readonly property int cardHeight: Math.min(Math.max(360, bodyCol.implicitHeight + 34), availableHeight)
     readonly property int shadowSize: connected || Skin.popupOpacity < 1 ? 0 : kit.shadow
     readonly property string backdrop: Skin.backdropMode === "none" && Skin.blurEnabled ? "blur" : Skin.backdropMode
+    readonly property QtObject backdropBar: Shell.hostBar?.Window?.window ?? null
+    readonly property bool useNativeBackdrop: backdrop !== "none" && Skin.blurEnabled && !!backdropBar
+    readonly property Backdrop nativeBackdrop: Backdrop {
+        bar: dash.useNativeBackdrop ? dash.backdropBar : null
+        item: dash.useNativeBackdrop ? dashSurface : null
+    }
     function refreshBackdrop() {
-        if (visible) Shell.applyWindowBackdrop(dash.title, dash.backdrop, -1, dash.connected)
+        if (!visible) return
+        if (useNativeBackdrop) {
+            Shell.applyWindowBackdrop(dash.title, "none")
+            return
+        }
+        Shell.applyWindowBackdrop(dash.title, dash.backdrop, -1, dash.connected,
+            [dashSurface.topLeftRadius, dashSurface.topRightRadius, dashSurface.bottomRightRadius, dashSurface.bottomLeftRadius],
+            [dash.cardWidth, dash.cardHeight])
     }
     onBackdropChanged: refreshBackdrop()
+    onUseNativeBackdropChanged: refreshBackdrop()
     onConnectedChanged: { refreshBackdrop(); if (visible) place() }
+    onCardHeightChanged: if (visible && !useNativeBackdrop) Qt.callLater(refreshBackdrop)
+    onCardWidthChanged: if (visible && !useNativeBackdrop) Qt.callLater(refreshBackdrop)
     Connections {
         target: Shell
         function onBackdropDaemonReadyChanged() { if (Shell.backdropDaemonReady) dash.refreshBackdrop() }
@@ -163,8 +180,8 @@ Window {
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
         | (pinned ? 0 : Qt.WindowDoesNotAcceptFocus)
     color: "transparent"
-    width: cardWidth + shadowSize + 2
-    height: cardHeight + shadowSize + 2
+    width: cardWidth + shadowSize
+    height: cardHeight + shadowSize
     visible: false
 
     function weatherIcon(condition) {
@@ -544,7 +561,9 @@ Window {
 
         // Main dashboard container
         Rectangle {
+            id: dashSurface
             width: dash.cardWidth; height: dash.cardHeight
+            radius: 16
             topLeftRadius: dash.connected && (dash.effectiveEdge === "top" || dash.effectiveEdge === "left") ? 0 : 16
             topRightRadius: dash.connected && (dash.effectiveEdge === "top" || dash.effectiveEdge === "right") ? 0 : 16
             bottomLeftRadius: dash.connected && (dash.effectiveEdge === "bottom" || dash.effectiveEdge === "left") ? 0 : 16
@@ -1477,6 +1496,25 @@ Window {
                         sourceComponent: UsageSummary {
                             kit: dash.kit; network: dash.currentTab === 6
                             onManage: { dash.closeDashboard(); Shell.openSettingsPage(network ? 19 : 20) }
+                        }
+                    }
+                }
+                Item {
+                    visible: dash.currentTab === 7
+                    objectName: "dash-page-files"
+                    width: parent.width
+                    height: filesLoader.height
+                    Loader {
+                        id: filesLoader
+                        active: dash.visible && dash.currentTab === 7
+                        width: parent.width
+                        onActiveChanged: if (active) Shell.fileShelf.refresh(false)
+                        sourceComponent: FileShelfPanel {
+                            kit: dash.kit
+                            compact: false
+                            maxListHeight: Math.max(210, dash.availableHeight - 256)
+                            onManage: { dash.closeDashboard(); Shell.openSettingsPage(21) }
+                            onCloseRequested: dash.closeDashboard()
                         }
                     }
                 }

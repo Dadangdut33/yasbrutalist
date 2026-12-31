@@ -15,6 +15,7 @@ QtObject {
     property real now: Date.now()
     property real previous: 0
     property real session: 0
+    property int diskBytes: 0
     property bool started: false
     property bool unreadable: false
     property bool dirty: false
@@ -29,7 +30,10 @@ QtObject {
         if (started) return
         try {
             const raw = FileStore.read(path)
-            if (raw || FileStore.exists(path)) hours = Activity.decode(raw)
+            if (raw || FileStore.exists(path)) {
+                diskBytes = raw.length
+                hours = Activity.decode(raw)
+            }
         } catch (_) {
             unreadable = true
             problem = "Screen time file unreadable. Clear it to resume tracking."
@@ -54,23 +58,27 @@ QtObject {
     function flush() {
         if (!started || unreadable) return
         now = Date.now()
-        const keep = Activity.trim(hours,now)
+        const keep = Activity.trim(hours, now, policy.days)
         if (keep.length !== hours.length) { hours = keep; dirty = true }
         if (!dirty) return
-        if (!FileStore.write(path,JSON.stringify({version:1,hours}))) {
+        const raw = JSON.stringify({version:1,hours})
+        if (!FileStore.write(path, raw)) {
             problem = "Could not save screen time."
             return
         }
+        diskBytes = raw.length
         dirty = false
         problem = ""
     }
     function clear() {
-        if (!FileStore.write(path,JSON.stringify({version:1,hours:[]}))) {
+        const raw = JSON.stringify({version:1,hours:[]})
+        if (!FileStore.write(path, raw)) {
             problem = "Could not clear screen time."
             return
         }
-        hours = []; previous = 0; session = 0; dirty = false; problem = ""; unreadable = false
+        hours = []; previous = 0; session = 0; diskBytes = raw.length; dirty = false; problem = ""; unreadable = false
     }
+    onPolicyChanged: if (started) flush()
     onRecordingChanged: {
         previous = 0; session = 0; activity = "Waiting"
         if (!recording) flush()

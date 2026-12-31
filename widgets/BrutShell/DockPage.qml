@@ -17,6 +17,14 @@ Column {
     required property Look kit
 
     property int subTab: (win.draft.dock?.taskbarMode === "windhawk") ? 4 : 0
+    function consumePendingSubTab() {
+        if (win.pendingSubTab >= 0 && win.pendingSubTab <= 4) {
+            subTab = win.pendingSubTab
+            win.pendingSubTab = -1
+        }
+    }
+    Component.onCompleted: consumePendingSubTab()
+    Connections { target: page.win; function onPendingSubTabChanged() { if (page.win.page === 3) page.consumePendingSubTab() } }
     property string copiedTag: ""
     readonly property var dock: win.draft.dock
     readonly property var tbSettings: dock.settings?.Taskbar ?? ({})

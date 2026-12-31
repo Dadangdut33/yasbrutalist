@@ -689,21 +689,39 @@ Window {
                         }
                     }
                     Row {
-                        width: parent.width; spacing: 6
+                        width: parent.width; spacing: 8
                         Caption { width: 84; text: "Auto change"; anchors.verticalCenter: parent.verticalCenter }
-                        Repeater {
-                            model: [{ v: 0, l: "Off" }, { v: 5, l: "5s" }, { v: 10, l: "10s" }, { v: 15, l: "15s" }, { v: 30, l: "30s" }, { v: 60, l: "60s" }]
-                            delegate: Tool {
-                                required property var modelData
-                                objectName: "desktop-media-interval-" + modelData.v
-                                label: modelData.l; width: 44; height: 28
-                                fill: (edit.draft.interval ?? 0) === modelData.v ? edit.kit.yellow : edit.kit.face
-                                onClicked: edit.update("interval", modelData.v)
-                            }
+                        BrutSlider {
+                            id: intervalSlider
+                            objectName: "desktop-media-interval"
+                            look: edit.kit
+                            width: Math.max(100, parent.width - 160)
+                            anchors.verticalCenter: parent.verticalCenter
+                            from: 0; to: Model.photoIntervalSteps.length - 1; stepSize: 1
+                            value: Model.photoIntervalIndex(edit.draft.interval ?? 0)
+                            Accessible.name: "Auto change interval"
+                            onMoved: edit.update("interval", Model.photoIntervalSteps[Math.round(value)] ?? 0)
+                        }
+                        Tag {
+                            anchors.verticalCenter: parent.verticalCenter
+                            look: edit.kit
+                            fill: (edit.draft.interval ?? 0) > 0 ? edit.kit.yellow : edit.kit.inset
+                            label: Model.formatPhotoInterval(edit.draft.interval ?? 0)
                         }
                     }
                     Row {
-                        visible: edit.draft.interval > 2; spacing: 8; width: parent.width
+                        id: minDelayRow
+                        visible: (edit.draft.interval ?? 0) > 2; spacing: 8; width: parent.width
+                        readonly property var minSteps: Model.photoMinSteps(edit.draft.interval ?? 10)
+                        readonly property int currentMinIdx: {
+                            const cur = edit.draft.minInterval ?? 2
+                            let best = 0, dist = Math.abs(minSteps[0] - cur)
+                            for (let i = 1; i < minSteps.length; ++i) {
+                                const d = Math.abs(minSteps[i] - cur)
+                                if (d < dist) { dist = d; best = i }
+                            }
+                            return best
+                        }
                         BrutSwitch {
                             objectName: "desktop-media-random-interval"; look: edit.kit
                             anchors.verticalCenter: parent.verticalCenter
@@ -714,17 +732,21 @@ Window {
                         }
                         Caption { text: "Random delay"; anchors.verticalCenter: parent.verticalCenter }
                         BrutSlider {
-                            visible: !!edit.draft.randomInterval; width: Math.max(72,parent.width-250)
+                            visible: !!edit.draft.randomInterval
+                            width: Math.max(68, parent.width - 266)
                             objectName: "desktop-media-min-interval"; look: edit.kit
                             anchors.verticalCenter: parent.verticalCenter
-                            from: 1; to: Math.max(2, (edit.draft.interval ?? 0) - 1)
-                            stepSize: 1; value: edit.draft.minInterval ?? 2
-                            Accessible.name: "Minimum seconds between photos"
-                            onMoved: edit.update("minInterval",Math.round(value))
+                            from: 0; to: Math.max(1, minDelayRow.minSteps.length - 1)
+                            stepSize: 1; value: minDelayRow.currentMinIdx
+                            Accessible.name: "Minimum delay between photos"
+                            onMoved: {
+                                const chosen = minDelayRow.minSteps[Math.round(value)] ?? 1
+                                edit.update("minInterval", chosen)
+                            }
                         }
                         Caption {
                             visible: !!edit.draft.randomInterval
-                            text: (edit.draft.minInterval ?? 2) + "–" + edit.draft.interval + " s"
+                            text: Model.formatPhotoInterval(edit.draft.minInterval ?? 2) + "–" + Model.formatPhotoInterval(edit.draft.interval ?? 0)
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }
@@ -986,6 +1008,35 @@ Window {
                             checked: !!edit.draft.clickThrough
                             Keys.onSpacePressed: clicked()
                             onClicked: edit.update("clickThrough", !checked)
+                        }
+                    }
+                    Row {
+                        visible: !!edit.draft.clickThrough && ["Music", "Pomodoro", "Gallery", "Collage"].includes(edit.draft.kind)
+                        width: parent.width; spacing: 10
+                        Column {
+                            width: parent.width - 56; spacing: 2
+                            Caption { text: "Allow button clicks" }
+                            Text {
+                                width: parent.width
+                                text: edit.draft.kind === "Music"
+                                    ? "Keep playback buttons clickable while the rest of the card passes clicks through."
+                                    : edit.draft.kind === "Pomodoro"
+                                        ? "Keep Start/Pause and Reset buttons clickable while the rest passes clicks through."
+                                        : "Keep compact prev/next photo buttons clickable while the rest passes clicks through."
+                                font: edit.kit.smallFont
+                                color: edit.kit.secondary
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                        BrutSwitch {
+                            objectName: "desktop-click-through-controls"
+                            look: edit.kit
+                            anchors.verticalCenter: parent.verticalCenter
+                            activeFocusOnTab: true
+                            Accessible.name: "Allow button clicks while click-through"
+                            checked: !!edit.draft.interactiveControls
+                            Keys.onSpacePressed: clicked()
+                            onClicked: edit.update("interactiveControls", !checked)
                         }
                     }
                     Row {

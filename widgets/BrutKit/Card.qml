@@ -20,6 +20,12 @@ Item {
     readonly property bool sqBottom: connected && (attachEdge === "bottom" || flushBottom)
     readonly property bool sqLeft: connected && (attachEdge === "left" || flushLeft)
     readonly property bool sqRight: connected && (attachEdge === "right" || flushRight)
+    readonly property alias backdropTarget: surfaceRect
+    readonly property real radius: look.radius
+    readonly property real topLeftRadius: surfaceRect.topLeftRadius
+    readonly property real topRightRadius: surfaceRect.topRightRadius
+    readonly property real bottomLeftRadius: surfaceRect.bottomLeftRadius
+    readonly property real bottomRightRadius: surfaceRect.bottomRightRadius
 
     implicitHeight: body.implicitHeight + 2 * inset
 
@@ -36,7 +42,9 @@ Item {
     }
 
     Rectangle {
+        id: surfaceRect
         anchors.fill: parent
+        radius: card.look.radius
         topLeftRadius: (card.sqTop || card.sqLeft) ? 0 : card.look.radius
         topRightRadius: (card.sqTop || card.sqRight) ? 0 : card.look.radius
         bottomLeftRadius: (card.sqBottom || card.sqLeft) ? 0 : card.look.radius

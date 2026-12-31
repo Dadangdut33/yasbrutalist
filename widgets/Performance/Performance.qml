@@ -365,7 +365,7 @@ Item {
         title: "System monitor"
         anchor: root
         theme: root.bar.theme
-        backdropItem: panel
+        backdropItem: panel.backdropTarget
         width: 386 + (Skin.popupConnected ? 0 : root.look.shadow)
         height: Math.min(panel.implicitHeight + (Skin.popupConnected ? 0 : root.look.shadow), maxH)
         onHeightChanged: if (visible) root.placePopup()

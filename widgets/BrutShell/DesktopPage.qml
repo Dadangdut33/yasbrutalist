@@ -18,6 +18,14 @@ Column {
 
     property int subTab: 0
     property string addTargetScreen: "primary"
+    function consumePendingSubTab() {
+        if (win.pendingSubTab >= 0 && win.pendingSubTab <= 2) {
+            subTab = win.pendingSubTab
+            win.pendingSubTab = -1
+        }
+    }
+    Component.onCompleted: consumePendingSubTab()
+    Connections { target: page.win; function onPendingSubTabChanged() { if (page.win.page === 2) page.consumePendingSubTab() } }
 
     readonly property var primaryScreen: Qt.application.screens[0] ?? null
     readonly property var screenList: {
@@ -65,7 +73,7 @@ Column {
             const count = tile.images?.length || (tile.imagePath ? 1 : 0)
             const folder = !!String(tile.folder ?? "").trim()
             const source = folder ? (count ? count + " + folder" : "Folder") : count + (count === 1 ? " photo" : " photos")
-            const timer = tile.interval > 0 ? " · " + tile.interval + "s" : ""
+            const timer = tile.interval > 0 ? " · " + Model.formatPhotoInterval(tile.interval) : ""
             if (tile.kind === "Gallery") return source + (tile.fit === "contain" ? " · Fit" : " · Cover") + timer
             const name = Model.collagePresets.find(c => c.id === tile.preset)?.name ?? "2×2 Grid"
             return name + " · " + Model.collageLimit(tile) + " slots · " + source + timer
@@ -406,7 +414,8 @@ Column {
                                         Tag {
                                             visible: !!wRow.t.clickThrough
                                             anchors.verticalCenter: parent.verticalCenter
-                                            look: page.kit; fill: page.kit.yellow; label: "Locked"
+                                            look: page.kit; fill: page.kit.yellow
+                                            label: wRow.t.interactiveControls ? "Locked · Controls" : "Locked"
                                         }
                                     }
                                     Text {

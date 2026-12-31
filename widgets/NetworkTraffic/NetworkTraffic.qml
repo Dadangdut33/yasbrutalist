@@ -231,7 +231,7 @@ Item {
         title: "Network traffic"
         anchor: root
         theme: root.theme
-        backdropItem: card
+        backdropItem: card.backdropTarget
         width: 368 + (Skin.popupConnected ? 0 : root.look.shadow)
         height: card.implicitHeight + (Skin.popupConnected ? 0 : root.look.shadow)
         onHeightChanged: if (visible) root.placePopup()

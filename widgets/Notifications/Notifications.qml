@@ -330,7 +330,7 @@ Item {
         anchor: notifications
         font: notifications.settings.popupFont
         theme: notifications.theme
-        backdropItem: surface
+        backdropItem: card.backdropTarget
         onVisibleChanged: {
             if (!visible) reveal = 0
             else Qt.callLater(notifications.placePopup)
@@ -348,6 +348,7 @@ Item {
                 spacing: Skin.popupConnected ? 8 : 14
 
                 Card {
+                    id: card
                     look: notifications.look
                     width: parent.width
                     attachEdge: notifications.edge

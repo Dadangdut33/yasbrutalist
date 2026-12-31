@@ -222,7 +222,7 @@ Item {
         anchor: root
         theme: root.theme
         font: root.look.strongFont
-        backdropItem: surface
+        backdropItem: card.backdropTarget
         width: 356 + (Skin.popupConnected ? 0 : root.look.shadow)
         height: card.implicitHeight + (Skin.popupConnected ? 0 : root.look.shadow)
         onHeightChanged: if (visible) root.placePopup()

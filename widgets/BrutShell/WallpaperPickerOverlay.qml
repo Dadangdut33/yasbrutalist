@@ -163,10 +163,24 @@ Window {
     }
 
     readonly property string backdrop: Skin.backdropMode === "none" && Skin.blurEnabled ? "blur" : Skin.backdropMode
+    readonly property QtObject backdropBar: Shell.hostBar?.Window?.window ?? null
+    readonly property bool useNativeBackdrop: backdrop !== "none" && Skin.blurEnabled && !!backdropBar
+    readonly property Backdrop nativeBackdrop: Backdrop {
+        bar: picker.useNativeBackdrop ? picker.backdropBar : null
+        item: picker.useNativeBackdrop ? pickerCard : null
+    }
     function refreshBackdrop() {
-        if (visible) Shell.applyWindowBackdrop(title, backdrop, -1, connected)
+        if (!visible) return
+        if (useNativeBackdrop) {
+            Shell.applyWindowBackdrop(title, "none")
+            return
+        }
+        Shell.applyWindowBackdrop(title, backdrop, -1, connected,
+            [pickerCard.topLeftRadius, pickerCard.topRightRadius, pickerCard.bottomRightRadius, pickerCard.bottomLeftRadius],
+            [pickerCard.width, pickerCard.height])
     }
     onBackdropChanged: refreshBackdrop()
+    onUseNativeBackdropChanged: refreshBackdrop()
     Connections {
         target: Shell
         function onBackdropDaemonReadyChanged() { if (Shell.backdropDaemonReady) picker.refreshBackdrop() }
@@ -288,6 +302,7 @@ Window {
             id: pickerCard
             width: picker.width - picker.shadowSize
             height: picker.height - picker.shadowSize
+            radius: 16
             readonly property bool flushLeft: picker.connected && picker.insets.left > 0 && picker.x <= (picker.display?.virtualX ?? 0) + picker.insets.left + 2
             readonly property bool flushRight: picker.connected && picker.insets.right > 0 && picker.x + picker.width >= (picker.display?.virtualX ?? 0) + (picker.display?.width ?? 1280) - picker.insets.right - 2
             readonly property bool flushTop: picker.connected && picker.insets.top > 0 && picker.y <= (picker.display?.virtualY ?? 0) + picker.insets.top + 2

@@ -266,7 +266,7 @@ Label {
         anchor: root
         theme: root.theme
         font: root.settings.popupFont
-        backdropItem: surface
+        backdropItem: backdropProxy
         property bool syncingCalendar: false
         onHeightChanged: if (visible) root.placePopup()
         onWidthChanged: if (visible) root.placePopup()
@@ -281,6 +281,19 @@ Label {
             id: surface
 
             anchors.fill: parent
+
+            Rectangle {
+                id: backdropProxy
+                width: popup.totalCardWidth
+                height: Math.max(0, popup.height - (Skin.popupConnected ? 0 : root.settings.shadow))
+                color: "transparent"
+                radius: root.look.radius
+                readonly property bool conn: Skin.popupConnected
+                topLeftRadius: conn && (root.bar.edge === "top" || root.bar.edge === "left" || popup.flushTop || popup.flushLeft) ? 0 : radius
+                topRightRadius: conn && (root.bar.edge === "top" || root.bar.edge === "right" || popup.flushTop || popup.flushRight) ? 0 : radius
+                bottomLeftRadius: conn && (root.bar.edge === "bottom" || root.bar.edge === "left" || popup.flushBottom || popup.flushLeft) ? 0 : radius
+                bottomRightRadius: conn && (root.bar.edge === "bottom" || root.bar.edge === "right" || popup.flushBottom || popup.flushRight) ? 0 : radius
+            }
 
             Flickable {
                 id: clockScroll

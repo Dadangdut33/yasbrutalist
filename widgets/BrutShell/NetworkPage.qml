@@ -255,13 +255,15 @@ Column {
             }
             Title {
                 anchors.verticalCenter: parent.verticalCenter
-                text: Log.size(page.log.diskBytes) + " on disk   /   " + Log.size(page.config.kib*1024)
+                text: Log.size(page.log.diskBytes) + " on disk   /   " + (page.config.kib === 0 ? "Unlimited" : Log.size(page.config.kib*1024))
             }
         }
         Rectangle {
             width: parent.width; height: 10; radius: 5; color: page.kit.inset
             Rectangle {
-                width: parent.width * Math.min(1,page.log.diskBytes / (page.config.kib*1024)); height: parent.height
+                width: page.config.kib === 0 ? (page.log.diskBytes > 0 ? Math.min(parent.width, 28) : 0)
+                    : parent.width * Math.min(1, page.log.diskBytes / (page.config.kib*1024))
+                height: parent.height
                 radius: 5; color: page.kit.teal
             }
         }
@@ -271,34 +273,46 @@ Column {
                 id: limit
                 required property string modelData
                 readonly property bool age: modelData === "days"
-                width: parent.width; spacing: 14
+                readonly property bool unlimited: page.config[limit.modelData] === 0
+                width: parent.width; spacing: 10
                 Title {
-                    width: 134; text: limit.age ? "Maximum age" : "Size limit"
+                    width: 118; text: limit.age ? "Maximum age" : "Size limit"
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 BrutSlider {
                     objectName: "network-" + limit.modelData
-                    width: parent.width - 284; anchors.verticalCenter: parent.verticalCenter
+                    width: Math.max(80, parent.width - 368); anchors.verticalCenter: parent.verticalCenter
+                    enabled: !limit.unlimited
                     look: page.kit; from: limit.age ? 1 : 4; to: limit.age ? 730 : 4096
-                    stepSize: 1; value: page.config[limit.modelData]
+                    stepSize: 1; value: limit.unlimited ? (limit.age ? 30 : 256) : page.config[limit.modelData]
                     Accessible.name: limit.age ? "History age in days" : "File limit in KiB"
                     onMoved: page.change(limit.modelData, Math.round(value))
                 }
                 BrutField {
-                    width: 76; look: page.kit; text: String(page.config[limit.modelData])
+                    width: 70; look: page.kit; enabled: !limit.unlimited
+                    text: limit.unlimited ? "∞" : String(page.config[limit.modelData])
                     Accessible.name: limit.age ? "Days" : "KiB"
                     validator: IntValidator { bottom: limit.age ? 1 : 4; top: limit.age ? 730 : 4096 }
                     onEditingFinished: {
-                        if (acceptableInput) page.change(limit.modelData, Number(text))
-                        else text = Qt.binding(() => String(page.config[limit.modelData]))
+                        if (!limit.unlimited && acceptableInput) page.change(limit.modelData, Number(text))
+                        else text = Qt.binding(() => limit.unlimited ? "∞" : String(page.config[limit.modelData]))
                     }
                 }
-                Hint { text: limit.age ? "days" : "KiB"; anchors.verticalCenter: parent.verticalCenter }
+                Hint { width: 32; text: limit.age ? "days" : "KiB"; anchors.verticalCenter: parent.verticalCenter }
+                Raised {
+                    objectName: "network-unlimited-" + limit.modelData
+                    look: page.kit; height: 30; width: 88
+                    label: limit.unlimited ? "Unlimited" : "No limit"
+                    fill: limit.unlimited ? page.kit.yellow : page.kit.face
+                    onClicked: page.change(limit.modelData, limit.unlimited ? (limit.age ? 30 : 256) : 0)
+                }
             }
         }
         Hint {
             width: parent.width
-            text: page.log.problem || "Oldest hours expire at either limit. Applying smaller limits can remove older records. The file updates every five minutes and on exit."
+            text: page.log.problem || (page.config.days === 0 && page.config.kib === 0
+                ? "Unlimited retention is active. Records are kept indefinitely until you clear history or set a limit."
+                : "Oldest hours expire at either limit. Applying smaller limits can remove older records. The file updates every five minutes and on exit.")
         }
         Row {
             width: parent.width; spacing: 10

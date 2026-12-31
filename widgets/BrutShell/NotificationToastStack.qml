@@ -316,7 +316,9 @@ QtObject {
                     : backdropMode === "acrylic"
                         ? Math.max(36, Math.min(175, Math.round((op - 25) * 2.0)))
                         : Math.max(56, Math.min(195, Math.round((op - 20) * 2.2)))
-                Shell.applyWindowBackdrop(win.title, backdropMode, alpha)
+                const r = win.frameDocked ? 0 : 12
+                Shell.applyWindowBackdrop(win.title, backdropMode, alpha, win.frameDocked,
+                    win.frameDocked ? [0, 0, 12, 12] : [r, r, r, r], [win.width, win.height])
             }
 
             Timer {

@@ -155,7 +155,7 @@ Item {
         title: "Weather"
         anchor: root
         theme: root.theme
-        backdropItem: card
+        backdropItem: card.backdropTarget
         width: 392 + (Skin.popupConnected ? 0 : root.look.shadow)
         height: Math.min(card.implicitHeight + (Skin.popupConnected ? 0 : root.look.shadow), maxH)
         onHeightChanged: if (visible) root.placePopup()

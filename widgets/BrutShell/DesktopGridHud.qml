@@ -27,6 +27,14 @@ Window {
     x: (safeScreen?.virtualX ?? 0) + Math.max(insets.left + safeMargin, (safeScreen?.width ?? 1280) - width - insets.right - safeMargin)
     y: (safeScreen?.virtualY ?? 0) + Math.min(Math.max(0, (safeScreen?.height ?? 720) - height - insets.bottom - safeMargin), insets.top + safeMargin)
     visible: Shell.gridHudActive && !!safeScreen && !Shell.shuttingDown
+    opacity: Shell.draggingDesktop ? 0.94 : 1
+    onVisibleChanged: if (visible) Qt.callLater(raise)
+    Connections {
+        target: Shell
+        function onDraggingDesktopChanged() {
+            if (hud.visible) Qt.callLater(hud.raise)
+        }
+    }
 
     Component.onDestruction: {
         if (!Shell.shuttingDown) Shell.setGridHudHover(hud.safeScreen?.name ?? "", false)
@@ -110,7 +118,7 @@ Window {
                     MouseArea {
                         id: decArea
                         anchors.fill: parent
-                        enabled: decBtn.canDec
+                        enabled: decBtn.canDec && !Shell.draggingDesktop
                         hoverEnabled: true
                         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onClicked: Shell.stepGrid(-1)
@@ -142,7 +150,7 @@ Window {
                     MouseArea {
                         id: incArea
                         anchors.fill: parent
-                        enabled: incBtn.canInc
+                        enabled: incBtn.canInc && !Shell.draggingDesktop
                         hoverEnabled: true
                         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onClicked: Shell.stepGrid(1)
@@ -173,6 +181,7 @@ Window {
                     MouseArea {
                         id: snapArea
                         anchors.fill: parent
+                        enabled: !Shell.draggingDesktop
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: Shell.toggleGridSnap()
@@ -202,6 +211,7 @@ Window {
                     MouseArea {
                         id: closeArea
                         anchors.fill: parent
+                        enabled: !Shell.draggingDesktop
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: Shell.dismissGrid()

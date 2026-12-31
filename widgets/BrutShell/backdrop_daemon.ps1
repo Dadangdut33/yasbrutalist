@@ -59,6 +59,27 @@ public static class YbBackdropDaemon {
     [DllImport("dwmapi.dll")]
     public static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS margins);
 
+    [DllImport("user32.dll")]
+    public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    public static extern int SetWindowRgn(IntPtr hwnd, IntPtr hRgn, bool bRedraw);
+
+    [DllImport("gdi32.dll")]
+    public static extern IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int cx, int cy);
+
+    [DllImport("gdi32.dll")]
+    public static extern IntPtr CreateRectRgn(int x1, int y1, int x2, int y2);
+
+    [DllImport("gdi32.dll")]
+    public static extern int CombineRgn(IntPtr hrgnDest, IntPtr hrgnSrc1, IntPtr hrgnSrc2, int fnCombineMode);
+
+    [DllImport("gdi32.dll")]
+    public static extern bool DeleteObject(IntPtr hObject);
+
     [DllImport("winmm.dll", CharSet = CharSet.Unicode)]
     public static extern bool PlaySoundW(string pszSound, IntPtr hmod, uint fdwSound);
 
@@ -240,7 +261,8 @@ public static class YbBackdropDaemon {
     public static bool IsShellOverlay(string title) {
         return title == "YasbBar" || title.StartsWith("Yasbrutalist") ||
             title == "Clipboard+ Workspace" || title.StartsWith("Desktop widget") ||
-            title == "Desktop grid" || title == "Frame corner";
+            title.StartsWith("Desktop controls") || title.StartsWith("Desktop grid") ||
+            title == "Frame corner";
     }
 
     // Shell fullscreen notifications can be missed during focus changes and
@@ -330,7 +352,45 @@ public static class YbBackdropDaemon {
         }
     }
 
-    public static bool ApplyNow(string title, string mode, int dark, int alphaOverride, bool squareCorners) {
+    private static void ApplyCornerRegion(IntPtr hwnd, int tl, int tr, int br, int bl, int boxW, int boxH) {
+        int maxR = Math.Max(Math.Max(tl, tr), Math.Max(br, bl));
+        if (maxR <= 0 && boxW <= 0 && boxH <= 0) {
+            SetWindowRgn(hwnd, IntPtr.Zero, true);
+            return;
+        }
+        RECT wr;
+        if (!GetWindowRect(hwnd, out wr)) return;
+        double scale = 1.0;
+        try { uint dpi = GetDpiForWindow(hwnd); if (dpi >= 72) scale = dpi / 96.0; } catch {}
+        int pw = boxW > 0 ? Math.Min(wr.Right - wr.Left, (int)Math.Round(boxW * scale)) : (wr.Right - wr.Left);
+        int ph = boxH > 0 ? Math.Min(wr.Bottom - wr.Top, (int)Math.Round(boxH * scale)) : (wr.Bottom - wr.Top);
+        if (pw < 8 || ph < 8) return;
+        int r = Math.Min((int)Math.Round(maxR * scale), Math.Min(pw, ph) / 2);
+        if (r <= 0) {
+            IntPtr rectRgn = CreateRectRgn(0, 0, pw, ph);
+            if (rectRgn != IntPtr.Zero) SetWindowRgn(hwnd, rectRgn, true);
+            return;
+        }
+        IntPtr rgn = CreateRoundRectRgn(0, 0, pw + 1, ph + 1, r * 2 + 1, r * 2 + 1);
+        if (rgn == IntPtr.Zero) return;
+        int[,] sq = new int[,] {
+            { tl == 0 ? 1 : 0, 0, 0, r, r },
+            { tr == 0 ? 1 : 0, pw - r, 0, pw, r },
+            { br == 0 ? 1 : 0, pw - r, ph - r, pw, ph },
+            { bl == 0 ? 1 : 0, 0, ph - r, r, ph }
+        };
+        for (int i = 0; i < 4; ++i) {
+            if (sq[i, 0] == 0) continue;
+            IntPtr patch = CreateRectRgn(sq[i, 1], sq[i, 2], sq[i, 3], sq[i, 4]);
+            if (patch != IntPtr.Zero) {
+                CombineRgn(rgn, rgn, patch, 2); // RGN_OR
+                DeleteObject(patch);
+            }
+        }
+        SetWindowRgn(hwnd, rgn, true);
+    }
+
+    public static bool ApplyNow(string title, string mode, int dark, int alphaOverride, bool squareCorners, int tl, int tr, int br, int bl, int boxW, int boxH) {
         IntPtr hwnd = IntPtr.Zero;
         for (int attempt = 0; attempt < 12; ++attempt) {
             hwnd = FindWindowW(null, title);
@@ -350,7 +410,9 @@ public static class YbBackdropDaemon {
             SetAccent(hwnd, 0, 0, 0);
             int noneType = 1;
             DwmSetWindowAttribute(hwnd, 38, ref noneType, 4);
-            if (!isFrameless) {
+            if (isFrameless) {
+                SetWindowRgn(hwnd, IntPtr.Zero, true);
+            } else {
                 MARGINS zero = new MARGINS { cxLeftWidth = 0, cxRightWidth = 0, cyTopHeight = 0, cyBottomHeight = 0 };
                 DwmExtendFrameIntoClientArea(hwnd, ref zero);
             }
@@ -382,14 +444,17 @@ public static class YbBackdropDaemon {
         uint abgr = (alpha << 24) | (b << 16) | (g << 8) | r;
 
         if (isFrameless) {
-            int cornerPref = squareCorners ? 1 : 2; // DWMWCP_DONOTROUND when flush-connected, DWMWCP_ROUND otherwise
+            bool customCorners = tl >= 0 && tr >= 0 && br >= 0 && bl >= 0;
+            int cornerPref = (squareCorners || customCorners) ? 1 : 2;
             DwmSetWindowAttribute(hwnd, 33, ref cornerPref, 4);
             int noneType = 1;
             DwmSetWindowAttribute(hwnd, 38, ref noneType, 4);
-            if (mode == "blur") {
-                return SetAccent(hwnd, 3, 2, abgr); // ACCENT_ENABLE_BLURBEHIND
-            }
-            return SetAccent(hwnd, 4, 2, abgr); // ACCENT_ENABLE_ACRYLICBLURBEHIND
+            bool ok = (mode == "blur")
+                ? SetAccent(hwnd, 3, 2, abgr)
+                : SetAccent(hwnd, 4, 2, abgr);
+            if (customCorners) ApplyCornerRegion(hwnd, tl, tr, br, bl, boxW, boxH);
+            else SetWindowRgn(hwnd, IntPtr.Zero, true);
+            return ok;
         }
 
         MARGINS full = new MARGINS { cxLeftWidth = -1, cxRightWidth = -1, cyTopHeight = -1, cyBottomHeight = -1 };
@@ -527,6 +592,12 @@ public static class YbBackdropDaemon {
         string action = JsonString(raw, "action");
         if (action == "screenTime") {
             trackActivity = JsonBool(raw, "enabled");
+        } else if (action == "toggleLockKey") {
+            int vk = JsonInt(raw, "vk", 0);
+            if (vk == 0x14 || vk == 0x90 || vk == 0x91 || vk == 0x2D) {
+                var keys = new[] { Key((ushort)vk, false), Key((ushort)vk, true) };
+                SendInput(2, keys, Marshal.SizeOf(typeof(INPUT)));
+            }
         } else if (action == "sound") {
             string wav = JsonString(raw, "wav");
             bool noStop = JsonBool(raw, "noStop");
@@ -550,7 +621,13 @@ public static class YbBackdropDaemon {
                 int dark = JsonInt(raw, "dark", 0);
                 int alpha = JsonInt(raw, "alpha", -1);
                 bool square = JsonBool(raw, "square");
-                bool ok = ApplyNow(title, mode, dark, alpha, square);
+                int tl = JsonInt(raw, "tl", -1);
+                int tr = JsonInt(raw, "tr", -1);
+                int br = JsonInt(raw, "br", -1);
+                int bl = JsonInt(raw, "bl", -1);
+                int bw = JsonInt(raw, "bw", 0);
+                int bh = JsonInt(raw, "bh", 0);
+                bool ok = ApplyNow(title, mode, dark, alpha, square, tl, tr, br, bl, bw, bh);
                 Console.WriteLine("{\"seq\":\"" + seq.Replace("\"", "") + "\",\"applied\":" + (ok ? "true" : "false") + "}");
                 Console.Out.Flush();
             }

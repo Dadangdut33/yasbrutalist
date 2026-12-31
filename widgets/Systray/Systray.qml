@@ -535,7 +535,7 @@ Item {
         anchor: toggle
         font: systray.settings.popupFont
         theme: systray.theme
-        backdropItem: surface
+        backdropItem: card.backdropTarget
         // Keep the popup open during a drag or while an icon's app shows its menu.
         pinned: systray.dragging || tray.menuOpen
         onVisibleChanged: {
@@ -551,6 +551,7 @@ Item {
             anchors.fill: parent
 
             Card {
+                id: card
                 look: systray.look
                 width: popup.gridWidth + popup.frame
                 attachEdge: systray.edge

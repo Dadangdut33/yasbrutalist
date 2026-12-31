@@ -21,6 +21,15 @@ Column {
     property bool catalogOpen: false
     property string catalogSlot: "center"
     property string catalogQuery: ""
+    function consumePendingCatalog() {
+        if (win.pendingCatalogQuery) {
+            catalogOpen = true
+            catalogQuery = win.pendingCatalogQuery
+            win.pendingCatalogQuery = ""
+        }
+    }
+    Component.onCompleted: consumePendingCatalog()
+    Connections { target: page.win; function onPendingCatalogQueryChanged() { if (page.win.page === 1) page.consumePendingCatalog() } }
     property string dragWidget: ""
     property string dragSlot: ""
     property int dragIndex: -1
@@ -755,7 +764,14 @@ Column {
                 width: 170
                 placeholderText: "Filter..."
                 text: page.catalogQuery
-                onTextEdited: page.catalogQuery = text
+                onTextEdited: {
+                    page.catalogQuery = text
+                    const q = text.trim().toLowerCase()
+                    if (q) {
+                        const hit = page.placed.find(n => (Model.label(n) + " " + n + " " + Model.meta(n).desc).toLowerCase().includes(q))
+                        if (hit) page.win.openWidget = hit
+                    }
+                }
             }
         }
 

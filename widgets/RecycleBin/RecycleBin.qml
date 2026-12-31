@@ -122,7 +122,7 @@ Item {
         title: "Recycle Bin"
         anchor: root
         theme: root.theme
-        backdropItem: card
+        backdropItem: card.backdropTarget
         width: 316 + (Skin.popupConnected ? 0 : root.look.shadow)
         height: card.implicitHeight + (Skin.popupConnected ? 0 : root.look.shadow)
         onHeightChanged: if (visible) root.placePopup()

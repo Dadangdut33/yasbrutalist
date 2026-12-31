@@ -18,8 +18,10 @@ function startDay(time, delta) {
     day.setDate(day.getDate() + delta)
     return +day
 }
-function trim(hours, now) {
-    const cutoff = startDay(now,-29)
+function trim(hours, now, keepDays) {
+    if (keepDays === 0) return hours.filter(row => row[0] <= now)
+    const span = Number.isInteger(keepDays) && keepDays > 0 ? keepDays : 30
+    const cutoff = startDay(now, -(span - 1))
     return hours.filter(row => row[0] >= cutoff && row[0] <= now)
 }
 // Never extrapolate through suspend, daemon restarts, time jumps or missing samples.

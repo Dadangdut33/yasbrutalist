@@ -124,7 +124,7 @@ Item {
         title: "Pomodoro"
         anchor: root
         theme: root.theme
-        backdropItem: card
+        backdropItem: card.backdropTarget
         width: 352 + (Skin.popupConnected ? 0 : root.look.shadow)
         height: card.implicitHeight + (Skin.popupConnected ? 0 : root.look.shadow)
         onHeightChanged: if (visible) root.placePopup()

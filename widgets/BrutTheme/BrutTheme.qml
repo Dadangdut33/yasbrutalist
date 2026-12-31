@@ -177,7 +177,7 @@ Item {
         anchor: root
         theme: root.theme
         font: root.settings.popupFont
-        backdropItem: surface
+        backdropItem: backdropProxy
         onHeightChanged: if (visible) root.placePopup()
         onVisibleChanged: {
             if (!visible) reveal = 0
@@ -188,6 +188,18 @@ Item {
             id: surface
 
             anchors.fill: parent
+
+            Rectangle {
+                id: backdropProxy
+                width: root.settings.popupWidth
+                height: Math.max(0, popup.height - (Skin.popupConnected ? 0 : root.look.shadow))
+                color: "transparent"
+                radius: card.radius
+                topLeftRadius: card.topLeftRadius
+                topRightRadius: card.topRightRadius
+                bottomLeftRadius: card.bottomLeftRadius
+                bottomRightRadius: card.bottomRightRadius
+            }
 
             Flickable {
                 id: themeScroll

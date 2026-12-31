@@ -302,7 +302,7 @@ Item {
         anchor: volume
         font: volume.settings.popupFont
         theme: volume.theme
-        backdropItem: surface
+        backdropItem: backdropProxy
         onVisibleChanged: {
             if (!visible) reveal = 0
             else Qt.callLater(volume.placePopup)
@@ -312,6 +312,19 @@ Item {
             id: surface
 
             anchors.fill: parent
+
+            Rectangle {
+                id: backdropProxy
+                width: volume.settings.popupWidth
+                height: Math.max(0, popup.height - (Skin.popupConnected ? 0 : volume.look.shadow))
+                color: "transparent"
+                radius: volume.look.radius
+                readonly property bool conn: Skin.popupConnected
+                topLeftRadius: conn && (volume.edge === "top" || volume.edge === "left") ? 0 : radius
+                topRightRadius: conn && (volume.edge === "top" || volume.edge === "right") ? 0 : radius
+                bottomLeftRadius: conn && (volume.edge === "bottom" || volume.edge === "left") ? 0 : radius
+                bottomRightRadius: conn && (volume.edge === "bottom" || volume.edge === "right") ? 0 : radius
+            }
 
             Column {
                 id: cards

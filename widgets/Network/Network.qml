@@ -404,7 +404,7 @@ Item {
         anchor: network
         font: network.settings.popupFont
         theme: network.theme
-        backdropItem: surface
+        backdropItem: backdropProxy
         onVisibleChanged: {
             if (!visible)
                 reveal = 0
@@ -416,6 +416,19 @@ Item {
             id: surface
 
             anchors.fill: parent
+
+            Rectangle {
+                id: backdropProxy
+                width: network.settings.popupWidth
+                height: Math.max(0, popup.height - (Skin.popupConnected ? 0 : network.look.shadow))
+                color: "transparent"
+                radius: network.look.radius
+                readonly property bool conn: Skin.popupConnected
+                topLeftRadius: conn && (network.edge === "top" || network.edge === "left") ? 0 : radius
+                topRightRadius: conn && (network.edge === "top" || network.edge === "right") ? 0 : radius
+                bottomLeftRadius: conn && (network.edge === "bottom" || network.edge === "left") ? 0 : radius
+                bottomRightRadius: conn && (network.edge === "bottom" || network.edge === "right") ? 0 : radius
+            }
 
             Column {
                 id: cards

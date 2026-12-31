@@ -1,0 +1,313 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Dialogs
+import "../BrutKit"
+import "../BrutSkin"
+import "Model.js" as Model
+
+Column {
+    id: page
+    objectName: "fileshelf-page"
+    required property var win
+    required property Look kit
+
+    readonly property var config: Model.fileShelfSettings(win.draft)
+    readonly property var service: Shell.fileShelf
+    property int browsingIndex: -1
+    spacing: 16
+
+    function updateConfig(patch) {
+        const next = Object.assign({}, config, patch)
+        win.setValue(win.draft, "fileShelf", next)
+    }
+
+    function addCategory(preset) {
+        const list = Model.copy(config.categories)
+        if (list.length >= 12) return
+        let id = preset ? preset.id : ("folder-" + (list.length + 1))
+        let n = 1
+        while (list.some(c => c.id === id)) { id = (preset ? preset.id : "folder") + "-" + (++n) }
+        list.push({
+            id: id,
+            name: preset ? preset.name : "Custom folder",
+            path: preset ? preset.path : "",
+            icon: preset ? preset.icon : "\ue8b7",
+            tone: preset ? preset.tone : "teal"
+        })
+        updateConfig({ categories: list })
+    }
+
+    function editCategory(index, patch) {
+        const list = Model.copy(config.categories)
+        if (!list[index]) return
+        list[index] = Object.assign({}, list[index], patch)
+        updateConfig({ categories: list })
+    }
+
+    function moveCategory(index, delta) {
+        const list = Model.copy(config.categories)
+        const target = index + delta
+        if (target < 0 || target >= list.length) return
+        const item = list.splice(index, 1)[0]
+        list.splice(target, 0, item)
+        updateConfig({ categories: list })
+    }
+
+    function removeCategory(index) {
+        const list = Model.copy(config.categories)
+        if (list.length <= 1) return
+        list.splice(index, 1)
+        updateConfig({ categories: list })
+    }
+
+    FolderDialog {
+        id: folderPicker
+        title: "Choose folder for File shelf"
+        onAccepted: {
+            const picked = Model.photoPath(selectedFolder.toString()).replace(/\//g, "\\")
+            if (page.browsingIndex >= 0 && picked) {
+                const cur = page.config.categories[page.browsingIndex]
+                const patch = { path: picked }
+                if (cur && cur.name === "Custom folder") {
+                    const leaf = picked.replace(/[\\\/]+$/, "").split(/[\\\/]/).pop()
+                    if (leaf) patch.name = leaf.slice(0, 28)
+                }
+                page.editCategory(page.browsingIndex, patch)
+            }
+            page.browsingIndex = -1
+        }
+        onRejected: page.browsingIndex = -1
+    }
+
+    component Box: Rectangle {
+        default property alias items: body.data
+        width: page.width; height: body.implicitHeight + 32
+        radius: 14; color: page.kit.face; border.width: 2; border.color: page.kit.ink
+        Column { id: body; x: 18; y: 16; width: parent.width - 36; spacing: 12 }
+    }
+    component Title: Text { font: page.kit.strongFont; color: page.kit.text }
+    component Hint: Text { font: page.kit.smallFont; color: page.kit.secondary; wrapMode: Text.WordWrap }
+
+    // 1. Quick-add presets
+    Box {
+        Item {
+            width: parent.width; height: 28
+            Text { text: "Quick-add folder categories"; font: page.kit.titleFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+            Raised {
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                objectName: "fileshelf-rescan"
+                look: page.kit; height: 30; glyph: "\ue72c"
+                label: page.service.scanning ? "Scanning…" : "Rescan now"
+                fill: page.kit.sky; enabled: !page.service.scanning
+                onClicked: page.service.refresh(true)
+            }
+        }
+        Hint {
+            width: parent.width
+            text: "Subfolders inside each watched folder are tagged automatically, so you can browse both Recent and Grouped views from the bar or Dashboard."
+        }
+        Flow {
+            width: parent.width; spacing: 8
+            Repeater {
+                model: Model.fileShelfPresets
+                delegate: Raised {
+                    required property var modelData
+                    readonly property bool exists: page.config.categories.some(c => c.id === modelData.id)
+                    objectName: "fileshelf-preset-" + modelData.id
+                    look: page.kit; height: 32
+                    glyph: modelData.icon; glyphSize: 13
+                    label: (exists ? "✓ " : "+ ") + modelData.name
+                    fill: exists ? page.kit.inset : Model.resolvedColor(Skin.current, modelData.tone, "sky")
+                    enabled: !exists && page.config.categories.length < 12
+                    onClicked: page.addCategory(modelData)
+                }
+            }
+            Raised {
+                objectName: "fileshelf-add-custom"
+                look: page.kit; height: 32; glyph: "\ue710"
+                label: "Custom folder"
+                fill: page.kit.green
+                enabled: page.config.categories.length < 12
+                onClicked: page.addCategory(null)
+            }
+        }
+    }
+
+    // 2. Configured folder categories
+    Box {
+        Text { text: "Watched folders (" + page.config.categories.length + ")"; font: page.kit.titleFont; color: page.kit.text }
+
+        Repeater {
+            model: page.config.categories
+            delegate: Rectangle {
+                id: catCard
+                required property var modelData
+                required property int index
+                readonly property var liveSummary: page.service.categories.find(c => c.id === modelData.id)
+                width: parent.width
+                height: catCol.implicitHeight + 24
+                radius: 11
+                color: page.kit.inset
+                border.width: 2; border.color: page.kit.ink
+
+                Column {
+                    id: catCol
+                    x: 14; y: 12; width: parent.width - 28; spacing: 10
+
+                    Row {
+                        width: parent.width; spacing: 8
+
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 32; height: 32; radius: 8
+                            color: Model.resolvedColor(Skin.current, catCard.modelData.tone, "sky")
+                            border.width: 2; border.color: page.kit.ink
+                            Text {
+                                anchors.centerIn: parent
+                                text: catCard.modelData.icon || "\ue8b7"
+                                font.family: page.kit.iconFont.family; font.pixelSize: 15
+                                color: Skin.readable(parent.color, page.kit.onFill)
+                            }
+                        }
+
+                        BrutField {
+                            objectName: "fileshelf-name-" + catCard.index
+                            look: page.kit
+                            width: Math.max(120, parent.width - 310)
+                            text: catCard.modelData.name
+                            placeholderText: "Category name"
+                            onTextEdited: page.editCategory(catCard.index, { name: text })
+                        }
+
+                        Tag {
+                            visible: !!catCard.liveSummary
+                            anchors.verticalCenter: parent.verticalCenter
+                            look: page.kit
+                            fill: catCard.liveSummary?.exists ? page.kit.green : page.kit.coral
+                            label: catCard.liveSummary?.exists
+                                ? (catCard.liveSummary.count + " files · " + (catCard.liveSummary.tags?.length ?? 0) + " tags")
+                                : "Missing"
+                        }
+
+                        Raised {
+                            look: page.kit; width: 30; height: 30; label: "↑"
+                            enabled: catCard.index > 0
+                            onClicked: page.moveCategory(catCard.index, -1)
+                        }
+                        Raised {
+                            look: page.kit; width: 30; height: 30; label: "↓"
+                            enabled: catCard.index < page.config.categories.length - 1
+                            onClicked: page.moveCategory(catCard.index, 1)
+                        }
+                        Raised {
+                            objectName: "fileshelf-remove-" + catCard.index
+                            look: page.kit; width: 30; height: 30; label: "×"
+                            fill: page.kit.coral
+                            enabled: page.config.categories.length > 1
+                            onClicked: page.removeCategory(catCard.index)
+                        }
+                    }
+
+                    Row {
+                        width: parent.width; spacing: 8
+                        BrutField {
+                            objectName: "fileshelf-path-" + catCard.index
+                            look: page.kit
+                            width: parent.width - 96
+                            text: catCard.modelData.path
+                            placeholderText: catCard.modelData.id === "downloads"
+                                ? "Default: %USERPROFILE%\\Downloads"
+                                : "Paste folder path or click Browse…"
+                            onTextEdited: page.editCategory(catCard.index, { path: text })
+                        }
+                        Raised {
+                            look: page.kit; width: 88; height: 34
+                            label: "Browse"; fill: page.kit.sky
+                            onClicked: {
+                                page.browsingIndex = catCard.index
+                                folderPicker.open()
+                            }
+                        }
+                    }
+
+                    Row {
+                        spacing: 6
+                        Text { text: "Tag color"; font: page.kit.smallFont; color: page.kit.secondary; anchors.verticalCenter: parent.verticalCenter }
+                        Repeater {
+                            model: ["sky", "pink", "teal", "yellow", "green", "purple", "coral", "orange"]
+                            delegate: Rectangle {
+                                required property string modelData
+                                width: 22; height: 22; radius: 6
+                                color: Model.resolvedColor(Skin.current, modelData, "sky")
+                                border.width: catCard.modelData.tone === modelData ? 3 : 1.5
+                                border.color: page.kit.ink
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: page.editCategory(catCard.index, { tone: modelData })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Scanning & default view preferences
+    Box {
+        Text { text: "Display & scanning"; font: page.kit.titleFont; color: page.kit.text }
+
+        Row {
+            width: parent.width; spacing: 10
+            Title { width: 150; text: "Default view"; anchors.verticalCenter: parent.verticalCenter }
+            Raised {
+                objectName: "fileshelf-default-recent"
+                look: page.kit; height: 32; label: "Recent"
+                fill: page.config.defaultView === "recent" ? page.kit.yellow : page.kit.face
+                onClicked: page.updateConfig({ defaultView: "recent" })
+            }
+            Raised {
+                objectName: "fileshelf-default-grouped"
+                look: page.kit; height: 32; label: "Grouped by subfolder"
+                fill: page.config.defaultView === "grouped" ? page.kit.yellow : page.kit.face
+                onClicked: page.updateConfig({ defaultView: "grouped" })
+            }
+        }
+
+        Row {
+            width: parent.width; spacing: 12
+            Title { width: 150; text: "Files per folder"; anchors.verticalCenter: parent.verticalCenter }
+            BrutSlider {
+                width: Math.max(80, parent.width - 230); look: page.kit
+                from: 10; to: 200; stepSize: 10; value: page.config.maxPerCategory
+                anchors.verticalCenter: parent.verticalCenter
+                onMoved: page.updateConfig({ maxPerCategory: Math.round(value) })
+            }
+            Title { width: 54; text: String(page.config.maxPerCategory); anchors.verticalCenter: parent.verticalCenter }
+        }
+
+        Row {
+            width: parent.width; spacing: 12
+            Title { width: 150; text: "Subfolder depth"; anchors.verticalCenter: parent.verticalCenter }
+            BrutSlider {
+                width: Math.max(80, parent.width - 230); look: page.kit
+                from: 1; to: 5; stepSize: 1; value: page.config.maxDepth
+                anchors.verticalCenter: parent.verticalCenter
+                onMoved: page.updateConfig({ maxDepth: Math.round(value) })
+            }
+            Title { width: 54; text: page.config.maxDepth + " lvl"; anchors.verticalCenter: parent.verticalCenter }
+        }
+
+        Row {
+            width: parent.width; spacing: 10
+            BrutSwitch {
+                look: page.kit; checked: page.config.showHidden
+                anchors.verticalCenter: parent.verticalCenter
+                onClicked: page.updateConfig({ showHidden: !checked })
+            }
+            Title { text: "Include hidden files & folders"; anchors.verticalCenter: parent.verticalCenter }
+        }
+    }
+}

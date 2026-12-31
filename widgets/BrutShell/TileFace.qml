@@ -137,6 +137,13 @@ Item {
     function collageImageAt(slotIdx) {
         return slotIdx >= playback.length ? "" : Model.photoUrl(playback[(galleryIndex + slotIdx) % playback.length])
     }
+    function triggerMusicControl(index) {
+        const m = musicLoader.item
+        if (!m) return
+        if (index === 0 && typeof m.previous === "function") m.previous()
+        else if (index === 2 && typeof m.next === "function") m.next()
+        else if (typeof m.playPause === "function") m.playPause()
+    }
 
     NumberAnimation {
         id: mediaRevealAnim
@@ -215,6 +222,7 @@ Item {
         }
 
         Loader {
+            id: musicLoader
             active: tile.spec.kind === "Music"
             width: 392; height: tile.spec.showLyrics ? 294 : 152
             scale: tile.factor; transformOrigin: Item.TopLeft

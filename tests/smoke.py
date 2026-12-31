@@ -528,6 +528,7 @@ QtObject {
     property var launchArgs: Shell.customCmdRunner.command
     property QtObject wallpapers: Shell.wallpapers
     property QtObject matugen: Shell.matugen
+    property QtObject fileShelf: Shell.fileShelf
     property var skin: Skin
     property int hotzoneCount: Shell.hotzones.count
     property int hotkeyCount: Shell.activeHotkeys.length
@@ -581,7 +582,7 @@ def lookup(name, window=None):
     raise AssertionError(name)
 
 assert evaluate(host, 'skin.readable("#004965","#121016")').toString() == "#ffffff"
-for page in range(21):
+for page in range(22):
     editor.setProperty("page", page)
     if page == 2:
         evaluate(editor, f'draft.desktop.push({{kind:"Clock",screen:"primary",size:100,x:30,y:40,fill:"pink",format:"HH:mm"}}, {{kind:"Collage",screen:"primary",size:100,x:340,y:40,fill:"yellow",foreground:"onFill",preset:"scrapbook",images:["{wp_a}","{wp_b}"],gap:6,caption:"Memories"}})')
@@ -591,6 +592,12 @@ for page in range(21):
         evaluate(lookup("colorful-widgets"),"clicked()")
         assert evaluate(editor,"draft.colorfulWidgets").toBool()
         evaluate(lookup("colorful-widgets"),"clicked()")
+    if page == 21:
+        evaluate(lookup("fileshelf-preset-screenshots"),"clicked()")
+        assert evaluate(editor,"draft.fileShelf.categories.length").toInt()==2
+        evaluate(lookup("fileshelf-default-grouped"),"clicked()")
+        assert evaluate(editor,"draft.fileShelf.defaultView").toString()=="grouped"
+        QTest.qWait(60)
     if page == 20:
         activity = lookup("screen-time-page").property("log")
         activity.start()
@@ -607,6 +614,10 @@ for page in range(21):
         evaluate(lookup("record-screen-time"),"clicked()")
         assert not evaluate(editor,"draft.screenTime.enabled").toBool()
         evaluate(lookup("record-screen-time"),"clicked()")
+        evaluate(lookup("screen-time-unlimited-days"),"clicked()")
+        assert evaluate(editor,"draft.screenTime.days").toInt()==0
+        evaluate(lookup("screen-time-unlimited-days"),"clicked()")
+        assert evaluate(editor,"draft.screenTime.days").toInt()==30
         evaluate(lookup("usage-days-30"),"clicked()")
         QTest.qWait(90)
     if page == 19:
@@ -615,6 +626,12 @@ for page in range(21):
         evaluate(lookup("record-network"),"clicked()")
         assert evaluate(editor,"draft.networkHistory.mode").toString()=="off"
         evaluate(lookup("record-network"),"clicked()")
+        evaluate(lookup("network-unlimited-days"),"clicked()")
+        evaluate(lookup("network-unlimited-kib"),"clicked()")
+        assert evaluate(editor,"draft.networkHistory.days").toInt()==0 and evaluate(editor,"draft.networkHistory.kib").toInt()==0
+        evaluate(lookup("network-unlimited-days"),"clicked()")
+        evaluate(lookup("network-unlimited-kib"),"clicked()")
+        assert evaluate(editor,"draft.networkHistory.days").toInt()==30 and evaluate(editor,"draft.networkHistory.kib").toInt()==256
         traffic_log = network.property("log")
         now = int(time.time()*1000)
         start = now // 3600000 * 3600000
@@ -781,9 +798,24 @@ for page in range(21):
         image.save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"page-{page}.png"))
 
 # Reset the preview-only desktop tile so clean-state checks start clean
-evaluate(editor, "draft.desktop = []; delete subject.draft.launcher; delete subject.draft.quickMenus; delete subject.draft.lyrics; delete subject.draft.colorfulWidgets; delete subject.draft.networkHistory; delete subject.draft.screenTime; delete subject.draft.dashboardTabs")
+evaluate(editor, "draft.desktop = []; delete subject.draft.launcher; delete subject.draft.quickMenus; delete subject.draft.lyrics; delete subject.draft.colorfulWidgets; delete subject.draft.networkHistory; delete subject.draft.screenTime; delete subject.draft.dashboardTabs; delete subject.draft.fileShelf")
 editor.refresh()
 QTest.qWait(60)
+# Exercise Settings right-pane search results and jump to Matugen sub-tab
+search_box = lookup("settings-search")
+search_box.setProperty("text", "matugen")
+evaluate(search_box, "textEdited()")
+QTest.qWait(60)
+assert lookup("settings-search-results").isVisible()
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "settings-search.png"))
+evaluate(lookup("search-result-0"), "clicked()")
+QTest.qWait(80)
+assert editor.property("page") == 4
+evaluate(lookup("settings-search"), "text = ''; subject.textEdited()")
+QTest.qWait(40)
+editor.setProperty("page", 0)
+QTest.qWait(40)
 assert not evaluate(editor, "hasChanges").toBool()
 assert not lookup("apply").property("enabled")
 assert not lookup("cancel-changes").property("enabled")
@@ -961,11 +993,16 @@ evaluate(editor, "launchDesktop(-1, 'Gallery')")
 QTest.qWait(100)
 gdlg = next(w for w in app.topLevelWindows() if w.title()=="Add desktop widget" and w.isVisible())
 evaluate(gdlg, f'addPhotos(["{wp_a}", "{wp_b}"])')
-evaluate(lookup("desktop-media-interval-10",gdlg),"clicked()")
+# Verify long-range Auto change slider (1h = step index 12, 10s = step index 2, Off = 0) + Random delay slider
+evaluate(lookup("desktop-media-interval",gdlg),"value=12; subject.moved()")
+assert evaluate(gdlg,"draft.interval").toInt()==3600
+evaluate(lookup("desktop-media-interval",gdlg),"value=2; subject.moved()")
+assert evaluate(gdlg,"draft.interval").toInt()==10
 evaluate(lookup("desktop-media-random-interval",gdlg),"clicked()")
-evaluate(lookup("desktop-media-min-interval",gdlg),"value=4; subject.moved()")
+evaluate(lookup("desktop-media-min-interval",gdlg),"value=3; subject.moved()")
 assert evaluate(gdlg,"draft.minInterval").toInt()==4
-evaluate(lookup("desktop-media-interval-0",gdlg),"clicked()")
+evaluate(lookup("desktop-media-interval",gdlg),"value=0; subject.moved()")
+assert evaluate(gdlg,"draft.interval").toInt()==0
 evaluate(lookup("gallery-canvas", gdlg), "clicked()")
 QTest.qWait(140)
 cw=next(w for w in app.topLevelWindows() if w.title()=="Gallery canvas" and w.isVisible())
@@ -1365,6 +1402,18 @@ assert evaluate(editor, "draft.matugen.scheme").toString() == "scheme-vibrant"
 # Changing scheme must automatically invoke matugen with the chosen scheme and monitor coords
 mat_cmd = evaluate(host, "matugen.runner.command.join(' ')").toString()
 assert "scheme-vibrant" in mat_cmd and "-MonitorIndex" in mat_cmd and "-MonitorX" in mat_cmd, mat_cmd
+assert evaluate(host, "testMatugen()").toBool()
+QTest.qWait(80)
+assert lookup("matugen-palette-preview").isVisible()
+assert lookup("matugen-swatch-accent") is not None
+if os.environ.get("SHELL_PREVIEWS"):
+    scroll_to("matugen-palette-preview")
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "matugen-studio.png"))
+    lookup("settings-scroll").setProperty("contentY", 0)
+    QTest.qWait(40)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "matugen-top.png"))
+    evaluate(host, "skin.select('" + palette + "')")
+    QTest.qWait(40)
 # Channel checks are read-only and install requires a matching result plus confirmation.
 editor.setProperty("page", 5)
 QTest.qWait(80)
@@ -2655,9 +2704,35 @@ QTest.qWait(140)
 dash_win = next(w for w in app.topLevelWindows() if w.objectName() == "top-dashboard-drawer" and w.isVisible())
 if os.environ.get("SHELL_PREVIEWS"):
     dash_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dashboard.png"))
-for t_idx in [1, 2, 3, 5, 6, 0]:
+# Seed FileShelf snapshot for Dashboard Files tab & FileShelf bar widget verification
+sample_shelf = {
+    "ok": True,
+    "scannedAt": int(time.time() * 1000),
+    "categories": [
+        {"id": "downloads", "name": "Downloads", "path": str(photo_folder), "icon": "\ue896", "tone": "sky", "exists": True, "count": 2, "tags": [{"name": "Work", "count": 1}]},
+        {"id": "screenshots", "name": "Screenshots", "path": str(photo_folder), "icon": "\ue722", "tone": "pink", "exists": True, "count": 2, "tags": [{"name": "Wallpapers", "count": 2}]}
+    ],
+    "items": [
+        {"categoryId": "screenshots", "categoryName": "Screenshots", "categoryTone": "pink", "categoryIcon": "\ue722", "name": "0 # photo.png", "ext": ".png", "kind": "image", "path": str(photo_folder / "0 # photo.png"), "dir": str(photo_folder), "tag": "Wallpapers", "topTag": "Wallpapers", "size": 42000, "mtime": int(time.time() * 1000) - 60000},
+        {"categoryId": "downloads", "categoryName": "Downloads", "categoryTone": "sky", "categoryIcon": "\ue896", "name": "quarterly-report.pdf", "ext": ".pdf", "kind": "doc", "path": str(photo_folder / "quarterly-report.pdf"), "dir": str(photo_folder), "tag": "Work", "topTag": "Work", "size": 318000, "mtime": int(time.time() * 1000) - 360000},
+        {"categoryId": "screenshots", "categoryName": "Screenshots", "categoryTone": "pink", "categoryIcon": "\ue722", "name": "1 # photo.png", "ext": ".png", "kind": "image", "path": str(photo_folder / "1 # photo.png"), "dir": str(photo_folder), "tag": "Wallpapers", "topTag": "Wallpapers", "size": 51000, "mtime": int(time.time() * 1000) - 720000},
+        {"categoryId": "downloads", "categoryName": "Downloads", "categoryTone": "sky", "categoryIcon": "\ue896", "name": "installer.zip", "ext": ".zip", "kind": "archive", "path": str(photo_folder / "installer.zip"), "dir": str(photo_folder), "tag": "", "topTag": "", "size": 4250000, "mtime": int(time.time() * 1000) - 1800000}
+    ]
+}
+evaluate(host2, f"fileShelf.applySnapshot({json.dumps(sample_shelf)})")
+for t_idx in [1, 2, 3, 5, 6, 7, 0]:
     dash_win.setProperty("currentTab", t_idx)
     QTest.qWait(60)
+    if t_idx == 7:
+        assert lookup("fileshelf-view-grouped", dash_win).isVisible()
+        if os.environ.get("SHELL_PREVIEWS"):
+            dash_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dashboard-files-recent.png"))
+        evaluate(lookup("fileshelf-view-grouped", dash_win), "clicked()")
+        QTest.qWait(50)
+        assert lookup("fileshelf-group-Wallpapers", dash_win).isVisible()
+        if os.environ.get("SHELL_PREVIEWS"):
+            dash_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dashboard-files-grouped.png"))
+        evaluate(lookup("fileshelf-view-recent", dash_win), "clicked()")
     if t_idx in (5,6):
         assert lookup("usage-settings",dash_win)
         if os.environ.get("SHELL_PREVIEWS"):
@@ -2893,7 +2968,7 @@ QTest.qWait(190)
 
 # Exercise native widgets + Privacy Indicator + ClipboardPlus in horizontal + vertical bars
 for panel in [bar, bar2]:
-    for name in ("Battery", "ActiveKeys", "Recording", "Agenda", "Reminder", "ScreenTime"):
+    for name in ("Battery", "ActiveKeys", "Recording", "Agenda", "Reminder", "ScreenTime", "FileShelf"):
         chip = create(f"widgets/{name}/{name}.qml", bar=panel)
         items.append(chip)
         chip.setParentItem(surface.contentItem())
@@ -2907,6 +2982,15 @@ for panel in [bar, bar2]:
         chip.togglePopup()
         QTest.qWait(245)
         window = next(w for w in app.topLevelWindows() if w.title() == chip.property("heading") and w.isVisible())
+        if panel is bar and name == "ActiveKeys":
+            caps_sw = lookup("lock-toggle-capslock", window)
+            assert caps_sw is not None
+            before_caps = bool(caps_sw.property("checked"))
+            evaluate(caps_sw, "clicked()")
+            QTest.qWait(50)
+            assert bool(caps_sw.property("checked")) != before_caps
+            evaluate(caps_sw, "clicked()")
+            QTest.qWait(40)
         if panel is bar and name == "Agenda":
             lookup("agenda-title", window).setProperty("text", "Design review")
             evaluate(lookup("agenda-add", window), "clicked()")
@@ -3586,6 +3670,18 @@ for kind in ("Gallery","Collage"):
         if first_photo() != last:
             break
     assert first_photo() != last
+    # Verify selective click-through interactive zone keeps photo buttons clickable while main tile is locked
+    if kind == "Gallery":
+        tile.setProperty("spec", dict(spec, clickThrough=True, interactiveControls=True, interval=0))
+        QTest.qWait(90)
+        assert bool(tile.flags() & Qt.WindowTransparentForInput)
+        zone = next(w for w in app.topLevelWindows() if w.objectName() == "desktop-interactive-zone" and w.isVisible())
+        assert not (zone.flags() & Qt.WindowTransparentForInput)
+        prev_img = first_photo()
+        nxt = zone.findChild(QObject, "clickthrough-photo-next")
+        QTest.mouseClick(zone, Qt.LeftButton, Qt.NoModifier, nxt.mapToScene(QPointF(nxt.width()/2, nxt.height()/2)).toPoint())
+        QTest.qWait(50)
+        assert first_photo() != prev_img
     tile.hide()
     tile.deleteLater()
 

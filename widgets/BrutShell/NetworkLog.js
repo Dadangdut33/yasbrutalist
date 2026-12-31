@@ -32,8 +32,10 @@ function decode(raw) {
 }
 
 // Only digits and punctuation are serialized, so length is the UTF-8 byte count.
+// Passing days === 0 disables age expiry; kib === 0 disables the file size cap.
 function encode(rows, now, days, kib) {
-    const start = hour(now) - (days * 24 - 1) * 3600000
+    const start = days > 0 ? hour(now) - (days * 24 - 1) * 3600000 : -Infinity
+    const maxBytes = kib > 0 ? kib * 1024 : Infinity
     let size = '{"version":1,"rows":[]}'.length
     const keep = []
     for (let i = rows.length-1; i >= 0; i--) {
@@ -41,7 +43,7 @@ function encode(rows, now, days, kib) {
         if (row[0] < start) break
         if (row[0] > now) continue
         size += JSON.stringify(row).length + (keep.length ? 1 : 0)
-        if (size > kib * 1024) break
+        if (size > maxBytes) break
         keep.push(row)
     }
     keep.reverse()

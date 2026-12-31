@@ -548,7 +548,7 @@ Item {
         anchor: windowsDesktops
         font: windowsDesktops.settings.popupFont
         theme: windowsDesktops.theme
-        backdropItem: surface
+        backdropItem: card.backdropTarget
         onVisibleChanged: {
             if (!visible) reveal = 0
             else Qt.callLater(windowsDesktops.placePopup)

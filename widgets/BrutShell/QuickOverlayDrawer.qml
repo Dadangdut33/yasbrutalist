@@ -57,7 +57,14 @@ Window {
         ? Math.max(256, osdCol.implicitHeight + 24)
         : Math.min(Math.max(180, innerCol.implicitHeight + 34),
             Math.max(260, (display?.height ?? 800) - insets.top - insets.bottom - (connected ? 12 : 48)))
-    readonly property int shadowSize: connected ? 0 : kit.shadow
+    readonly property int shadowSize: connected || Skin.popupOpacity < 1 ? 0 : kit.shadow
+    readonly property string backdrop: Skin.backdropMode === "none" && Skin.blurEnabled ? "blur" : Skin.backdropMode
+    readonly property QtObject backdropBar: Shell.hostBar?.Window?.window ?? null
+    readonly property bool useNativeBackdrop: backdrop !== "none" && Skin.blurEnabled && !!backdropBar
+    readonly property Backdrop nativeBackdrop: Backdrop {
+        bar: drawer.useNativeBackdrop ? drawer.backdropBar : null
+        item: drawer.useNativeBackdrop ? drawerSurface : null
+    }
     readonly property bool hovered: bodyHover.hovered
     readonly property string heading: ({
         volume: "Volume",
@@ -75,8 +82,8 @@ Window {
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
         | (pinned ? 0 : Qt.WindowDoesNotAcceptFocus)
     color: "transparent"
-    width: cardWidth + shadowSize + 2
-    height: cardHeight + shadowSize + 2
+    width: cardWidth + shadowSize
+    height: cardHeight + shadowSize
     visible: false
 
     function place() {
@@ -85,8 +92,8 @@ Window {
         if (drawer.screen !== scr) drawer.screen = scr
         // Compute target size directly from cardWidth/cardHeight so expanding Volume devices or switching
         // drawer kinds NEVER places the window using stale width/height (prevents right/bottom edge clipping!).
-        const w = Math.max(48, cardWidth + shadowSize + 2)
-        const h = Math.max(48, cardHeight + shadowSize + 2)
+        const w = Math.max(48, cardWidth + shadowSize)
+        const h = Math.max(48, cardHeight + shadowSize)
         const pad = connected ? 0 : 12
         const minX = scr.virtualX + insets.left + pad
         const maxX = Math.max(minX, scr.virtualX + scr.width - w - insets.right - pad)
@@ -399,7 +406,7 @@ Window {
 
         // Offset shadow (floating mode only)
         Rectangle {
-            visible: !drawer.connected
+            visible: drawer.shadowSize > 0
             x: drawer.kit.shadow; y: drawer.kit.shadow
             width: drawer.cardWidth; height: drawer.cardHeight
             radius: drawer.isCompactOsd ? 18 : 14
@@ -409,8 +416,10 @@ Window {
 
         // Main surface (flattens corners touching the bar/frame when connected)
         Rectangle {
+            id: drawerSurface
             width: drawer.cardWidth; height: drawer.cardHeight
             readonly property real baseR: drawer.isCompactOsd ? 18 : 14
+            radius: baseR
             topLeftRadius: drawer.connected && (drawer.effectiveEdge === "top" || drawer.effectiveEdge === "left") ? 0 : baseR
             topRightRadius: drawer.connected && (drawer.effectiveEdge === "top" || drawer.effectiveEdge === "right") ? 0 : baseR
             bottomLeftRadius: drawer.connected && (drawer.effectiveEdge === "bottom" || drawer.effectiveEdge === "left") ? 0 : baseR

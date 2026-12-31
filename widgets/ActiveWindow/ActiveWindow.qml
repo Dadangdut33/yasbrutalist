@@ -114,6 +114,7 @@ Item {
         title: "Window actions"
         anchor: root
         theme: root.bar.theme
+        backdropItem: card.backdropTarget
         width: 328 + (Skin.popupConnected ? 0 : root.look.shadow)
         height: card.implicitHeight + (Skin.popupConnected ? 0 : root.look.shadow)
         onHeightChanged: if (visible && root.bar?.theme) root.placePopup()

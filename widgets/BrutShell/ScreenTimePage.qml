@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../BrutKit"
 import "Model.js" as Model
+import "NetworkLog.js" as Traffic
 
 Column {
     id: page
@@ -68,9 +69,41 @@ Column {
                 }
             }
         }
+        Row {
+            id: retentionRow
+            width: parent.width; spacing: 10; enabled: page.config.enabled
+            readonly property bool unlimited: page.config.days === 0
+            Title {
+                width: 136; text: "Keep history"
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            BrutSlider {
+                objectName: "screen-time-days"
+                width: Math.max(80, parent.width - 332)
+                look: page.kit; from: 1; to: 730; stepSize: 1
+                enabled: !retentionRow.unlimited
+                value: retentionRow.unlimited ? 30 : page.config.days
+                Accessible.name: "Keep screen time history in days"
+                onMoved: page.change("days", Math.round(value))
+            }
+            Title {
+                width: 68
+                text: retentionRow.unlimited ? "∞" : (page.config.days + " d")
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Raised {
+                objectName: "screen-time-unlimited-days"
+                look: page.kit; height: 30; width: 88
+                label: retentionRow.unlimited ? "Unlimited" : "No limit"
+                fill: retentionRow.unlimited ? page.kit.yellow : page.kit.face
+                onClicked: page.change("days", retentionRow.unlimited ? 30 : 0)
+            }
+        }
         Text {
             width: parent.width; wrapMode: Text.Wrap; color: page.kit.secondary; font: page.kit.smallFont
-            text: "Screen time counts active use while YASB runs. Watching a video without touching the keyboard or mouse can count as idle. Only hourly durations are saved, for 30 days. The daily goal is a guide and never blocks apps."
+            text: "Screen time counts active use while YASB runs. Watching a video without touching the keyboard or mouse can count as idle. Only hourly durations are saved"
+                + (page.config.days === 0 ? " with no expiry limit." : ", for " + page.config.days + " days.")
+                + " Storage used: " + Traffic.size(page.log.diskBytes) + ". The daily goal is a guide and never blocks apps."
         }
         BrutField {
             width: parent.width; look: page.kit; text: page.log.location; readOnly: true; selectByMouse: true

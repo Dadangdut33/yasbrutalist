@@ -137,7 +137,7 @@ Item {
         anchor: root
         theme: root.theme
         font: root.look.strongFont
-        backdropItem: surface
+        backdropItem: card.backdropTarget
         onHeightChanged: if (visible) root.placePopup()
         onVisibleChanged: {
             if (!visible) {

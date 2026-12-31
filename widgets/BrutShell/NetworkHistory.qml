@@ -74,7 +74,8 @@ QtObject {
         const all = samples()
         if (!all.length && !dirty) return
         const file = Log.encode(all,now,policy.days,policy.kib)
-        if (dirty || file.rows.length !== all.length || diskBytes > policy.kib*1024) {
+        const overCap = policy.kib > 0 && diskBytes > policy.kib*1024
+        if (dirty || file.rows.length !== all.length || overCap) {
             if (!FileStore.write(path,file.raw)) {
                 problem = "Network history could not be saved."
                 dirty = true

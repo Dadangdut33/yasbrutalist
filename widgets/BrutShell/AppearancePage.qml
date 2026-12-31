@@ -17,6 +17,14 @@ Column {
 
     property int subTab: 0
     property string themeFilter: "all"
+    function consumePendingSubTab() {
+        if (win.pendingSubTab >= 0 && win.pendingSubTab <= 3) {
+            subTab = win.pendingSubTab
+            win.pendingSubTab = -1
+        }
+    }
+    Component.onCompleted: consumePendingSubTab()
+    Connections { target: page.win; function onPendingSubTabChanged() { if (page.win.page === 4) page.consumePendingSubTab() } }
 
     readonly property var mCfg: Model.matugenSettings(win.draft)
     readonly property var bCfg: Model.backdropSettings(win.draft)
@@ -261,101 +269,386 @@ Column {
     }
 
     // ==================== SUB-TAB 1: WALLPAPER COLORS (MATUGEN) ====================
-    CardBox {
+    Column {
+        id: matugenCol
         visible: page.subTab === 1
-        heading: "Wallpaper Colors (Matugen)"
-        subtitle: "Automatically extracts a Material You color palette from your wallpaper."
+        width: parent.width
+        spacing: 16
         Component.onCompleted: if (!Shell.matugen.checked) Shell.matugen.check(page.mCfg.monitor)
 
-        Row {
-            width: parent.width; height: 38; spacing: 12
+        property string copiedHex: ""
+        TextEdit { id: hexClip; visible: false }
+        Timer { id: copiedTimer; interval: 1800; onTriggered: matugenCol.copiedHex = "" }
+
+        readonly property var modeDetails: ({
+            dark: "Deep surfaces with crisp bright accents.",
+            light: "Warm light paper with bold dark ink.",
+            smart: "Analyzes your wallpaper's brightness and picks Dark or Light automatically."
+        })
+        readonly property var schemeDetails: ({
+            "scheme-tonal-spot": "Balanced Material You default with calm muted surfaces and a single focus accent.",
+            "scheme-vibrant": "High-saturation accents with punchy contrast across widgets.",
+            "scheme-expressive": "Detached, playful secondary and tertiary hues that pop against the wallpaper.",
+            "scheme-fidelity": "Stays closely faithful to the exact dominant hue extracted from the wallpaper.",
+            "scheme-content": "Matches the wallpaper's natural color mood while preserving legibility.",
+            "scheme-rainbow": "Chromatic accent spread paired with neutral surfaces.",
+            "scheme-fruit-salad": "Two contrasting playful hues for energetic, colorful bars.",
+            "scheme-neutral": "Subtle, desaturated studio surfaces with whisper-quiet tinting.",
+            "scheme-monochrome": "Pure grayscale tonal ramp for minimalist neo-brutalism.",
+            "scheme-smart": "Matugen analyzes your wallpaper's hue & chroma to auto-select the best scheme algorithm."
+        })
+        readonly property var matugenSwatchGroups: [
+            {
+                title: "Surfaces & ink",
+                tokens: [
+                    { key: "paper", label: "Paper" },
+                    { key: "face", label: "Card" },
+                    { key: "inset", label: "Inset" },
+                    { key: "frame", label: "Frame" },
+                    { key: "ink", label: "Ink" },
+                    { key: "text", label: "Text" },
+                    { key: "secondary", label: "Muted" },
+                    { key: "tray", label: "Tray" }
+                ]
+            },
+            {
+                title: "Accents & widget tones",
+                tokens: [
+                    { key: "accent", label: "Accent" },
+                    { key: "slab", label: "Shadow" },
+                    { key: "yellow", label: "Yellow" },
+                    { key: "pink", label: "Pink" },
+                    { key: "green", label: "Green" },
+                    { key: "purple", label: "Purple" },
+                    { key: "coral", label: "Coral" },
+                    { key: "sky", label: "Sky" },
+                    { key: "teal", label: "Teal" },
+                    { key: "orange", label: "Orange" },
+                    { key: "lime", label: "Lime" }
+                ]
+            }
+        ]
+        readonly property string wallpaperSource: Shell.matugen.currentWallpaper || Skin.matugenTheme?.source || ""
+        readonly property string wallpaperName: wallpaperSource ? wallpaperSource.replace(/\\/g, "/").split("/").pop() : "No wallpaper detected yet"
+
+        // 1. Live Wallpaper + Status Card
+        CardBox {
+            Item {
+                width: parent.width
+                height: Math.max(106, matHeroCol.implicitHeight)
+
+                // Wallpaper thumbnail preview
+                Rectangle {
+                    id: wpThumbFrame
+                    width: 168; height: 106; radius: 10
+                    color: page.kit.inset
+                    border.width: 2; border.color: page.kit.ink
+                    clip: true
+                    Image {
+                        id: wpThumbImg
+                        anchors.fill: parent
+                        source: matugenCol.wallpaperSource ? Model.photoUrl(matugenCol.wallpaperSource) : ""
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        visible: status === Image.Ready
+                    }
+                    Column {
+                        anchors.centerIn: parent; spacing: 4
+                        visible: !wpThumbImg.visible
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "\ue91b"; font.family: page.kit.iconFont.family; font.pixelSize: 22
+                            color: page.kit.secondary
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "Wallpaper"; font: page.kit.smallFont; color: page.kit.secondary
+                        }
+                    }
+                }
+
+                Column {
+                    id: matHeroCol
+                    x: 184; width: parent.width - 184
+                    spacing: 8
+
+                    Row {
+                        width: parent.width; spacing: 8
+                        Text {
+                            text: "Wallpaper Colors (Matugen)"
+                            font: page.kit.titleFont; color: page.kit.text
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Tag {
+                            anchors.verticalCenter: parent.verticalCenter
+                            look: page.kit
+                            fill: Shell.matugen.busy ? page.kit.yellow
+                                : !Shell.matugen.available ? page.kit.coral
+                                : Skin.currentId === "matugen" ? page.kit.green : page.kit.sky
+                            label: Shell.matugen.busy ? "Generating…"
+                                : !Shell.matugen.available ? "Not installed"
+                                : Skin.currentId === "matugen" ? "Active theme" : "Ready"
+                        }
+                    }
+
+                    Text {
+                        width: parent.width; elide: Text.ElideMiddle
+                        text: "Source: " + matugenCol.wallpaperName
+                            + (Skin.matugenTheme?.mode ? ("  ·  " + page.win.friendly(Skin.matugenTheme.mode) + " mode") : "")
+                        font: page.kit.smallFont; color: page.kit.secondary
+                    }
+
+                    Flow {
+                        width: parent.width; spacing: 8
+                        Raised {
+                            objectName: "matugen-generate"
+                            look: page.kit; height: 34; glyph: "\ue790"
+                            label: Shell.matugen.busy ? "Generating…" : "Generate now"
+                            fill: page.kit.green; enabled: !Shell.matugen.busy
+                            onClicked: Shell.matugen.generate("", page.mCfg.scheme, page.mCfg.mode, true, page.mCfg.monitor)
+                        }
+                        Raised {
+                            visible: !!Skin.matugenTheme && Skin.currentId !== "matugen"
+                            look: page.kit; height: 34; glyph: "\ue73e"
+                            label: "Use generated palette"
+                            fill: page.kit.yellow
+                            onClicked: Skin.select("matugen")
+                        }
+                        Raised {
+                            look: page.kit; height: 34; glyph: "\ue91b"; label: "Wallpapers"
+                            onClicked: page.win.page = 7
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: parent.width; height: autoRow.implicitHeight + 18; radius: 10
+                color: page.kit.inset; border.width: 2; border.color: page.kit.ink
+                Row {
+                    id: autoRow
+                    x: 12; y: 9; width: parent.width - 24; spacing: 12
+                    Column {
+                        width: parent.width - 62; anchors.verticalCenter: parent.verticalCenter; spacing: 2
+                        Text { text: "Auto-generate on wallpaper change"; font: page.kit.strongFont; color: page.kit.text }
+                        Text { width: parent.width; wrapMode: Text.WordWrap; text: "Re-extracts colors whenever the selected monitor's wallpaper updates."; font: page.kit.smallFont; color: page.kit.secondary }
+                    }
+                    BrutSwitch {
+                        objectName: "matugen-enabled"
+                        look: page.kit; anchors.verticalCenter: parent.verticalCenter
+                        checked: page.mCfg.enabled
+                        onClicked: page.setMatugen({ enabled: !page.mCfg.enabled }, false)
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: Shell.matugen.status !== ""
+                width: parent.width; height: matStatTxt.implicitHeight + 14; radius: 8
+                color: page.kit.inset; border.width: 1.5; border.color: page.kit.ink
+                Text {
+                    id: matStatTxt
+                    x: 12; y: 7; width: parent.width - 24; wrapMode: Text.WordWrap
+                    text: Shell.matugen.status
+                    font: page.kit.smallFont; color: page.kit.text
+                }
+            }
+        }
+
+        // 2. Extraction Options Card (Monitor, Color Mode with explanations, Scheme with descriptions)
+        CardBox {
+            heading: "Color extraction"
+            subtitle: "Changing monitor, mode or scheme immediately regenerates your palette."
+
             Column {
-                width: parent.width - 62; anchors.verticalCenter: parent.verticalCenter; spacing: 2
-                Text { text: "Auto-generate palette on wallpaper change"; font: page.kit.strongFont; color: page.kit.text }
-                Text { text: "Runs matugen whenever the chosen monitor's wallpaper updates."; font: page.kit.smallFont; color: page.kit.secondary }
+                width: parent.width; spacing: 6
+                Text { text: "Source monitor"; font: page.kit.strongFont; color: page.kit.text }
+                Flow {
+                    width: parent.width; spacing: 8
+                    Repeater {
+                        model: page.monitorChoices
+                        delegate: Raised {
+                            required property var modelData
+                            objectName: "matugen-monitor-" + modelData.id
+                            look: page.kit; height: 30
+                            label: modelData.label
+                            fill: page.mCfg.monitor === modelData.id ? page.kit.yellow : page.kit.paper
+                            onClicked: page.setMatugen({ monitor: modelData.id }, true)
+                        }
+                    }
+                }
             }
-            BrutSwitch {
-                objectName: "matugen-enabled"
-                look: page.kit; anchors.verticalCenter: parent.verticalCenter
-                checked: page.mCfg.enabled
-                onClicked: page.setMatugen({ enabled: !page.mCfg.enabled }, false)
-            }
-        }
 
-        Column {
-            width: parent.width; spacing: 8
-            Text { text: "Source monitor"; font: page.kit.strongFont; color: page.kit.text }
-            Flow {
+            Column {
                 width: parent.width; spacing: 8
-                Repeater {
-                    model: page.monitorChoices
-                    delegate: Raised {
-                        required property var modelData
-                        objectName: "matugen-monitor-" + modelData.id
-                        look: page.kit; height: 30
-                        label: modelData.label
-                        fill: page.mCfg.monitor === modelData.id ? page.kit.yellow : page.kit.paper
-                        onClicked: page.setMatugen({ monitor: modelData.id }, true)
+                Text { text: "Color mode"; font: page.kit.strongFont; color: page.kit.text }
+                Row {
+                    width: parent.width; spacing: 10
+                    Repeater {
+                        model: Model.matugenModes
+                        delegate: AbstractButton {
+                            id: modeCard
+                            required property string modelData
+                            readonly property bool active: page.mCfg.mode === modelData
+                            objectName: "matugen-mode-" + modelData
+                            width: Math.floor((parent.width - 20) / 3)
+                            height: 68; padding: 0
+                            onClicked: page.setMatugen({ mode: modelData }, true)
+                            background: Rectangle {
+                                radius: 10
+                                color: modeCard.active ? page.kit.yellow : modeCard.hovered ? page.kit.highlight : page.kit.paper
+                                border.width: modeCard.active ? 3 : 2; border.color: page.kit.ink
+                            }
+                            contentItem: Item {
+                                Column {
+                                    anchors { fill: parent; margins: 10 }
+                                    spacing: 2
+                                    Text {
+                                        text: page.win.friendly(modeCard.modelData)
+                                        font: page.kit.strongFont
+                                        color: modeCard.active ? Skin.readable(page.kit.yellow, page.kit.onFill) : page.kit.text
+                                    }
+                                    Text {
+                                        width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
+                                        text: modeCard.modelData === "dark" ? "Deep surfaces, bright accents"
+                                            : modeCard.modelData === "light" ? "Warm light paper, bold ink"
+                                            : "Auto dark/light from wallpaper"
+                                        font: page.kit.smallFont
+                                        color: modeCard.active ? Skin.readable(page.kit.yellow, page.kit.onFill) : page.kit.secondary
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column {
+                width: parent.width; spacing: 8
+                Text { text: "Color scheme"; font: page.kit.strongFont; color: page.kit.text }
+                Flow {
+                    width: parent.width; spacing: 8
+                    Repeater {
+                        model: Model.matugenSchemes
+                        delegate: Raised {
+                            required property var modelData
+                            objectName: "matugen-scheme-" + modelData.id
+                            look: page.kit; height: 32
+                            label: modelData.name
+                            fill: page.mCfg.scheme === modelData.id ? page.kit.accent : page.kit.paper
+                            onClicked: page.setMatugen({ scheme: modelData.id }, true)
+                        }
+                    }
+                }
+                Rectangle {
+                    width: parent.width; height: schemeDescTxt.implicitHeight + 14; radius: 8
+                    color: page.kit.inset; border.width: 1.5; border.color: page.kit.ink
+                    Text {
+                        id: schemeDescTxt
+                        x: 12; y: 7; width: parent.width - 24; wrapMode: Text.WordWrap
+                        text: (Model.matugenSchemes.find(s => s.id === page.mCfg.scheme)?.name || page.mCfg.scheme)
+                            + ": " + (matugenCol.schemeDetails[page.mCfg.scheme] || "")
+                        font: page.kit.smallFont; color: page.kit.secondary
                     }
                 }
             }
         }
 
-        Row {
-            width: parent.width; spacing: 10
-            Text { width: 120; text: "Color mode"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+        // 3. Generated Matugen Palette Preview Card
+        CardBox {
+            objectName: "matugen-palette-preview"
+            heading: Skin.matugenTheme ? ("Generated Palette (" + page.win.friendly(Skin.matugenTheme.mode || "dark") + ")") : "Generated Palette"
+            subtitle: Skin.matugenTheme
+                ? "Live tokens produced by Matugen for your shell. Click any swatch to copy its hex color."
+                : "Generate a palette from your wallpaper to preview every extracted surface and accent token here."
+
+            Item {
+                visible: !!matugenCol.copiedHex
+                width: parent.width; height: 26
+                Tag {
+                    look: page.kit; fill: page.kit.green
+                    label: "Copied " + matugenCol.copiedHex + " to clipboard"
+                }
+            }
+
+            Rectangle {
+                visible: !Skin.matugenTheme
+                width: parent.width; height: 76; radius: 10
+                color: page.kit.inset; border.width: 2; border.color: page.kit.ink
+                Row {
+                    anchors.centerIn: parent; spacing: 12
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "No Matugen palette generated yet."
+                        font: page.kit.strongFont; color: page.kit.secondary
+                    }
+                    Raised {
+                        look: page.kit; height: 32; label: "Generate now"; fill: page.kit.green
+                        enabled: !Shell.matugen.busy
+                        onClicked: Shell.matugen.generate("", page.mCfg.scheme, page.mCfg.mode, true, page.mCfg.monitor)
+                    }
+                }
+            }
+
             Repeater {
-                model: Model.matugenModes
-                delegate: Raised {
-                    required property string modelData
-                    objectName: "matugen-mode-" + modelData
-                    look: page.kit; height: 32; width: 92
-                    label: page.win.friendly(modelData)
-                    fill: page.mCfg.mode === modelData ? page.kit.yellow : page.kit.paper
-                    onClicked: page.setMatugen({ mode: modelData }, true)
-                }
-            }
-        }
+                model: Skin.matugenTheme ? matugenCol.matugenSwatchGroups : []
+                delegate: Column {
+                    id: swatchGroup
+                    required property var modelData
+                    width: parent.width; spacing: 8
+                    Text { text: swatchGroup.modelData.title; font: page.kit.strongFont; color: page.kit.text }
+                    Grid {
+                        width: parent.width
+                        columns: 4
+                        columnSpacing: 8
+                        rowSpacing: 8
+                        Repeater {
+                            model: swatchGroup.modelData.tokens
+                            delegate: Rectangle {
+                                id: swTile
+                                required property var modelData
+                                readonly property string hexVal: String(Skin.matugenTheme?.[modelData.key] || "#000000").toUpperCase()
+                                objectName: "matugen-swatch-" + modelData.key
+                                width: Math.floor((parent.width - 24) / 4)
+                                height: 54; radius: 9
+                                color: swTile.hexVal
+                                border.width: swArea.containsMouse ? 3 : 2
+                                border.color: page.kit.ink
 
-        Column {
-            width: parent.width; spacing: 8
-            Text { text: "Scheme (auto-regenerates immediately)"; font: page.kit.strongFont; color: page.kit.text }
-            Flow {
-                width: parent.width; spacing: 8
-                Repeater {
-                    model: Model.matugenSchemes
-                    delegate: Raised {
-                        required property var modelData
-                        objectName: "matugen-scheme-" + modelData.id
-                        look: page.kit; height: 30
-                        label: modelData.name
-                        fill: page.mCfg.scheme === modelData.id ? page.kit.accent : page.kit.paper
-                        onClicked: page.setMatugen({ scheme: modelData.id }, true)
+                                Column {
+                                    anchors { fill: parent; margins: 8 }
+                                    spacing: 1
+                                    Text {
+                                        width: parent.width; elide: Text.ElideRight
+                                        text: swTile.modelData.label
+                                        font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
+                                        color: Skin.readable(swTile.hexVal)
+                                    }
+                                    Text {
+                                        width: parent.width; elide: Text.ElideRight
+                                        text: swTile.hexVal
+                                        font.family: "Cascadia Mono"; font.pixelSize: 10; font.weight: Font.Bold
+                                        color: Skin.readable(swTile.hexVal)
+                                        opacity: 0.88
+                                    }
+                                }
+                                MouseArea {
+                                    id: swArea
+                                    anchors.fill: parent; hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        hexClip.text = swTile.hexVal
+                                        hexClip.selectAll()
+                                        hexClip.copy()
+                                        matugenCol.copiedHex = swTile.hexVal
+                                        copiedTimer.restart()
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
-        }
-
-        Row {
-            spacing: 10
-            Raised {
-                objectName: "matugen-generate"
-                look: page.kit; height: 36; glyph: "\ue790"
-                label: Shell.matugen.busy ? "Generating…" : "Generate from wallpaper now"
-                fill: page.kit.green; enabled: !Shell.matugen.busy
-                onClicked: Shell.matugen.generate("", page.mCfg.scheme, page.mCfg.mode, true, page.mCfg.monitor)
-            }
-            Raised {
-                look: page.kit; height: 36; glyph: "\ue91b"; label: "Open Wallpapers"
-                onClicked: page.win.page = 7
-            }
-        }
-
-        Text {
-            visible: Shell.matugen.status !== ""
-            width: parent.width; wrapMode: Text.WordWrap
-            text: Shell.matugen.status
-            font: page.kit.smallFont; color: page.kit.secondary
         }
     }
 

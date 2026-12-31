@@ -273,6 +273,7 @@ var options = {
     Reminder: {showLabel: toggles, hideWhenIdle: [false, true]},
     Agenda: {showLabel: toggles},
     ScreenTime: {showLabel: toggles, hideWhenIdle: [false, true]},
+    FileShelf: {showLabel: toggles, showCount: toggles, iconSize: [15, 18, 20, 22]},
     PowerMenu: {iconSize: [15, 18, 20, 22]},
     WindowsDesktops: {squareSize: [20, 16, 18, 22], scrollSwitching: toggles},
     ActiveWindow: {maxLength: [32, 16, 24, 48], monitorExclusive: [false, true],
@@ -338,7 +339,7 @@ var options = {
 }
 
 var labels = {
-    Recording: "Recording · OBS", ActiveKeys: "Lock keys", Battery: "Battery", Reminder: "Reminders", Agenda: "Calendar", ScreenTime: "Screen time",
+    Recording: "Recording · OBS", ActiveKeys: "Lock keys", Battery: "Battery", Reminder: "Reminders", Agenda: "Calendar", ScreenTime: "Screen time", FileShelf: "File shelf",
     PowerMenu: "Power menu", WindowsDesktops: "Workspaces", ActiveWindow: "Active window",
     Media: "Media player", Lyrics: "Lyrics", Visualizer: "Audio visualizer", ControlCenter: "Control center",
     Cpu: "CPU", Memory: "Memory", Gpu: "GPU", Disk: "Storage", Performance: "System monitor",
@@ -354,6 +355,7 @@ var widgetMeta = {
     Recording: {icon: "\ue7c8", tone: "coral", desc: "OBS recording and stream timer via local WebSocket. Set OBS_PASSWORD if required."},
     Reminder: {icon: "\uea8f", tone: "yellow", desc: "Schedule one-off or repeating reminders"},
     ScreenTime: {icon: "\ue916", tone: "teal", desc: "Active computer time, daily goal and weekly trend"},
+    FileShelf: {icon: "\ue8b7", tone: "sky", desc: "Recent downloads, screenshots & subfolder-tagged files"},
     Agenda: {icon: "\ue787", tone: "sky", desc: "Your schedule, recurring events and iCalendar feeds"},
     PowerMenu: {icon: "\ue7e8", tone: "yellow", desc: "Shutdown, restart, sleep and lock actions"},
     WindowsDesktops: {icon: "\ue7f4", tone: "face", desc: "Switch and rename virtual desktops"},
@@ -1615,7 +1617,8 @@ var dashboardChoices = [
     {id:"perf", tab:2, icon:"\ue9d9", label:"Performance"},
     {id:"weather", tab:3, icon:"\ue753", label:"Weather"},
     {id:"wellbeing", tab:5, icon:"\ue916", label:"Wellbeing"},
-    {id:"network", tab:6, icon:"\ueda3", label:"Network"}
+    {id:"network", tab:6, icon:"\ueda3", label:"Network"},
+    {id:"files", tab:7, icon:"\ue8b7", label:"Files"}
 ]
 function dashboardTabs(state) {
     const ids = state?.dashboardTabs
@@ -1625,15 +1628,53 @@ function dashboardTabs(state) {
 }
 function screenTimeSettings(state) {
     const cfg = state?.screenTime ?? {}
-    return {enabled:cfg.enabled !== false, idle:cfg.idle ?? 5, goal:cfg.goal ?? 8}
+    const days = cfg.days === 0 ? 0 : (Number.isInteger(cfg.days) ? Math.max(1, Math.min(730, cfg.days)) : 30)
+    return {enabled:cfg.enabled !== false, idle:cfg.idle ?? 5, goal:cfg.goal ?? 8, days}
 }
 function networkSettings(state) {
     const cfg = state?.networkHistory ?? {}
     const mode = ["widget","always","off"].includes(cfg.mode) ? cfg.mode : "always"
     const installed = (state?.bars ?? []).some(b => placed(b).some(name => widgetId(name) === "NetworkTraffic"))
     return {mode, enabled: mode === "always" || (mode === "widget" && installed),
-        days: Number.isInteger(cfg.days) ? Math.max(1,Math.min(730,cfg.days)) : 30,
-        kib: Number.isInteger(cfg.kib) ? Math.max(4,Math.min(4096,cfg.kib)) : 256}
+        days: cfg.days === 0 ? 0 : (Number.isInteger(cfg.days) ? Math.max(1,Math.min(730,cfg.days)) : 30),
+        kib: cfg.kib === 0 ? 0 : (Number.isInteger(cfg.kib) ? Math.max(4,Math.min(4096,cfg.kib)) : 256)}
+}
+var fileShelfPresets = [
+    {id:"downloads", name:"Downloads", path:"", icon:"\ue896", tone:"sky", desc:"Your Windows Downloads folder"},
+    {id:"screenshots", name:"Screenshots", path:"%USERPROFILE%\\Pictures\\Screenshots", icon:"\ue722", tone:"pink", desc:"Windows Screenshots folder"},
+    {id:"pictures", name:"Pictures", path:"%USERPROFILE%\\Pictures", icon:"\ue91b", tone:"teal", desc:"Saved pictures and subfolders"},
+    {id:"documents", name:"Documents", path:"%USERPROFILE%\\Documents", icon:"\ue8a5", tone:"yellow", desc:"Documents and project folders"},
+    {id:"desktop", name:"Desktop", path:"%USERPROFILE%\\Desktop", icon:"\ue7f4", tone:"purple", desc:"Files placed on your desktop"},
+    {id:"videos", name:"Videos", path:"%USERPROFILE%\\Videos", icon:"\ue714", tone:"coral", desc:"Screen recordings and video clips"}
+]
+function fileShelfSettings(state) {
+    const cfg = state?.fileShelf ?? {}
+    const rawCats = Array.isArray(cfg.categories) && cfg.categories.length ? cfg.categories : [fileShelfPresets[0]]
+    const seen = new Set()
+    const categories = []
+    for (let i = 0; i < rawCats.length && categories.length < 12; ++i) {
+        const c = rawCats[i]
+        if (!c || typeof c !== "object") continue
+        const id = String(c.id || ("cat-" + (i + 1))).trim()
+        if (!id || seen.has(id)) continue
+        seen.add(id)
+        const preset = fileShelfPresets.find(p => p.id === id)
+        categories.push({
+            id,
+            name: String(c.name || preset?.name || "Folder").trim().slice(0, 32) || "Folder",
+            path: String(c.path ?? preset?.path ?? "").trim(),
+            icon: String(c.icon || preset?.icon || "\ue8b7").trim() || "\ue8b7",
+            tone: colors.includes(c.tone) ? c.tone : (preset?.tone || "sky")
+        })
+    }
+    if (!categories.length) categories.push(Object.assign({}, fileShelfPresets[0]))
+    return {
+        categories,
+        maxPerCategory: Number.isInteger(cfg.maxPerCategory) ? Math.max(10, Math.min(200, cfg.maxPerCategory)) : 60,
+        maxDepth: Number.isInteger(cfg.maxDepth) ? Math.max(1, Math.min(5, cfg.maxDepth)) : 3,
+        showHidden: !!cfg.showHidden,
+        defaultView: cfg.defaultView === "grouped" ? "grouped" : "recent"
+    }
 }
 
 function defaults() {
@@ -1695,6 +1736,33 @@ function shuffledPhotos(photos, previous) {
         }
     }
     return out
+}
+var photoIntervalSteps = [0, 5, 10, 15, 30, 45, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400]
+function formatPhotoInterval(seconds) {
+    const s = Math.max(0, Math.round(Number(seconds) || 0))
+    if (!s) return "Off"
+    if (s < 60) return s + "s"
+    if (s < 3600) {
+        const m = Math.floor(s / 60), rem = s % 60
+        return rem ? (m + "m " + rem + "s") : (m + "m")
+    }
+    const h = Math.floor(s / 3600), remM = Math.floor((s % 3600) / 60)
+    return remM ? (h + "h " + remM + "m") : (h + "h")
+}
+function photoIntervalIndex(seconds) {
+    const s = Math.max(0, Math.round(Number(seconds) || 0))
+    let best = 0, dist = Math.abs(photoIntervalSteps[0] - s)
+    for (let i = 1; i < photoIntervalSteps.length; ++i) {
+        const d = Math.abs(photoIntervalSteps[i] - s)
+        if (d < dist) { dist = d; best = i }
+    }
+    return best
+}
+function photoMinSteps(maxSeconds) {
+    const max = Math.max(2, Math.round(Number(maxSeconds) || 0))
+    if (max <= 60) return Array.from({length: max - 1}, (_, i) => i + 1)
+    const base = [1, 2, 5, 10, 15, 30, 45, 60, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200, 10800, 14400, 21600, 28800, 43200, 64800]
+    return base.filter(v => v < max)
 }
 function photoDelay(spec) {
     const max = spec.interval ?? 0
@@ -1866,27 +1934,43 @@ function validate(state, screens) {
             state.dashboardTabs.some((id,i,a) => a.indexOf(id) !== i || !dashboardChoices.some(t => t.id === id))))
         return "Keep at least one dashboard tab and use each tab once."
     if (state.screenTime !== undefined) {
+        const raw = state.screenTime
         const cfg = screenTimeSettings(state)
-        if (!state.screenTime || typeof state.screenTime !== "object" || Array.isArray(state.screenTime)
-                || (state.screenTime.enabled !== undefined && typeof state.screenTime.enabled !== "boolean")
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)
+                || (raw.enabled !== undefined && typeof raw.enabled !== "boolean")
                 || !Number.isInteger(cfg.idle) || cfg.idle < 1 || cfg.idle > 30
-                || !Number.isInteger(cfg.goal) || cfg.goal < 1 || cfg.goal > 24)
-            return "Choose a daily goal of 1–24 hours and an idle timeout of 1–30 minutes."
+                || !Number.isInteger(cfg.goal) || cfg.goal < 1 || cfg.goal > 24
+                || (raw.days !== undefined && (!Number.isInteger(raw.days) || raw.days < 0 || raw.days > 730)))
+            return "Choose a daily goal of 1–24 hours, idle timeout of 1–30 minutes and retention of 0 (unlimited) or 1–730 days."
     }
     if (state.networkHistory !== undefined) {
         const cfg = state.networkHistory
         if (!cfg || typeof cfg !== "object" || Array.isArray(cfg) || !["widget","always","off"].includes(cfg.mode ?? "widget"))
             return "Choose when to record network history."
-        if (cfg.days !== undefined && (!Number.isInteger(cfg.days) || cfg.days < 1 || cfg.days > 730))
-            return "Keep network history for 1–730 days."
-        if (cfg.kib !== undefined && (!Number.isInteger(cfg.kib) || cfg.kib < 4 || cfg.kib > 4096))
-            return "Choose a network history size of 4–4096 KiB."
+        if (cfg.days !== undefined && (!Number.isInteger(cfg.days) || cfg.days < 0 || cfg.days > 730))
+            return "Keep network history for 0 (unlimited) or 1–730 days."
+        if (cfg.kib !== undefined && (!Number.isInteger(cfg.kib) || (cfg.kib !== 0 && (cfg.kib < 4 || cfg.kib > 4096))))
+            return "Choose a network history size of 0 (unlimited) or 4–4096 KiB."
+    }
+    if (state.fileShelf !== undefined) {
+        const fs = state.fileShelf
+        if (!fs || typeof fs !== "object" || Array.isArray(fs))
+            return "Invalid File shelf configuration."
+        if (fs.categories !== undefined && (!Array.isArray(fs.categories) || !fs.categories.length || fs.categories.length > 12
+                || fs.categories.some(c => !c || typeof c !== "object" || !String(c.name ?? "").trim())))
+            return "Keep 1–12 named folders in File shelf."
+        if (fs.maxPerCategory !== undefined && (!Number.isInteger(fs.maxPerCategory) || fs.maxPerCategory < 10 || fs.maxPerCategory > 200))
+            return "Choose 10–200 files per File shelf folder."
+        if (fs.maxDepth !== undefined && (!Number.isInteger(fs.maxDepth) || fs.maxDepth < 1 || fs.maxDepth > 5))
+            return "Choose a subfolder scan depth of 1–5."
     }
     if (state.colorfulWidgets !== undefined && typeof state.colorfulWidgets !== "boolean")
         return "Choose whether to use colorful bar widgets."
     if (!popupEffects.includes(state.popupEffect ?? "slide")) return "Choose a popup animation."
     if (!speeds.includes(state.animation ?? "Normal")) return "Choose an animation speed."
     for (const tile of state.desktop ?? []) {
+        if (tile.interactiveControls !== undefined && typeof tile.interactiveControls !== "boolean")
+            return "Choose whether click-through widgets allow control clicks."
         if (["Gallery","Collage"].includes(tile.kind)) {
             if (tile.interval !== undefined && (!Number.isInteger(tile.interval) || tile.interval < 0 || tile.interval > 86400))
                 return "Choose an auto change interval of up to 24 hours."

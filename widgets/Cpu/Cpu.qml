@@ -223,7 +223,7 @@ Item {
         anchor: cpu
         font: cpu.settings.popupFont
         theme: cpu.theme
-        backdropItem: surface
+        backdropItem: backdropProxy
         onHeightChanged: if (visible && !pinned) cpu.placePopup()
         onVisibleChanged: {
             if (!visible) {
@@ -238,6 +238,19 @@ Item {
             id: surface
 
             anchors.fill: parent
+
+            Rectangle {
+                id: backdropProxy
+                width: cpu.settings.popupWidth
+                height: Math.max(0, popup.height - (Skin.popupConnected ? 0 : cpu.look.shadow))
+                color: "transparent"
+                radius: cpu.look.radius
+                readonly property bool conn: Skin.popupConnected
+                topLeftRadius: conn && (cpu.edge === "top" || cpu.edge === "left") ? 0 : radius
+                topRightRadius: conn && (cpu.edge === "top" || cpu.edge === "right") ? 0 : radius
+                bottomLeftRadius: conn && (cpu.edge === "bottom" || cpu.edge === "left") ? 0 : radius
+                bottomRightRadius: conn && (cpu.edge === "bottom" || cpu.edge === "right") ? 0 : radius
+            }
 
             Column {
                 id: cards

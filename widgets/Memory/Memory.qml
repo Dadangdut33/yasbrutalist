@@ -261,7 +261,7 @@ Item {
         anchor: memory
         font: memory.settings.popupFont
         theme: memory.theme
-        backdropItem: surface
+        backdropItem: backdropProxy
         onHeightChanged: if (visible && !pinned) memory.placePopup()
         onVisibleChanged: {
             if (!visible) {
@@ -276,6 +276,19 @@ Item {
             id: surface
 
             anchors.fill: parent
+
+            Rectangle {
+                id: backdropProxy
+                width: memory.settings.popupWidth
+                height: Math.max(0, popup.height - (Skin.popupConnected ? 0 : memory.look.shadow))
+                color: "transparent"
+                radius: memory.look.radius
+                readonly property bool conn: Skin.popupConnected
+                topLeftRadius: conn && (memory.edge === "top" || memory.edge === "left") ? 0 : radius
+                topRightRadius: conn && (memory.edge === "top" || memory.edge === "right") ? 0 : radius
+                bottomLeftRadius: conn && (memory.edge === "bottom" || memory.edge === "left") ? 0 : radius
+                bottomRightRadius: conn && (memory.edge === "bottom" || memory.edge === "right") ? 0 : radius
+            }
 
             Column {
                 id: cards

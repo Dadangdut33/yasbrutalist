@@ -15,6 +15,13 @@ Item {
         positionInterval: 500
         objectName: "music-session"
     }
+    readonly property bool playing: playback.playing
+    readonly property bool canPrevious: playback.canPrevious
+    readonly property bool canPlayPause: playback.canPlayPause
+    readonly property bool canNext: playback.canNext
+    function previous() { playback.previous() }
+    function playPause() { playback.playPause() }
+    function next() { playback.next() }
     function clock(v) {
         const n = Math.max(0, Math.floor(v || 0))
         return Math.floor(n/60) + ":" + String(n%60).padStart(2,"0")

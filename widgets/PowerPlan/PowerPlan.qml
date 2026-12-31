@@ -114,7 +114,7 @@ Item {
         title: "Power plan"
         anchor: root
         theme: root.theme
-        backdropItem: card
+        backdropItem: card.backdropTarget
         width: 336 + (Skin.popupConnected ? 0 : root.look.shadow)
         height: card.implicitHeight + (Skin.popupConnected ? 0 : root.look.shadow)
         onHeightChanged: if (visible) root.placePopup()

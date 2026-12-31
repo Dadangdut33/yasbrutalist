@@ -47,12 +47,117 @@ Window {
     }
     readonly property var monitors: ["**", "primary"].concat(Qt.application.screens.map(s => s.name).filter(Boolean))
     readonly property bool vertical: ["left", "right"].includes(bar.edge)
-    readonly property var pages: ["Bars", "Bar widgets", "Desktop widgets", "Dock", "Appearance", "Updates", "Control center", "Wallpapers", "Hotzones", "Hotkeys", "Clipboard", "OSD & Toasts", "Diagnostics", "About", "Bar menu", "Launcher", "Dashboard", "Lyrics", "Calendar", "Network", "Screen time"]
+    readonly property var pages: ["Bars", "Bar widgets", "Desktop widgets", "Dock", "Appearance", "Updates", "Control center", "Wallpapers", "Hotzones", "Hotkeys", "Clipboard", "OSD & Toasts", "Diagnostics", "About", "Bar menu", "Launcher", "Dashboard", "Lyrics", "Calendar", "Network", "Screen time", "File shelf"]
     readonly property var details: ["Position, style & frame", "Modules, order & colors", "Monitors, clocks & galleries",
-        "Taskbar, launcher & Windhawk", "Themes, backdrop & motion", "Version, CLI & releases", "Quick settings & tiles", "Folders, effects & timers", "Edge, corner & free zones", "Global shortcuts", "Limits, blur & Clip+", "Custom OSD & notifications", "Health, tools & paths", "Version, credits & support", "Right-click actions & custom items", "Apps, files & quick menu", "Tabs & quick buttons", "Source, timing & display", "Events, reminders & sync", "Usage, speed & retention", "Digital wellbeing & limits"]
-    readonly property var icons: ["\ue7f4","\ueca5","\ue8a9","\ue8a1","\ue790","\ue895","\ue9e9","\ue91b","\ue740","\ue765","\ue77f","\uea8f","\ue9d9","\ue946","\ue700","\ue721","\ue8a9","\ue8d6","\ue787","\ueda3","\ue916"]
-    readonly property var accents: [kit.yellow,kit.pink,kit.green,kit.accent,kit.purple,kit.coral,kit.accent,kit.teal,kit.orange,kit.sky,kit.teal,kit.coral,kit.sky,kit.pink,kit.orange,kit.teal,kit.yellow,kit.sky,kit.green,kit.teal,kit.orange]
+        "Taskbar, launcher & Windhawk", "Themes, backdrop & motion", "Version, CLI & releases", "Quick settings & tiles", "Folders, effects & timers", "Edge, corner & free zones", "Global shortcuts", "Limits, blur & Clip+", "Custom OSD & notifications", "Health, tools & paths", "Version, credits & support", "Right-click actions & custom items", "Apps, files & quick menu", "Tabs & quick buttons", "Source, timing & display", "Events, reminders & sync", "Usage, speed & retention", "Digital wellbeing & limits", "Folders, categories & tags"]
+    readonly property var icons: ["\ue7f4","\ueca5","\ue8a9","\ue8a1","\ue790","\ue895","\ue9e9","\ue91b","\ue740","\ue765","\ue77f","\uea8f","\ue9d9","\ue946","\ue700","\ue721","\ue8a9","\ue8d6","\ue787","\ueda3","\ue916","\ue8b7"]
+    readonly property var accents: [kit.yellow,kit.pink,kit.green,kit.accent,kit.purple,kit.coral,kit.accent,kit.teal,kit.orange,kit.sky,kit.teal,kit.coral,kit.sky,kit.pink,kit.orange,kit.teal,kit.yellow,kit.sky,kit.green,kit.teal,kit.orange,kit.sky]
+    readonly property var pageTerms: [
+        "display screen radius frame join priority order hide gap islands thickness rename padding margin spacing border outline line auto color",
+        Object.values(Model.labels).join(" ") + " widget group combine " + " " + Object.values(Model.options).map(o => Object.keys(o).join(" ")).join(" "),
+        "edit position clock date weather audio visualizer note gallery collage book photos grid snap scale auto show click through lock monitor display",
+        "dock taskbar auto hide windows taskbar hide restore preview thumbnail process stats cpu ram gpu launcher size border outline windhawk styler mod json",
+        "theme paper night bauhaus cyber sunset mono gruvbox nord rose pine tokyo night matugen wallpaper colors monitor scheme animation motion speed backdrop blur mica acrylic opacity popup connected",
+        "github pipx uvx cli backup zip manual",
+        "sound bluetooth wifi brightness weather palette chooser",
+        "wallpaper auto change folder monitor interval transition random circle diamond split zoom hyperspeed sweep drops dive transform",
+        "hotzone mouse hover edge corner dashboard volume brightness control center notes tasks clipboard plus launcher",
+        "hotkey shortcut keybind global keyboard clipboard plus dashboard launcher wallpaper chooser record",
+        "clipboard history max items retention days size blur backdrop acrylic mica opacity cover bars click outside close emoji chooser",
+        "osd on screen display notification toast popup volume brightness media dnd sound timeout position monitor preview test fullscreen games",
+        "diagnostics health doctor dependencies install missing matugen uvx pipx python git fonts storage paths config log crash hotkeys monitors",
+        "about support me donate funding kofi ko-fi paypal sponsor author credits attribution github version",
+        "bar menu right click context menu custom entry command url shortcut header divider order",
+        "launcher apps files everything backend quick menu search recent",
+        "dashboard walls notes tasks quick actions clock media lyrics",
+        "lyrics sync music lrclib local lrc timing offset underline playback",
+        "agenda events ics webcal local calendars subscriptions reminders recurring",
+        "network traffic download upload speed history usage retention storage wifi ethernet",
+        "digital wellbeing screen time activity idle tracking goal history",
+        "file shelf recent media downloads screenshots folders subfolder tags grouped"
+    ]
     property bool grouping: false
+    property int pendingSubTab: -1
+    property string pendingCatalogQuery: ""
+    property bool searchDismissed: false
+    readonly property bool showingSearch: search.text.trim() !== "" && !searchDismissed
+    readonly property var searchCatalog: {
+        const list = [
+            { title: "Matugen · Wallpaper Colors", desc: "Auto-extract palette, Smart mode, schemes & color swatches", page: 4, subTab: 1, icon: "\ue91b", tag: "Appearance", tone: "purple", keywords: "matugen wallpaper colors smart scheme tonal spot vibrant palette hex" },
+            { title: "Backdrop, Blur, Acrylic & Mica", desc: "Windows 11 blur, opacity sliders & floating/connected popup style", page: 4, subTab: 2, icon: "\ue74c", tag: "Appearance", tone: "sky", keywords: "backdrop blur acrylic mica opacity popup connected floating corners" },
+            { title: "Motion & Popup Animations", desc: "Popup slide/fade/zoom effect and shell animation speed", page: 4, subTab: 3, icon: "\ue945", tag: "Appearance", tone: "yellow", keywords: "motion animation speed slide fade zoom instant" },
+            { title: "Colorful Bar Widgets", desc: "Toggle multi-accent colors from the active theme preset", page: 4, subTab: 0, icon: "\ue790", tag: "Appearance", tone: "pink", keywords: "colorful widgets theme preset palette dark light" },
+            { title: "Desktop Snap Grid", desc: "Grid size, auto-show during drag and snap-all controls", page: 2, subTab: 2, icon: "\uf0e2", tag: "Desktop widgets", tone: "green", keywords: "grid snap drag hud overlay align pixels" },
+            { title: "Windhawk Taskbar Styler", desc: "Windows 11 floating dock presets, Tray/Search/Widgets toggles & JSON", page: 3, subTab: 4, icon: "\ue8a1", tag: "Dock", tone: "accent", keywords: "windhawk styler docklike taskbar tray widgets search json" },
+            { title: "Dashboard Tabs & Quick Buttons", desc: "Choose which tabs appear in Dashboard (Wellbeing, Network, Files…)", page: 16, subTab: -1, icon: "\ue8a9", tag: "Dashboard", tone: "yellow", keywords: "dashboard tabs overview media performance weather wellbeing network files shortcuts" },
+            { title: "Custom Shortcuts & Block Windows Keys", desc: "Launch apps via global hotkeys or block Win+V, Win+W and more", page: 9, subTab: -1, icon: "\ue765", tag: "Hotkeys", tone: "sky", keywords: "hotkey shortcut keybind custom app block windows admin helper" },
+            { title: "Network Usage History & Retention", desc: "Hourly/daily/monthly charts, unlimited retention & disk usage", page: 19, subTab: -1, icon: "\ueda3", tag: "Network", tone: "teal", keywords: "network traffic speed history retention unlimited days size limit" },
+            { title: "Screen Time & Digital Wellbeing", desc: "Daily goal, idle timeout, unlimited history & 30-day chart", page: 20, subTab: -1, icon: "\ue916", tag: "Screen time", tone: "orange", keywords: "screen time digital wellbeing active idle goal unlimited history" },
+            { title: "File Shelf · Downloads & Screenshots", desc: "Watched folders, automatic subfolder tags, Recent & Grouped views", page: 21, subTab: -1, icon: "\ue8b7", tag: "File shelf", tone: "sky", keywords: "file shelf recent media downloads screenshots folders tags grouped" }
+        ]
+        for (const w of Object.keys(Model.options)) {
+            if (w === "Taskbar") continue
+            const meta = Model.meta(w)
+            const opts = Object.keys(Model.options[w] ?? {}).map(k => Model.optionLabel(k)).join(" ")
+            list.push({
+                title: Model.label(w),
+                desc: meta.desc || "Bar widget configuration",
+                page: 1, subTab: -1, widget: w,
+                icon: meta.icon, tag: "Bar widget", tone: meta.tone || "accent",
+                keywords: w + " " + Model.label(w) + " " + (meta.desc || "") + " " + opts
+            })
+        }
+        for (const dk of Model.desktopKinds) {
+            list.push({
+                title: dk + " desktop widget",
+                desc: "Customize position, scale, click-through & appearance on desktop",
+                page: 2, subTab: 0, icon: "\ue8a9", tag: "Desktop widget", tone: "green",
+                keywords: dk + " desktop widget click through frameless slider random collage gallery weather clock"
+            })
+        }
+        for (let i = 0; i < win.pages.length; ++i) {
+            list.push({
+                title: win.pages[i],
+                desc: win.details[i],
+                page: i, subTab: -1, icon: win.icons[i], tag: "Settings page", tone: "yellow",
+                keywords: win.pages[i] + " " + win.details[i] + " " + (win.pageTerms[i] || "")
+            })
+        }
+        return list
+    }
+    readonly property var searchResults: {
+        const raw = search.text.trim().toLowerCase()
+        if (!raw) return []
+        const compact = raw.replace(/\s+/g, "")
+        const tokens = raw.split(/\s+/).filter(Boolean)
+        const scored = []
+        for (const item of (searchCatalog || [])) {
+            const t = (item.title || "").toLowerCase()
+            const hay = (item.title + " " + item.desc + " " + item.tag + " " + item.keywords).toLowerCase()
+            const hayCompact = hay.replace(/\s+/g, "")
+            if (!tokens.every(tok => hay.includes(tok)) && !hayCompact.includes(compact)) continue
+            const rank = t === raw ? 0 : t.startsWith(raw) ? 1 : t.includes(raw) ? 2 : item.widget ? 3 : 4
+            scored.push({ rank, item })
+        }
+        scored.sort((a, b) => a.rank - b.rank || a.item.title.localeCompare(b.item.title))
+        return scored.slice(0, 24).map(s => s.item)
+    }
+    function openSearchResult(entry) {
+        if (!entry) return
+        searchDismissed = true
+        pendingSubTab = entry.subTab !== undefined ? entry.subTab : -1
+        if (entry.widget) {
+            const onBar = Model.placed(win.bar).includes(entry.widget)
+            if (onBar) {
+                win.openWidget = entry.widget
+                pendingCatalogQuery = ""
+            } else {
+                pendingCatalogQuery = Model.label(entry.widget)
+            }
+        }
+        win.page = entry.page
+        scroll.contentY = 0
+    }
     property string primaryWidget: "Media"
     property string secondaryWidget: "Visualizer"
     property bool forceClose: false
@@ -693,11 +798,16 @@ Window {
         Rectangle { anchors.right: parent.right; width: 2; height: parent.height; color: win.kit.ink }
         BrutField {
             id: search
+            objectName: "settings-search"
             x: 18; y: 16; width: 218
             look: win.kit
             placeholderText: "Search settings"
             selectByMouse: true
-            onAccepted: if (nav.matches.length) win.page = nav.matches[0]
+            onTextEdited: win.searchDismissed = false
+            onAccepted: {
+                if (win.searchResults.length) win.openSearchResult(win.searchResults[0])
+                else if (nav.matches.length) { win.searchDismissed = true; win.page = nav.matches[0] }
+            }
         }
         Shortcut { sequence: "Ctrl+F"; onActivated: search.forceActiveFocus() }
         Flickable {
@@ -708,30 +818,8 @@ Window {
             clip: true
             ScrollBar.vertical: BrutScrollBar { look: win.kit }
             SmoothWheel { flickable: nav; step: 92 }
-            readonly property var terms: [
-                "display screen radius frame join priority order hide gap islands thickness rename padding margin spacing border outline line auto color",
-                Object.values(Model.labels).join(" ") + " widget group combine " + " " + Object.values(Model.options).map(o => Object.keys(o).join(" ")).join(" "),
-                "edit position clock date weather audio visualizer note gallery collage book photos grid snap scale auto show click through lock monitor display",
-                "dock taskbar auto hide windows taskbar hide restore preview thumbnail process stats cpu ram gpu launcher size border outline windhawk styler mod json",
-                "theme paper night bauhaus cyber sunset mono gruvbox nord rose pine tokyo night matugen wallpaper colors monitor scheme animation motion speed backdrop blur mica acrylic opacity popup connected",
-                "github pipx uvx cli backup zip manual",
-                "sound bluetooth wifi brightness weather palette chooser",
-                "wallpaper auto change folder monitor interval transition random circle diamond split zoom hyperspeed sweep drops dive transform",
-                "hotzone mouse hover edge corner dashboard volume brightness control center notes tasks clipboard plus launcher",
-                "hotkey shortcut keybind global keyboard clipboard plus dashboard launcher wallpaper chooser record",
-                "clipboard history max items retention days size blur backdrop acrylic mica opacity cover bars click outside close emoji chooser",
-                "osd on screen display notification toast popup volume brightness media dnd sound timeout position monitor preview test fullscreen games",
-                "diagnostics health doctor dependencies install missing matugen uvx pipx python git fonts storage paths config log crash hotkeys monitors",
-                "about support me donate funding kofi ko-fi paypal sponsor author credits attribution github version",
-                "bar menu right click context menu custom entry command url shortcut header divider order",
-                "launcher apps files everything backend quick menu search recent",
-                "dashboard walls notes tasks quick actions clock media lyrics",
-                "lyrics sync music lrclib local lrc timing offset underline playback",
-                "agenda events ics webcal local calendars subscriptions reminders recurring",
-                "network traffic download upload speed history usage retention storage wifi ethernet",
-                "digital wellbeing screen time activity idle tracking goal history"
-            ]
-            readonly property var matches: [0,1,14,2,16,18,19,20,17,15,7,8,9,10,11,3,6,4,12,5,13].filter(i => (win.pages[i]+" "+win.details[i]+" "+terms[i])
+            readonly property var terms: win.pageTerms
+            readonly property var matches: [0,1,14,2,16,18,19,20,21,17,15,7,8,9,10,11,3,6,4,12,5,13].filter(i => (win.pages[i]+" "+win.details[i]+" "+(terms[i]||""))
                 .toLowerCase().replace(/\s/g,"").includes(search.text.toLowerCase().replace(/\s/g,"")))
             Column {
                 id: links
@@ -748,7 +836,7 @@ Window {
                         scale: down ? 0.965 : 1
                         Behavior on scale { NumberAnimation { duration: Motion.ms(90) } }
                         Accessible.name: win.pages[modelData]
-                        onClicked: win.page = modelData
+                        onClicked: { win.searchDismissed = true; win.page = modelData }
                         background: Rectangle {
                             color: link.current ? win.kit.ink : "transparent"
                             x: 3; y: 3; radius: 11
@@ -787,12 +875,27 @@ Window {
         anchors { left: rail.right; right: parent.right; top: titleBar.bottom; margins: 22 }
         height: 42
         Text {
-            text: win.pages[win.page]
+            text: win.showingSearch ? "Search results" : win.pages[win.page]
             color: win.kit.text
             font.pixelSize: 30; font.weight: Font.Black
         }
         Row {
-            visible: win.page < 2
+            visible: win.showingSearch
+            anchors.right: parent.right
+            spacing: 10
+            Tag {
+                anchors.verticalCenter: parent.verticalCenter
+                look: win.kit; fill: win.searchResults.length ? win.kit.yellow : win.kit.coral
+                label: win.searchResults.length + (win.searchResults.length === 1 ? " match" : " matches")
+            }
+            ButtonChip {
+                objectName: "settings-search-clear"
+                label: "Clear search"; height: 34; fill: win.kit.face
+                onClicked: { search.text = ""; win.searchDismissed = false }
+            }
+        }
+        Row {
+            visible: !win.showingSearch && win.page < 2
             anchors.right: parent.right
             spacing: 12
             Choice {
@@ -846,11 +949,112 @@ Window {
         maximumFlickVelocity: 4500
         pixelAligned: true
         contentWidth: width
-        contentHeight: body.height + 16
+        contentHeight: (win.showingSearch ? searchPane.implicitHeight : body.height) + 16
         ScrollBar.vertical: BrutScrollBar { id: mainScrollBar; look: win.kit }
         SmoothWheel { flickable: scroll; step: 124 }
+
+        Column {
+            id: searchPane
+            objectName: "settings-search-results"
+            visible: win.showingSearch
+            x: 6
+            width: scroll.width - 24
+            spacing: 10
+
+            Rectangle {
+                visible: win.searchResults.length === 0
+                width: parent.width; height: 96; radius: 14
+                color: win.kit.face; border.width: 2; border.color: win.kit.ink
+                Column {
+                    anchors.centerIn: parent; spacing: 4
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "No matching settings for \"" + search.text.trim() + "\""
+                        font: win.kit.titleFont; color: win.kit.text
+                    }
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "Try searching a widget name (Lock keys, Weather, File shelf), feature (Matugen, Grid, Blur) or page."
+                        font: win.kit.smallFont; color: win.kit.secondary
+                    }
+                }
+            }
+
+            Repeater {
+                model: win.searchResults
+                delegate: AbstractButton {
+                    id: resBtn
+                    required property var modelData
+                    required property int index
+                    objectName: "search-result-" + index
+                    width: searchPane.width
+                    height: 68
+                    padding: 0
+                    onClicked: win.openSearchResult(modelData)
+                    background: Rectangle {
+                        radius: 12
+                        color: resBtn.hovered ? win.kit.highlight : win.kit.face
+                        border.width: resBtn.hovered || resBtn.activeFocus ? 3 : 2
+                        border.color: win.kit.ink
+                    }
+                    contentItem: Item {
+                        anchors.fill: parent
+                        Rectangle {
+                            id: resIconBox
+                            x: 12; anchors.verticalCenter: parent.verticalCenter
+                            width: 40; height: 40; radius: 10
+                            color: Model.resolvedColor(Skin.current, resBtn.modelData.tone, "accent")
+                            border.width: 2; border.color: win.kit.ink
+                            Text {
+                                anchors.centerIn: parent
+                                text: resBtn.modelData.icon || "\ue713"
+                                font.family: win.kit.iconFont.family; font.pixelSize: 18
+                                color: Skin.readable(parent.color, win.kit.onFill)
+                            }
+                        }
+                        Column {
+                            x: 64; anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - 156
+                            spacing: 2
+                            Row {
+                                spacing: 8
+                                Text {
+                                    text: resBtn.modelData.title
+                                    font: win.kit.strongFont; color: win.kit.text
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                Tag {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    look: win.kit; fill: win.kit.inset
+                                    label: resBtn.modelData.tag
+                                }
+                                Tag {
+                                    visible: !!resBtn.modelData.widget
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    look: win.kit
+                                    fill: resBtn.modelData.widget && Model.placed(win.bar).includes(resBtn.modelData.widget) ? win.kit.green : win.kit.sky
+                                    label: resBtn.modelData.widget && Model.placed(win.bar).includes(resBtn.modelData.widget) ? "On bar" : "In catalog"
+                                }
+                            }
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                text: resBtn.modelData.desc
+                                font: win.kit.smallFont; color: win.kit.secondary
+                            }
+                        }
+                        Tag {
+                            anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                            look: win.kit; fill: resBtn.hovered ? win.kit.yellow : win.kit.inset
+                            label: "Open →"
+                        }
+                    }
+                }
+            }
+        }
+
         Loader {
             id: body
+            visible: !win.showingSearch
             x: 6
             width: scroll.width - 24
             onLoaded: pageIn.restart()
@@ -860,11 +1064,12 @@ Window {
                 from: 0.35; to: 1; duration: Motion.ms(140)
                 easing.type: Easing.OutCubic
             }
-            sourceComponent: [bars, widgets, desktop, dock, palettePage, updatesPage, quickPage, wallpapersPage, hotzonesPage, hotkeysPage, clipboardPage, osdNotificationsPage, diagnosticsPage, aboutPage, barMenuPage, launcherPage, dashboardPage, lyricsPage, calendarPage, networkPage, screenTimePage][win.page]
+            sourceComponent: [bars, widgets, desktop, dock, palettePage, updatesPage, quickPage, wallpapersPage, hotzonesPage, hotkeysPage, clipboardPage, osdNotificationsPage, diagnosticsPage, aboutPage, barMenuPage, launcherPage, dashboardPage, lyricsPage, calendarPage, networkPage, screenTimePage, fileShelfPage][win.page]
         }
     }
 
     Component { id: launcherPage; QuickMenuPage { win: win; kit: win.kit; panel: "launcher" } }
+    Component { id: fileShelfPage; FileShelfPage { win: win; kit: win.kit } }
     Component { id: screenTimePage; ScreenTimePage { win: win; kit: win.kit } }
     Component { id: networkPage; NetworkPage { win: win; kit: win.kit } }
     Component { id: calendarPage; CalendarPage { win: win; kit: win.kit } }

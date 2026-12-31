@@ -436,6 +436,18 @@ QtObject {
             lockKeysDaemon.kill()
         }
     }
+
+    function toggleLockKey(name) {
+        const vkMap = { capslock: 0x14, numlock: 0x90, scrolllock: 0x91, insertKey: 0x2D }
+        const vk = vkMap[name] || 0
+        if (!vk) return false
+        if (backdropDaemonReady && enqueueDaemonCmd({ action: "toggleLockKey", vk: vk })) return true
+        // Fallback for offscreen tests or when daemon hasn't started yet
+        const next = Object.assign({}, lockState)
+        next[name] = !next[name]
+        lockState = next
+        return true
+    }
     property bool gridOverride: false
     property bool liveGridEnabled: false
     property int liveGridSize: Model.defaultGridSize
@@ -1009,26 +1021,37 @@ QtObject {
             if (shell.pendingBackdrop) {
                 const next = shell.pendingBackdrop
                 shell.pendingBackdrop = null
-                shell.applyWindowBackdrop(next.title, next.mode, next.alpha, next.square)
+                shell.applyWindowBackdrop(next.title, next.mode, next.alpha, next.square, next.corners, next.boxSize)
             }
         }
     }
 
-    function applyWindowBackdrop(windowTitle, modeOverride, alphaOverride, squareCorners) {
+    function applyWindowBackdrop(windowTitle, modeOverride, alphaOverride, squareCorners, corners, boxSize) {
         if (!windowTitle) return
         const mode = modeOverride ?? liveBackdrop.mode
         const alpha = alphaOverride !== undefined && alphaOverride !== null ? Math.round(alphaOverride) : -1
         const square = !!squareCorners
-        // Fast zero-delay queued path via resident pre-compiled backdrop daemon (< 10 ms, safe for simultaneous multi-monitor toasts)
-        if (enqueueDaemonCmd({
+        const cmd = {
             title: windowTitle,
             mode: mode,
             dark: Skin.isDark ? 1 : 0,
             alpha: alpha,
             square: square
-        })) return
+        }
+        if (Array.isArray(corners) && corners.length === 4) {
+            cmd.tl = Math.max(0, Math.round(corners[0]))
+            cmd.tr = Math.max(0, Math.round(corners[1]))
+            cmd.br = Math.max(0, Math.round(corners[2]))
+            cmd.bl = Math.max(0, Math.round(corners[3]))
+        }
+        if (Array.isArray(boxSize) && boxSize.length === 2) {
+            cmd.bw = Math.max(0, Math.round(boxSize[0]))
+            cmd.bh = Math.max(0, Math.round(boxSize[1]))
+        }
+        // Fast zero-delay queued path via resident pre-compiled backdrop daemon (< 10 ms, safe for simultaneous multi-monitor toasts)
+        if (enqueueDaemonCmd(cmd)) return
         if (dwmRunner.running) {
-            pendingBackdrop = { title: windowTitle, mode: mode, alpha: alpha, square: square }
+            pendingBackdrop = { title: windowTitle, mode: mode, alpha: alpha, square: square, corners: corners, boxSize: boxSize }
             return
         }
         dwmRunner.command = [
@@ -1342,6 +1365,7 @@ QtObject {
 
     readonly property MatugenService matugen: MatugenService {}
     readonly property WallpaperEngine wallpapers: WallpaperEngine {}
+    readonly property FileShelfService fileShelf: FileShelfService {}
 
     function setGridHudHover(screenName, hovered) {
         if (!screenName) return

@@ -73,7 +73,7 @@ Item {
     MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: chip.togglePopup() }
     MotionPopup {
         id: popup
-        title: chip.heading; anchor: chip; theme: chip.bar.theme; backdropItem: panel
+        title: chip.heading; anchor: chip; theme: chip.bar.theme; backdropItem: panel.backdropTarget
         width: chip.panelWidth + (Skin.popupConnected ? 0 : look.shadow)
         height: panel.implicitHeight + (Skin.popupConnected ? 0 : look.shadow)
         onHeightChanged: if (visible) Shell.placePopup(popup, chip, chip.bar, "center")

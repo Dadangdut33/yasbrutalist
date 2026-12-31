@@ -266,6 +266,7 @@ MotionPopup {
         id: panelSurface
         width: 428
         height: panel.height - panel.shadowSize
+        radius: 16
         readonly property string edge: panel.host?.edge ?? "top"
         topLeftRadius: panel.connected && (edge === "top" || edge === "left" || panel.flushTop || panel.flushLeft) ? 0 : 16
         topRightRadius: panel.connected && (edge === "top" || edge === "right" || panel.flushTop || panel.flushRight) ? 0 : 16
