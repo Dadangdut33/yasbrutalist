@@ -3954,6 +3954,9 @@ for wstyle, w_w, w_h in [("graph", 344, 216), ("forecast", 336, 224), ("minimal"
     QTest.qWait(90)
     look_node = wf_item.findChild(QObject, f"desktop-weather-{wstyle}")
     assert look_node is not None and look_node.isVisible(), f"Weather desktop look {wstyle} must be visible"
+    if wstyle in ("graph", "forecast"):
+        feels = look_node.findChild(QObject, "desktop-feels-like")
+        assert feels.isVisible() and feels.property("text") == "Feels like 23°"
     if os.environ.get("SHELL_PREVIEWS") and wstyle in ("graph", "forecast"):
         wf_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"desktop-weather-{wstyle}.png"))
     wf_win.hide()

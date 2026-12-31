@@ -367,6 +367,24 @@ Item {
                 return tile.forecast?.location?.name || "Weather"
             }
             readonly property string tempText: tile.forecast?.ready ? (tile.forecast.values.temp ?? "--") : "--"
+            component Temperature: Column {
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                spacing: -3 * tile.factor
+                Text {
+                    anchors.right: parent.right
+                    text: weatherRoot.tempText
+                    font.family: "Segoe UI"; font.pixelSize: Math.max(18, Math.round(26 * tile.factor)); font.weight: Font.Black
+                    color: tile.fgColor
+                }
+                Text {
+                    objectName: "desktop-feels-like"
+                    anchors.right: parent.right
+                    visible: !!weatherRoot.feels
+                    text: "Feels like " + weatherRoot.feels
+                    font.family: "Segoe UI"; font.pixelSize: Math.max(9, Math.round(11 * tile.factor)); font.weight: Font.DemiBold
+                    color: tile.fgColor
+                }
+            }
             readonly property string feels: tile.forecast?.ready ? String(tile.forecast.values.feelslike ?? tile.forecast.values.apparent_temperature ?? "") : ""
             readonly property string condText: tile.forecast?.ready
                 ? (tile.forecast.values.condition_text ?? "")
@@ -473,7 +491,7 @@ Item {
                 anchors.fill: parent
                 visible: tile.weatherStyle === "graph"
 
-                // Top header: City + icon + current temp + H/L badge
+                // Keep the condition separate from the temperature readout.
                 Item {
                     id: graphTop
                     width: parent.width
@@ -492,28 +510,18 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 0
                             Text {
-                                width: Math.round(145 * tile.factor); elide: Text.ElideRight; text: weatherRoot.cityText
+                                width: Math.max(1, graphTop.width - graphTopTemp.width - Math.round(50 * tile.factor)); elide: Text.ElideRight; text: weatherRoot.cityText
                                 font.family: "Segoe UI"; font.pixelSize: Math.max(10, Math.round(11 * tile.factor)); font.weight: Font.Bold
                                 color: tile.fgColor
                             }
                             Text {
-                                width: Math.round(145 * tile.factor); elide: Text.ElideRight; text: weatherRoot.condText + (weatherRoot.feels ? " · Feels " + weatherRoot.feels : "")
+                                width: Math.max(1, graphTop.width - graphTopTemp.width - Math.round(50 * tile.factor)); elide: Text.ElideRight; text: weatherRoot.condText
                                 font.family: "Segoe UI"; font.pixelSize: Math.max(9, Math.round(11 * tile.factor)); font.weight: Font.DemiBold
                                 color: tile.fgColor
                             }
                         }
                     }
-
-                    Row {
-                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                        spacing: 6
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: weatherRoot.tempText
-                            font.family: "Segoe UI"; font.pixelSize: Math.max(20, Math.round(28 * tile.factor)); font.weight: Font.Black
-                            color: tile.fgColor
-                        }
-                    }
+                    Temperature { id: graphTopTemp }
                 }
 
                 // Neo-brutalist inset chart card with Catmull-Rom temperature curve
@@ -689,16 +697,11 @@ Item {
                         }
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            Text { width: Math.round(145 * tile.factor); elide: Text.ElideRight; text: weatherRoot.cityText; font.family: "Segoe UI"; font.pixelSize: Math.max(10, Math.round(12 * tile.factor)); font.weight: Font.Black; color: tile.fgColor }
-                            Text { width: Math.round(145 * tile.factor); elide: Text.ElideRight; text: weatherRoot.condText + (weatherRoot.feels ? " · Feels " + weatherRoot.feels : ""); font.family: "Segoe UI"; font.pixelSize: Math.max(9, Math.round(10 * tile.factor)); font.weight: Font.Bold; color: tile.fgColor }
+                            Text { width: Math.max(1, fcTop.width - fcTopTemp.width - Math.round(50 * tile.factor)); elide: Text.ElideRight; text: weatherRoot.cityText; font.family: "Segoe UI"; font.pixelSize: Math.max(10, Math.round(12 * tile.factor)); font.weight: Font.Black; color: tile.fgColor }
+                            Text { width: Math.max(1, fcTop.width - fcTopTemp.width - Math.round(50 * tile.factor)); elide: Text.ElideRight; text: weatherRoot.condText; font.family: "Segoe UI"; font.pixelSize: Math.max(9, Math.round(10 * tile.factor)); font.weight: Font.Bold; color: tile.fgColor }
                         }
                     }
-                    Text {
-                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                        text: weatherRoot.tempText
-                        font.family: "Segoe UI"; font.pixelSize: Math.max(20, Math.round(28 * tile.factor)); font.weight: Font.Black
-                        color: tile.fgColor
-                    }
+                    Temperature { id: fcTopTemp }
                 }
 
                 Rectangle {
