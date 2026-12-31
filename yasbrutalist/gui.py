@@ -154,14 +154,14 @@ class Manager(QMainWindow):
             None, button("Refresh", self.refresh))
         self.nav = QButtonGroup(self)
         self.pages = QStackedWidget()
-        buttons = []
+        self.tab_buttons = []
         for index, title in enumerate(("Overview", "Backups", "Updates", "Diagnostics")):
-            tab = button(title, lambda i=index: self.pages.setCurrentIndex(i))
+            tab = button(title, lambda i=index: self.select_page(i))
             tab.setCheckable(True)
             self.nav.addButton(tab, index)
-            buttons.append(tab)
-        row(layout, *buttons)
-        buttons[0].setChecked(True)
+            self.tab_buttons.append(tab)
+        row(layout, *self.tab_buttons)
+        self.tab_buttons[0].setChecked(True)
         layout.addWidget(self.pages, 1)
         self.pages.setEnabled(False)
         self.overview()
@@ -259,12 +259,73 @@ class Manager(QMainWindow):
 
     def diagnostics_page(self):
         page = self.page()
-        row(page, label("Health report", "heading"), None, button("Run diagnostics", self.refresh, "primary"))
+        self.tools_summary = label("Open Diagnostics or click Run diagnostics to inspect tools and environment.")
+        row(page, label("Tools & environment", "heading"), None,
+            button("Run diagnostics", self.run_diagnostics, "primary"))
+        page.addWidget(self.tools_summary)
+        self.tools_table = QTableWidget(0, 4)
+        self.tools_table.setHorizontalHeaderLabels(["Tool", "Type", "Status", "Details"])
+        hdr = self.tools_table.horizontalHeader()
+        hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.tools_table.verticalHeader().hide()
+        self.tools_table.setShowGrid(False)
+        self.tools_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.tools_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.tools_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        page.addWidget(self.tools_table, 3)
+        page.addWidget(label("Health report", "heading"))
         self.report = QPlainTextEdit()
         self.report.setReadOnly(True)
-        page.addWidget(self.report)
+        page.addWidget(self.report, 2)
         self.log_btn = button("Open YASB log", lambda: self.open(self.info["log"]))
         row(page, self.log_btn, None, button("Copy report", lambda: QApplication.clipboard().setText(self.report.toPlainText())))
+
+    def select_page(self, index):
+        self.pages.setCurrentIndex(index)
+        if 0 <= index < len(self.tab_buttons):
+            self.tab_buttons[index].setChecked(True)
+        if index == 3 and self.info and not self.info.get("tools") and not self.job:
+            self.run_diagnostics()
+
+    def render_diagnostics(self, data):
+        tools = data.get("tools") or []
+        self.tools_table.setRowCount(0)
+        if tools:
+            ok_n = sum(1 for t in tools if t.get("status") == "ok")
+            warn_n = sum(1 for t in tools if t.get("status") == "warn")
+            miss_n = sum(1 for t in tools if t.get("status") == "missing")
+            parts = [f"{ok_n} Ready"]
+            if warn_n:
+                parts.append(f"{warn_n} Attention")
+            if miss_n:
+                parts.append(f"{miss_n} Optional / Missing")
+            self.tools_summary.setText("  ·  ".join(parts))
+            tones = {"ok": QColor("#a0e4bb"), "warn": QColor("#ffda60"), "missing": QColor("#ffb4a7")}
+            labels = {"ok": "Installed", "warn": "Check", "missing": "Missing"}
+            for i, item in enumerate(tools):
+                self.tools_table.insertRow(i)
+                st = item.get("status", "missing")
+                tip = "\n".join(p for p in (item.get("detail", ""), item.get("path", ""),
+                                            ("Install: " + item["installCmd"]) if st != "ok" and item.get("installCmd") else "") if p)
+                values = [item.get("name", ""), item.get("category", "Optional"),
+                          labels.get(st, st.title()), item.get("detail", "")]
+                for col, val in enumerate(values):
+                    cell = QTableWidgetItem(str(val))
+                    if tip:
+                        cell.setToolTip(tip)
+                    if col == 2:
+                        cell.setBackground(tones.get(st, QColor("#efece5")))
+                        cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                    self.tools_table.setItem(i, col, cell)
+        else:
+            self.tools_summary.setText("Click Run diagnostics to check installed tools, fonts, and backdrop support.")
+        self.report.setPlainText(manager.format_report(data))
+
+    def run_diagnostics(self):
+        self.refresh("Diagnostics complete.", include_tools=True)
 
     def work(self, message, fn, done):
         if self.job:
@@ -290,10 +351,11 @@ class Manager(QMainWindow):
         job.finished.connect(finish)
         job.start()
 
-    def refresh(self, message="Ready", folder=None):
+    def refresh(self, message="Ready", folder=None, include_tools=None):
+        want_tools = (self.pages.currentIndex() == 3) if include_tools is None else bool(include_tools)
         def scan():
             target = cli.detect_yasb_config(folder or self.target)
-            return manager.report(target, self.backup_root), cli.list_backups(self.backup_root)
+            return manager.report(target, self.backup_root, include_tools=want_tools), cli.list_backups(self.backup_root)
 
         def display(result):
             self.pages.setEnabled(True)
@@ -326,7 +388,7 @@ class Manager(QMainWindow):
                 btn.setEnabled((action == "restart" or (action == "start") != active)
                                and bool(data["yasbc"] or action == "kill"))
             self.log_btn.setEnabled(bool(data["log"]))
-            self.report.setPlainText(manager.format_report(data))
+            self.render_diagnostics(data)
             self.table.setRowCount(0)
             for i, entry in enumerate(self.saved):
                 self.table.insertRow(i)

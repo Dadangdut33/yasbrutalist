@@ -108,6 +108,81 @@ $gitPath = Find-Tool "git"
 $pwshPath = Find-Tool "pwsh"
 $winPsPath = Find-Tool "powershell"
 
+# Detect Yasbrutalist Manager GUI (Inno Setup install, common folders, running portable copy, or beside CLI)
+$ybCliPath = Find-Tool "yasbrutalist"
+$managerExePath = ""
+$managerVersion = ""
+$managerKind = ""
+foreach ($uninstKey in @(
+    "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{92BF9568-A32A-4577-8AAB-00C9287C5AF6}_is1",
+    "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{92BF9568-A32A-4577-8AAB-00C9287C5AF6}_is1",
+    "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{92BF9568-A32A-4577-8AAB-00C9287C5AF6}_is1"
+)) {
+    if (Test-Path $uninstKey) {
+        $regApp = Get-ItemProperty $uninstKey -ErrorAction SilentlyContinue
+        if ($regApp.InstallLocation) {
+            $cand = Join-Path $regApp.InstallLocation "Yasbrutalist Manager.exe"
+            if (Test-Path $cand) {
+                $managerExePath = $cand
+                $managerVersion = [string]$regApp.DisplayVersion
+                $managerKind = "Setup"
+                break
+            }
+        }
+    }
+}
+if (-not $managerExePath) {
+    $guiCandidates = @()
+    if ($env:LOCALAPPDATA) {
+        $guiCandidates += (Join-Path $env:LOCALAPPDATA "Programs\Yasbrutalist\Yasbrutalist Manager.exe")
+        $guiCandidates += (Join-Path $env:LOCALAPPDATA "Yasbrutalist\Yasbrutalist Manager.exe")
+    }
+    if ($env:ProgramFiles) {
+        $guiCandidates += (Join-Path $env:ProgramFiles "Yasbrutalist\Yasbrutalist Manager.exe")
+    }
+    if ($ybCliPath) {
+        $guiCandidates += (Join-Path (Split-Path -Parent $ybCliPath) "Yasbrutalist Manager.exe")
+    }
+    foreach ($cand in $guiCandidates) {
+        if ($cand -and (Test-Path $cand)) {
+            $managerExePath = $cand
+            $managerKind = if (Test-Path (Join-Path (Split-Path -Parent $cand) "installed.flag")) { "Setup" } else { "Portable" }
+            break
+        }
+    }
+}
+if (-not $managerExePath) {
+    $mgrProc = Get-Process -Name "Yasbrutalist Manager" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($mgrProc) {
+        try {
+            if ($mgrProc.MainModule -and $mgrProc.MainModule.FileName -and (Test-Path $mgrProc.MainModule.FileName)) {
+                $managerExePath = $mgrProc.MainModule.FileName
+                $managerKind = if (Test-Path (Join-Path (Split-Path -Parent $managerExePath) "installed.flag")) { "Setup" } else { "Portable" }
+            }
+        } catch {}
+    }
+}
+if ($managerExePath -and -not $managerVersion) {
+    $mgrDir = Split-Path -Parent $managerExePath
+    foreach ($mf in @((Join-Path $mgrDir "installed.flag"), (Join-Path $mgrDir "_internal\yasbrutalist\shell\manifest.json"))) {
+        if (Test-Path $mf) {
+            try {
+                $mj = Get-Content -Path $mf -Raw | ConvertFrom-Json
+                if ($mj.shellVersion) { $managerVersion = [string]$mj.shellVersion; break }
+            } catch {}
+        }
+    }
+}
+$ybCliSource = if ($ybCliPath) { "on PATH" } else { "" }
+if (-not $ybCliPath -and $managerExePath) {
+    $bundledCli = Join-Path (Split-Path -Parent $managerExePath) "yasbrutalist.exe"
+    if (Test-Path $bundledCli) {
+        $ybCliPath = $bundledCli
+        $ybCliSource = "bundled with Manager"
+    }
+}
+$ybCliVersion = if ($ybCliPath) { Get-ToolVersion $ybCliPath @("--version") } else { "" }
+
 $deps = @()
 $deps += [ordered]@{
     id         = "yasb"
@@ -120,6 +195,31 @@ $deps += [ordered]@{
     } else { "YASB 3 CLI not found on PATH." }
     path       = $yasbcPath
     installCmd = "winget install AmN.yasb"
+}
+$deps += [ordered]@{
+    id         = "managerGui"
+    name       = "Yasbrutalist Manager (Desktop GUI)"
+    category   = "Optional"
+    status     = if ($managerExePath) { "ok" } else { "missing" }
+    detail     = if ($managerExePath) {
+        $verPart = if ($managerVersion) { "v$managerVersion" } else { "Installed" }
+        $kindPart = if ($managerKind) { " · $managerKind" } else { "" }
+        "$verPart$kindPart"
+    } else { "Not detected · Optional Windows desktop app for updates, backups & diagnostics" }
+    path       = $managerExePath
+    installCmd = "uvx --from git+https://github.com/Dadangdut33/yasbrutalist.git yasbrutalist-manager"
+}
+$deps += [ordered]@{
+    id         = "yasbrutalistCli"
+    name       = "Yasbrutalist CLI (yasbrutalist)"
+    category   = "Optional"
+    status     = if ($ybCliPath) { "ok" } else { "missing" }
+    detail     = if ($ybCliPath) {
+        $v = if ($ybCliVersion) { $ybCliVersion } else { "Installed" }
+        if ($ybCliSource) { "$v · $ybCliSource" } else { $v }
+    } else { "Not installed · Optional CLI for terminal updates, backups & diagnostics" }
+    path       = $ybCliPath
+    installCmd = "uv tool install git+https://github.com/Dadangdut33/yasbrutalist.git"
 }
 $deps += [ordered]@{
     id         = "dwm"

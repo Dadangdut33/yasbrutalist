@@ -6,13 +6,15 @@ import os
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import cli
+from . import cli, updates
 
 ACTIONS = ("start", "stop", "restart", "reload", "kill")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+INNO_APP_ID = "{92BF9568-A32A-4577-8AAB-00C9287C5AF6}_is1"
 
 
 @contextmanager
@@ -200,17 +202,324 @@ def health() -> dict:
     return {"state": status, "processes": bars}
 
 
-def report(target: Path, backup_root: Path) -> dict:
+def _tool_version(exe: str | None, args: tuple[str, ...] = ("--version",)) -> str:
+    if not exe:
+        return ""
+    try:
+        proc = subprocess.run(
+            [exe, *args],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            creationflags=NO_WINDOW, timeout=4, check=False,
+        )
+        out = (proc.stdout or proc.stderr or "").strip()
+        return out.splitlines()[0].strip() if out else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def _windows_info() -> tuple[int, str]:
+    if sys.platform != "win32":
+        return 0, sys.platform
+    build = getattr(sys.getwindowsversion(), "build", 0)
+    display = ""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion") as key:
+            try:
+                reg_build, _ = winreg.QueryValueEx(key, "CurrentBuildNumber")
+                build = int(reg_build)
+            except (OSError, ValueError):
+                pass
+            try:
+                display, _ = winreg.QueryValueEx(key, "DisplayVersion")
+            except OSError:
+                pass
+    except OSError:
+        pass
+    name = "Windows 11" if build >= 22000 else "Windows 10"
+    if display:
+        return build, f"{name} {display} (Build {build})"
+    return build, f"{name} (Build {build})"
+
+
+def _installed_font_names() -> list[str]:
+    if sys.platform != "win32":
+        return []
+    import winreg
+    names: list[str] = []
+    subkey = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts"
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            with winreg.OpenKey(hive, subkey) as key:
+                idx = 0
+                while True:
+                    try:
+                        val_name, _, _ = winreg.EnumValue(key, idx)
+                        names.append(str(val_name))
+                        idx += 1
+                    except OSError:
+                        break
+        except OSError:
+            continue
+    return names
+
+
+def _detect_manager_gui(yb_cli_path: str | None) -> tuple[str, str, str]:
+    """Return (exe_path, version, distribution_label) for Yasbrutalist Manager GUI."""
+    if getattr(sys, "frozen", False):
+        exe = Path(sys.executable)
+        if exe.name.lower() == "yasbrutalist manager.exe" or (exe.parent / "Yasbrutalist Manager.exe").is_file():
+            target_exe = exe if exe.name.lower() == "yasbrutalist manager.exe" else (exe.parent / "Yasbrutalist Manager.exe")
+            kind = "Setup" if (target_exe.parent / "installed.flag").is_file() else "Portable"
+            return str(target_exe), cli.bundled_version(), kind
+    if sys.platform == "win32":
+        import winreg
+        for hive, sub in (
+            (winreg.HKEY_CURRENT_USER, rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{INNO_APP_ID}"),
+            (winreg.HKEY_LOCAL_MACHINE, rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{INNO_APP_ID}"),
+            (winreg.HKEY_LOCAL_MACHINE, rf"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{INNO_APP_ID}"),
+        ):
+            try:
+                with winreg.OpenKey(hive, sub) as key:
+                    loc, _ = winreg.QueryValueEx(key, "InstallLocation")
+                    cand = Path(str(loc)) / "Yasbrutalist Manager.exe"
+                    if cand.is_file():
+                        ver = ""
+                        try:
+                            ver, _ = winreg.QueryValueEx(key, "DisplayVersion")
+                        except OSError:
+                            pass
+                        return str(cand), str(ver), "Setup"
+            except OSError:
+                continue
+    candidates: list[Path] = []
+    local_app = os.environ.get("LOCALAPPDATA")
+    if local_app:
+        candidates.append(Path(local_app) / "Programs" / "Yasbrutalist" / "Yasbrutalist Manager.exe")
+        candidates.append(Path(local_app) / "Yasbrutalist" / "Yasbrutalist Manager.exe")
+    prog_files = os.environ.get("ProgramFiles")
+    if prog_files:
+        candidates.append(Path(prog_files) / "Yasbrutalist" / "Yasbrutalist Manager.exe")
+    if yb_cli_path:
+        candidates.append(Path(yb_cli_path).parent / "Yasbrutalist Manager.exe")
+    for cand in candidates:
+        if cand.is_file():
+            kind = "Setup" if (cand.parent / "installed.flag").is_file() else "Portable"
+            ver = ""
+            for mf in (cand.parent / "installed.flag", cand.parent / "_internal" / "yasbrutalist" / "shell" / "manifest.json"):
+                if mf.is_file():
+                    try:
+                        data = json.loads(mf.read_text(encoding="utf-8-sig"))
+                        if data.get("shellVersion"):
+                            ver = str(data["shellVersion"])
+                            break
+                    except (OSError, json.JSONDecodeError):
+                        pass
+            return str(cand), ver, kind
+    return "", "", ""
+
+
+def check_tools(bars: dict | None = None) -> list[dict]:
+    """Mirror the bar Settings Diagnostics tool & environment checks in parallel."""
+    yasbc_path = shutil.which("yasbc.exe") or shutil.which("yasbc") or ""
+    if not yasbc_path and Path(r"C:\Program Files\YASB\yasbc.exe").is_file():
+        yasbc_path = r"C:\Program Files\YASB\yasbc.exe"
+    yb_cli_path = shutil.which("yasbrutalist.exe") or shutil.which("yasbrutalist") or ""
+    yb_cli_source = "on PATH" if yb_cli_path else ""
+    mgr_exe, mgr_ver, mgr_kind = _detect_manager_gui(yb_cli_path)
+    if not yb_cli_path and mgr_exe:
+        sibling_cli = Path(mgr_exe).parent / "yasbrutalist.exe"
+        if sibling_cli.is_file():
+            yb_cli_path = str(sibling_cli)
+            yb_cli_source = "bundled with Manager"
+
+    matugen_path = shutil.which("matugen") or ""
+    uv_path = shutil.which("uv") or ""
+    uvx_path = shutil.which("uvx") or ""
+    pipx_path = shutil.which("pipx") or ""
+    python_path = shutil.which("python") or ""
+    git_path = shutil.which("git") or ""
+    pwsh_path = shutil.which("pwsh") or ""
+    winps_path = shutil.which("powershell") or ""
+
+    probe_targets: dict[str, tuple[str, tuple[str, ...]]] = {}
+    if yasbc_path:
+        probe_targets["yasb"] = (yasbc_path, ("--version",))
+    if yb_cli_path:
+        probe_targets["yasbrutalistCli"] = (yb_cli_path, ("--version",))
+    if matugen_path:
+        probe_targets["matugen"] = (matugen_path, ("--version",))
+    if uv_path or uvx_path:
+        probe_targets["uvx"] = (uv_path or uvx_path, ("--version",))
+    if pipx_path:
+        probe_targets["pipx"] = (pipx_path, ("--version",))
+    if python_path:
+        probe_targets["python"] = (python_path, ("--version",))
+    if git_path:
+        probe_targets["git"] = (git_path, ("--version",))
+
+    versions: dict[str, str] = {}
+    if probe_targets:
+        with ThreadPoolExecutor(max_workers=min(6, len(probe_targets))) as pool:
+            futures = {k: pool.submit(_tool_version, exe, args) for k, (exe, args) in probe_targets.items()}
+            for k, fut in futures.items():
+                try:
+                    versions[k] = fut.result(timeout=5)
+                except Exception:
+                    versions[k] = ""
+
+    build, product_name = _windows_info()
+    fonts = _installed_font_names()
+    has_jb = any("jetbrains" in f.lower() and "mono" in f.lower() for f in fonts)
+    has_cascadia = any("cascadia" in f.lower() and "mono" in f.lower() for f in fonts)
+    has_fluent = any("segoe fluent icons" in f.lower() for f in fonts)
+
+    yasb_state = (bars or {}).get("state") or ""
+    yasb_detail = "YASB 3 CLI not found on PATH."
+    if yasbc_path:
+        parts = [p for p in (versions.get("yasb", ""), yasb_state) if p]
+        yasb_detail = " · ".join(parts) if parts else "Installed"
+
+    if mgr_exe:
+        mgr_status = "ok"
+        mgr_detail = " · ".join(p for p in (f"v{mgr_ver}" if mgr_ver else "Installed", mgr_kind) if p)
+    elif updates.distribution() == "python":
+        mgr_status = "ok"
+        mgr_detail = f"v{cli.bundled_version()} · Python GUI ({sys.executable})"
+    else:
+        mgr_status = "missing"
+        mgr_detail = "Not detected · Optional Windows desktop app for updates, backups & diagnostics"
+
+    tools = [
+        {
+            "id": "yasb", "name": "YASB 3 & yasbc CLI", "category": "Required",
+            "status": "ok" if yasbc_path else "missing",
+            "detail": yasb_detail, "path": yasbc_path, "installCmd": "winget install AmN.yasb",
+        },
+        {
+            "id": "managerGui", "name": "Yasbrutalist Manager (Desktop GUI)", "category": "Optional",
+            "status": mgr_status, "detail": mgr_detail, "path": mgr_exe or (sys.executable if mgr_status == "ok" else ""),
+            "installCmd": "uvx --from git+https://github.com/Dadangdut33/yasbrutalist.git yasbrutalist-manager",
+        },
+        {
+            "id": "yasbrutalistCli", "name": "Yasbrutalist CLI (yasbrutalist)", "category": "Optional",
+            "status": "ok" if yb_cli_path else "missing",
+            "detail": (" · ".join(p for p in (versions.get("yasbrutalistCli") or "Installed", yb_cli_source) if p)
+                       if yb_cli_path else "Not installed · Optional CLI for terminal updates, backups & diagnostics"),
+            "path": yb_cli_path,
+            "installCmd": "uv tool install git+https://github.com/Dadangdut33/yasbrutalist.git",
+        },
+        {
+            "id": "dwm", "name": "Windows Backdrop (Mica / Acrylic)", "category": "Recommended",
+            "status": "ok" if build >= 22621 else "warn" if build >= 22000 else "missing",
+            "detail": (f"{product_name} · Blur, Acrylic, Mica & Mica Alt supported" if build >= 22621 else
+                       f"{product_name} · Upgrade to 22H2+ for full Mica Alt & Acrylic" if build >= 22000 else
+                       f"{product_name} · Windows 11 22H2+ needed for system backdrop materials"),
+            "path": "", "installCmd": "",
+        },
+        {
+            "id": "fonts", "name": "Fonts (JetBrains Mono & Fluent Icons)", "category": "Recommended",
+            "status": "ok" if (has_fluent and (has_jb or has_cascadia)) else "warn" if has_fluent else "missing",
+            "detail": (f"Segoe Fluent Icons: {'Yes' if has_fluent else 'Missing'} · "
+                       f"JetBrains Mono: {'Yes' if has_jb else 'No (fallback)'} · "
+                       f"Cascadia Mono: {'Yes' if has_cascadia else 'No'}"),
+            "path": "", "installCmd": "winget install DEVCOM.JetBrainsMonoNerdFont",
+        },
+        {
+            "id": "matugen", "name": "Matugen (Wallpaper color generator)", "category": "Optional",
+            "status": "ok" if matugen_path else "missing",
+            "detail": (versions.get("matugen") or "Installed") if matugen_path else "Not installed · Needed only for dynamic wallpaper color palettes",
+            "path": matugen_path, "installCmd": "cargo install matugen",
+        },
+        {
+            "id": "uvx", "name": "uv / uvx (One-command CLI updater)", "category": "Recommended",
+            "status": "ok" if (uvx_path or uv_path) else "missing",
+            "detail": (versions.get("uvx") or "Installed") if (uvx_path or uv_path) else "Not installed · Recommended for one-command updates and rollbacks",
+            "path": uvx_path or uv_path, "installCmd": "winget install astral-sh.uv",
+        },
+        {
+            "id": "pipx", "name": "pipx (Global Python CLI installer)", "category": "Optional",
+            "status": "ok" if pipx_path else "missing",
+            "detail": (f"pipx {versions['pipx']}" if versions.get("pipx") else "Installed") if pipx_path else "Not installed · Optional alternative to uvx",
+            "path": pipx_path, "installCmd": "pip install --user pipx",
+        },
+        {
+            "id": "python", "name": "Python 3", "category": "Optional",
+            "status": "ok" if python_path else "missing",
+            "detail": (versions.get("python") or "Installed") if python_path else "Not installed · Needed for pipx or local checkout scripts",
+            "path": python_path, "installCmd": "winget install Python.Python.3.12",
+        },
+        {
+            "id": "git", "name": "Git", "category": "Optional",
+            "status": "ok" if git_path else "missing",
+            "detail": (versions.get("git") or "Installed") if git_path else "Not installed · Needed for installing directly from GitHub via uvx/pipx",
+            "path": git_path, "installCmd": "winget install Git.Git",
+        },
+        {
+            "id": "powershell", "name": "PowerShell (Backdrop, Processes & Updater)", "category": "Required",
+            "status": "ok" if (winps_path or pwsh_path) else "missing",
+            "detail": ("Windows PowerShell" + (" · PowerShell 7 also available" if pwsh_path else ""))
+                      if winps_path else ("PowerShell 7 available" if pwsh_path else "PowerShell not found on PATH"),
+            "path": winps_path or pwsh_path, "installCmd": "",
+        },
+    ]
+    return tools
+
+
+def inspect_log(log_path: Path) -> dict:
+    summary = {
+        "exists": False, "totalLines": 0, "errorCount": 0,
+        "crashCount": 0, "bindingLoops": 0, "timerWarnCount": 0, "lastError": "",
+    }
+    if not log_path.is_file():
+        return summary
+    summary["exists"] = True
+    try:
+        size = log_path.stat().st_size
+        with log_path.open("rb") as handle:
+            if size > 512 * 1024:
+                handle.seek(size - 512 * 1024)
+            chunk = handle.read().decode("utf-8", errors="replace")
+        lines = chunk.splitlines()[-1500:]
+    except OSError:
+        return summary
+    summary["totalLines"] = len(lines)
+    for ln in lines:
+        low = ln.lower()
+        if "registertimer" in low:
+            summary["timerWarnCount"] += 1
+        elif "fatal exception" in low or "access violation" in low:
+            summary["crashCount"] += 1
+            summary["lastError"] = ln.strip()
+        elif "binding loop" in low:
+            summary["bindingLoops"] += 1
+        elif "[error]" in low:
+            summary["errorCount"] += 1
+            summary["lastError"] = ln.strip()
+    return summary
+
+
+def report(target: Path, backup_root: Path, include_tools: bool = True) -> dict:
     import yaml
 
     info = cli.inspect_target(target)
     cfg = target / "config.yaml"
     issues = []
     config = "Missing config.yaml"
+    auto_update = True
     if cfg.is_file():
         try:
+            raw_cfg = cfg.read_text(encoding="utf-8-sig")
+            first_line = raw_cfg.splitlines()[:1]
+            if first_line and first_line[0].startswith("# Yasbrutalist v1 "):
+                try:
+                    hdr = json.loads(first_line[0][18:])
+                    if isinstance(hdr, dict) and "autoUpdateCheck" in hdr:
+                        auto_update = bool(hdr["autoUpdateCheck"])
+                except json.JSONDecodeError:
+                    pass
             loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
-            data = yaml.load(cfg.read_text(encoding="utf-8-sig"), Loader=loader)
+            data = yaml.load(raw_cfg, Loader=loader)
             if not isinstance(data, dict) or not isinstance(data.get("bars"), dict) or not data["bars"]:
                 issues.append("No configured bars were found.")
                 config = "No bars"
@@ -236,13 +545,19 @@ def report(target: Path, backup_root: Path) -> dict:
         issues.append("Multiple YASB processes detected in this session.")
     if target.exists() and not os.access(target, os.W_OK):
         issues.append("The configuration directory is read-only.")
+    log_path = target / "yasb.log"
+    tools = check_tools(bars) if include_tools else []
+    log_health = inspect_log(log_path) if include_tools else None
     return {
         "target": str(target), "backupDir": str(backup_root), "yasbc": command,
         "installedKind": info["kind"], "installedShell": info["title"],
         "installedVersion": info["version"], "packageVersion": cli.bundled_version(),
+        "autoUpdateCheck": auto_update,
         "config": config, "yasb": bars, "issues": issues,
-        "log": str(target / "yasb.log") if (target / "yasb.log").is_file() else None,
+        "log": str(log_path) if log_path.is_file() else None,
         "changes": [item["relative"].as_posix() for item in changes],
+        "tools": tools,
+        "logHealth": log_health,
     }
 
 
@@ -261,6 +576,27 @@ def format_report(data: dict) -> str:
         lines.append(f"PID {bar['pid']}    {bar['visible']}/{bar['total']} bar windows visible, "
                      + ("responding" if bar["responding"] else "no response"))
     lines.extend(["", *(data["issues"] or ["No issues detected."])])
+    tools = data.get("tools") or []
+    if tools:
+        ok_n = sum(1 for t in tools if t.get("status") == "ok")
+        warn_n = sum(1 for t in tools if t.get("status") == "warn")
+        miss_n = sum(1 for t in tools if t.get("status") == "missing")
+        lines.extend(["", f"Tools & environment ({ok_n} ready, {warn_n} attention, {miss_n} missing)"])
+        for t in tools:
+            st = str(t.get("status") or "missing").upper()
+            cat = t.get("category") or "Optional"
+            detail = t.get("detail") or ""
+            lines.append(f"  [{st:<7}] {t['name']} ({cat}) — {detail}")
+    log_health = data.get("logHealth")
+    if isinstance(log_health, dict) and log_health.get("exists"):
+        lines.extend([
+            "",
+            f"Log health (last {log_health['totalLines']} lines): "
+            f"errors={log_health['errorCount']} crashes={log_health['crashCount']} "
+            f"bindingLoops={log_health['bindingLoops']} timerWarnings={log_health['timerWarnCount']}",
+        ])
+        if log_health.get("lastError"):
+            lines.append(f"  Last error: {log_health['lastError']}")
     if data["changes"]:
         lines.extend(["", "Files differing from the bundle", *data["changes"]])
     return "\n".join(lines)

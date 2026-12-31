@@ -45,6 +45,8 @@ class ManagerTests(unittest.TestCase):
             report = json.loads(self.command("doctor", "--json"))
         self.assertEqual(report["yasb"]["state"], "Unresponsive")
         self.assertIn("Invalid YAML", report["config"])
+        tool_ids = {t["id"] for t in report.get("tools", [])}
+        self.assertTrue({"yasb", "managerGui", "yasbrutalistCli", "dwm", "fonts", "powershell"}.issubset(tool_ids))
 
     def test_process_dispatch(self):
         with mock.patch.object(manager, "control", return_value="OK") as control:
@@ -166,6 +168,9 @@ class ManagerTests(unittest.TestCase):
                 wait()
             self.assertTrue(win.install_latest.isEnabled())
             self.assertTrue(win.upgrade.isEnabled())
+            win.select_page(3)
+            wait()
+            self.assertGreaterEqual(win.tools_table.rowCount(), 10)
             warnings.assert_not_called()
             win.close()
 
