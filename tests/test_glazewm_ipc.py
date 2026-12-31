@@ -29,6 +29,7 @@ class MockGlazeWmV3Server:
         self.focused_state = "tiling"
         self.binding_modes = [{"name": "resize", "displayName": "Resize"}]
         self.received = []
+        self.motion_layout = None
         self.thread = threading.Thread(target=self._serve, daemon=True)
         self.thread.start()
 
@@ -94,6 +95,20 @@ class MockGlazeWmV3Server:
 
     def _reply_for(self, msg: str) -> dict:
         self.received.append(msg)
+        if self.motion_layout:
+            reply = {"messageType": "client_response", "clientMessage": msg, "success": True}
+            if msg == "query app-metadata":
+                return dict(reply, data={"version": "motionwm-0.2.7"})
+            if msg.startswith("sub -e "):
+                return dict(reply, data={"subscriptionId": "sub-1"})
+            if msg == "query workspaces":
+                return dict(reply, data={"workspaces": [
+                    {"name": "1", "isDisplayed": True, "layout": "rows"},
+                    {"name": "2", "hasFocus": True, "isDisplayed": True, "layout": self.motion_layout}
+                ]})
+            if msg.startswith("command layout "):
+                self.motion_layout = msg.split()[-1]
+                return reply
         if msg == "query paused":
             return {"messageType": "client_response", "clientMessage": msg, "success": True, "data": {"isPaused": self.paused}, "error": None}
         if msg == "query tiling-direction":
@@ -249,7 +264,27 @@ class InProcessConnectionTests(unittest.TestCase):
         wait_for("focusedState", "floating")
         self.assertEqual(server.received.count("query app-metadata"), 1)
         self.assertEqual(server.received.count("command toggle-floating"), 1)
+        self.assertNotIn("query workspaces", server.received)
+        self.assertFalse(any(msg.startswith("sub ") for msg in server.received))
         client.setProperty("active", False)
+        wait_for("online", False)
+
+        # Reconnect to a compatible MotionWM endpoint, with the second display focused.
+        server.motion_layout = "grid"
+        client.connectNow()
+        wait_for("layoutKey", "grid")
+        self.assertEqual(client.property("workspaceName"), "2")
+        client.command("layout right_main_vertical_stack")
+        wait_for("layoutKey", "right_main_vertical_stack")
+        server.motion_layout = "dwindle"
+        queries = server.received.count("query workspaces")
+        for event in ["workspace_updated", "focus_changed", "tiling_direction_changed"]:
+            client.receive(json.dumps({"messageType": "event_subscription", "data": {"eventType": event}}))
+        wait_for("layoutKey", "dwindle")
+        self.assertEqual(server.received.count("query workspaces"), queries + 1)
+        self.assertEqual(sum(msg.startswith("sub -e ") for msg in server.received), 1)
+        client.setProperty("active", False)
+        wait_for("layoutKey", "")
 
 
 if __name__ == "__main__":

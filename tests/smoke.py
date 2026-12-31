@@ -4352,6 +4352,27 @@ for panel in [bar, bar2]:
         socket.receive(json.dumps({"clientMessage":"query app-metadata","data":{"version":"motionwm-1.0"}}))
         QTest.qWait(50)
         assert g_pop.title() == "MotionWM control"
+        socket.receive(json.dumps({"clientMessage":"query workspaces","data":{"workspaces":[
+            {"name":"1","layout":"grid","isDisplayed":True},
+            {"name":"2","layout":"scrolling","isDisplayed":True,"hasFocus":True}
+        ]}}))
+        gc.setProperty("motionStyle", "niri")
+        QTest.qWait(60)
+        assert gc.property("layoutName") == "Scrolling"
+        assert socket.property("workspaceName") == "2"
+        assert lookup("motionwm-layout-scrolling", g_pop).property("current")
+        assert not lookup("motionwm-toggle-monocle", g_pop).isEnabled()
+        gc.setProperty("motionStyle", "hyprland")
+        QTest.qWait(60)
+        if os.environ.get("SHELL_PREVIEWS"):
+            g_pop.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "motionwm-layouts.png"))
+        assert lookup("motionwm-toggle-monocle", g_pop).isEnabled()
+        for key in ("equal_columns", "rows", "grid", "vertical_stack", "horizontal_stack", "right_main_vertical_stack",
+                    "bottom_main_horizontal_stack", "dwindle", "scrolling"):
+            button = lookup("motionwm-layout-" + key, g_pop)
+            evaluate(button, "clicked()")
+            assert socket.property("sent") == "command layout " + key
+            socket.receive(json.dumps({"clientMessage":"command layout " + key,"success":True}))
         assert lookup("motionwm-layout-next", g_pop).isEnabled()
         assert lookup("motionwm-toggle-monocle", g_pop).isVisible()
         evaluate(lookup("motionwm-layout-next", g_pop), "clicked()")
@@ -4359,6 +4380,9 @@ for panel in [bar, bar2]:
         socket.receive(json.dumps({"clientMessage":"command layout next","success":True}))
         socket.receive(json.dumps({"clientMessage":"query app-metadata","data":{"version":"3.8.0"}}))
         assert g_pop.title() == "GlazeWM control"
+        assert not gc.property("layoutName")
+        evaluate(lookup("glazewm-exit-mode", g_pop), "clicked()")
+        assert not gc.property("modeLabel")
         gc.togglePopup()
         QTest.qWait(80)
 

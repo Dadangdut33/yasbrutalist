@@ -9,6 +9,7 @@ import Yasb.Themes
 import "../BrutKit"
 import "../BrutSkin"
 import "../BrutShell"
+import "Profiles.js" as Profiles
 
 // Neo-brutalist GlazeWM v3 control widget & workspace/window controller.
 // Uses YASB's native GlazewmTiling, GlazewmBindingModes and GlazewmWorkspaceList for instant state
@@ -36,7 +37,19 @@ Item {
         theme: control.theme
     }
     readonly property Look look: Look { theme: control.theme }
-    readonly property bool isMotion: ipc.version ? /^motionwm[- ]/i.test(ipc.version) : settings.motionWM
+    readonly property bool isMotion: ipc.isMotion
+    readonly property var profile: Profiles.profile(ipc.layoutKey)
+    readonly property string layoutName: profile?.label ?? ipc.layoutKey.replace(/_/g, " ")
+    property string motionStyle: ""
+
+    function readStyle() {
+        motionStyle = ""
+        const dir = Environment.value("APPDATA")
+        if (!dir) return
+        const path = FileStore.resolve(dir + "/MotionWM/config.toml")
+        if (FileStore.exists(path)) motionStyle = Profiles.style(String(FileStore.read(path) || ""))
+    }
+    onIsMotionChanged: if (isMotion && popup?.visible) readStyle()
     readonly property string wmTitle: isMotion ? qsTr("MotionWM control") : qsTr("GlazeWM control")
     readonly property bool vertical: bar.vertical
 
@@ -88,6 +101,7 @@ Item {
 
     function togglePopup() {
         if (popup.visible) { popup.close(); return }
+        if (isMotion) readStyle()
         placePopup()
         popup.open()
         queryState()
@@ -152,6 +166,7 @@ Item {
     WmConnection {
         id: ipc
         objectName: "wm-connection"
+        assumeMotion: control.settings.motionWM
         url: control.effectiveUri
     }
 
@@ -166,7 +181,17 @@ Item {
         anchors.centerIn: parent
         spacing: 6
 
+        LayoutGlyph {
+            visible: !!control.profile
+            anchors.verticalCenter: parent.verticalCenter
+            width: control.settings.iconSize
+            height: width
+            profile: control.profile
+            tint: control.iconTint
+        }
+
         SplitIcon {
+            visible: !control.profile
             anchors.verticalCenter: parent.verticalCenter
             size: control.settings.iconSize
         }
@@ -174,7 +199,7 @@ Item {
         Text {
             visible: control.settings.showLabel && !control.vertical
             anchors.verticalCenter: parent.verticalCenter
-            text: !control.connected ? qsTr("Off") : (control.activeDirection === "vertical" ? qsTr("Vert") : qsTr("Horiz"))
+            text: !control.connected ? qsTr("Off") : control.layoutName || (control.activeDirection === "vertical" ? qsTr("Vert") : qsTr("Horiz"))
             textFormat: Text.PlainText
             font: control.settings.font.family ? control.settings.font : control.theme.bar.font
             color: control.settings.textColor
@@ -215,7 +240,7 @@ Item {
     }
 
     Accessible.role: Accessible.Button
-    Accessible.name: control.wmTitle + qsTr(": %1 (%2)").arg(control.stateText).arg(control.activeDirection)
+    Accessible.name: control.wmTitle + qsTr(": %1 (%2)").arg(control.stateText).arg(control.layoutName || control.activeDirection)
     Accessible.onPressAction: control.togglePopup()
 
     MotionPopup {
@@ -223,7 +248,7 @@ Item {
         objectName: "glazewm-control-popup"
 
         title: control.wmTitle
-        width: 348 + (Skin.popupConnected ? 0 : control.look.shadow)
+        width: card.width + (Skin.popupConnected ? 0 : control.look.shadow)
         height: card.implicitHeight + (Skin.popupConnected ? 0 : control.look.shadow)
         anchor: control
         theme: control.theme
@@ -238,9 +263,9 @@ Item {
         Card {
             id: card
             look: control.look
-            width: 348
+            width: control.isMotion ? 414 : 348
             attachEdge: control.bar.edge
-            spacing: 12
+            spacing: control.isMotion ? 9 : 12
 
             // Header
             RowLayout {
@@ -254,7 +279,15 @@ Item {
                     color: control.look.inset
                     border.width: 2; border.color: control.look.ink
 
+                    LayoutGlyph {
+                        visible: !!control.profile
+                        anchors.centerIn: parent
+                        width: 22; height: 20
+                        profile: control.profile
+                        tint: control.ipcPaused ? control.look.yellow : control.look.text
+                    }
                     SplitIcon {
+                        visible: !control.profile
                         anchors.centerIn: parent
                         size: 22
                         tint: control.connected ? (control.ipcPaused ? control.look.yellow : control.look.text) : control.look.coral
@@ -272,7 +305,7 @@ Item {
                     Text {
                         width: parent.width
                         elide: Text.ElideRight
-                        text: control.effectiveUri
+                        text: control.isMotion && control.motionStyle ? (control.motionStyle === "niri" ? qsTr("Niri style") : qsTr("Hyprland style")) : control.effectiveUri
                         textFormat: Text.PlainText
                         font: control.look.smallFont
                         color: control.look.secondary
@@ -303,7 +336,7 @@ Item {
                     Text {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
-                        text: qsTr("Binding mode: %1").arg(control.modeLabel || control.bindingModes.name)
+                        text: qsTr("Binding mode: %1").arg(control.modeLabel || qsTr("Active"))
                         font: control.look.strongFont
                         color: Skin.chipText(control.look.yellow)
                     }
@@ -319,7 +352,7 @@ Item {
 
             // Active workspace + focused window strip
             Rectangle {
-                visible: control.connected && (control.activeWorkspace !== null || control.focusedTitle !== "")
+                visible: control.connected && ((!control.isMotion && control.activeWorkspace !== null) || control.focusedTitle !== "")
                 width: parent.width - 3
                 height: 34
                 radius: 8
@@ -335,7 +368,7 @@ Item {
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
                         text: {
-                            const ws = control.activeWorkspace ? (qsTr("Space %1").arg(control.activeWorkspace.displayName || control.activeWorkspace.name)) : ""
+                            const ws = !control.isMotion && control.activeWorkspace ? (qsTr("Space %1").arg(control.activeWorkspace.displayName || control.activeWorkspace.name)) : ""
                             const win = control.focusedTitle || control.focusedProcess
                             if (ws && win) return ws + " · " + win
                             return ws || win
@@ -349,6 +382,21 @@ Item {
                         font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black
                         color: control.look.secondary
                     }
+                }
+            }
+
+            Loader {
+                width: parent.width - 3
+                active: control.isMotion && control.connected
+                visible: active
+                sourceComponent: MotionLayouts {
+                    look: control.look
+                    enabled: ipc.online && !ipc.running
+                    currentKey: ipc.layoutKey
+                    currentName: control.layoutName
+                    style: control.motionStyle
+                    workspace: ipc.workspaceName
+                    onRequested: cmd => control.runIpcCommand(cmd)
                 }
             }
 
@@ -538,11 +586,12 @@ Item {
 
             // WM server controls
             Column {
+                visible: !control.isMotion
                 width: parent.width - 3
                 spacing: 6
 
                 Text {
-                    text: control.isMotion ? qsTr("LAYOUT") : qsTr("SERVER CONTROLS")
+                    text: qsTr("SERVER CONTROLS")
                     font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black; font.letterSpacing: 0.7
                     color: control.look.secondary
                 }
@@ -553,27 +602,8 @@ Item {
                     columnSpacing: 8
                     rowSpacing: 8
 
-                    Repeater {
-                        model: control.isMotion ? [
-                            {label:qsTr("Previous layout"), cmd:"layout previous"},
-                            {label:qsTr("Next layout"), cmd:"layout next"},
-                            {label:qsTr("Monocle"), cmd:"toggle-monocle"},
-                            {label:qsTr("Auto layout"), cmd:"layout auto"}
-                        ] : []
-                        Raised {
-                            required property var modelData
-                            objectName: "motionwm-" + modelData.cmd.replace(" ", "-")
-                            look: control.look
-                            width: Math.floor((parent.width - 8) / 2); height: 32
-                            label: modelData.label
-                            fill: control.look.paper
-                            enabled: ipc.online && !ipc.running
-                            onClicked: control.runIpcCommand(modelData.cmd)
-                        }
-                    }
                     Raised {
                         objectName: "glazewm-toggle-pause"
-                        visible: !control.isMotion
                         look: control.look
                         width: Math.floor((parent.width - 8) / 2); height: 32
                         label: control.ipcPaused ? qsTr("Resume WM") : qsTr("Pause WM")
@@ -583,7 +613,6 @@ Item {
                     }
                     Raised {
                         objectName: "glazewm-reload-config"
-                        visible: !control.isMotion
                         look: control.look
                         width: Math.floor((parent.width - 8) / 2); height: 32
                         label: qsTr("Reload Config")
@@ -593,7 +622,6 @@ Item {
                     }
                     Raised {
                         objectName: "glazewm-redraw"
-                        visible: !control.isMotion
                         look: control.look
                         width: Math.floor((parent.width - 8) / 2); height: 32
                         label: qsTr("Redraw")
@@ -603,7 +631,6 @@ Item {
                     }
                     Raised {
                         objectName: "glazewm-mode-or-start"
-                        visible: !control.isMotion
                         look: control.look
                         width: Math.floor((parent.width - 8) / 2); height: 32
                         label: control.connected

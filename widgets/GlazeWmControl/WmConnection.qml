@@ -6,6 +6,16 @@ import QtWebSockets
 WebSocket {
     id: socket
     property string version: ""
+    property bool assumeMotion: false
+    readonly property bool isMotion: version ? /^motionwm[- ]/i.test(version) : assumeMotion
+    property string layoutKey: ""
+    property string workspaceName: ""
+    property bool subscribed: false
+    // One workspace change can also emit focus and split-direction events.
+    readonly property Timer workspaceRefresh: Timer {
+        interval: 65
+        onTriggered: if (socket.online && socket.isMotion) socket.sendTextMessage("query workspaces")
+    }
     property bool paused: false
     property string direction: ""
     property string focusedTitle: ""
@@ -39,6 +49,28 @@ WebSocket {
         sendTextMessage("query paused")
         sendTextMessage("query tiling-direction")
         sendTextMessage("query focused")
+        if (isMotion) refreshLayout()
+    }
+    function refreshLayout() {
+        if (!subscribed) {
+            sendTextMessage("sub -e workspace_updated workspace_activated focus_changed tiling_direction_changed")
+            subscribed = true
+        }
+        workspaceRefresh.stop()
+        sendTextMessage("query workspaces")
+    }
+    function clearLayout() {
+        workspaceRefresh.stop()
+        subscribed = false
+        layoutKey = ""
+        workspaceName = ""
+    }
+    function updateLayout(workspaces) {
+        // Commands target the focused workspace, which can be on another monitor.
+        const displayed = workspaces.filter(w => w.isDisplayed)
+        const ws = workspaces.find(w => w.hasFocus) ?? (displayed.length === 1 ? displayed[0] : null)
+        layoutKey = String(ws?.layout ?? "")
+        workspaceName = String(ws?.displayName || ws?.name || "")
     }
     function command(cmd) {
         if (status !== WebSocket.Open || running) return
@@ -52,6 +84,10 @@ WebSocket {
         if (!reply || typeof reply !== "object") return
         const request = String(reply.clientMessage ?? reply.client_message ?? "")
         const data = reply.data ?? {}
+        if (reply.messageType === "event_subscription") {
+            if (isMotion && !workspaceRefresh.running) workspaceRefresh.start()
+            return
+        }
         if (/^(command|c) /.test(request)) {
             deadline.stop()
             if (reply.success === false) issue = String(reply.error || "Command rejected.")
@@ -62,6 +98,11 @@ WebSocket {
         switch (request) {
         case "query app-metadata":
             version = String(data.version ?? "")
+            if (isMotion && !subscribed) refreshLayout()
+            else if (!isMotion) clearLayout()
+            break
+        case "query workspaces":
+            if (isMotion) updateLayout(data.workspaces ?? [])
             break
         case "query paused":
             paused = typeof data === "boolean" ? data : !!(data.paused ?? data.isPaused)
@@ -89,6 +130,7 @@ WebSocket {
             deadline.stop()
             if (socket.status === WebSocket.Error)
                 issue = /401|403/.test(errorString) ? "Access denied. Check the trusted YASB path in MotionWM and restart MotionWM." : errorString
+            clearLayout()
             version = ""; direction = ""; paused = false
             focusedTitle = ""; focusedProcess = ""; focusedState = ""
             retry.restart()
