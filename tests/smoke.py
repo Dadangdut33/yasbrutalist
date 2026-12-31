@@ -3234,8 +3234,19 @@ for option in ("screenTime","networkHistory"):
     assert switch.property("checked")
 for step, setting in enumerate(("colorfulWidgets", "pasteOnSelect", "dashboardCompactTabs"), 1):
     evaluate(lookup("onboarding-finish", ob_win), "clicked()")
-    QTest.qWait(60)
+    QTest.qWait(200)
     assert ob_win.property("step") == step
+    if step == 1:
+        preview = lookup("welcome-bar-preview", ob_win)
+        assert preview.width() > 200
+        original = preview.property("attached")
+        for connected in (not original, original):
+            evaluate(lookup("welcome-popup-" + ("connected" if connected else "floating"), ob_win), "clicked()")
+            assert preview.property("attached") == connected
+    if step == 3:
+        tab = lookup("welcome-tab-1", ob_win)
+        evaluate(tab, "clicked()")
+        assert tab.property("current")
     switch = lookup("welcome-" + setting, ob_win)
     before = switch.property("checked")
     evaluate(switch, "clicked()")
@@ -3243,6 +3254,7 @@ for step, setting in enumerate(("colorfulWidgets", "pasteOnSelect", "dashboardCo
     evaluate(switch, "clicked()")
     assert switch.property("checked") == before
     if os.environ.get("SHELL_PREVIEWS"):
+        QTest.qWait(350)
         ob_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"onboarding-{step}.png"))
 ob_win.setProperty("tab", 1)
 QTest.qWait(80)

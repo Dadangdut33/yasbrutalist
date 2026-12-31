@@ -214,7 +214,7 @@ Window {
                 id: welcomeCol
                 visible: guide.tab === 0
                 width: parent.width - 8
-                spacing: 16
+                spacing: guide.step === 1 ? 12 : 16
 
                 Row {
                     spacing: 8
@@ -237,13 +237,21 @@ Window {
                 Rectangle {
                     visible: guide.step === 0
                     width: parent.width
-                    height: heroInner.implicitHeight + 28
+                    height: Math.max(heroInner.implicitHeight + 36, 142)
                     radius: 12
                     color: guide.kit.yellow
                     border.width: 2; border.color: guide.kit.ink
+                    ActivityIllustration {
+                        id: illustration
+                        anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
+                        kit: guide.kit
+                        screenTime: Model.screenTimeSettings(guide.currentState).enabled
+                        network: Model.networkSettings(guide.currentState).mode !== "off"
+                    }
                     Column {
                         id: heroInner
-                        x: 18; y: 14; width: parent.width - 36; spacing: 6
+                        x: 20; anchors.verticalCenter: parent.verticalCenter
+                        width: illustration.x - 36; spacing: 8
                         Text {
                             text: "Welcome to Yasbrutalist"
                             font.family: "Segoe UI"; font.pixelSize: 22; font.weight: Font.Black
@@ -251,7 +259,7 @@ Window {
                         }
                         Text {
                             width: parent.width; wrapMode: Text.WordWrap
-                            text: "Choose what to keep on this PC, then customize your bar and workspace. Changes apply immediately. Skip any step to keep your current choices."
+                            text: "Choose which activity to remember on this PC, then style your bar and workspace. Changes apply as you go."
                             font: guide.kit.strongFont
                             color: guide.kit.onFill
                         }
@@ -321,27 +329,66 @@ Window {
                     Column {
                         id: palCol
                         x: 16; y: 14; width: parent.width - 32; spacing: 10
-                        Text { text: "Color palette"; font: guide.kit.titleFont; color: guide.kit.text }
-                        Flow {
-                            width: parent.width; spacing: 8
-                            Repeater {
-                                model: ["paper", "night", "bauhaus", "mocha", "nord", "tokyonight"]
-                                delegate: Raised {
-                                    required property string modelData
-                                    readonly property var t: Skin.themes.find(x => x.id === modelData)
-                                    objectName: "onboarding-theme-" + modelData
-                                    look: guide.kit; height: 34
-                                    label: t ? t.name : modelData
-                                    fill: Skin.currentId === modelData ? guide.kit.yellow : guide.kit.paper
-                                    onClicked: Skin.select(modelData)
-                                }
+                        Item {
+                            width: parent.width; height: 28
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Color palette"; font: guide.kit.titleFont; color: guide.kit.text
                             }
                             Raised {
-                                look: guide.kit; height: 34
-                                label: Shell.matugen.busy ? "Generating…" : "Generate from wallpaper (Matugen)"
-                                fill: guide.kit.purple
+                                anchors.right: parent.right
+                                look: guide.kit; height: 26
+                                label: Shell.matugen.busy ? "Generating…" : "From wallpaper"
+                                glyph: "\ueb9f"; fill: guide.kit.purple
                                 enabled: !Shell.matugen.busy
                                 onClicked: Shell.matugen.generate()
+                            }
+                        }
+                        Grid {
+                            width: parent.width; columns: 3; spacing: 8
+                            Repeater {
+                                model: ["paper", "night", "bauhaus", "mocha", "nord", "tokyonight"]
+                                delegate: AbstractButton {
+                                    id: choice
+                                    required property string modelData
+                                    readonly property var swatch: Skin.themes.find(t => t.id === modelData) ?? Skin.current
+                                    objectName: "onboarding-theme-" + modelData
+                                    width: Math.floor((palCol.width - 16) / 3); height: 36
+                                    padding: 0
+                                    text: swatch.name
+                                    checked: Skin.currentId === modelData
+                                    Accessible.name: text
+                                    onClicked: Skin.select(modelData)
+                                    background: Rectangle {
+                                        radius: 8; color: choice.swatch.paper
+                                        border.color: choice.visualFocus ? guide.kit.accent : guide.kit.ink
+                                        border.width: choice.visualFocus || choice.checked ? 3 : 1
+                                        Rectangle {
+                                            visible: choice.checked || choice.hovered
+                                            z: -1; x: 2; y: 2; radius: 8
+                                            width: parent.width; height: parent.height; color: guide.kit.ink
+                                        }
+                                    }
+                                    contentItem: Item {
+                                        Text {
+                                            anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                                            text: (choice.checked ? "✓  " : "") + choice.text
+                                            font: guide.kit.strongFont; color: choice.swatch.text
+                                        }
+                                        Row {
+                                            anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter }
+                                            spacing: 3
+                                            Repeater {
+                                                model: [choice.swatch.accent, choice.swatch.yellow, choice.swatch.pink]
+                                                Rectangle {
+                                                    required property color modelData
+                                                    width: 14; height: 16; radius: 4
+                                                    color: modelData; border.color: choice.swatch.ink
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -351,13 +398,21 @@ Window {
                 Rectangle {
                     visible: guide.step === 1
                     width: parent.width
-                    height: styleCol.implicitHeight + 28
+                    height: Math.max(styleCol.implicitHeight + 28, 164)
                     radius: 12
                     color: guide.kit.face
                     border.width: 2; border.color: guide.kit.ink
+                    AppearanceIllustration {
+                        objectName: "welcome-bar-preview"
+                        anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                        width: parent.width - 382; height: parent.height - 28
+                        state: guide.currentState
+                        spec: guide.currentState.bars[0]
+                    }
                     Column {
                         id: styleCol
-                        x: 16; y: 14; width: parent.width - 32; spacing: 10
+                        x: 16; anchors.verticalCenter: parent.verticalCenter
+                        width: 342; spacing: 12
                         Text { text: "First bar and popup style"; font: guide.kit.titleFont; color: guide.kit.text }
                         Row {
                             spacing: 8
@@ -366,6 +421,7 @@ Window {
                                 delegate: Raised {
                                     required property string modelData
                                     look: guide.kit; height: 32
+                                    objectName: "welcome-style-" + modelData
                                     label: modelData.charAt(0).toUpperCase() + modelData.slice(1)
                                     fill: (guide.currentState.bars[0]?.style ?? "island") === modelData ? guide.kit.accent : guide.kit.paper
                                     onClicked: guide.applyQuickPatch(s => Model.setBarStyle(s, s.bars[0], modelData), "Set bar style to " + modelData + ".")
@@ -379,6 +435,7 @@ Window {
                                 delegate: Raised {
                                     required property var modelData
                                     look: guide.kit; height: 32
+                                    objectName: "welcome-popup-" + modelData.id
                                     label: modelData.name
                                     fill: Model.popupStyle(guide.currentState) === modelData.id ? guide.kit.green : guide.kit.paper
                                     onClicked: guide.applyQuickPatch(s => { s.popupStyle = modelData.id }, "Popups set to " + modelData.name + ".")
@@ -393,6 +450,14 @@ Window {
                     key: "colorfulWidgets"; initial: false
                     heading: "Colorful widgets"
                     explanation: "Use different accent colors from your palette across the bar."
+                }
+                WorkspaceIllustration {
+                    id: workspaceSample
+                    visible: guide.step >= 2
+                    width: parent.width
+                    kit: guide.kit
+                    config: guide.currentState
+                    clipboardPage: guide.step === 2
                 }
                 Preference {
                     visible: guide.step === 2
@@ -451,7 +516,11 @@ Window {
                                 look: guide.kit; height: 32
                                 label: modelData.charAt(0).toUpperCase() + modelData.slice(1)
                                 fill: (guide.currentState.popupEffect ?? "slide") === modelData ? guide.kit.yellow : guide.kit.face
-                                onClicked: guide.applyQuickPatch(state => { state.popupEffect = modelData }, "Popup animation updated")
+                                objectName: "welcome-animation-" + modelData
+                                onClicked: {
+                                    guide.applyQuickPatch(state => { state.popupEffect = modelData }, "Popup animation updated")
+                                    workspaceSample.replay()
+                                }
                             }
                         }
                     }

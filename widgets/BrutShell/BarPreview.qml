@@ -7,6 +7,7 @@ Rectangle {
     id: preview
     required property var spec
     required property var state
+    property bool showCaption: true
     readonly property var paper: Skin.current
     readonly property var surfaces: Model.surfaces(state).filter(b => b.screen === spec.screen || b.screen === "**")
     readonly property var leader: Model.frameLeader(state, spec)
@@ -101,7 +102,13 @@ Rectangle {
                                     width: Math.max(2, (group.width - 6 - Math.max(1, Math.min(6, Math.round((strip.b.widgetGap ?? 8) * preview.unit))) * (group.count - 1)) / group.count)
                                     height: Math.max(3, group.height - group.topInset - group.botInset - 2)
                                     radius: 2
-                                    color: strip.selected ? [preview.paper.yellow, preview.paper.accent, preview.paper.pink][index] : preview.paper.secondary
+                                    readonly property string widget: strip.b[group.modelData][index] ?? ""
+                                    color: {
+                                        if (!strip.selected) return preview.paper.secondary
+                                        const tone = strip.b.paint?.[widget]?.background
+                                            || (preview.state.colorfulWidgets && Model.colorfulTone(widget))
+                                        return Model.resolvedColor(preview.paper, tone || "", "face")
+                                    }
                                     border.color: strip.edgeInk
                                     border.width: 1
                                 }
@@ -112,6 +119,7 @@ Rectangle {
             }
         }
         Rectangle {
+            visible: preview.showCaption
             anchors.centerIn: parent
             width: caption.implicitWidth + 24; height: 34; radius: 6
             color: preview.paper.face; border.width: 2; border.color: preview.paper.ink
