@@ -247,17 +247,23 @@ Window {
         copiedEmojiReset.restart()
     }
 
+    // Give focus back while our window is still foreground. Hiding a Qt.Tool
+    // alone lets Windows pick a different window from the Z order.
+    TaskbarApps { id: pasteWindows }
+
     function selectEntry(entry) {
         if (!entry || previewEntry) return
         if (!cfg.pasteOnSelect) {
             copyEntry(entry)
             return
         }
-        if (ClipboardStore.copyEntry(entry, destination, true)) closeWorkspace()
+        if (!ClipboardStore.copyEntry(entry, destination, true)) return
+        if (active && destination > 0) pasteWindows.focus(destination)
+        closeWorkspace()
     }
 
     function copyEntry(entry) {
-        if (!ClipboardStore.copyEntry(entry)) return
+        if (!ClipboardStore.copyEntry(entry, 0, false, !cfg.pasteOnSelect)) return
         copiedUid = entry.uid || ""
         copiedReset.restart()
     }

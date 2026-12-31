@@ -184,11 +184,12 @@ public static class YbBackdropDaemon {
                 GlobalFree(hMem);
                 return false;
             }
-            seq = GetClipboardSequenceNumber();
-            return true;
         } finally {
             CloseClipboard();
         }
+        // Closing publishes synthesized formats and can advance the sequence.
+        seq = GetClipboardSequenceNumber();
+        return true;
     }
 
     static bool PasteToTarget(long target, uint sequence, int delayMs) {
@@ -196,19 +197,19 @@ public static class YbBackdropDaemon {
         if (delayMs > 0) Thread.Sleep(Math.Min(1500, delayMs));
         var keys = new [] { Key(17, false), Key(86, false), Key(86, true), Key(17, true) };
         var titleBuf = new StringBuilder(64);
-        for (int i = 0; i < 24; i++) {
+        for (int i = 0; i < 40; i++) {
             if (GetClipboardSequenceNumber() != sequence) return false;
             IntPtr fg = GetForegroundWindow();
             long fgId = fg.ToInt64();
             if (fgId == target) {
-                if (GetAsyncKeyState(16) >= 0 && GetAsyncKeyState(17) >= 0 && GetAsyncKeyState(18) >= 0 &&
+                if (GetAsyncKeyState(13) >= 0 && GetAsyncKeyState(16) >= 0 && GetAsyncKeyState(17) >= 0 && GetAsyncKeyState(18) >= 0 &&
                     GetAsyncKeyState(91) >= 0 && GetAsyncKeyState(92) >= 0 && GetAsyncKeyState(86) >= 0) {
                     return SendInput(4, keys, Marshal.SizeOf(typeof(INPUT))) == 4;
                 }
             } else if (fgId != 0) {
                 titleBuf.Length = 0;
                 GetWindowTextW(fg, titleBuf, titleBuf.Capacity);
-                if (titleBuf.ToString() != "Clipboard+ Workspace") return false;
+                if (titleBuf.ToString() != "Clipboard+ Workspace" && i >= 6) return false;
             }
             Thread.Sleep(15);
         }

@@ -310,20 +310,36 @@ QtObject {
 
     property bool pastePending: false
 
-    function copyEntry(entry, destination, paste) {
-        if (!entry) return false
+    property bool notifyCopy: false
+    property string pendingCopyId: ""
+    readonly property Timer copyTimeout: Timer {
+        interval: 6000
+        onTriggered: { store.pendingCopyId = ""; store.copyResult(null) }
+    }
+    function finishFastCopy(msg) {
+        if (msg.seq !== pendingCopyId) return
+        copyTimeout.stop()
+        pendingCopyId = ""
+        copyResult({ok: msg.ok, seq: msg.clipSeq, pasted: msg.pasted})
+    }
+
+    function copyEntry(entry, destination, paste, acknowledge) {
+        if (!entry || pendingCopyId || copyRunner.running) return false
+        notifyCopy = !!acknowledge
         const kind = entry.type || "text"
         const target = paste && destination > 0 ? destination : 0
         if (kind !== "image" && kind !== "files" && entry.text && typeof fastPasteHandler === "function") {
             pastePending = !!paste
-            if (fastPasteHandler(entry.text, target, pasteDelayMs, !!paste)) {
+            const request = fastPasteHandler(entry.text, target, pasteDelayMs, !!paste)
+            if (request) {
+                pendingCopyId = request
+                copyTimeout.restart()
                 lastCopiedUid = entry.uid || ""
                 lastSeen = entry.text || ""
                 return true
             }
             pastePending = false
         }
-        if (copyRunner.running) return false
         if (!FileStore.write(payloadPath, JSON.stringify({
             type: kind,
             text: entry.text || "",
@@ -345,8 +361,13 @@ QtObject {
 
     function copyResult(data) {
         if (typeof data?.seq === "number") lastSeq = data.seq
-        if (pastePending && !data?.pasted)
-            Notifier.toast("Clipboard+", data?.ok ? "Copied. Switch to your app and press Ctrl+V." : "Could not copy this item.")
+        if (!data?.ok)
+            Notifier.toast("Clipboard+", "Could not put this item on the clipboard.")
+        else if (pastePending && !data.pasted)
+            Notifier.toast("Clipboard+", "Couldn’t paste into the original window. Check its focus and permissions.")
+        else if (!pastePending && notifyCopy)
+            Notifier.toast("Clipboard+", "Copied to clipboard.")
+        notifyCopy = false
         pastePending = false
     }
 

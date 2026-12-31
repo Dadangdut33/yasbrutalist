@@ -84,8 +84,42 @@ Column {
 
     // ==================== 1. HISTORY & RETENTION ====================
     CardBox {
-        heading: "Clipboard History & Limits"
-        subtitle: "Control how many items are stored, how long unpinned entries remain, and size limits for text and images."
+        heading: "Selecting an item"
+        subtitle: page.cfg.pasteOnSelect ? "Click or press Enter to return to your app and paste." : "Click or press Enter to copy and keep Clipboard+ open."
+        ToggleRow {
+            objName: "clip-paste-on-select"
+            title: "Paste on click or Enter"
+            desc: "Turn off for copy only."
+            checked: page.cfg.pasteOnSelect
+            onToggled: v => page.setClip("pasteOnSelect", v)
+        }
+
+        Column {
+            visible: page.cfg.pasteOnSelect
+            width: parent.width; spacing: 8
+            Row {
+                width: parent.width; height: 34; spacing: 12
+                Text {
+                    width: 196
+                    text: "Paste delay · " + page.cfg.pasteDelayMs + " ms"
+                    font: page.kit.strongFont; color: page.kit.text
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                BrutSlider {
+                    objectName: "clip-paste-delay-slider"
+                    width: parent.width - 210; anchors.verticalCenter: parent.verticalCenter
+                    look: page.kit; from: 0; to: 1000; stepSize: 25
+                    value: page.cfg.pasteDelayMs
+                    Accessible.name: "Paste delay in milliseconds"
+                    onMoved: page.setClip("pasteDelayMs", Math.round(value))
+                }
+            }
+        }
+    }
+
+    CardBox {
+        heading: "History"
+        subtitle: "Pinned items stay in history when older entries expire."
 
         // Live status strip
         Rectangle {
@@ -136,56 +170,12 @@ Column {
             onToggled: v => page.setClip("autoCapture", v)
         }
 
-        ToggleRow {
-            objName: "clip-paste-on-select"
-            title: "Paste on click or Enter"
-            desc: "Close Clipboard+ and paste into the previous window. Turn off to copy and stay open."
-            checked: page.cfg.pasteOnSelect
-            onToggled: v => page.setClip("pasteOnSelect", v)
-        }
-
-        Column {
-            visible: page.cfg.pasteOnSelect
-            width: parent.width; spacing: 8
-            Row {
-                width: parent.width; height: 34; spacing: 12
-                Text {
-                    width: 196
-                    text: "Paste delay · " + page.cfg.pasteDelayMs + " ms"
-                    font: page.kit.strongFont; color: page.kit.text
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                BrutSlider {
-                    objectName: "clip-paste-delay-slider"
-                    width: parent.width - 210; anchors.verticalCenter: parent.verticalCenter
-                    look: page.kit; from: 0; to: 1000; stepSize: 25
-                    value: page.cfg.pasteDelayMs
-                    Accessible.name: "Paste delay in milliseconds"
-                    onMoved: page.setClip("pasteDelayMs", Math.round(value))
-                }
-            }
-            Row {
-                spacing: 6
-                Text { text: "Quick:"; font: page.kit.smallFont; color: page.kit.secondary; anchors.verticalCenter: parent.verticalCenter }
-                Repeater {
-                    model: [0, 25, 50, 100, 200, 350, 500]
-                    delegate: Raised {
-                        required property int modelData
-                        look: page.kit; height: 26
-                        label: modelData + " ms"
-                        fill: page.cfg.pasteDelayMs === modelData ? page.kit.yellow : page.kit.face
-                        onClicked: page.setClip("pasteDelayMs", modelData)
-                    }
-                }
-            }
-        }
-
         // Max stored entries
         Column {
             width: parent.width; spacing: 8
             Row {
                 width: parent.width; height: 34; spacing: 12
-                Text { width: 196; text: "Max stored entries · " + page.cfg.maxItems; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                Text { width: 196; text: "History capacity · " + page.cfg.maxItems; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
                 BrutSlider {
                     objectName: "clip-max-items-slider"
                     width: parent.width - 210; anchors.verticalCenter: parent.verticalCenter
@@ -196,7 +186,7 @@ Column {
             }
             Row {
                 spacing: 6
-                Text { text: "Quick:"; font: page.kit.smallFont; color: page.kit.secondary; anchors.verticalCenter: parent.verticalCenter }
+                Text { text: "Entries"; font: page.kit.smallFont; color: page.kit.secondary; anchors.verticalCenter: parent.verticalCenter }
                 Repeater {
                     model: [25, 50, 100, 200, 500]
                     delegate: Raised {
@@ -215,7 +205,7 @@ Column {
         Column {
             width: parent.width; spacing: 8
             Text {
-                text: "Retention duration · " + (page.cfg.maxAgeDays === 0 ? "Keep forever" : ("Expire unpinned after " + page.cfg.maxAgeDays + (page.cfg.maxAgeDays === 1 ? " day" : " days")))
+                text: "Unpinned items · " + (page.cfg.maxAgeDays === 0 ? "Keep forever" : ("Expire unpinned after " + page.cfg.maxAgeDays + (page.cfg.maxAgeDays === 1 ? " day" : " days")))
                 font: page.kit.strongFont; color: page.kit.text
             }
             Flow {
@@ -242,6 +232,11 @@ Column {
             }
         }
 
+    }
+
+    CardBox {
+        heading: "Size per item"
+        subtitle: "Larger items stay on the Windows clipboard and are skipped by history."
         // Max text size (KB)
         Row {
             width: parent.width; height: 34; spacing: 12
@@ -488,7 +483,7 @@ Column {
                 Text {
                     width: parent.width - 134
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Arrow keys navigate cards inside History & Pinned; Enter copies; P pins; Del removes."
+                    text: "Use arrows to move, Enter to " + (page.cfg.pasteOnSelect ? "paste" : "copy") + ", P to pin and Delete to remove."
                     font: page.kit.smallFont; color: page.kit.secondary
                     elide: Text.ElideRight
                 }

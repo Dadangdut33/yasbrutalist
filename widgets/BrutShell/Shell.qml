@@ -299,7 +299,7 @@ QtObject {
                 if (msg.ready === true) shell.backdropDaemonReady = true
                 if (Number.isFinite(msg.idleMs)) shell.screenTime.capture(msg.idleMs, Date.now(), msg.appId || "", msg.appName || "", msg.appPath || "")
                 if (Array.isArray(msg.covered)) shell.coveredScreens = msg.covered
-                if (msg.action === "copyPaste") ClipboardStore.copyResult({ ok: msg.ok, seq: msg.clipSeq, pasted: msg.pasted })
+                if (msg.action === "copyPaste") ClipboardStore.finishFastCopy(msg)
                 if (msg.action === "everythingSearch") {
                     shell.everythingInfo = {
                         state: msg.state || (msg.connected ? "connected" : "offline"),
@@ -1205,7 +1205,7 @@ QtObject {
             try { clipboardPlus.destroy() } catch (_) {}
             clipboardPlus = null
         }
-        const destination = target ?? (pasteTarget.hasWindow ? Number(pasteTarget.window?.hwnd || 0) : 0)
+        const destination = target || (pasteTarget.hasWindow ? Number(pasteTarget.window?.hwnd || 0) : 0)
         const comp = Qt.createComponent(Qt.resolvedUrl("../ClipboardPlus/ClipboardPlusOverlay.qml"))
         if (comp.status !== Component.Ready) { console.error(comp.errorString()); return }
         clipboardPlus = comp.createObject(null, { theme: themeObj, destination: destination })

@@ -12,6 +12,32 @@ foreach ($name in 'hotkey_daemon', 'backdrop_daemon', 'win_v_admin') {
 
 # SendInput rejects an incorrect native union size, even if the key fields are correct.
 $bridge = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $widgets 'Clipboard\clipboard_bridge.ps1')
+# Compile the real paste loops against simulated focus, clipboard and keyboard
+# state. No desktop input or clipboard data is touched by these scenarios.
+foreach ($pair in @(@("YbClipNative", "Paste", $bridge), @("YbBackdropDaemon", "PasteToTarget", (Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $widgets 'BrutShell\backdrop_daemon.ps1'))))) {
+    $code = $pair[2]
+    $from = $code.IndexOf("using System;")
+    $until = $code.IndexOf("`n}", $from)
+    $code = $code.Substring($from, $until - $from).Replace($pair[0], "Mock" + $pair[0])
+    $code = $code.Replace("static bool PasteToTarget(", "public static bool PasteToTarget(")
+    $code = $code.Replace("GetForegroundWindow().ToInt64()", "TestWindow().ToInt64()").Replace("IntPtr fg = GetForegroundWindow();", "IntPtr fg = TestWindow();")
+    $code = $code.Replace("GetClipboardSequenceNumber() != sequence", "Sequence != sequence")
+    $code = $code.Replace("GetAsyncKeyState(", "TestKey(").Replace("extern short TestKey(", "extern short GetAsyncKeyState(")
+    $code = $code.Replace("return SendInput(4,", "return TestSend(4,")
+    $code += @"
+    public static uint Sequence = 42;
+    public static int Frames, Sent;
+    static IntPtr TestWindow() { return ++Frames < 3 ? IntPtr.Zero : new IntPtr(100); }
+    static short TestKey(int k) { return (short)(k == 13 && Frames < 5 ? -1 : 0); }
+    static uint TestSend(uint n, INPUT[] keys, int size) { Sent++; return n; }
+}
+"@
+    $mock = Add-Type -TypeDefinition $code -PassThru | Where-Object { $_.Name -eq ("Mock" + $pair[0]) }
+    $method = $pair[1]
+    if (-not $mock::$method(100,42,0) -or $mock::Frames -lt 5 -or $mock::Sent -ne 1) { throw "Paste must wait for focus and key release" }
+    if ($mock::$method(101,42,0) -or $mock::$method(100,43,0) -or $mock::Sent -ne 1) { throw "Paste must respect focus and clipboard changes" }
+}
+
 $start = $bridge.IndexOf('using System;')
 $end = $bridge.IndexOf("`n}", $start) + 2
 Add-Type -TypeDefinition $bridge.Substring($start, $end - $start)

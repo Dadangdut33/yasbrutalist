@@ -43,9 +43,14 @@ public static class YbClipNative {
         if (target <= 0) return false;
         if (delayMs > 0) System.Threading.Thread.Sleep(Math.Min(1500, delayMs));
         var keys = new [] { Key(17,false), Key(86,false), Key(86,true), Key(17,true) };
-        for (int i = 0; i < 20; i++) {
-            if (GetForegroundWindow().ToInt64() != target || GetClipboardSequenceNumber() != sequence) return false;
-            if (GetAsyncKeyState(16) >= 0 && GetAsyncKeyState(17) >= 0 && GetAsyncKeyState(18) >= 0 &&
+        for (int i = 0; i < 40; i++) {
+            if (GetClipboardSequenceNumber() != sequence) return false;
+            if (GetForegroundWindow().ToInt64() != target) {
+                if (i >= 6) return false;
+                System.Threading.Thread.Sleep(15);
+                continue;
+            }
+            if (GetAsyncKeyState(13) >= 0 && GetAsyncKeyState(16) >= 0 && GetAsyncKeyState(17) >= 0 && GetAsyncKeyState(18) >= 0 &&
                 GetAsyncKeyState(91) >= 0 && GetAsyncKeyState(92) >= 0 && GetAsyncKeyState(86) >= 0)
                 return SendInput(4, keys, Marshal.SizeOf(typeof(INPUT))) == 4;
             System.Threading.Thread.Sleep(15);
