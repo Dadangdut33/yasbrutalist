@@ -103,7 +103,42 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 </p>
 
 <details>
-<summary><b>More previews</b> — App Timer Wheel, Dark Bar Widgets &amp; Collapsible 7-Day Weather</summary>
+<summary><b>Bar widgets and window managers</b></summary>
+<br />
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <img src="assets/screenshots/keyboard-input.png" alt="Keyboard input popup" /><br />
+      <sub><b>Keyboard input</b> — Switch the active window’s keyboard layout.</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="assets/screenshots/privacy.png" alt="Privacy popup" /><br />
+      <sub><b>Privacy</b> — See which apps use the microphone, camera or screen.</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="assets/screenshots/pomodoro.png" alt="Pomodoro popup" /><br />
+      <sub><b>Pomodoro</b> — Start a focus session or take a timed break.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <img src="assets/screenshots/calendar.png" alt="Calendar popup" /><br />
+      <sub><b>Calendar</b> — Select a day to see events or add a reminder.</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="assets/screenshots/komorebi.png" alt="Komorebi popup" /><br />
+      <sub><b>Komorebi</b> — Change the workspace layout and manage tiling.</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="assets/screenshots/glazewm.png" alt="GlazeWM v3 popup" /><br />
+      <sub><b>GlazeWM v3</b> — Switch workspaces and control the focused window.</sub>
+    </td>
+  </tr>
+</table>
+</details>
+
+<details>
+<summary><b>More previews</b> — App timers, bar customization, launcher and forecast</summary>
 <br />
 <table>
   <tr>
@@ -139,7 +174,8 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 - Turn on **Appearance → Colorful bar widgets** to use accents from the current palette. Individual color overrides still take priority.
 - Open **Network traffic → History** or **Settings → Network** for adapter usage, transfer totals and peak speeds. The shell saves hourly totals and peaks while YASB runs. You can also limit recording to when the traffic widget is configured. The oldest records expire after 30 days or when the file reaches 256 KiB, or you can choose **Unlimited** retention. You can change both limits, check disk usage, pause recording or clear the file here.
 - Add **Screen time** to any bar or open **Settings → Screen time** for a daily limit, active session, 7-day or 30-day history, optional per-app foreground usage breakdown and daily app timers. Windows lock and inactivity pause the timer. Screen time and network history are on by default (with optional **Unlimited** history). Choose either in **Welcome** or change them later on their settings pages.
-- Add **File shelf** to any bar or the Dashboard **Files** tab to browse configurable folders (Downloads by default, plus presets like Screenshots, Pictures, Documents and custom folders) with automatic subfolder tagging, **Recent** view and **Grouped** view.
+- Add **File shelf** to a bar or open **Dashboard → Files** to browse recent files by folder and tag. Under **Settings → File shelf**, set separate limits for each folder’s total, files per subfolder and scan depth. Choose **No limit** for any of the three.
+- Add **Keyboard input** under **Settings → Bar widgets** to switch the active window’s layout. Use **Language settings** in the popup to install more layouts in Windows.
 - Customizable bar right-click menus.
 - Built-in **Dock** or optional **Windhawk Windows 11 Taskbar Styler** integration.
 - Nine **Desktop Widgets** with drag, resize, click-through lock (with optional clickable controls for Music, Pomodoro, Gallery and Collage) and snap grid. Music includes playback controls and optional lyrics. The visualizer can fade out when audio stops. Choose **Gallery → Draw canvas** to arrange up to 36 frames. Rotate each photo inside its frame and change **Frame index** to move it through the stack. Frame 1 is at the back. **Use layout** returns to the widget editor, where you can save or discard the changes.
