@@ -15,6 +15,11 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 
 <br />
 
+<img src="assets/screenshots/top-bar-hero.png" alt="Yasbrutalist Neo-Brutalist Top Bar" width="96%" />
+
+<br />
+<br />
+
 <img src="assets/screenshots/settings-paper.png" alt="Yasbrutalist Shell Settings — Paper theme" width="88%" />
 
 </div>
@@ -23,35 +28,70 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 
 ## Showcase
 
+<p align="center">
+  <img src="assets/screenshots/desktop-full.png" alt="Yasbrutalist Full Desktop — Top bar, desktop widgets, dashboard and dock" width="96%" /><br />
+  <sub><b>Full Desktop</b> — Modular top bar, desktop widgets (Clock, Pomodoro, Weather Graph, Music + Synced Lyrics, Audio Visualizer, Polaroid Collage), Dashboard &amp; Dock</sub>
+</p>
+
 <table>
   <tr>
     <td width="50%" align="center">
       <img src="assets/screenshots/dashboard.png" alt="Dashboard Overview" /><br />
-      <sub><b>Dashboard</b> — Overview, Media, Performance, Weather, Wellbeing, Network &amp; Files</sub>
+      <sub><b>Dashboard</b> — Rearrangeable tabs (Overview, Media, Performance, Weather, Screen time, Network &amp; Files) + auto-collapsing quick shortcuts</sub>
     </td>
     <td width="50%" align="center">
-      <img src="assets/screenshots/dashboard-perf.png" alt="Dashboard Multi-Drive Performance" /><br />
-      <sub><b>Performance</b> — Customizable metrics & multi-drive storage</sub>
+      <img src="assets/screenshots/screen-time.png" alt="Screen Time & App Activity" /><br />
+      <sub><b>Screen Time</b> — Daily limits, 7/30-day trends, per-app usage breakdown &amp; daily app timers</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/file-shelf.png" alt="File Shelf Grouped View" /><br />
+      <sub><b>File Shelf</b> — Watched folders (Downloads, Screenshots &amp; custom) with auto subfolder tags, Recent &amp; Grouped views</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/launcher-files.png" alt="App & Everything 1.5a File Launcher" /><br />
+      <sub><b>Launcher &amp; Everything Search</b> — Instant apps, Everything 1.4/1.5a files (<code>/</code>), windows (<code>w</code>), settings (<code>@</code>), commands (<code>&gt;</code>) &amp; calc (<code>=</code>)</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/system-monitor-studio.png" alt="System Monitor Multi-GPU & Icon Studio" /><br />
+      <sub><b>System Monitor Studio</b> — Custom metric icons &amp; independent per-GPU labels, styles and colors</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/matugen-studio.png" alt="Matugen Wallpaper Palette Studio" /><br />
+      <sub><b>Matugen Palette Studio</b> — Live wallpaper color extraction with Smart mode, schemes &amp; copyable palette swatches</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/network-history.png" alt="Network Usage History" /><br />
+      <sub><b>Network History</b> — Adapter totals, hourly/daily/monthly charts, peak speeds &amp; configurable or unlimited retention</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/gallery-canvas.png" alt="Gallery Canvas Editor" /><br />
+      <sub><b>Gallery Canvas Editor</b> — Freeform overlapping &amp; rotatable photo frames with layer ordering and per-image random timing</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
       <img src="assets/screenshots/clipboard-plus.png" alt="Clipboard+ Workspace" /><br />
-      <sub><b>Clipboard+</b> — Categorized history, pinned sidebar, ToDo, sticky notes & emoji picker</sub>
+      <sub><b>Clipboard+</b> — Categorized history, pinned sidebar, ToDo, sticky notes &amp; emoji picker</sub>
     </td>
     <td width="50%" align="center">
-      <img src="assets/screenshots/launcher.png" alt="App & Everything Launcher" /><br />
-      <sub><b>Launcher</b> — Apps, Everything files (<code>/</code>), windows (<code>w</code>), settings (<code>@</code>), calc (<code>=</code>)</sub>
+      <img src="assets/screenshots/bar-menu-studio.png" alt="Bar Menu Studio" /><br />
+      <sub><b>Bar Menu Studio</b> — Live clickable builder with custom commands &amp; URLs</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="assets/screenshots/bar-menu-studio.png" alt="Bar Menu Studio" /><br />
-      <sub><b>Bar Menu Studio</b> — Live clickable builder with custom commands & URLs</sub>
+      <img src="assets/screenshots/dashboard-perf.png" alt="Dashboard Multi-Drive Performance" /><br />
+      <sub><b>Performance</b> — Customizable metrics &amp; multi-drive storage</sub>
     </td>
     <td width="50%" align="center">
       <img src="assets/screenshots/windhawk-styler.png" alt="Windhawk Windows 11 Taskbar Styler" /><br />
-      <sub><b>Dock & Windhawk Styler</b> — Built-in dock or native Win11 taskbar theme generator</sub>
+      <sub><b>Dock &amp; Windhawk Styler</b> — Built-in dock or native Win11 taskbar theme generator</sub>
     </td>
   </tr>
 </table>
@@ -63,17 +103,27 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 </p>
 
 <details>
-<summary><b>More previews</b> — Dark Bar Widgets & Collapsible 7-Day Weather</summary>
+<summary><b>More previews</b> — App Timer Wheel, Dark Bar Widgets &amp; Collapsible 7-Day Weather</summary>
 <br />
 <table>
   <tr>
-    <td width="62%" align="center">
-      <img src="assets/screenshots/settings-night.png" alt="Bar Widgets in Night theme" /><br />
-      <sub><b>Bar Widgets</b> — Drag-and-drop sections, grouping & per-bar colors</sub>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/screen-time-timer.png" alt="Set App Timer Wheel Picker" /><br />
+      <sub><b>Daily App Timers</b> — Scrollable hour &amp; minute wheel picker with midnight reset</sub>
     </td>
-    <td width="38%" align="center">
+    <td width="50%" align="center">
+      <img src="assets/screenshots/settings-night.png" alt="Bar Widgets in Night theme" /><br />
+      <sub><b>Bar Widgets</b> — Drag-and-drop sections, grouping &amp; per-bar colors</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/launcher.png" alt="Launcher Apps View" /><br />
+      <sub><b>Launcher</b> — Instant in-memory app search &amp; customizable quick footer</sub>
+    </td>
+    <td width="50%" align="center">
       <img src="assets/screenshots/weather-detailed.png" alt="Detailed Weather Forecast" /><br />
-      <sub><b>Detailed Forecast</b> — Atmospheric grid & collapsible 7-day breakdown</sub>
+      <sub><b>Detailed Forecast</b> — Atmospheric grid &amp; collapsible 7-day breakdown</sub>
     </td>
   </tr>
 </table>
@@ -84,16 +134,17 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 ## What's Inside
 
 - Customizable **Bars & Frames** with multi-monitor targeting and corner priority ordering.
-- 30+ **Modular Widgets** with independent settings and colors, including Battery, clickable Lock keys, Recording, Calendar, Reminders and File shelf.
+- 30+ **Modular Widgets** with independent settings and colors, including System monitor (custom icons & individual per-GPU labels, styles and colors), Battery, clickable Lock keys, Recording, Calendar, Reminders and File shelf.
+- **App & Everything File Launcher** with in-memory app indexing, direct **Everything 1.4 & 1.5a** IPC integration, live connection diagnostics and automatic disk fallback.
 - Turn on **Appearance → Colorful bar widgets** to use accents from the current palette. Individual color overrides still take priority.
 - Open **Network traffic → History** or **Settings → Network** for adapter usage, transfer totals and peak speeds. The shell saves hourly totals and peaks while YASB runs. You can also limit recording to when the traffic widget is configured. The oldest records expire after 30 days or when the file reaches 256 KiB, or you can choose **Unlimited** retention. You can change both limits, check disk usage, pause recording or clear the file here.
-- Add **Screen time** to any bar or open **Settings → Screen time** for a daily goal, active session, 7-day or 30-day history, optional per-app foreground usage breakdown and daily app timers. Windows lock and inactivity pause the timer. Screen time and network history are on by default (with optional **Unlimited** history). Choose either in **Welcome** or change them later on their settings pages.
+- Add **Screen time** to any bar or open **Settings → Screen time** for a daily limit, active session, 7-day or 30-day history, optional per-app foreground usage breakdown and daily app timers. Windows lock and inactivity pause the timer. Screen time and network history are on by default (with optional **Unlimited** history). Choose either in **Welcome** or change them later on their settings pages.
 - Add **File shelf** to any bar or the Dashboard **Files** tab to browse configurable folders (Downloads by default, plus presets like Screenshots, Pictures, Documents and custom folders) with automatic subfolder tagging, **Recent** view and **Grouped** view.
 - Customizable bar right-click menus.
 - Built-in **Dock** or optional **Windhawk Windows 11 Taskbar Styler** integration.
 - Nine **Desktop Widgets** with drag, resize, click-through lock (with optional clickable controls for Music, Pomodoro, Gallery and Collage) and snap grid. Music includes playback controls and optional lyrics. The visualizer can fade out when audio stops. Choose **Gallery → Draw canvas** to arrange up to 36 frames. Rotate each photo inside its frame and change **Frame index** to move it through the stack. Frame 1 is at the back. **Use layout** returns to the widget editor, where you can save or discard the changes.
-- In **Gallery** and **Collage**, click a photo to change it even with **Auto change** off. **Random order** shuffles the photos. Use the **Auto change** slider (from **Off** up to **24h**) and enable **Random delay** to pick a minimum wait for variable timing.
-- Choose dashboard tabs under **Settings → Dashboard**, including **Wellbeing**, **Network** and **Files**. The Control Center and Dashboard can also open from hotzones, keyboard shortcuts or clicking the Clock widget.
+- In **Gallery** and **Collage**, click a photo to change it even with **Auto change** off. **Random order** shuffles the photos. Use the **Auto change** slider (from **Off** up to **24h**) and choose **Fixed** or **Random per image** so each photo frame changes on its own randomized timer.
+- Choose and rearrange dashboard tabs under **Settings → Dashboard** (or drag tabs directly inside the Dashboard popup), including **Screen time**, **Network** and **Files**, plus up to 8 quick shortcuts that automatically collapse into compact icon buttons when 4 or more are added. The Control Center and Dashboard can also open from hotzones, keyboard shortcuts or clicking the Clock widget.
 - Clipboard integration with **Clipboard+** workspace, categorized history, pinned sidebar, ToDo list, sticky notes canvas, and searchable emoji chooser.
 - On-screen display (OSD) and animated notification toasts. Choose slide, fade, zoom or instant popups under **Appearance → Motion**.
 - Dynamic **Themes, Wallpapers & Triggers** with live wallpaper theming, transitions, and automated wallpaper rotation.
