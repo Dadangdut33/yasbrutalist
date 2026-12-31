@@ -323,6 +323,18 @@ var options = {
     FileShelf: {showLabel: toggles, showCount: toggles, iconSize: [15, 18, 20, 22]},
     PowerMenu: {iconSize: [15, 18, 20, 22]},
     WindowsDesktops: {squareSize: [20, 16, 18, 22], scrollSwitching: toggles},
+    KomorebiWorkspaces: {squareSize: [22, 18, 20, 24, 28], showLabels: toggles, showAppIcons: [false, true],
+        maxIcons: [3, 1, 2, 4, 6], hideDuplicates: toggles, hideFloating: toggles,
+        hideEmptyWorkspaces: [false, true], showWorkspaceLayer: [false, true],
+        enableScrollSwitching: toggles, reverseScrollDirection: [false, true], hideIfOffline: toggles},
+    KomorebiControl: {iconSize: [18, 14, 16, 20, 22], showLabel: [false, true], hideIfOffline: [false, true],
+        withWhkd: toggles, withMasir: [false, true], withBar: [false, true]},
+    GlazewmWorkspaces: {serverUri: ["ws://localhost:6123"], monitorExclusive: toggles, squareSize: [22, 18, 20, 24, 28],
+        showLabels: toggles, showAppIcons: [false, true], maxIcons: [3, 1, 2, 4, 6],
+        hideDuplicates: toggles, hideFloating: [false, true],
+        enableScrollSwitching: toggles, reverseScrollDirection: [false, true], hideIfOffline: toggles},
+    GlazeWmControl: {serverUri: ["ws://localhost:6123"], iconSize: [18, 14, 16, 20, 22],
+        showLabel: [false, true], showBindingMode: toggles, monitorExclusive: toggles, hideIfOffline: [false, true]},
     ActiveWindow: {maxLength: [32, 16, 24, 48], monitorExclusive: [false, true],
         showEmpty: [false, true], emptyText: ["Desktop", "Workspace", "Ready", ""],
         emptyIcon: ["\ue7f4", "\ue80f", "\ue737", "\ue734"]},
@@ -388,7 +400,8 @@ var options = {
 
 var labels = {
     Recording: "Recording · OBS", ActiveKeys: "Lock keys", Battery: "Battery", Reminder: "Reminders", Agenda: "Calendar", ScreenTime: "Screen time", FileShelf: "File shelf",
-    PowerMenu: "Power menu", WindowsDesktops: "Workspaces", ActiveWindow: "Active window",
+    PowerMenu: "Power menu", WindowsDesktops: "Workspaces", KomorebiWorkspaces: "Komorebi workspaces",
+    KomorebiControl: "Komorebi control", GlazewmWorkspaces: "GlazeWM workspaces", GlazeWmControl: "GlazeWM control", ActiveWindow: "Active window",
     Media: "Media player", Lyrics: "Lyrics", Visualizer: "Audio visualizer", ControlCenter: "Control center",
     Cpu: "CPU", Memory: "Memory", Gpu: "GPU", Disk: "Storage", Performance: "System monitor",
     Systray: "System tray", Volume: "Volume", VolumeBrightness: "Volume + Brightness", Network: "Network",
@@ -407,6 +420,10 @@ var widgetMeta = {
     Agenda: {icon: "\ue787", tone: "sky", desc: "Your schedule, recurring events and iCalendar feeds"},
     PowerMenu: {icon: "\ue7e8", tone: "yellow", desc: "Shutdown, restart, sleep and lock actions"},
     WindowsDesktops: {icon: "\ue7f4", tone: "face", desc: "Switch and rename virtual desktops"},
+    KomorebiWorkspaces: {icon: "\ue7f4", tone: "face", desc: "Komorebi tiling workspaces with app icons, scroll switching & layer badges"},
+    KomorebiControl: {icon: "\ue8a9", tone: "purple", desc: "Live Komorebi layout icon, visual layout picker, start/stop & whkd hotkeys"},
+    GlazewmWorkspaces: {icon: "\ue7f4", tone: "face", desc: "GlazeWM v3 & compatible WebSocket server workspaces with app icons"},
+    GlazeWmControl: {icon: "\ue8a9", tone: "teal", desc: "GlazeWM v3 split direction, binding modes, window & server controls"},
     ActiveWindow: {icon: "\ue737", tone: "face", desc: "Focused window title and quick window actions"},
     Media: {icon: "\ue8d6", tone: "pink", desc: "Now playing info, artwork and playback controls"},
     Lyrics: {icon: "\ue8d6", tone: "pink", desc: "Live synced lyric line on the bar with progress underline & search"},
@@ -466,6 +483,21 @@ var optionMeta = {
     iconSize: {label: "Icon size", unit: "px", control: "slider", min: 12, max: 28, step: 1},
     squareSize: {label: "Tile size", unit: "px", control: "slider", min: 14, max: 32, step: 1},
     scrollSwitching: {label: "Scroll to switch desktops"},
+    serverUri: {label: "IPC WebSocket URI", control: "text", placeholder: "ws://localhost:6123"},
+    hideIfOffline: {label: "Hide when WM is offline"},
+    hideEmptyWorkspaces: {label: "Hide empty workspaces"},
+    showLabels: {label: "Show workspace numbers / names"},
+    showAppIcons: {label: "Show window app icons"},
+    maxIcons: {label: "Max app icons", control: "slider", min: 1, max: 8, step: 1},
+    hideDuplicates: {label: "Deduplicate app icons"},
+    hideFloating: {label: "Ignore floating windows"},
+    showWorkspaceLayer: {label: "Show tiling / floating badge"},
+    enableScrollSwitching: {label: "Scroll wheel switches workspace"},
+    reverseScrollDirection: {label: "Reverse scroll direction"},
+    withWhkd: {label: "Start/stop whkd with Komorebi"},
+    withMasir: {label: "Start/stop masir with Komorebi"},
+    withBar: {label: "Start/stop komorebi-bar"},
+    showBindingMode: {label: "Show active binding mode badge"},
     maxLength: {label: "Max title length", unit: "chars", control: "slider", min: 8, max: 80, step: 2},
     monitorExclusive: {label: "Only windows on this display"},
     hideEmpty: {label: "Hide when empty"},
@@ -554,7 +586,8 @@ var optionMeta = {
 function label(name) { return labels[name] ?? name }
 // Shared by the bar and its editor. Leave the tray and app icons on their original surfaces.
 var extraTones = { ActiveWindow:"purple", Gpu:"orange", Disk:"teal", Volume:"yellow",
-    Network:"green", NetworkTraffic:"teal", Weather:"sky", Lyrics:"purple", ClipboardPlus:"pink" }
+    Network:"green", NetworkTraffic:"teal", Weather:"sky", Lyrics:"purple", ClipboardPlus:"pink",
+    KomorebiControl:"purple", GlazeWmControl:"teal" }
 function colorfulTone(name) {
     const tone = extraTones[name] ?? meta(name).tone
     return ["face","tray","inset","slab"].includes(tone) ? "" : tone
@@ -608,7 +641,8 @@ function optionControlSpec(widgetName, key, values) {
         min: min,
         max: max,
         step: step,
-        unit: info.unit ?? ""
+        unit: info.unit ?? "",
+        placeholder: info.placeholder ?? ""
     }
 }
 function edgePaddingRows(edge) {
@@ -1731,8 +1765,8 @@ function fileShelfSettings(state) {
     if (!categories.length) categories.push(Object.assign({}, fileShelfPresets[0]))
     return {
         categories,
-        maxPerCategory: Number.isInteger(cfg.maxPerCategory) ? Math.max(10, Math.min(200, cfg.maxPerCategory)) : 60,
-        maxDepth: Number.isInteger(cfg.maxDepth) ? Math.max(1, Math.min(5, cfg.maxDepth)) : 3,
+        maxPerCategory: Number.isInteger(cfg.maxPerCategory) ? Math.max(10, Math.min(1000, cfg.maxPerCategory)) : 60,
+        maxDepth: Number.isInteger(cfg.maxDepth) ? Math.max(1, Math.min(15, cfg.maxDepth)) : 3,
         showHidden: !!cfg.showHidden,
         defaultView: cfg.defaultView === "grouped" ? "grouped" : "recent"
     }
@@ -1775,9 +1809,14 @@ function desktopFormat(tile) {
     return tile.kind === "Date" ? tile.dateFormat || dateFormats[0] : tile.format || options.BrutClock.format[0]
 }
 function desktopCaption(tile) {
-    if (tile.kind === "Weather") return tile.captionFormat ?? ""
+    if (tile.kind === "Weather" || tile.kind === "Pomodoro") return tile.captionFormat ?? ""
     if (tile.kind === "Gallery" || tile.kind === "Collage") return tile.caption ?? ""
-    return tile.captionFormat ?? (tile.kind === "Clock" ? "ddd, d MMM" : tile.kind === "Date" ? "dddd" : "'Note'")
+    if (tile.kind === "Note") {
+        const raw = tile.captionFormat
+        if (raw === undefined) return "Note"
+        return String(raw).replace(/^'(.*)'$/, "$1")
+    }
+    return tile.captionFormat ?? (tile.kind === "Clock" ? "ddd, d MMM" : "dddd")
 }
 // Canvas boxes use thousandths of the photo area, independent of widget DPI and scale.
 var maxGalleryFrames = 36
@@ -2021,10 +2060,10 @@ function validate(state, screens) {
         if (fs.categories !== undefined && (!Array.isArray(fs.categories) || !fs.categories.length || fs.categories.length > 12
                 || fs.categories.some(c => !c || typeof c !== "object" || !String(c.name ?? "").trim())))
             return "Keep 1–12 named folders in File shelf."
-        if (fs.maxPerCategory !== undefined && (!Number.isInteger(fs.maxPerCategory) || fs.maxPerCategory < 10 || fs.maxPerCategory > 200))
-            return "Choose 10–200 files per File shelf folder."
-        if (fs.maxDepth !== undefined && (!Number.isInteger(fs.maxDepth) || fs.maxDepth < 1 || fs.maxDepth > 5))
-            return "Choose a subfolder scan depth of 1–5."
+        if (fs.maxPerCategory !== undefined && (!Number.isInteger(fs.maxPerCategory) || fs.maxPerCategory < 10 || fs.maxPerCategory > 1000))
+            return "Choose 10–1000 files per File shelf folder."
+        if (fs.maxDepth !== undefined && (!Number.isInteger(fs.maxDepth) || fs.maxDepth < 1 || fs.maxDepth > 15))
+            return "Choose a subfolder scan depth of 1–15."
     }
     if (state.colorfulWidgets !== undefined && typeof state.colorfulWidgets !== "boolean")
         return "Choose whether to use colorful bar widgets."
@@ -2285,6 +2324,11 @@ function validate(state, screens) {
             if (names.includes("Performance") && !(perf.cpu ?? true) && !(perf.memory ?? true)
                 && !perf.gpu && !perf.vram && !perf.disk)
                 return "Select at least one system monitor meter on " + title(bar) + "."
+            for (const gw of ["GlazewmWorkspaces", "GlazeWmControl"]) {
+                const uri = bar.settings?.[gw]?.serverUri
+                if (uri !== undefined && String(uri).trim() !== "" && !/^wss?:\/\/\S+$/.test(String(uri).trim()))
+                    return "Enter a valid ws:// or wss:// server URI for " + label(gw) + " on " + title(bar) + "."
+            }
             if (!names.length) return "Add a widget to " + bar.id + "."
             if (names.some((n,i) => !options[n] || names.indexOf(n) !== i))
                 return "Choose distinct widgets for " + bar.id + "."

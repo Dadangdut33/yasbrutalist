@@ -1036,6 +1036,14 @@ assert.ok(cal.parseIcs("invalid").error)
     assert.equal(unlimAgain.desktop[0].interactiveControls, true)
     assert.ok(m.validate({...unlim, desktop: [{...m.newTile("Music"), interactiveControls: "yes"}]}))
     assert.ok(m.validate({...unlim, fileShelf: {categories: []}}))
+    // Higher File shelf limits (up to 1000 files per folder, depth 1-15)
+    const deepShelf = m.defaults()
+    deepShelf.fileShelf = {categories: [{id: "downloads", name: "Downloads", path: "", icon: "\ue896", tone: "sky"}], maxPerCategory: 1000, maxDepth: 15, showHidden: false, defaultView: "recent"}
+    assert.equal(m.validate(deepShelf), "")
+    assert.equal(m.fileShelfSettings(m.parse(m.render(deepShelf))).maxPerCategory, 1000)
+    assert.equal(m.fileShelfSettings(m.parse(m.render(deepShelf))).maxDepth, 15)
+    assert.ok(m.validate({...deepShelf, fileShelf: {...deepShelf.fileShelf, maxPerCategory: 1001}}))
+    assert.ok(m.validate({...deepShelf, fileShelf: {...deepShelf.fileShelf, maxDepth: 16}}))
 
     // NetworkLog unlimited (days=0, kib=0) retains ancient rows without byte cap
     const netLog = vm.createContext({})
@@ -1100,5 +1108,33 @@ assert.ok(cal.parseIcs("invalid").error)
     assert.equal(m.gpuStyle(perfSaved, 1).vramColor, "sky")
     perfCfg.bars[0].settings.Performance.gpuStyles = { "9": { color: "sky" } }
     assert.ok(m.validate(perfCfg))
+
+    // Komorebi & GlazeWM v3 workspaces + control widgets and serverUri validation
+    const wmCfg = m.defaults()
+    wmCfg.bars[0].left.push("KomorebiWorkspaces", "KomorebiControl", "GlazewmWorkspaces", "GlazeWmControl")
+    wmCfg.bars[0].settings.KomorebiWorkspaces = { showAppIcons: true, showWorkspaceLayer: true, hideEmptyWorkspaces: true }
+    wmCfg.bars[0].settings.KomorebiControl = { showLabel: true, withWhkd: true, withMasir: true }
+    wmCfg.bars[0].settings.GlazewmWorkspaces = { serverUri: "ws://127.0.0.1:6124", showAppIcons: true, monitorExclusive: false }
+    wmCfg.bars[0].settings.GlazeWmControl = { serverUri: "ws://127.0.0.1:6124", showLabel: true, showBindingMode: true }
+    assert.equal(m.validate(wmCfg), "")
+    const wmSaved = m.parse(m.render(wmCfg)).bars[0].settings
+    assert.equal(wmSaved.GlazewmWorkspaces.serverUri, "ws://127.0.0.1:6124")
+    assert.equal(wmSaved.GlazeWmControl.serverUri, "ws://127.0.0.1:6124")
+    assert.equal(wmSaved.KomorebiControl.withMasir, true)
+    assert.equal(m.colorfulTone("KomorebiControl"), "purple")
+    assert.equal(m.colorfulTone("GlazeWmControl"), "teal")
+    assert.equal(m.optionControlSpec("GlazeWmControl", "serverUri", m.options.GlazeWmControl.serverUri).control, "text")
+    wmCfg.bars[0].settings.GlazeWmControl.serverUri = "http://bad-scheme:6123"
+    assert.ok(m.validate(wmCfg))
+
+    // Pomodoro & Note desktop caption defaults
+    const pomoTile = m.newTile("Pomodoro")
+    assert.equal(m.desktopCaption(pomoTile), "")
+    pomoTile.captionFormat = "Deep Work"
+    assert.equal(m.desktopCaption(pomoTile), "Deep Work")
+    const noteTile = m.newTile("Note")
+    assert.equal(m.desktopCaption(noteTile), "Note")
+    noteTile.captionFormat = "'Legacy'"
+    assert.equal(m.desktopCaption(noteTile), "Legacy")
 }
 console.log("Shell model tests passed")
