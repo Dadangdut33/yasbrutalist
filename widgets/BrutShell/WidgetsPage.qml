@@ -894,13 +894,36 @@ Column {
 
                 Item {
                     width: parent.width
-                    height: Math.max(44, inspectorMeta.implicitHeight)
+                    height: Math.max(previewChip.height, inspectorMeta.implicitHeight)
 
-                    // Live neo-brutalist chip preview
+                    // Live neo-brutalist chip preview (renders real Meter for Cpu/Memory/Gpu/Disk)
                     Item {
                         id: previewChip
-                        width: Math.max(90, previewContent.implicitWidth + 24) + 3
-                        height: 44
+                        readonly property bool isMeterWidget: ["Cpu", "Memory", "Gpu", "Disk"].includes(page.activeWidget)
+                        readonly property string meterMode: page.bar.settings[page.activeWidget]?.display
+                            ?? Model.options[page.activeWidget]?.display?.[0] ?? "icon + text"
+                        readonly property string meterGlyph: page.activeWidget === "Cpu" ? "\ueea1"
+                            : page.activeWidget === "Memory" ? "\ueea0"
+                            : page.activeWidget === "Gpu" ? "\uf211" : "\ueda2"
+                        readonly property string meterName: page.activeWidget === "Cpu" ? "CPU"
+                            : page.activeWidget === "Memory" ? "RAM"
+                            : page.activeWidget === "Gpu" ? ("GPU" + ((page.bar.settings.Gpu?.gpuIndex ?? 0) > 0 ? (" " + page.bar.settings.Gpu.gpuIndex) : ""))
+                            : ((page.bar.settings.Disk?.drive || "C") + ":")
+                        readonly property real meterPercent: page.activeWidget === "Cpu" ? 34
+                            : page.activeWidget === "Memory" ? 58
+                            : page.activeWidget === "Gpu" ? 46 : 71
+                        readonly property var meterSamples: page.activeWidget === "Cpu"
+                            ? [22, 28, 25, 31, 39, 36, 30, 34, 42, 37, 32, 34, 38, 34]
+                            : page.activeWidget === "Memory"
+                            ? [52, 54, 55, 56, 57, 56, 58, 59, 57, 58, 60, 59, 58, 58]
+                            : page.activeWidget === "Gpu"
+                            ? [30, 38, 44, 52, 48, 41, 45, 50, 47, 42, 44, 49, 45, 46]
+                            : [70, 70, 71, 71, 71, 71, 71, 71, 71, 71, 71, 71, 71, 71]
+                        readonly property real innerW: isMeterWidget ? meterPreview.implicitWidth : previewContent.implicitWidth
+                        readonly property real innerH: isMeterWidget ? meterPreview.implicitHeight : previewContent.implicitHeight
+
+                        width: Math.max(isMeterWidget && page.vertical ? 46 : 90, innerW + 24) + 3
+                        height: Math.max(44, innerH + 16) + 3
                         anchors.verticalCenter: parent.verticalCenter
                         Rectangle {
                             x: 3; y: 3
@@ -912,8 +935,26 @@ Column {
                             radius: 8
                             color: page.resolvedChipBg(page.activeWidget)
                             border.width: 2; border.color: page.kit.ink
+
+                            Meter {
+                                id: meterPreview
+                                objectName: "inspector-meter-preview"
+                                visible: previewChip.isMeterWidget
+                                anchors.centerIn: parent
+                                vertical: page.vertical
+                                mode: previewChip.meterMode
+                                glyph: previewChip.meterGlyph
+                                name: previewChip.meterName
+                                percent: previewChip.meterPercent
+                                samples: previewChip.meterSamples
+                                ink: page.resolvedChipFg(page.activeWidget)
+                                iconFont: page.kit.iconFont
+                                labelFont: page.kit.strongFont
+                            }
+
                             Row {
                                 id: previewContent
+                                visible: !previewChip.isMeterWidget
                                 anchors.centerIn: parent
                                 spacing: 7
                                 Text {
@@ -1227,6 +1268,9 @@ Column {
             sourceComponent: PerformanceEditor {
                 kit: page.kit
                 perfOpts: page.bar.settings.Performance ?? ({})
+                barVertical: page.vertical
+                chipBg: page.resolvedChipBg("Performance")
+                chipFg: page.resolvedChipFg("Performance")
                 onEdited: patch => page.patchWidgetOptions("Performance", patch)
             }
         }

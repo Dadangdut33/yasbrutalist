@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Layouts
 import Yasb
 import "../BrutKit"
 import "../BrutSkin"
@@ -13,6 +14,9 @@ Column {
 
     required property Look kit
     required property var perfOpts
+    property bool barVertical: false
+    property color chipBg: kit.face
+    property color chipFg: kit.text
     signal edited(var patch)
     function change(key, value) { edited({[key]: value}) }
 
@@ -54,22 +58,43 @@ Column {
     readonly property var previewChips: {
         const list = []
         const p = perfOpts
+        const defMode = p.display || Model.options.Performance.display[0]
+        const resolveMode = ov => (ov && ov !== "inherit") ? ov : defMode
+        const resolveInk = (custom, defTone) => custom ? Model.resolvedColor(Skin.current, custom, defTone) : perfStudio.chipFg
         if (p.cpu ?? true) list.push({
-            icon: p.cpuIcon || defGlyphs.cpu, label: "CPU 34%",
-            col: Model.resolvedColor(Skin.current, p.cpuColor || "green", "green")
+            id: "cpu",
+            name: "CPU",
+            icon: p.cpuIcon || defGlyphs.cpu,
+            mode: resolveMode(p.cpuMode),
+            percent: 34,
+            samples: [22, 28, 25, 31, 39, 36, 30, 34, 42, 37, 32, 34, 38, 34],
+            col: resolveInk(p.cpuColor, "green")
         })
         if (p.memory ?? true) list.push({
-            icon: p.memoryIcon || defGlyphs.memory, label: "RAM 58%",
-            col: Model.resolvedColor(Skin.current, p.memoryColor || "purple", "purple")
+            id: "memory",
+            name: "RAM",
+            icon: p.memoryIcon || defGlyphs.memory,
+            mode: resolveMode(p.memoryMode),
+            percent: 58,
+            samples: [52, 54, 55, 56, 57, 56, 58, 59, 57, 58, 60, 59, 58, 58],
+            col: resolveInk(p.memoryColor, "purple")
         })
         if (p.gpu ?? false) {
             for (const g of enabledGpuList) {
                 const gs = Model.gpuStyle(p, g)
                 const lbl = gs.label || (enabledGpuList.length > 1 ? ("G" + g) : "GPU")
+                const gMode = (gs.mode && gs.mode !== "inherit") ? gs.mode : resolveMode(p.gpuMode)
+                const gCustomCol = gs.color || (g === 0 ? p.gpuColor : (g === 1 ? p.gpu1Color : ""))
                 list.push({
+                    id: "gpu-" + g,
+                    name: lbl,
                     icon: gs.icon || p.gpuIcon || defGlyphs.gpu,
-                    label: lbl + " " + (g === 0 ? "46%" : "18%"),
-                    col: Model.resolvedColor(Skin.current, gs.color || gpuDefaultColors[g % 4], gpuDefaultColors[g % 4])
+                    mode: gMode,
+                    percent: g === 0 ? 46 : 18,
+                    samples: g === 0
+                        ? [30, 38, 44, 52, 48, 41, 45, 50, 47, 42, 44, 49, 45, 46]
+                        : [12, 16, 14, 20, 18, 15, 19, 22, 17, 16, 18, 21, 17, 18],
+                    col: resolveInk(gCustomCol, gpuDefaultColors[g % 4])
                 })
             }
         }
@@ -78,25 +103,35 @@ Column {
                 const gs = Model.gpuStyle(p, g)
                 const lbl = gs.label ? ("V·" + gs.label) : (enabledGpuList.length > 1 ? ("V" + g) : "VRAM")
                 list.push({
+                    id: "vram-" + g,
+                    name: lbl,
                     icon: p.vramIcon || defGlyphs.vram,
-                    label: lbl + " 41%",
-                    col: Model.resolvedColor(Skin.current, gs.vramColor || p.vramColor || vramDefaultColors[g % 4], vramDefaultColors[g % 4])
+                    mode: resolveMode(p.vramMode),
+                    percent: 41,
+                    samples: [38, 39, 40, 41, 40, 42, 41, 41, 40, 42, 41, 41, 41, 41],
+                    col: resolveInk(gs.vramColor || p.vramColor, vramDefaultColors[g % 4])
                 })
             }
         }
         if (p.disk ?? false) {
             for (const d of Model.selectedDrives(p)) {
                 list.push({
-                    icon: p.diskIcon || defGlyphs.disk, label: d + ": 71%",
-                    col: Model.resolvedColor(Skin.current, p.diskColor || "yellow", "yellow")
+                    id: "disk-" + d,
+                    name: d + ":",
+                    icon: p.diskIcon || defGlyphs.disk,
+                    mode: resolveMode(p.diskMode),
+                    percent: 71,
+                    samples: [70, 70, 71, 71, 71, 71, 71, 71, 71, 71, 71, 71, 71, 71],
+                    col: resolveInk(p.diskColor, "yellow")
                 })
             }
         }
         return list
     }
 
-    // 1. Live Bar Chip Preview Banner
+    // 1. Live Bar Chip Preview Banner (renders real Meter widgets matching the selected styles & bar orientation)
     Rectangle {
+        objectName: "perf-live-preview"
         width: parent.width
         height: prevCol.implicitHeight + 22
         radius: 11
@@ -113,40 +148,55 @@ Column {
                 width: parent.width; spacing: 8
                 Text { text: "Live bar preview"; font: perfStudio.kit.strongFont; color: perfStudio.kit.text; anchors.verticalCenter: parent.verticalCenter }
                 Text {
-                    text: "Style: " + (perfStudio.perfOpts.display ?? Model.options.Performance.display[0])
+                    text: "Default: " + (perfStudio.perfOpts.display ?? Model.options.Performance.display[0])
+                        + "  ·  " + (perfStudio.barVertical ? "Vertical bar" : "Horizontal bar")
                         + "  ·  " + perfStudio.previewChips.length + " active meter" + (perfStudio.previewChips.length === 1 ? "" : "s")
                     font: perfStudio.kit.smallFont; color: perfStudio.kit.secondary; anchors.verticalCenter: parent.verticalCenter
                 }
             }
 
-            Rectangle {
-                width: Math.min(parent.width, prevFlow.implicitWidth + 24)
-                height: prevFlow.implicitHeight + 14
-                radius: 8
-                color: perfStudio.kit.face
-                border.width: 2; border.color: perfStudio.kit.ink
+            Item {
+                width: Math.min(parent.width, prevChipFace.width + 3)
+                height: prevChipFace.height + 3
 
-                Flow {
-                    id: prevFlow
-                    x: 12; y: 7
-                    width: Math.min(prevCol.width - 24, implicitWidth)
-                    spacing: 12
-                    Repeater {
-                        model: perfStudio.previewChips
-                        delegate: Row {
-                            required property var modelData
-                            spacing: 5
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: modelData.icon
-                                font.family: perfStudio.kit.iconFont.family; font.pixelSize: 13
-                                color: modelData.col
-                            }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: modelData.label
-                                font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
-                                color: modelData.col
+                Rectangle {
+                    x: 3; y: 3
+                    width: prevChipFace.width; height: prevChipFace.height
+                    radius: 8; color: perfStudio.kit.ink
+                }
+
+                Rectangle {
+                    id: prevChipFace
+                    width: Math.min(prevCol.width - 3, Math.max(perfStudio.barVertical ? 44 : 72, prevMeters.implicitWidth + 24))
+                    height: Math.max(36, prevMeters.implicitHeight + 14)
+                    radius: 8
+                    color: perfStudio.chipBg
+                    border.width: 2; border.color: perfStudio.kit.ink
+                    clip: true
+
+                    GridLayout {
+                        id: prevMeters
+                        anchors.centerIn: parent
+                        columns: perfStudio.barVertical ? 1 : Math.max(1, perfStudio.previewChips.length)
+                        rowSpacing: 8
+                        columnSpacing: 12
+
+                        Repeater {
+                            model: perfStudio.previewChips
+                            delegate: Meter {
+                                required property var modelData
+                                required property int index
+                                objectName: "perf-preview-meter-" + index
+                                Layout.alignment: Qt.AlignCenter
+                                vertical: perfStudio.barVertical
+                                mode: modelData.mode
+                                glyph: modelData.icon
+                                name: modelData.name
+                                percent: modelData.percent
+                                samples: modelData.samples
+                                ink: modelData.col
+                                iconFont: perfStudio.kit.iconFont
+                                labelFont: perfStudio.kit.strongFont
                             }
                         }
                     }

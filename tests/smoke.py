@@ -1565,6 +1565,13 @@ assert evaluate(editor, "bar.settings.Performance.gpuStyles['0'].label").toStrin
 assert evaluate(editor, "bar.settings.Performance.gpuStyles['0'].color").toString() == "coral"
 assert evaluate(editor, "bar.settings.Performance.gpuStyles['1'].label").toString() == "iGPU"
 assert evaluate(editor, "bar.settings.Performance.gpuStyles['1'].color").toString() == "teal"
+# Verify Performance live bar preview dynamically reflects selected display & per-metric modes
+evaluate(editor, "bar.settings.Performance.display = 'ring + text'; bar.settings.Performance.cpuMode = 'graph + text'; subject.refresh()")
+QTest.qWait(50)
+perf_m0 = lookup("perf-preview-meter-0")
+perf_m1 = lookup("perf-preview-meter-1")
+assert str(perf_m0.property("mode")) == "graph + text" and bool(perf_m0.property("graph")), perf_m0.property("mode")
+assert str(perf_m1.property("mode")) == "ring + text" and bool(perf_m1.property("ring")), perf_m1.property("mode")
 if os.environ.get("SHELL_PREVIEWS"):
     scroll_to("perf-multi-gpu-studio")
     QTest.qWait(60)
@@ -1583,6 +1590,14 @@ scroll_to("catalog-add-Gpu")
 hit("catalog-add-Gpu")
 QTest.qWait(60)
 assert evaluate(editor, "bar.center.includes('Gpu')").toBool()
+# Verify standalone Gpu inspector live chip preview updates when display style changes
+evaluate(editor, "bar.settings.Gpu = {display: 'ring + text'}; subject.refresh()")
+QTest.qWait(50)
+gpu_prev = lookup("inspector-meter-preview")
+assert str(gpu_prev.property("mode")) == "ring + text" and bool(gpu_prev.property("ring")), gpu_prev.property("mode")
+evaluate(editor, "bar.settings.Gpu = {display: 'graph'}; subject.refresh()")
+QTest.qWait(50)
+assert str(gpu_prev.property("mode")) == "graph" and bool(gpu_prev.property("graph")), gpu_prev.property("mode")
 # Remove Gpu via confirmation modal (cancel keeps it, accept removes it)
 scroll_to("remove-active-widget")
 hit("remove-active-widget")

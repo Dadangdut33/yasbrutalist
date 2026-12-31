@@ -71,6 +71,8 @@ GridLayout {
         onValuesChanged: if (visible) requestPaint()
         onStrokeChanged: requestPaint()
         onVisibleChanged: if (visible) requestPaint()
+        onWidthChanged: if (visible) requestPaint()
+        onHeightChanged: if (visible) requestPaint()
         onPaint: {
             const ctx = getContext("2d")
             ctx.reset()
