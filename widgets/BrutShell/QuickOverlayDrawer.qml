@@ -297,6 +297,13 @@ Window {
     TextEdit { id: clipHelper; visible: false }
     property int taskFilter: 0
     readonly property var filteredTasks: TasksStore.tasks.filter(t => taskFilter === 0 || !!t.done === (taskFilter === 2))
+    readonly property bool showPomodoro: {
+        const sn = drawer.display?.name ?? ""
+        const primary = Qt.application.screens[0]?.name ?? ""
+        const bars = Shell.bars.filter(b => b.screen === "**" || b.screen === sn || (b.screen === "primary" && (!primary || sn === primary)))
+        const taskBar = bars.find(b => [...(b.left ?? []), ...(b.center ?? []), ...(b.right ?? [])].includes("Tasks")) ?? bars[0]
+        return !!taskBar?.settings?.Tasks?.showPomodoro
+    }
     property int newTaskPriority: 0
 
     // Compact tall vertical pill slider (yasbelestia-inspired, neo-brutalist finish)
@@ -815,7 +822,7 @@ Window {
                     Flickable {
                         id: drawerTasksScroll
                         width: parent.width
-                        height: Math.min(208, Math.max(65, (drawer.display?.height ?? 800) - drawer.insets.top - drawer.insets.bottom - 470), taskListCol.implicitHeight + 4)
+                        height: Math.min(208, Math.max(65, (drawer.display?.height ?? 800) - drawer.insets.top - drawer.insets.bottom - (drawer.showPomodoro ? 470 : 327)), taskListCol.implicitHeight + 4)
                         contentWidth: width
                         contentHeight: taskListCol.implicitHeight + 4
                         clip: true
@@ -831,6 +838,7 @@ Window {
                             EmptyTasks {
                                 visible: drawer.filteredTasks.length === 0
                                 width: parent.width; kit: drawer.kit; input: quickTaskInput; completed: drawer.taskFilter === 2
+                                showPomodoro: drawer.showPomodoro
                             }
 
                             Repeater {
@@ -884,7 +892,7 @@ Window {
                         }
                     }
 
-                    FocusCard { width: parent.width; kit: drawer.kit }
+                    FocusCard { visible: drawer.showPomodoro; width: parent.width; kit: drawer.kit }
                     Item {
                         visible: TasksStore.doneCount > 0
                         width: parent.width; height: 28

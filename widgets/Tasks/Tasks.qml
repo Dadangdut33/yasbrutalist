@@ -26,6 +26,7 @@ Item {
 
     readonly property QtObject settings: QtObject {
         property bool showCount: true
+        property bool showPomodoro: false
         property int iconSize: root.theme.bar.iconFont.pixelSize
         property color textColor: root.look.onFill
     }
@@ -195,7 +196,7 @@ Item {
                 Flickable {
                     id: taskListScroll
                     width: parent.width
-                    height: Math.min(258, Math.max(54, popup.maxH - 336), Math.max(52, taskCol.implicitHeight + 4))
+                    height: Math.min(258, Math.max(54, popup.maxH - (root.settings.showPomodoro ? 336 : 193)), Math.max(52, taskCol.implicitHeight + 4))
                     contentWidth: width
                     contentHeight: taskCol.implicitHeight + 4
                     clip: true
@@ -211,6 +212,7 @@ Item {
                         EmptyTasks {
                             visible: root.shown.length === 0
                             width: parent.width; kit: root.look; input: taskField; completed: root.filter === "done"
+                            showPomodoro: root.settings.showPomodoro
                         }
 
                         Repeater {
@@ -331,7 +333,7 @@ Item {
                     }
                 }
 
-                FocusCard { kit: root.look; width: parent.width }
+                FocusCard { visible: root.settings.showPomodoro; kit: root.look; width: parent.width }
 
                 Item {
                     visible: TasksStore.doneCount > 0

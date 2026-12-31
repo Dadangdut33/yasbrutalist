@@ -8,6 +8,7 @@ Column {
     required property Look kit
     required property var input
     property bool completed: false
+    property bool showPomodoro: false
     spacing: 9; topPadding: 12; bottomPadding: 9
     Item {
         width: parent.width; height: 51
@@ -27,6 +28,7 @@ Column {
         anchors.horizontalCenter: parent.horizontalCenter; spacing: 10
         Raised { label: "+ Add a task"; fill: empty.kit.sky; look: empty.kit; onClicked: empty.input.forceActiveFocus() }
         Raised {
+            visible: empty.showPomodoro
             label: PomodoroStore.running ? "Pause" : "Focus"; look: empty.kit
             onClicked: {
                 if (!PomodoroStore.running && PomodoroStore.mode !== "focus") PomodoroStore.setMode("focus")
