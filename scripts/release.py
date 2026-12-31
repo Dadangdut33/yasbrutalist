@@ -130,6 +130,10 @@ def notes(log, tag, repo):
 
 Install [YASB 3](https://github.com/amnweb/yasb/releases) on Windows 11 first.
 
+**Windows Manager** — Download the [setup EXE]({assets}/yasbrutalist-{tag}-setup.exe) or extract the [portable ZIP]({assets}/yasbrutalist-{tag}-portable.zip) to a separate folder. Open `Yasbrutalist Manager.exe` and choose **Install shell**. If you already have a shell, review the changes before applying or replacing it. Choose **Start** or **Reload** to activate it.
+
+Both Windows builds include `yasbrutalist.exe` for the command line. Use **Updates** in the manager to check for newer versions of the shell and manager separately. [SHA-256 checksums]({assets}/SHA256SUMS.txt) cover both downloads.
+
 **First install with Git and uv** — The installer asks before replacing another shell and backs it up under `%LOCALAPPDATA%\Yasbrutalist\backups`.
 
 ```powershell

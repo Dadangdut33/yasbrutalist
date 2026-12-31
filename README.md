@@ -110,6 +110,17 @@ Start with **Windows 11** and [YASB 3](https://github.com/amnweb/yasb/releases).
 
 Choose one method below. The examples use **v0.1.0**. Replace it with the tag from the [latest release](https://github.com/Dadangdut33/yasbrutalist/releases/latest) or [any other release](https://github.com/Dadangdut33/yasbrutalist/releases).
 
+### GUI Manager
+
+From [GitHub Releases](https://github.com/Dadangdut33/yasbrutalist/releases).
+
+| Download | What it is |
+| --- | --- |
+| `yasbrutalist-vX.Y.Z-setup.exe` | Installer for your Windows account. |
+| `yasbrutalist-vX.Y.Z-portable.zip` | Portable version, can be extracted anywhere. |
+
+This GUI manager is a simple wrapper around the CLI commands. It can install, update, backup and restore the shell, and open the Shell Settings.
+
 ### Install with uvx
 
 Run the installer once with [uv](https://docs.astral.sh/uv/) and Git.
@@ -124,6 +135,30 @@ Run the installer once with [pipx](https://pipx.pypa.io/) and Git.
 
 ```powershell
 pipx run --spec "git+https://github.com/Dadangdut33/yasbrutalist.git@v0.1.0" yasbrutalist install --reload
+```
+
+### Manager and CLI commands
+
+The release also include a prebuilt `yasbrutalist.exe` beside the GUI..
+
+If you prefer to not use a prebuilt executable, install the `gui` extra or run the GUI from a checkout with `uv run --no-project --with PyQt6 --with PyYAML python -m yasbrutalist gui`.
+
+```powershell
+yasbrutalist gui                   # Open or focus the manager
+yasbrutalist status                # Local installation and backup status
+yasbrutalist diagnose --json       # Machine-readable health and file report
+yasbrutalist apply --dry-run       # Preview the bundled shell
+yasbrutalist check                 # Compare installed files and GitHub versions
+yasbrutalist update --latest       # Download and verify a newer stable shell
+yasbrutalist self-update           # Update the Windows manager or get a portable copy
+yasbrutalist backup
+yasbrutalist backups
+yasbrutalist restore --latest
+yasbrutalist start
+yasbrutalist reload
+yasbrutalist stop                  # Request a clean shutdown
+yasbrutalist restart               # Wait for exit and verify bar startup
+yasbrutalist kill                  # Confirm forced exit if YASB is stuck
 ```
 
 ### Manual ZIP install
@@ -154,7 +189,7 @@ uvx --from "git+https://github.com/Dadangdut33/yasbrutalist.git@v0.1.0" yasbruta
 
 ## Uninstall
 
-Just remove the Yasbrutalist files from your YASB config folder.
+To switch back to your old shell, restore its snapshot in **Backups** first. Uninstall the manager from Windows Settings, or delete the portable folder. Your YASB configuration and backups are kept.
 
 ## Development
 
@@ -187,7 +222,7 @@ node tests/model.cjs
 .\tests\shortcuts.ps1
 
 # CLI install / replace / update / rollback tests
-python -m unittest tests/test_cli.py tests/test_release.py -v
+uv run --no-project --with PyQt6 --with PyYAML python -m unittest tests/test_cli.py tests/test_release.py tests/test_manager.py -v
 
 # Offscreen QML smoke test (Paper; set $env:SHELL_PALETTE = "night" for Night)
 uv run --no-project --with pyside6-essentials --with pyyaml python tests/smoke.py
@@ -203,6 +238,8 @@ Stage or package locally:
 ```powershell
 .\Update-Shell.ps1 -Destination "$env:TEMP\yasbrutalist-stage"   # Stage a copy
 .\Update-Shell.ps1 -Package                                      # Build dist/yasbrutalist.zip
+.\scripts\build-manager.ps1                                     # Requires uv and Inno Setup 6.3+ on Windows x64
+python tests/windows_bundle.py                                   # Check the portable package in a temporary folder
 ```
 
 > `widgets/BrutShell/Model.js` owns editable settings and generates `config.yaml`. Keep the first `# Yasbrutalist v1 ...` header comment paired with the generated bars.
@@ -227,7 +264,7 @@ git tag -a v0.1.0 -m "Yasbrutalist v0.1.0"
 git push origin v0.1.0
 ```
 
-The [release workflow](.github/workflows/release.yml) checks the tag against the manifest, runs the tests, and generates installation instructions and a changelog for that exact version. It publishes the ZIPs, wheel, source distribution and checksums to GitHub Releases.
+The [release workflow](.github/workflows/release.yml) checks the tag against the manifest, runs the tests, and generates installation instructions and a changelog for that exact version. It tests the portable manager and installer, then publishes the setup EXE, portable ZIP, shell ZIPs, wheel, source distribution and checksums to GitHub Releases. A manual run on a branch produces downloadable artifacts without publishing a release.
 
 ---
 

@@ -58,6 +58,8 @@ class ReleaseTests(unittest.TestCase):
             self.assertIn('"99.12.3rc1"', (self.root / name).read_text(encoding="utf-8"))
         body = release.notes(log, version, "example/shell")
         self.assertIn("example/shell.git@v99.12.3-rc.1", body)
+        for suffix in ("setup.exe", "portable.zip"):
+            self.assertIn(f"/download/v{version}/yasbrutalist-v{version}-{suffix}", body)
         self.assertIn("install --reload", body)
         self.assertIn("update --reload", body)
         self.assertIn("/compare/v" + self.original["current"] + "...v" + version, body)

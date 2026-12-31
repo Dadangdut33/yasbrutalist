@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import datetime as dt
 import hashlib
 import json
@@ -42,7 +43,8 @@ def read_manifest(directory: Path) -> dict[str, Any]:
     if not path.is_file():
         return {}
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        return data if isinstance(data, dict) else {}
     except (OSError, json.JSONDecodeError):
         return {}
 
@@ -72,6 +74,7 @@ def detect_yasb_config(explicit: str | None = None) -> Path:
     try:
         proc = subprocess.run(
             ["yasbc", "-c"],
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             capture_output=True,
             text=True,
             timeout=5,
@@ -79,7 +82,7 @@ def detect_yasb_config(explicit: str | None = None) -> Path:
         )
         if proc.returncode == 0:
             lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-            if lines:
+            if lines and Path(lines[-1]).is_absolute():
                 return Path(lines[-1]).expanduser().resolve()
     except (OSError, subprocess.SubprocessError):
         pass
@@ -168,6 +171,8 @@ def compute_changes(source: Path, target: Path, include_config: bool) -> list[di
     changes: list[dict[str, Any]] = []
     for src_file, rel in collect_source_files(source, include_config=include_config):
         dst_file = target / rel
+        if not dst_file.resolve().is_relative_to(target.resolve()):
+            raise ValueError(f"File outside the selected configuration: {rel}")
         exists = dst_file.is_file()
         src_hash = sha256_file(src_file)
         if not exists or sha256_file(dst_file) != src_hash:
@@ -205,9 +210,12 @@ def make_backup(
     previous_info: dict[str, Any] | None = None,
 ) -> Path | None:
     """Copy `rel_paths` from `target` into a timestamped folder with backup-meta.json."""
+    ensure_disjoint(target, backup_root)
     existing = [rel for rel in rel_paths if (target / rel).is_file()]
     if not existing:
         return None
+    if any(not (target / rel).resolve().is_relative_to(target.resolve()) for rel in existing):
+        raise ValueError("Backup includes a file outside the selected configuration.")
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:19]
     folder = backup_root / f"{stamp}-{kind}"
     suffix = 1
@@ -229,6 +237,7 @@ def make_backup(
         "previousVersion": (previous_info or {}).get("version"),
         "fileCount": len(existing),
         "files": [rel.as_posix() for rel in existing],
+        "hashes": {rel.as_posix(): sha256_file(files_root / rel) for rel in existing},
     }
     (folder / "backup-meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     return folder
@@ -247,7 +256,9 @@ def clear_shell_artifacts(target: Path) -> None:
 def write_install_meta(target: Path, version: str) -> None:
     exe = (sys.executable or "").replace("\\", "/").lower()
     pkg = Path(__file__).resolve().as_posix().lower()
-    if "pipx" in exe or "pipx" in pkg:
+    if getattr(sys, "frozen", False):
+        src = "Windows Manager"
+    elif "pipx" in exe or "pipx" in pkg:
         src = "pipx CLI"
     elif "/uv/cache/" in exe or "/uv/cache/" in pkg or "archive-v0" in exe:
         src = "uvx CLI"
@@ -293,7 +304,7 @@ def copy_changes(changes: list[dict[str, Any]]) -> None:
 def reload_yasb() -> tuple[bool, str]:
     """Ask a running YASB instance to reload via `yasbc reload`."""
     try:
-        proc = subprocess.run(["yasbc", "reload"], capture_output=True, text=True, timeout=15, check=False)
+        proc = subprocess.run(["yasbc", "reload"], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), capture_output=True, text=True, timeout=15, check=False)
         if proc.returncode == 0:
             return True, "Reloaded YASB."
         err = (proc.stderr or proc.stdout).strip() or f"yasbc reload exited with code {proc.returncode}"
@@ -338,7 +349,9 @@ def list_backups(backup_root: Path) -> list[dict[str, Any]]:
         meta_file = entry / "backup-meta.json"
         if meta_file.is_file():
             try:
-                meta = json.loads(meta_file.read_text(encoding="utf-8"))
+                meta = json.loads(meta_file.read_text(encoding="utf-8-sig"))
+                if not isinstance(meta, dict):
+                    meta = {}
             except (OSError, json.JSONDecodeError):
                 meta = {}
             files_root = entry / "files"
@@ -359,7 +372,7 @@ def list_backups(backup_root: Path) -> list[dict[str, Any]]:
 
 
 def confirm_prompt(question: str) -> bool:
-    if not sys.stdin.isatty():
+    if not sys.stdin or not sys.stdin.isatty():
         return False
     try:
         answer = input(f"{question} [y/N]: ").strip().lower()
@@ -368,11 +381,14 @@ def confirm_prompt(question: str) -> bool:
     return answer in ("y", "yes")
 
 
-def cmd_install(args: argparse.Namespace) -> int:
-    source = shell_source_dir()
+def cmd_install(args: argparse.Namespace, source: Path | None = None) -> int:
+    source = source or shell_source_dir()
     target = detect_yasb_config(args.target)
     backup_root = default_backup_root(args.backup_dir)
     ensure_disjoint(source, target)
+    ensure_disjoint(target, backup_root)
+    if target.parent == target or target == Path.home().resolve():
+        raise ValueError("Choose a dedicated YASB configuration folder.")
     version = bundled_version(source)
     info = inspect_target(target)
 
@@ -396,7 +412,7 @@ def cmd_install(args: argparse.Namespace) -> int:
         write_install_meta(target, version)
         print(f"Replaced shell with Yasbrutalist v{version} at {target} ({len(changes)} files).")
     else:
-        include_config = info["kind"] == "empty" or bool(args.reset_config)
+        include_config = not (target / "config.yaml").is_file() or bool(args.reset_config)
         changes = compute_changes(source, target, include_config=include_config)
         if not changes:
             print(f"Already up to date (Yasbrutalist v{version}) at {target}.")
@@ -426,9 +442,10 @@ def cmd_install(args: argparse.Namespace) -> int:
 
 
 def cmd_update(args: argparse.Namespace) -> int:
-    source = shell_source_dir()
     target = detect_yasb_config(args.target)
     info = inspect_target(target)
+    if args.latest and args.repo != REPO:
+        raise ValueError("Only official releases can be installed with --latest.")
     if args.check:
         cmd_check(args)
     if info["kind"] == "other":
@@ -440,7 +457,10 @@ def cmd_update(args: argparse.Namespace) -> int:
         return 2
     args.replace = False
     args.reset_config = False
-    args.yes = True
+    args.yes = False
+    if args.latest:
+        from .updates import apply_latest
+        return apply_latest(args, target, info)
     return cmd_install(args)
 
 
@@ -449,7 +469,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     target = detect_yasb_config(args.target)
     local_pkg = bundled_version(source)
     info = inspect_target(target)
-    changes = compute_changes(source, target, include_config=(info["kind"] == "empty")) if info["kind"] != "other" else []
+    changes = compute_changes(source, target, include_config=not (target / "config.yaml").is_file()) if info["kind"] != "other" else []
     release = fetch_latest_release(repo=args.repo, timeout=args.timeout)
 
     status = "unknown"
@@ -473,6 +493,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         "localPendingFiles": len(changes),
         "remoteStatus": status,
         "latestRelease": remote_tag,
+        "managerUpdateAvailable": compare_versions(remote_tag or "", local_pkg) == 1,
         "releaseUrl": release.get("url"),
         "releaseError": release.get("error"),
     }
@@ -493,9 +514,12 @@ def cmd_check(args: argparse.Namespace) -> int:
     else:
         print("Local sync:       Config folder is empty. Run `yasbrutalist install`.")
 
+    if payload["managerUpdateAvailable"]:
+        print("Manager update:   yasbrutalist self-update")
     if status == "update-available":
         print(f"GitHub release:   Update available ({remote_tag}) -> {release.get('url')}")
-        print(f"Upgrade via uvx:  uvx --refresh --from git+https://github.com/{args.repo} yasbrutalist update --reload")
+        if args.repo == REPO:
+            print("Update shell:    yasbrutalist update --latest --reload")
     elif status == "up-to-date":
         print(f"GitHub release:   Up to date ({remote_tag}).")
     elif status == "no-public-release":
@@ -510,7 +534,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     target = detect_yasb_config(args.target)
     backup_root = default_backup_root(args.backup_dir)
     info = inspect_target(target)
-    changes = compute_changes(source, target, include_config=(info["kind"] == "empty")) if info["kind"] != "other" else []
+    changes = compute_changes(source, target, include_config=not (target / "config.yaml").is_file()) if info["kind"] != "other" else []
     backups = list_backups(backup_root)
     payload = {
         "target": str(target),
@@ -586,7 +610,20 @@ def cmd_restore(args: argparse.Namespace) -> int:
     meta = chosen["meta"]
     files_root: Path = chosen["filesRoot"]
     rel_files = [p.relative_to(files_root) for p in sorted(files_root.rglob("*")) if p.is_file()]
-    full_restore = meta.get("kind") in ("replace", "manual")
+    ensure_disjoint(target, backup_root)
+    if target.parent == target or target == Path.home().resolve():
+        raise ValueError("Choose a dedicated YASB configuration folder.")
+    if not rel_files or (meta.get("files") is not None and
+                         set(meta["files"]) != {rel.as_posix() for rel in rel_files}):
+        raise ValueError("Backup is empty or incomplete. Restore cancelled.")
+    if not meta.get("kind"):
+        raise ValueError("Backup metadata is invalid.")
+    for rel in rel_files:
+        if not (files_root / rel).resolve().is_relative_to(backup_root.resolve()) or not (target / rel).resolve().is_relative_to(target.resolve()):
+            raise ValueError(f"Unsafe restore path: {rel}")
+        if "hashes" in meta and sha256_file(files_root / rel) != meta["hashes"].get(rel.as_posix()):
+            raise ValueError(f"Backup checksum mismatch for {rel}. Restore cancelled.")
+    full_restore = meta.get("kind") in ("replace", "manual", "pre-restore")
     print(f"Restore backup {chosen['name']} ({meta.get('kind')}, {len(rel_files)} files) -> {target}")
     if args.dry_run:
         print("[dry-run] No files modified.")
@@ -618,7 +655,24 @@ def cmd_restore(args: argparse.Namespace) -> int:
     return 0
 
 
+def launch_manager(args: argparse.Namespace | None = None) -> int:
+    try:
+        from .gui import run
+    except ModuleNotFoundError as exc:
+        if not (exc.name or "").startswith("PyQt6"):
+            raise
+        message = "Install the gui extra (PyQt6) or download the portable Windows Manager from GitHub Releases."
+        if sys.stderr is not None:
+            print(message, file=sys.stderr)
+        elif sys.platform == "win32":
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, message, "Yasbrutalist", 0x30)
+        return 1
+    return run(getattr(args, "target", None), getattr(args, "backup_dir", None))
+
+
 def build_parser() -> argparse.ArgumentParser:
+    from . import manager, updates
     parser = argparse.ArgumentParser(
         prog="yasbrutalist",
         description="Install, replace, update, check, and back up the Yasbrutalist shell for YASB 3.",
@@ -630,7 +684,23 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("-t", "--target", help="YASB config directory (defaults to `yasbc -c` or ~/.config/yasb)")
     common.add_argument("--backup-dir", help="Backup root directory (defaults to %%LOCALAPPDATA%%\\Yasbrutalist\\backups)")
 
-    p_install = sub.add_parser("install", parents=[common], help="Install Yasbrutalist, replacing an existing shell after backing it up")
+    upgrade = sub.add_parser("self-update", help="Get the latest Windows manager installer or portable copy")
+    upgrade.add_argument("--destination", help="Parent directory for the portable manager")
+    upgrade.add_argument("-y", "--yes", action="store_true", help="Confirm the update")
+    upgrade.set_defaults(func=updates.upgrade)
+    gui = sub.add_parser("gui", parents=[common], help="Open the single-instance Windows Manager")
+    gui.set_defaults(func=launch_manager)
+    diag = sub.add_parser("diagnose", aliases=["diagnostics", "doctor"], parents=[common],
+                          help="Check YASB responsiveness, YAML and bundled file differences")
+    diag.add_argument("--json", action="store_true")
+    diag.set_defaults(func=manager.diagnose)
+    for action in manager.ACTIONS:
+        command = sub.add_parser(action, help=action.capitalize() + " YASB in the current Windows session")
+        if action == "kill":
+            command.add_argument("-y", "--yes", action="store_true", help="Confirm forced exit")
+        command.set_defaults(func=manager.run_action)
+
+    p_install = sub.add_parser("install", aliases=["apply"], parents=[common], help="Install Yasbrutalist, replacing an existing shell after backing it up")
     p_install.add_argument("--replace", action="store_true", help="Replace a non-Yasbrutalist shell without prompting (backs it up first)")
     p_install.add_argument("--reset-config", action="store_true", help="Also back up and reset config.yaml to starter defaults")
     p_install.add_argument("--dry-run", action="store_true", help="Preview changes without modifying files")
@@ -639,6 +709,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_install.set_defaults(func=cmd_install)
 
     p_update = sub.add_parser("update", parents=[common], help="Update an existing Yasbrutalist install while keeping config.yaml")
+    p_update.add_argument("--latest", action="store_true", help="Download and verify the latest stable shell from GitHub")
+    p_update.add_argument("--expected-tag", help=argparse.SUPPRESS)
     p_update.add_argument("--check", action="store_true", help="Also check GitHub for a newer release before syncing")
     p_update.add_argument("--repo", default=REPO, help="GitHub repository for release check")
     p_update.add_argument("--timeout", type=float, default=10.0, help="Release check timeout in seconds")
@@ -680,7 +752,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 0
     try:
-        return int(args.func(args))
+        from .manager import ACTIONS, operation_lock
+        writes = args.command in (*ACTIONS, "self-update", "apply", "install", "update", "restore", "backup")
+        with operation_lock() if writes and not getattr(args, "dry_run", False) else nullcontext():
+            return int(args.func(args))
     except (ValueError, RuntimeError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

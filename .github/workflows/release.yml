@@ -55,13 +55,15 @@ jobs:
           "prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           Write-Host "Release tag: $tag (version: $ver, prerelease: $isPrerelease)"
 
-      - name: Run model & CLI tests
+      - name: Run model, CLI and manager tests
+        env:
+          QT_QPA_PLATFORM: offscreen
         shell: pwsh
         run: |
           node tests/model.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\tests\shortcuts.ps1
-          python -m unittest tests/test_cli.py tests/test_release.py -v
+          uv run --no-project --python 3.12 --with pyyaml --with pyqt6 python -m unittest tests/test_cli.py tests/test_release.py tests/test_manager.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package YASB shell bundle (yasbrutalist.zip)
@@ -80,11 +82,24 @@ jobs:
           uv build --out-dir dist\py
           Copy-Item -Path dist\py\* -Destination dist\ -Force
 
+      - name: Build and verify Windows installer and portable manager
+        shell: pwsh
+        run: |
+          if (!(Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and
+              !(Test-Path -LiteralPath "$env:ProgramFiles\Inno Setup 7\ISCC.exe") -and
+              !(Test-Path -LiteralPath "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          .\scripts\build-manager.ps1
+          python tests/windows_bundle.py --setup
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
       - name: Generate SHA256 checksums
         shell: pwsh
         run: |
           $files = Get-ChildItem -LiteralPath dist -File | Where-Object {
-            $_.Name -like '*.zip' -or $_.Name -like '*.whl' -or $_.Name -like '*.tar.gz'
+            $_.Name -like '*-setup.exe' -or $_.Name -like '*.zip' -or $_.Name -like '*.whl' -or $_.Name -like '*.tar.gz'
           } | Sort-Object Name
           $lines = foreach ($f in $files) {
             $hash = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -100,6 +115,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Content -LiteralPath dist/RELEASE_NOTES.md -Raw
 
+      - name: Keep manual build downloads
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        uses: actions/upload-artifact@v4
+        with:
+          name: yasbrutalist-${{ steps.version.outputs.tag }}
+          if-no-files-found: error
+          path: |
+            dist/*.zip
+            dist/*-setup.exe
+            dist/*.whl
+            dist/*.tar.gz
+            dist/SHA256SUMS.txt
+            dist/RELEASE_NOTES.md
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
@@ -112,6 +141,7 @@ jobs:
           files: |
             dist/yasbrutalist.zip
             dist/yasbrutalist-*.zip
+            dist/yasbrutalist-*-setup.exe
             dist/*.whl
             dist/*.tar.gz
             dist/SHA256SUMS.txt
