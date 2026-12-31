@@ -35,7 +35,7 @@ QtObject {
         onPolicyChanged: syncScreenTimeDaemon()
         onAppLimitReached: (appId, appName, limitMin) => {
             if (!shell.shuttingDown)
-                shell.showToast("Digital wellbeing", appName + " daily timer reached",
+                shell.showToast("Screen time", appName + " daily timer reached",
                     "You've reached your " + (limitMin >= 60 ? (Math.floor(limitMin / 60) + "h" + (limitMin % 60 ? (" " + (limitMin % 60) + "m") : "")) : (limitMin + "m")) + " limit for " + appName + " today.", "normal", "\ue916")
         }
         function syncScreenTimeDaemon() {
@@ -262,6 +262,8 @@ QtObject {
     readonly property string backdropDaemonScript: decodeURIComponent(Qt.resolvedUrl("backdrop_daemon.ps1").toString().replace("file:///", ""))
     readonly property string backdropCmdFile: shellData.file("backdrop_cmd.json")
     property bool backdropDaemonReady: false
+    property var everythingInfo: ({ state: "unknown", connected: false, instance: "", version: "", dbLoaded: false })
+    signal everythingSearchResult(string seq, var payload)
     property var coveredScreens: []
     function screenCovered(display) {
         if (!display || shuttingDown) return false
@@ -298,6 +300,16 @@ QtObject {
                 if (Number.isFinite(msg.idleMs)) shell.screenTime.capture(msg.idleMs, Date.now(), msg.appId || "", msg.appName || "", msg.appPath || "")
                 if (Array.isArray(msg.covered)) shell.coveredScreens = msg.covered
                 if (msg.action === "copyPaste") ClipboardStore.copyResult({ ok: msg.ok, seq: msg.clipSeq, pasted: msg.pasted })
+                if (msg.action === "everythingSearch") {
+                    shell.everythingInfo = {
+                        state: msg.state || (msg.connected ? "connected" : "offline"),
+                        connected: !!msg.connected,
+                        instance: msg.instance || "",
+                        version: msg.version || "",
+                        dbLoaded: !!msg.dbLoaded
+                    }
+                    shell.everythingSearchResult(String(msg.seq || ""), msg)
+                }
             } catch (_) {
                 if (text.includes('"ready":true')) shell.backdropDaemonReady = true
             }
@@ -334,7 +346,17 @@ QtObject {
         const seqStr = String(_backdropSeq).padStart(6, "0") + "-" + Date.now()
         const payload = Object.assign({ seq: seqStr }, obj)
         const qFile = shellData.file("bdq_" + seqStr + ".json")
-        return !!FileStore.write(qFile, JSON.stringify(payload))
+        return FileStore.write(qFile, JSON.stringify(payload)) ? seqStr : false
+    }
+
+    function searchEverything(query, maxResults) {
+        if (shuttingDown || !backdropDaemonReady) return ""
+        const seq = enqueueDaemonCmd({
+            action: "everythingSearch",
+            query: String(query || ""),
+            max: Math.max(1, Math.min(80, Number(maxResults || 40)))
+        })
+        return typeof seq === "string" ? seq : ""
     }
 
     function playUiSound(soundName, noStop) {
@@ -944,6 +966,21 @@ QtObject {
         return err
     }
 
+    function saveDashboardTabs(tabIds) {
+        if (!Array.isArray(tabIds) || !tabIds.length) return "Keep at least one dashboard tab."
+        const disk = FileStore.read(path)
+        const next = Model.parse(disk)
+        if (!next) return "Cannot read config.yaml."
+        next.dashboardTabs = tabIds.slice()
+        const err = save(next, disk)
+        if (!err && editor && Model.normalize(editor.baseline) === Model.normalize(disk)) {
+            editor.draft.dashboardTabs = tabIds.slice()
+            editor.baseline = source
+            editor.refresh()
+        }
+        return err
+    }
+
     function ensureOsd() {
         if (osdOverlay || shuttingDown) return osdOverlay
         const themeObj = activeTheme
@@ -1342,7 +1379,7 @@ QtObject {
     }
 
     function runQuickAction(id, display, edge, align, rect) {
-        if (id === "settings" || id.startsWith("custom:"))
+        if (id === "settings" || id === "taskmgr" || id === "terminal" || id === "snip" || id === "lock" || id.startsWith("custom:"))
             triggerAction(id, display?.name ?? "")
         else openQuickOverlay(id, display, edge || (id === "dashboard" ? "top" : "right"), align || "center", true, rect)
     }
@@ -1374,6 +1411,18 @@ QtObject {
             break
         case "settings":
             openSettingsPage(0)
+            break
+        case "taskmgr":
+            runCustomCommand("taskmgr.exe")
+            break
+        case "terminal":
+            runCustomCommand("wt.exe")
+            break
+        case "snip":
+            Qt.openUrlExternally("ms-screenclip:")
+            break
+        case "lock":
+            runCustomCommand("rundll32.exe user32.dll,LockWorkStation")
             break
         }
     }

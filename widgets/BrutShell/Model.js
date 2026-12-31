@@ -134,6 +134,10 @@ function quickCatalog(state, panel) {
     const items = hotzonePopups.filter(a => a.id !== panel).map(a =>
         Object.assign({}, a, {name: names[a.id] ?? a.name}))
     items.push({id:"settings", name:"Settings", tone:"face", icon:"\ue713"})
+    items.push({id:"taskmgr", name:"Task Mgr", tone:"orange", icon:"\ue9d9"})
+    items.push({id:"terminal", name:"Terminal", tone:"green", icon:"\ue756"})
+    items.push({id:"snip", name:"Snip", tone:"pink", icon:"\uef1f"})
+    items.push({id:"lock", name:"Lock PC", tone:"coral", icon:"\ue72e"})
     for (const c of hotkeySettings(state).custom)
         if (c.command.trim()) items.push({id: "custom:" + c.id, name: c.name, icon:"\ue8a7", tone:"yellow"})
     return items
@@ -144,7 +148,7 @@ function quickMenu(state, panel) {
     return (Array.isArray(ids) ? ids : quickMenuDefaults[panel])
         .filter((id,i,list) => list.indexOf(id) === i)
         .map(id => catalog.find(a => a.id === id)).filter(Boolean)
-        .slice(0, panel === "dashboard" ? 3 : 5)
+        .slice(0, panel === "dashboard" ? 8 : 5)
 }
 var hotzonePopupIds = hotzonePopups.map(p => p.id)
 var hotzoneAligns = ["start", "center", "end"]
@@ -264,6 +268,49 @@ var meterOptions = {
 }
 var drives = "CDEFGHIJKLMNOPQRSTUVWXYZAB".split("")
 var meterModes = ["inherit"].concat(meterOptions.display)
+var performanceIcons = {
+    cpu: [
+        { glyph: "\ueea1", name: "Chip" },
+        { glyph: "\ue950", name: "Processor" },
+        { glyph: "\ue9d9", name: "Pulse" },
+        { glyph: "\ue7f8", name: "Gauge" },
+        { glyph: "\ue945", name: "Speed" },
+        { glyph: "\uec4a", name: "Bolt" }
+    ],
+    memory: [
+        { glyph: "\ueea0", name: "RAM" },
+        { glyph: "\ue964", name: "Grid" },
+        { glyph: "\ue74c", name: "Stack" },
+        { glyph: "\ue958", name: "Blocks" },
+        { glyph: "\ue8b7", name: "Vault" },
+        { glyph: "\ue7f8", name: "Gauge" }
+    ],
+    gpu: [
+        { glyph: "\uf211", name: "GPU Card" },
+        { glyph: "\ue7f4", name: "Display" },
+        { glyph: "\ue7fc", name: "Gaming" },
+        { glyph: "\uec4a", name: "Turbo" },
+        { glyph: "\ue945", name: "Perf" },
+        { glyph: "\ue81e", name: "3D" },
+        { glyph: "\ueea1", name: "Chip" }
+    ],
+    vram: [
+        { glyph: "\ue7f4", name: "Display" },
+        { glyph: "\ueea0", name: "Memory" },
+        { glyph: "\uf211", name: "GPU Card" },
+        { glyph: "\ue964", name: "Grid" },
+        { glyph: "\ue74c", name: "Layers" },
+        { glyph: "\ue81e", name: "3D" }
+    ],
+    disk: [
+        { glyph: "\ueda2", name: "Drive" },
+        { glyph: "\ue74e", name: "Disk" },
+        { glyph: "\uec50", name: "Storage" },
+        { glyph: "\ue8b7", name: "Folder" },
+        { glyph: "\ue8f1", name: "Library" },
+        { glyph: "\ue958", name: "Blocks" }
+    ]
+}
 var spectrumStyles = ["wave", "bars", "dots", "spectrum", "steps", "ribbon", "mirror", "orbit"]
 var spectrumRates = [0, 15, 24, 30, 48, 60, 75, 90, 120, 144, 165, 180, 240]
 var options = {
@@ -301,7 +348,8 @@ var options = {
         vramMode: meterModes, diskMode: meterModes,
         cpuColor: [""].concat(colors), memoryColor: [""].concat(colors),
         gpuColor: [""].concat(colors), gpu1Color: [""].concat(colors),
-        vramColor: [""].concat(colors), diskColor: [""].concat(colors)
+        vramColor: [""].concat(colors), diskColor: [""].concat(colors),
+        cpuIcon: [""], memoryIcon: [""], gpuIcon: [""], vramIcon: [""], diskIcon: [""]
     }),
     Systray: {iconsPerRow: [5, 4, 6, 8], showBattery: [false, true]},
     Volume: {scrollStep: [2, 1, 5, 10], invertWheel: [false, true], showValue: [false, true]},
@@ -354,7 +402,7 @@ var widgetMeta = {
     ActiveKeys: {icon: "\ue765", tone: "sky", desc: "Caps, Num, Scroll and Insert key status"},
     Recording: {icon: "\ue7c8", tone: "coral", desc: "OBS recording and stream timer via local WebSocket. Set OBS_PASSWORD if required."},
     Reminder: {icon: "\uea8f", tone: "yellow", desc: "Schedule one-off or repeating reminders"},
-    ScreenTime: {icon: "\ue916", tone: "teal", desc: "Active computer time, daily goal and weekly trend"},
+    ScreenTime: {icon: "\ue916", tone: "teal", desc: "Active computer time, daily limit, per-app usage and trend"},
     FileShelf: {icon: "\ue8b7", tone: "sky", desc: "Recent downloads, screenshots & subfolder-tagged files"},
     Agenda: {icon: "\ue787", tone: "sky", desc: "Your schedule, recurring events and iCalendar feeds"},
     PowerMenu: {icon: "\ue7e8", tone: "yellow", desc: "Shutdown, restart, sleep and lock actions"},
@@ -632,6 +680,19 @@ function selectedGpus(perf) {
     }
     const idx = Number.isInteger(perf?.gpuIndex) ? perf.gpuIndex : 0
     return [Math.max(0, Math.min(3, idx))]
+}
+
+function gpuStyle(perf, idx) {
+    const k = String(idx)
+    const raw = (perf?.gpuStyles && typeof perf.gpuStyles === "object" && perf.gpuStyles[k]) || {}
+    const fallbackColor = idx === 0 ? (perf?.gpuColor ?? "") : (idx === 1 ? (perf?.gpu1Color ?? "") : "")
+    return {
+        label: typeof raw.label === "string" ? raw.label.trim().slice(0, 12) : "",
+        icon: typeof raw.icon === "string" ? raw.icon.slice(0, 4) : "",
+        color: typeof raw.color === "string" ? raw.color : fallbackColor,
+        mode: meterModes.includes(raw.mode) ? raw.mode : "inherit",
+        vramColor: typeof raw.vramColor === "string" ? raw.vramColor : ""
+    }
 }
 
 function selectedDrives(perf) {
@@ -1616,7 +1677,7 @@ var dashboardChoices = [
     {id:"media", tab:1, icon:"\ue8d6", label:"Media"},
     {id:"perf", tab:2, icon:"\ue9d9", label:"Performance"},
     {id:"weather", tab:3, icon:"\ue753", label:"Weather"},
-    {id:"wellbeing", tab:5, icon:"\ue916", label:"Wellbeing"},
+    {id:"wellbeing", tab:5, icon:"\ue916", label:"Screen time"},
     {id:"network", tab:6, icon:"\ueda3", label:"Network"},
     {id:"files", tab:7, icon:"\ue8b7", label:"Files"}
 ]
@@ -2211,6 +2272,16 @@ function validate(state, screens) {
             if (perf.gpus !== undefined && (!Array.isArray(perf.gpus) || !perf.gpus.length
                 || perf.gpus.some((g, i, a) => !Number.isInteger(g) || g < 0 || g > 3 || a.indexOf(g) !== i)))
                 return "Choose valid GPU indices (0-3) on " + title(bar) + "."
+            if (perf.gpuStyles !== undefined) {
+                if (!perf.gpuStyles || typeof perf.gpuStyles !== "object" || Array.isArray(perf.gpuStyles))
+                    return "Invalid per-GPU styles on " + title(bar) + "."
+                for (const gk of Object.keys(perf.gpuStyles)) {
+                    if (!["0","1","2","3"].includes(gk)) return "Invalid GPU style index on " + title(bar) + "."
+                    const gs = perf.gpuStyles[gk]
+                    if (!gs || typeof gs !== "object" || Array.isArray(gs)) return "Invalid GPU style entry on " + title(bar) + "."
+                    if (gs.mode !== undefined && !meterModes.includes(gs.mode)) return "Invalid GPU meter mode on " + title(bar) + "."
+                }
+            }
             if (names.includes("Performance") && !(perf.cpu ?? true) && !(perf.memory ?? true)
                 && !perf.gpu && !perf.vram && !perf.disk)
                 return "Select at least one system monitor meter on " + title(bar) + "."
