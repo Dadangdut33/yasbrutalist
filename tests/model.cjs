@@ -1128,10 +1128,11 @@ assert.ok(cal.parseIcs("invalid").error)
     wmCfg.bars[0].settings.KomorebiWorkspaces = { showAppIcons: true, showWorkspaceLayer: true, hideEmptyWorkspaces: true }
     wmCfg.bars[0].settings.KomorebiControl = { showLabel: true, withWhkd: true, withMasir: true }
     wmCfg.bars[0].settings.GlazewmWorkspaces = { serverUri: "ws://127.0.0.1:6124", showAppIcons: true, monitorExclusive: false }
-    wmCfg.bars[0].settings.GlazeWmControl = { serverUri: "ws://127.0.0.1:6124", showLabel: true, showBindingMode: true }
+    wmCfg.bars[0].settings.GlazeWmControl = { motionWM: true, serverUri: "ws://127.0.0.1:6124", showLabel: true, showBindingMode: true }
     assert.equal(m.validate(wmCfg), "")
     const wmSaved = m.parse(m.render(wmCfg)).bars[0].settings
     assert.equal(wmSaved.GlazewmWorkspaces.serverUri, "ws://127.0.0.1:6124")
+    assert.equal(wmSaved.GlazeWmControl.motionWM, true)
     assert.equal(wmSaved.GlazeWmControl.serverUri, "ws://127.0.0.1:6124")
     assert.equal(wmSaved.KomorebiControl.withMasir, true)
     assert.equal(m.colorfulTone("KomorebiControl"), "purple")

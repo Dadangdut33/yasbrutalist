@@ -4236,6 +4236,11 @@ for panel in [bar, bar2]:
         assert gc.property("activeDirection") == "vertical"
         if os.environ.get("SHELL_PREVIEWS"):
             g_pop.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "glazewm-control.png"))
+        evaluate(gc, "settings.motionWM = true")
+        QTest.qWait(50)
+        assert g_pop.title() == "MotionWM control"
+        assert lookup("motionwm-layout-next", g_pop).isEnabled()
+        assert lookup("motionwm-toggle-monocle", g_pop).isVisible()
         gc.togglePopup()
         QTest.qWait(80)
 

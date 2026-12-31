@@ -19,6 +19,7 @@ Item {
     component Settings: QtObject {
         required property Theme theme
 
+        property bool motionWM: false
         property string serverUri: "ws://localhost:6123"
         property int iconSize: 18
         property bool showLabel: false
@@ -35,6 +36,7 @@ Item {
         theme: control.theme
     }
     readonly property Look look: Look { theme: control.theme }
+    readonly property string wmTitle: settings.motionWM ? qsTr("MotionWM control") : qsTr("GlazeWM control")
     readonly property bool vertical: bar.vertical
 
     readonly property string effectiveUri: (settings.serverUri || "ws://localhost:6123").trim() || "ws://localhost:6123"
@@ -114,7 +116,7 @@ Item {
     function setDirection(dir: string) {
         if (activeDirection === dir) return
         if (tiling.connected) tiling.toggleTilingDirection()
-        else runIpcCommand("set-tiling-direction " + dir)
+        else runIpcCommand(settings.motionWM ? "toggle-tiling-direction" : "set-tiling-direction " + dir)
     }
 
     function placePopup() {
@@ -255,14 +257,14 @@ Item {
     }
 
     Accessible.role: Accessible.Button
-    Accessible.name: qsTr("GlazeWM control: %1 (%2)").arg(control.stateText).arg(control.activeDirection)
+    Accessible.name: control.wmTitle + qsTr(": %1 (%2)").arg(control.stateText).arg(control.activeDirection)
     Accessible.onPressAction: control.togglePopup()
 
     MotionPopup {
         id: popup
         objectName: "glazewm-control-popup"
 
-        title: qsTr("GlazeWM control")
+        title: control.wmTitle
         width: 348 + (Skin.popupConnected ? 0 : control.look.shadow)
         height: card.implicitHeight + (Skin.popupConnected ? 0 : control.look.shadow)
         anchor: control
@@ -305,7 +307,7 @@ Item {
                     Layout.fillWidth: true
                     spacing: 1
                     Text {
-                        text: qsTr("GlazeWM v3")
+                        text: control.settings.motionWM ? "MotionWM" : qsTr("GlazeWM v3")
                         font: control.look.titleFont
                         color: control.look.text
                     }
@@ -568,10 +570,10 @@ Item {
                         objectName: "glazewm-set-tiling"
                         look: control.look
                         width: Math.floor((parent.width - 8) / 2); height: 32
-                        label: qsTr("Force Tiling")
+                        label: control.settings.motionWM ? qsTr("Toggle pin") : qsTr("Force Tiling")
                         fill: control.look.paper
                         enabled: !ipcProc.running
-                        onClicked: control.runIpcCommand("set-tiling")
+                        onClicked: control.runIpcCommand(control.settings.motionWM ? "toggle-pin" : "set-tiling")
                     }
                 }
             }
@@ -582,7 +584,7 @@ Item {
                 spacing: 6
 
                 Text {
-                    text: qsTr("SERVER CONTROLS")
+                    text: control.settings.motionWM ? qsTr("LAYOUT") : qsTr("SERVER CONTROLS")
                     font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black; font.letterSpacing: 0.7
                     color: control.look.secondary
                 }
@@ -593,8 +595,27 @@ Item {
                     columnSpacing: 8
                     rowSpacing: 8
 
+                    Repeater {
+                        model: control.settings.motionWM ? [
+                            {label:qsTr("Previous layout"), cmd:"layout previous"},
+                            {label:qsTr("Next layout"), cmd:"layout next"},
+                            {label:qsTr("Monocle"), cmd:"toggle-monocle"},
+                            {label:qsTr("Auto layout"), cmd:"layout auto"}
+                        ] : []
+                        Raised {
+                            required property var modelData
+                            objectName: "motionwm-" + modelData.cmd.replace(" ", "-")
+                            look: control.look
+                            width: Math.floor((parent.width - 8) / 2); height: 32
+                            label: modelData.label
+                            fill: control.look.paper
+                            enabled: control.connected && !ipcProc.running
+                            onClicked: control.runIpcCommand(modelData.cmd)
+                        }
+                    }
                     Raised {
                         objectName: "glazewm-toggle-pause"
+                        visible: !control.settings.motionWM
                         look: control.look
                         width: Math.floor((parent.width - 8) / 2); height: 32
                         label: control.ipcPaused ? qsTr("Resume WM") : qsTr("Pause WM")
@@ -604,6 +625,7 @@ Item {
                     }
                     Raised {
                         objectName: "glazewm-reload-config"
+                        visible: !control.settings.motionWM
                         look: control.look
                         width: Math.floor((parent.width - 8) / 2); height: 32
                         label: qsTr("Reload Config")
@@ -613,6 +635,7 @@ Item {
                     }
                     Raised {
                         objectName: "glazewm-redraw"
+                        visible: !control.settings.motionWM
                         look: control.look
                         width: Math.floor((parent.width - 8) / 2); height: 32
                         label: qsTr("Redraw")
@@ -622,6 +645,7 @@ Item {
                     }
                     Raised {
                         objectName: "glazewm-mode-or-start"
+                        visible: !control.settings.motionWM
                         look: control.look
                         width: Math.floor((parent.width - 8) / 2); height: 32
                         label: control.connected
@@ -656,7 +680,7 @@ Item {
                     x: 10; y: 8; width: parent.width - 20; spacing: 4
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
-                        text: qsTr("Waiting for a GlazeWM v3-compatible IPC server at %1. Change Server URI in Widget Settings if your server uses a custom port.").arg(control.effectiveUri)
+                        text: qsTr("Waiting for the window manager at %1. Check the IPC WebSocket URI in widget settings.").arg(control.effectiveUri)
                         font: control.look.smallFont
                         color: control.look.secondary
                     }
