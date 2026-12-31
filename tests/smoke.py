@@ -3207,6 +3207,15 @@ QTest.qWait(100)
 ob_win = next(w for w in app.topLevelWindows() if w.objectName() == "onboarding-window" and w.isVisible())
 if os.environ.get("SHELL_PREVIEWS"):
     ob_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "onboarding-welcome.png"))
+setup_editor = host2.property("editor")
+if setup_editor:
+    setup_editor.reloadFile()
+    disk_before_setup = store.data[path]
+    evaluate(setup_editor, "setValue(subject.draft, 'colorfulWidgets', !subject.draft.colorfulWidgets)")
+    evaluate(lookup("welcome-screenTime",ob_win),"clicked()")
+    assert setup_editor.property("hasChanges") and store.data[path] == disk_before_setup
+    assert "Save or discard" in ob_win.property("statusMsg")
+    setup_editor.reloadFile()
 for option in ("screenTime","networkHistory"):
     switch=lookup("welcome-"+option,ob_win)
     assert switch.property("checked")
@@ -3214,6 +3223,18 @@ for option in ("screenTime","networkHistory"):
     assert not switch.property("checked"),ob_win.property("statusMsg")
     evaluate(switch,"clicked()")
     assert switch.property("checked")
+for step, setting in enumerate(("colorfulWidgets", "pasteOnSelect", "dashboardCompactTabs"), 1):
+    evaluate(lookup("onboarding-finish", ob_win), "clicked()")
+    QTest.qWait(60)
+    assert ob_win.property("step") == step
+    switch = lookup("welcome-" + setting, ob_win)
+    before = switch.property("checked")
+    evaluate(switch, "clicked()")
+    assert switch.property("checked") != before, ob_win.property("statusMsg")
+    evaluate(switch, "clicked()")
+    assert switch.property("checked") == before
+    if os.environ.get("SHELL_PREVIEWS"):
+        ob_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"onboarding-{step}.png"))
 ob_win.setProperty("tab", 1)
 QTest.qWait(80)
 if os.environ.get("SHELL_PREVIEWS"):

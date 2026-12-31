@@ -999,6 +999,7 @@ QtObject {
         if (!themeObj) return
         if (onboarding) {
             if (startTab !== undefined) onboarding.tab = startTab
+            if (startTab === 0) onboarding.step = 0
             onboarding.showNormal()
             onboarding.raise()
             onboarding.requestActivate()

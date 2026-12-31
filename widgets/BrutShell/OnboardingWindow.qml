@@ -14,6 +14,49 @@ Window {
     required property var theme
     property int tab: 0 // 0 = Welcome onboarding, 1 = Changelog
     property string statusMsg: ""
+    property int step: 0
+    readonly property var steps: ["Activity", "Appearance", "Clipboard+", "Workspace"]
+    onStepChanged: { guideScroll.contentY = 0; statusMsg = "" }
+    onTabChanged: { guideScroll.contentY = 0; statusMsg = "" }
+
+    component Preference: Rectangle {
+        id: pref
+        required property string heading
+        required property string explanation
+        required property string key
+        property string group: ""
+        property bool initial: true
+        width: welcomeCol.width
+        height: description.implicitHeight + 28
+        color: guide.kit.face
+        radius: 12
+        border.width: 2; border.color: guide.kit.ink
+        Column {
+            id: description
+            x: 16; y: 14; width: parent.width - 100; spacing: 4
+            Text { text: pref.heading; font: guide.kit.strongFont; color: guide.kit.text }
+            Text {
+                width: parent.width; wrapMode: Text.WordWrap
+                text: pref.explanation; font: guide.kit.smallFont; color: guide.kit.secondary
+            }
+        }
+        BrutSwitch {
+            objectName: "welcome-" + pref.key
+            anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+            look: guide.kit
+            Accessible.name: pref.heading
+            activeFocusOnTab: true
+            Keys.onSpacePressed: clicked()
+            checked: (pref.group ? guide.currentState[pref.group] : guide.currentState)?.[pref.key] ?? pref.initial
+            onClicked: {
+                const next = !checked
+                guide.applyQuickPatch(state => {
+                    if (pref.group) state[pref.group] = Object.assign({}, state[pref.group], {[pref.key]: next})
+                    else state[pref.key] = next
+                }, pref.heading + (next ? " on" : " off"))
+            }
+        }
+    }
 
     readonly property Look kit: Look {
         theme: guide.theme
@@ -71,6 +114,10 @@ Window {
     }
 
     function applyQuickPatch(mutator, label) {
+        if (Shell.editor?.hasChanges) {
+            statusMsg = "Save or discard your edits in Settings first."
+            return
+        }
         const disk = FileStore.read(Shell.path)
         const parsed = Model.parse(disk)
         if (!parsed) {
@@ -79,6 +126,7 @@ Window {
         }
         mutator(parsed)
         const err = Shell.save(parsed, disk)
+        if (!err && Shell.editor) Shell.editor.reloadFile()
         statusMsg = err || label
     }
 
@@ -168,8 +216,26 @@ Window {
                 width: parent.width - 8
                 spacing: 16
 
+                Row {
+                    spacing: 8
+                    Repeater {
+                        model: guide.steps
+                        Raised {
+                            required property int index
+                            required property string modelData
+                            objectName: "welcome-step-" + index
+                            look: guide.kit; height: 36
+                            width: Math.floor((welcomeCol.width - 24) / 4)
+                            label: (index + 1) + ". " + modelData
+                            fill: guide.step === index ? guide.kit.yellow : guide.kit.face
+                            onClicked: guide.step = index
+                        }
+                    }
+                }
+
                 // Hero welcome banner
                 Rectangle {
+                    visible: guide.step === 0
                     width: parent.width
                     height: heroInner.implicitHeight + 28
                     radius: 12
@@ -185,7 +251,7 @@ Window {
                         }
                         Text {
                             width: parent.width; wrapMode: Text.WordWrap
-                            text: "A modular Windows shell for YASB 3. Pick your starter palette, bar & popup style, and optional overlays below—or jump straight into Shell Settings."
+                            text: "Choose what to keep on this PC, then customize your bar and workspace. Changes apply immediately. Skip any step to keep your current choices."
                             font: guide.kit.strongFont
                             color: guide.kit.onFill
                         }
@@ -193,6 +259,7 @@ Window {
                 }
 
                 Rectangle {
+                    visible: guide.step === 0
                     width: parent.width; height: choices.implicitHeight + 28
                     radius: 12; color: guide.kit.face; border.width: 2; border.color: guide.kit.ink
                     Column {
@@ -200,7 +267,7 @@ Window {
                         Text { text: "Local history"; font: guide.kit.titleFont; color: guide.kit.text }
                         Text {
                             width: parent.width; wrapMode: Text.Wrap; color: guide.kit.secondary; font: guide.kit.smallFont
-                            text: "Keep hourly totals on this PC for 30 days. You can pause or clear each history in Settings."
+                            text: "Keep hourly totals on this PC. You can pause or clear each history in Settings."
                         }
                         Row {
                             width: parent.width; spacing: 14
@@ -236,8 +303,16 @@ Window {
                     }
                 }
 
+                Preference {
+                    visible: guide.step === 0 && Model.screenTimeSettings(guide.currentState).enabled
+                    group: "screenTime"; key: "trackApps"
+                    heading: "Show time per app"
+                    explanation: "Include app names and usage times in your screen time history."
+                }
+
                 // Step 1: Starter Palette
                 Rectangle {
+                    visible: guide.step === 1
                     width: parent.width
                     height: palCol.implicitHeight + 28
                     radius: 12
@@ -246,7 +321,7 @@ Window {
                     Column {
                         id: palCol
                         x: 16; y: 14; width: parent.width - 32; spacing: 10
-                        Text { text: "1. Choose a color palette (applies immediately)"; font: guide.kit.titleFont; color: guide.kit.text }
+                        Text { text: "Color palette"; font: guide.kit.titleFont; color: guide.kit.text }
                         Flow {
                             width: parent.width; spacing: 8
                             Repeater {
@@ -274,6 +349,7 @@ Window {
 
                 // Step 2: Bar & Popup Style
                 Rectangle {
+                    visible: guide.step === 1
                     width: parent.width
                     height: styleCol.implicitHeight + 28
                     radius: 12
@@ -282,7 +358,7 @@ Window {
                     Column {
                         id: styleCol
                         x: 16; y: 14; width: parent.width - 32; spacing: 10
-                        Text { text: "2. Bar style & popup attachment"; font: guide.kit.titleFont; color: guide.kit.text }
+                        Text { text: "First bar and popup style"; font: guide.kit.titleFont; color: guide.kit.text }
                         Row {
                             spacing: 8
                             Repeater {
@@ -312,28 +388,70 @@ Window {
                     }
                 }
 
-                // Step 3: Quick tips
-                Rectangle {
-                    width: parent.width
-                    height: tipCol.implicitHeight + 28
-                    radius: 12
-                    color: guide.kit.inset
-                    border.width: 2; border.color: guide.kit.ink
-                    Column {
-                        id: tipCol
-                        x: 16; y: 14; width: parent.width - 32; spacing: 6
-                        Text { text: "3. Useful shortcuts & tips"; font: guide.kit.titleFont; color: guide.kit.text }
+                Preference {
+                    visible: guide.step === 1
+                    key: "colorfulWidgets"; initial: false
+                    heading: "Colorful widgets"
+                    explanation: "Use different accent colors from your palette across the bar."
+                }
+                Preference {
+                    visible: guide.step === 2
+                    group: "clipboard"; key: "autoCapture"
+                    heading: "Save clipboard history"
+                    explanation: "Keep copied text, images and file paths on this PC. History may include sensitive content."
+                }
+                Preference {
+                    visible: guide.step === 2
+                    group: "clipboard"; key: "pasteOnSelect"
+                    heading: "Paste on selection"
+                    explanation: "Click or press Enter to paste in your previous app. Turn off to copy and keep Clipboard+ open."
+                }
+                Column {
+                    visible: guide.step === 2 && Model.clipboardSettings(guide.currentState).autoCapture
+                    spacing: 10
+                    Text { text: "Expire unpinned items"; font: guide.kit.strongFont; color: guide.kit.text }
+                    Row {
+                        spacing: 8
                         Repeater {
-                            model: [
-                                "• Right-click any empty space on a bar for Quick Panels, Desktop Grid, Wallpaper Chooser, and Shell Settings.",
-                                "• Drag desktop widgets directly on your desktop — the alignment grid and size HUD appear automatically.",
-                                "• Enable Edge Hotzones or Global Hotkeys anytime under Shell Settings → Hotzones & hotkeys.",
-                                "• Check your install source or apply updates in one click under Shell Settings → Updates."
-                            ]
-                            delegate: Text {
+                            model: [1, 7, 30, 0]
+                            Raised {
+                                required property int modelData
+                                look: guide.kit; height: 32
+                                label: modelData === 0 ? "Never" : modelData === 1 ? "1 day" : modelData + " days"
+                                fill: Model.clipboardSettings(guide.currentState).maxAgeDays === modelData ? guide.kit.yellow : guide.kit.face
+                                onClicked: guide.applyQuickPatch(state => {
+                                    state.clipboard = Object.assign({}, state.clipboard, {maxAgeDays: modelData})
+                                }, "History duration updated")
+                            }
+                        }
+                    }
+                }
+                Preference {
+                    visible: guide.step === 3
+                    key: "dashboardCompactTabs"
+                    heading: "Compact dashboard tabs"
+                    explanation: "Show icons and expand the active tab to reveal its name."
+                }
+                Preference {
+                    visible: guide.step === 3
+                    group: "notifications"; key: "hideOnFullscreen"
+                    heading: "Quiet fullscreen apps"
+                    explanation: "Hide notification popups on a display while a game or video fills it."
+                }
+                Column {
+                    visible: guide.step === 3
+                    spacing: 10
+                    Text { text: "Popup animation"; font: guide.kit.strongFont; color: guide.kit.text }
+                    Row {
+                        spacing: 8
+                        Repeater {
+                            model: Model.popupEffects
+                            Raised {
                                 required property string modelData
-                                width: parent.width; wrapMode: Text.WordWrap
-                                text: modelData; font: guide.kit.smallFont; color: guide.kit.text
+                                look: guide.kit; height: 32
+                                label: modelData.charAt(0).toUpperCase() + modelData.slice(1)
+                                fill: (guide.currentState.popupEffect ?? "slide") === modelData ? guide.kit.yellow : guide.kit.face
+                                onClicked: guide.applyQuickPatch(state => { state.popupEffect = modelData }, "Popup animation updated")
                             }
                         }
                     }
@@ -432,8 +550,8 @@ Window {
 
             Text {
                 x: 18; anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 320; elide: Text.ElideRight
-                text: guide.statusMsg || "Reopen anytime from Shell Settings → Updates or the bar menu."
+                width: parent.width - 392; elide: Text.ElideRight
+                text: guide.statusMsg || "Run setup again from Settings → About."
                 font: guide.kit.smallFont; color: guide.kit.secondary
             }
 
@@ -441,15 +559,24 @@ Window {
                 anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
                 spacing: 10
                 Raised {
-                    look: guide.kit; height: 34; label: "Open Shell Settings"
+                    visible: guide.tab === 0 && guide.step > 0
+                    look: guide.kit; height: 34; label: "Back"
+                    onClicked: guide.step--
+                }
+                Raised {
+                    look: guide.kit; height: 34; label: "Settings"
                     fill: guide.kit.accent
                     onClicked: { guide.markSeen(); guide.close(); Shell.openSettingsPage(0) }
                 }
                 Raised {
                     objectName: "onboarding-finish"
-                    look: guide.kit; height: 34; label: "Get started"
+                    look: guide.kit; height: 34
+                    label: guide.tab === 1 ? "Close" : guide.step < guide.steps.length - 1 ? "Next" : "Finish"
                     fill: guide.kit.green
-                    onClicked: { guide.markSeen(); guide.close() }
+                    onClicked: {
+                        if (guide.tab === 0 && guide.step < guide.steps.length - 1) guide.step++
+                        else guide.close()
+                    }
                 }
             }
         }

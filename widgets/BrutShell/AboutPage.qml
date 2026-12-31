@@ -197,6 +197,13 @@ Column {
                 onClicked: Shell.openOnboarding(1)
             }
             Raised {
+                objectName: "about-redo-onboarding"
+                look: page.kit; height: 36
+                glyph: "\ue72c"; label: "Redo onboarding"
+                fill: page.kit.sky
+                onClicked: Shell.openOnboarding(0)
+            }
+            Raised {
                 look: page.kit; height: 36
                 glyph: "\ue895"; label: "Check updates"
                 fill: page.kit.green
