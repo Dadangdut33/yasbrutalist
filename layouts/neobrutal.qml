@@ -160,8 +160,8 @@ Bar {
             // Skip Systray & Taskbar so native Windows tray/app icon right-click menus keep working.
             TapHandler {
                 readonly property string wName: fx.parent?.modelData?.name ? Model.widgetId(fx.parent.modelData.name) : ""
-                enabled: Model.barMenuSettings(Shell.state).widgetContextMenu
-                    && wName !== "" && wName !== "Systray" && wName !== "Taskbar"
+                enabled: !!(Model.barMenuSettings(Shell.state).widgetContextMenu
+                    && wName !== "" && wName !== "Systray" && wName !== "Taskbar")
                 acceptedButtons: Qt.RightButton
                 grabPermissions: PointerHandler.CanTakeOverFromAnything
                 onTapped: eventPoint => {
