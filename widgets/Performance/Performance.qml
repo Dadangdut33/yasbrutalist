@@ -47,18 +47,52 @@ Item {
         property string gpu1Color: ""
         property string vramColor: ""
         property string diskColor: ""
+        property string cpuIcon: ""
+        property string memoryIcon: ""
+        property string gpuIcon: ""
+        property string vramIcon: ""
+        property string diskIcon: ""
+        property var gpuStyles: ({})
+    }
+
+    function gpuCfg(idx) {
+        return Model.gpuStyle(settings, idx)
+    }
+
+    function metricGlyph(entry) {
+        if (entry.kind === "gpu" && entry.gpuIdx >= 0) {
+            const per = gpuCfg(entry.gpuIdx).icon
+            if (per) return per
+        }
+        const custom = settings[entry.kind + "Icon"]
+        if (custom) return custom
+        return glyphs[entry.kind] ?? "\ue9d9"
+    }
+
+    function metricMode(entry) {
+        if (entry.kind === "gpu" && entry.gpuIdx >= 0) {
+            const per = gpuCfg(entry.gpuIdx).mode
+            if (per && per !== "inherit") return per
+        }
+        const ov = settings[entry.kind + "Mode"]
+        return ov && ov !== "inherit" ? ov : settings.display
     }
 
     function metricColor(entry, fallback) {
-        let key = entry.kind + "Color"
-        if (entry.kind === "gpu" && entry.gpuIdx > 0 && settings.gpu1Color) key = "gpu1Color"
-        const custom = settings[key]
+        let custom = ""
+        if (entry.kind === "gpu" && entry.gpuIdx >= 0) {
+            custom = gpuCfg(entry.gpuIdx).color || (entry.gpuIdx === 0 ? settings.gpuColor : (entry.gpuIdx === 1 ? settings.gpu1Color : ""))
+        } else if (entry.kind === "vram" && entry.gpuIdx >= 0) {
+            custom = gpuCfg(entry.gpuIdx).vramColor || settings.vramColor
+        } else {
+            custom = settings[entry.kind + "Color"] ?? ""
+        }
         if (custom) return Model.resolvedColor(Skin.current, custom, "accent")
         if (fallback !== undefined) return fallback
         if (entry.kind === "cpu") return root.look.green
         if (entry.kind === "memory") return root.look.purple
-        if (entry.kind === "gpu") return entry.gpuIdx > 0 ? root.look.teal : root.look.accent
-        if (entry.kind === "vram") return root.look.pink
+        if (entry.kind === "gpu") return [root.look.accent, root.look.teal, root.look.sky, root.look.orange][Math.max(0, entry.gpuIdx) % 4]
+        if (entry.kind === "vram") return [root.look.pink, root.look.purple, root.look.coral, root.look.yellow][Math.max(0, entry.gpuIdx) % 4]
         return root.look.yellow
     }
 
@@ -113,8 +147,16 @@ Item {
         if (entry.kind === "cpu") return "CPU"
         if (entry.kind === "memory") return "RAM"
         if (entry.kind === "disk") return (entry.driveLetter || settings.drive) + ":"
-        if (entry.kind === "gpu") return activeGpus.length > 1 ? "G" + entry.gpuIdx : "GPU"
-        if (entry.kind === "vram") return activeGpus.length > 1 ? "V" + entry.gpuIdx : "VRAM"
+        if (entry.kind === "gpu") {
+            const customLbl = gpuCfg(entry.gpuIdx).label
+            if (customLbl) return customLbl
+            return activeGpus.length > 1 ? "G" + entry.gpuIdx : "GPU"
+        }
+        if (entry.kind === "vram") {
+            const customLbl = gpuCfg(entry.gpuIdx).label
+            if (customLbl) return "V·" + customLbl
+            return activeGpus.length > 1 ? "V" + entry.gpuIdx : "VRAM"
+        }
         return entry.id
     }
 
@@ -128,9 +170,10 @@ Item {
             return "Drive " + ltr + ":" + lbl
         }
         const info = gpuMeta[entry.gpuIdx]
+        const customLbl = gpuCfg(entry.gpuIdx).label
         const suffix = info?.name ? "  ·  " + info.name : ""
-        if (entry.kind === "gpu") return (activeGpus.length > 1 ? "GPU " + entry.gpuIdx : "GPU") + suffix
-        if (entry.kind === "vram") return (activeGpus.length > 1 ? "VRAM " + entry.gpuIdx : "VRAM") + suffix
+        if (entry.kind === "gpu") return (customLbl || (activeGpus.length > 1 ? "GPU " + entry.gpuIdx : "GPU")) + suffix
+        if (entry.kind === "vram") return ((customLbl ? ("VRAM · " + customLbl) : (activeGpus.length > 1 ? "VRAM " + entry.gpuIdx : "VRAM"))) + suffix
         return entry.id
     }
 
@@ -318,9 +361,8 @@ Item {
                 Layout.alignment: Qt.AlignCenter
                 vertical: root.bar.vertical
                 name: root.barLabel(modelData)
-                glyph: root.glyphs[modelData.kind]
-                readonly property string overrideMode: root.settings[modelData.kind + "Mode"]
-                mode: overrideMode === "inherit" ? root.settings.display : overrideMode
+                glyph: root.metricGlyph(modelData)
+                mode: root.metricMode(modelData)
                 iconFont: root.bar.theme.bar.iconFont
                 labelFont: root.bar.theme.bar.font
                 ink: root.metricColor(modelData, root.settings.textColor)
@@ -449,16 +491,23 @@ Item {
                                 Row {
                                     width: parent.width - 84
                                     anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 7
+                                    spacing: 8
                                     Rectangle {
-                                        width: 10; height: 10; radius: 3
+                                        width: 22; height: 22; radius: 6
                                         anchors.verticalCenter: parent.verticalCenter
                                         color: root.metricColor(detail.modelData)
                                         border.width: 1.5; border.color: root.look.ink
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: root.metricGlyph(detail.modelData)
+                                            font.family: root.look.iconFont.family; font.pixelSize: 11
+                                            color: Skin.readable(parent.color, root.look.onFill)
+                                        }
                                     }
                                     Text {
-                                        width: parent.width - 18
+                                        width: parent.width - 30
                                         elide: Text.ElideRight
+                                        anchors.verticalCenter: parent.verticalCenter
                                         text: root.popupLabel(detail.modelData)
                                         textFormat: Text.PlainText
                                         font: root.look.strongFont
