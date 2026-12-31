@@ -33,11 +33,141 @@ def operation_lock():
         yield
 
 
+def _native_health_json() -> str | None:
+    """Fast Win32 ctypes probe matching scripts/bar-health.ps1 without spawning PowerShell."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+
+        TH32CS_SNAPPROCESS = 0x00000002
+        INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+        SMTO_ABORTIFHUNG = 0x0002
+
+        class PROCESSENTRY32W(ctypes.Structure):
+            _fields_ = [
+                ("dwSize", wintypes.DWORD),
+                ("cntUsage", wintypes.DWORD),
+                ("th32ProcessID", wintypes.DWORD),
+                ("th32DefaultHeapID", ctypes.c_size_t),
+                ("th32ModuleID", wintypes.DWORD),
+                ("cntThreads", wintypes.DWORD),
+                ("th32ParentProcessID", wintypes.DWORD),
+                ("pcPriClassBase", wintypes.LONG),
+                ("dwFlags", wintypes.DWORD),
+                ("szExeFile", wintypes.WCHAR * 260),
+            ]
+
+        kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+        kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+        kernel32.Process32FirstW.restype = wintypes.BOOL
+        kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+        kernel32.Process32NextW.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        kernel32.ProcessIdToSessionId.argtypes = [wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+        kernel32.ProcessIdToSessionId.restype = wintypes.BOOL
+
+        my_session = wintypes.DWORD(0)
+        if not kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(my_session)):
+            return None
+
+        yasb_pids: list[int] = []
+        snap = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+        if not snap or snap == INVALID_HANDLE_VALUE:
+            return None
+        try:
+            entry = PROCESSENTRY32W()
+            entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+            ok = kernel32.Process32FirstW(snap, ctypes.byref(entry))
+            while ok:
+                if entry.szExeFile.lower() == "yasb.exe":
+                    sess = wintypes.DWORD(0)
+                    if kernel32.ProcessIdToSessionId(entry.th32ProcessID, ctypes.byref(sess)):
+                        if sess.value == my_session.value:
+                            yasb_pids.append(int(entry.th32ProcessID))
+                ok = kernel32.Process32NextW(snap, ctypes.byref(entry))
+        finally:
+            kernel32.CloseHandle(snap)
+
+        if not yasb_pids:
+            return "[]"
+
+        pid_set = set(yasb_pids)
+        stats: dict[int, dict[str, int]] = {
+            pid: {"total": 0, "visible": 0, "first": 0} for pid in yasb_pids
+        }
+
+        WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        user32.EnumWindows.argtypes = [WNDENUMPROC, wintypes.LPARAM]
+        user32.EnumWindows.restype = wintypes.BOOL
+        user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+        user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        user32.GetWindowTextW.restype = ctypes.c_int
+        user32.IsWindowVisible.argtypes = [wintypes.HWND]
+        user32.IsWindowVisible.restype = wintypes.BOOL
+        user32.SendMessageTimeoutW.argtypes = [
+            wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
+            wintypes.UINT, wintypes.UINT, ctypes.POINTER(ctypes.c_size_t),
+        ]
+        user32.SendMessageTimeoutW.restype = ctypes.c_size_t
+
+        title_buf = ctypes.create_unicode_buffer(64)
+
+        @WNDENUMPROC
+        def _visit(hwnd, _lparam):
+            pid = wintypes.DWORD(0)
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            info = stats.get(int(pid.value))
+            if info is not None:
+                length = user32.GetWindowTextW(hwnd, title_buf, 64)
+                if length == 7 and title_buf.value == "YasbBar":
+                    if info["total"] == 0:
+                        info["first"] = int(hwnd)
+                    info["total"] += 1
+                    if user32.IsWindowVisible(hwnd):
+                        info["visible"] += 1
+            return True
+
+        user32.EnumWindows(_visit, 0)
+
+        results = []
+        for pid in yasb_pids:
+            info = stats[pid]
+            responding = False
+            if info["total"] > 0 and info["first"]:
+                out = ctypes.c_size_t(0)
+                responding = bool(
+                    user32.SendMessageTimeoutW(
+                        info["first"], 0, 0, 0, SMTO_ABORTIFHUNG, 500, ctypes.byref(out)
+                    )
+                )
+            results.append({
+                "pid": pid,
+                "visible": info["visible"],
+                "total": info["total"],
+                "responding": responding,
+            })
+        return json.dumps(results, separators=(",", ":"))
+    except Exception:
+        return None
+
+
 def control(action: str) -> str:
     if action not in (*ACTIONS, "health"):
         raise ValueError("Unknown YASB operation")
     if sys.platform != "win32":
         raise RuntimeError("YASB controls require Windows.")
+    if action == "health":
+        fast = _native_health_json()
+        if fast is not None:
+            return fast
     script = Path(__file__).with_name("control.ps1")
     powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     try:
@@ -79,7 +209,8 @@ def report(target: Path, backup_root: Path) -> dict:
     config = "Missing config.yaml"
     if cfg.is_file():
         try:
-            data = yaml.safe_load(cfg.read_text(encoding="utf-8-sig"))
+            loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+            data = yaml.load(cfg.read_text(encoding="utf-8-sig"), Loader=loader)
             if not isinstance(data, dict) or not isinstance(data.get("bars"), dict) or not data["bars"]:
                 issues.append("No configured bars were found.")
                 config = "No bars"

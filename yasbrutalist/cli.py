@@ -167,16 +167,39 @@ def collect_source_files(source: Path, include_config: bool) -> list[tuple[Path,
     return entries
 
 
+def _files_identical(src: Path, dst: Path) -> bool:
+    try:
+        if src.stat().st_size != dst.stat().st_size:
+            return False
+        with src.open("rb") as a, dst.open("rb") as b:
+            while True:
+                ca = a.read(65536)
+                cb = b.read(65536)
+                if ca != cb:
+                    return False
+                if not ca:
+                    return True
+    except OSError:
+        return False
+
+
 def compute_changes(source: Path, target: Path, include_config: bool) -> list[dict[str, Any]]:
     changes: list[dict[str, Any]] = []
+    target_resolved = target.resolve()
     for src_file, rel in collect_source_files(source, include_config=include_config):
         dst_file = target / rel
-        if not dst_file.resolve().is_relative_to(target.resolve()):
-            raise ValueError(f"File outside the selected configuration: {rel}")
+        if rel.is_absolute() or ".." in rel.parts or dst_file.is_symlink():
+            if not dst_file.resolve().is_relative_to(target_resolved):
+                raise ValueError(f"File outside the selected configuration: {rel}")
         exists = dst_file.is_file()
-        src_hash = sha256_file(src_file)
-        if not exists or sha256_file(dst_file) != src_hash:
-            changes.append({"from": src_file, "to": dst_file, "relative": rel, "exists": exists, "hash": src_hash})
+        if not exists or not _files_identical(src_file, dst_file):
+            changes.append({
+                "from": src_file,
+                "to": dst_file,
+                "relative": rel,
+                "exists": exists,
+                "hash": sha256_file(src_file),
+            })
     return changes
 
 
@@ -342,10 +365,19 @@ def fetch_latest_release(repo: str = REPO, timeout: float = 10.0) -> dict[str, A
 def list_backups(backup_root: Path) -> list[dict[str, Any]]:
     if not backup_root.is_dir():
         return []
-    items: list[dict[str, Any]] = []
-    for entry in sorted(backup_root.iterdir(), key=lambda p: p.name, reverse=True):
-        if not entry.is_dir():
+    items: list[tuple[float, str, dict[str, Any]]] = []
+    try:
+        entries = list(os.scandir(backup_root))
+    except OSError:
+        return []
+    for dirent in entries:
+        try:
+            if not dirent.is_dir(follow_symlinks=False):
+                continue
+            mtime = dirent.stat(follow_symlinks=False).st_mtime
+        except OSError:
             continue
+        entry = Path(dirent.path)
         meta_file = entry / "backup-meta.json"
         if meta_file.is_file():
             try:
@@ -366,9 +398,9 @@ def list_backups(backup_root: Path) -> list[dict[str, Any]]:
                 "fileCount": len(raw_files),
                 "files": raw_files,
             }
-        items.append({"name": entry.name, "path": entry, "filesRoot": files_root, "meta": meta})
-    items.sort(key=lambda item: (item["path"].stat().st_mtime, item["name"]), reverse=True)
-    return items
+        items.append((mtime, entry.name, {"name": entry.name, "path": entry, "filesRoot": files_root, "meta": meta}))
+    items.sort(key=lambda row: (row[0], row[1]), reverse=True)
+    return [row[2] for row in items]
 
 
 def confirm_prompt(question: str) -> bool:
