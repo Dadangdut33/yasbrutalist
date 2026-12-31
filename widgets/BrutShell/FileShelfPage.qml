@@ -293,28 +293,56 @@ Column {
             }
         }
 
-        Row {
-            width: parent.width; spacing: 12
-            Title { width: 150; text: "Files per folder"; anchors.verticalCenter: parent.verticalCenter }
-            BrutSlider {
-                width: Math.max(80, parent.width - 230); look: page.kit
-                from: 10; to: 1000; stepSize: 10; value: page.config.maxPerCategory
-                anchors.verticalCenter: parent.verticalCenter
-                onMoved: page.updateConfig({ maxPerCategory: Math.round(value) })
+        Repeater {
+            model: [
+                {key:"maxPerCategory", title:"Files per folder", step:10, max:1000, initial:60},
+                {key:"maxPerSubfolder", title:"Files per subfolder", step:1, max:1000, initial:20},
+                {key:"maxDepth", title:"Subfolder depth", step:1, max:15, initial:3}
+            ]
+            Row {
+                id: limit
+                required property var modelData
+                readonly property int amount: page.config[modelData.key]
+                property int previous: modelData.initial
+                function change(n) { page.updateConfig({[modelData.key]: n}) }
+                width: parent.width; spacing: 10
+                Title { width: 150; text: limit.modelData.title; anchors.verticalCenter: parent.verticalCenter }
+                BrutSlider {
+                    width: parent.width - 370; look: page.kit
+                    from: limit.modelData.step; to: limit.modelData.max; stepSize: from
+                    value: limit.amount || limit.previous
+                    enabled: !!limit.amount; opacity: enabled ? 1 : 0.4
+                    Accessible.name: limit.modelData.title
+                    anchors.verticalCenter: parent.verticalCenter
+                    onMoved: limit.change(Math.round(value))
+                }
+                BrutField {
+                    width: 74; look: page.kit; enabled: !!limit.amount
+                    Accessible.name: limit.modelData.title
+                    text: limit.amount ? String(limit.amount) : "∞"
+                    validator: IntValidator { bottom: limit.modelData.step; top: limit.modelData.max }
+                    onEditingFinished: {
+                        if (acceptableInput && limit.amount) limit.change(Number(text))
+                        text = Qt.binding(() => limit.amount ? String(limit.amount) : "∞")
+                    }
+                }
+                Raised {
+                    objectName: "unlimited-" + limit.modelData.key
+                    width: 110; height: 32; look: page.kit
+                    label: limit.amount ? "No limit" : "✓ No limit"
+                    Accessible.name: limit.modelData.title + ", no limit"
+                    Accessible.checkable: true; Accessible.checked: !limit.amount
+                    fill: limit.amount ? page.kit.inset : page.kit.green
+                    onClicked: {
+                        if (limit.amount) limit.previous = limit.amount
+                        limit.change(limit.amount ? 0 : limit.previous)
+                    }
+                }
             }
-            Title { width: 54; text: String(page.config.maxPerCategory); anchors.verticalCenter: parent.verticalCenter }
         }
-
-        Row {
-            width: parent.width; spacing: 12
-            Title { width: 150; text: "Subfolder depth"; anchors.verticalCenter: parent.verticalCenter }
-            BrutSlider {
-                width: Math.max(80, parent.width - 230); look: page.kit
-                from: 1; to: 15; stepSize: 1; value: page.config.maxDepth
-                anchors.verticalCenter: parent.verticalCenter
-                onMoved: page.updateConfig({ maxDepth: Math.round(value) })
-            }
-            Title { width: 54; text: page.config.maxDepth + " lvl"; anchors.verticalCenter: parent.verticalCenter }
+        Text {
+            width: parent.width; wrapMode: Text.Wrap; font: page.kit.smallFont; color: page.kit.secondary
+            text: "Each subfolder contributes its newest files to the folder total. Unlimited scans of large folders can use more memory and take longer."
         }
 
         Row {

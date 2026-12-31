@@ -30,6 +30,25 @@ def run_scan(cfg: dict, cache_path: Path | None = None, have_cached: bool = Fals
 
 
 class FileShelfScanTests(unittest.TestCase):
+    def test_unlimited_scan_and_per_subfolder_selection(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            deep = root.joinpath(*(["a"] * 17))
+            deep.mkdir(parents=True)
+            for folder in (root, deep, deep.parent):
+                for i in range(6):
+                    path = folder / f"{i}.txt"
+                    path.touch()
+                    os.utime(path, (1700000000+i, 1700000000+i))
+            cfg = {"categories":[{"id":"test","path":td}], "maxDepth":0, "maxPerCategory":0}
+            self.assertEqual(len(run_scan(cfg)["items"]), 18)
+            data = run_scan(dict(cfg, maxPerSubfolder=2, maxPerCategory=10))
+            self.assertEqual(data["categories"][0]["count"], 10)
+            times = [i["mtime"] for i in data["items"]]
+            self.assertEqual(times, sorted(times, reverse=True))
+            self.assertEqual(sorted(i["name"] for i in data["items"] if i["tag"]),
+                             ["4.txt", "4.txt", "5.txt", "5.txt"])
+
     def test_deep_subfolders_high_limits_and_mtime_cache_invalidation(self):
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)

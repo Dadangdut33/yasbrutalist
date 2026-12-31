@@ -40,7 +40,7 @@ QtObject {
     }
 
     onConfigSigChanged: {
-        if (!loadDiskCache() && (lastScan > 0 || items.length > 0))
+        if (!loadDiskCache() && (scanning || lastScan > 0 || items.length > 0))
             refresh(true)
         else if (lastScan > 0)
             refresh(false)
@@ -217,7 +217,7 @@ QtObject {
     readonly property Process scanner: Process {
         id: scanner
         format: "json"
-        timeout: 30000
+        timeout: !service.config.maxDepth || !service.config.maxPerCategory ? 300000 : 30000
         onFinished: {
             const payload = (data && typeof data === "object" && data.ok !== undefined) ? data : output
             service.applySnapshot(payload)

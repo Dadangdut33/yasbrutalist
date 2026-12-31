@@ -64,8 +64,10 @@ try {
     exit 0
 }
 
-$maxPerCat = if ($cfg.maxPerCategory -and [int]$cfg.maxPerCategory -ge 10) { [Math]::Min(1000, [int]$cfg.maxPerCategory) } else { 60 }
-$maxDepth  = if ($cfg.maxDepth -and [int]$cfg.maxDepth -ge 1) { [Math]::Min(15, [int]$cfg.maxDepth) } else { 3 }
+# Zero explicitly requests no limit. Missing fields retain the original defaults.
+$maxPerSubfolder = [Math]::Max(0, [Math]::Min(1000, [int]$cfg.maxPerSubfolder))
+$maxPerCat = if ($cfg.maxPerCategory -eq 0) { 0 } elseif ( [int]$cfg.maxPerCategory -ge 10) { [Math]::Min(1000, [int]$cfg.maxPerCategory) } else { 60 }
+$maxDepth  = if ($cfg.maxDepth -eq 0) { 0 } elseif ( [int]$cfg.maxDepth -ge 1) { [Math]::Min(15, [int]$cfg.maxDepth) } else { 3 }
 $showHidden = [bool]$cfg.showHidden
 $epoch = [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
 $epochTicks = $epoch.Ticks
@@ -138,11 +140,8 @@ foreach ($cat in @($cfg.categories)) {
     if ($exists) {
         $queue = New-Object 'System.Collections.Generic.Queue[object]'
         $queue.Enqueue([object[]]@([System.IO.DirectoryInfo]::new($rootPath), '', 0))
-        $visitedDirs = 0
-        $maxDirs = 4000
-        while ($queue.Count -gt 0 -and $visitedDirs -lt $maxDirs) {
+        while ($queue.Count -gt 0) {
             $node = $queue.Dequeue()
-            $visitedDirs++
             $curDi = [System.IO.DirectoryInfo]$node[0]
             $rel = [string]$node[1]
             $depth = [int]$node[2]
@@ -161,7 +160,7 @@ foreach ($cat in @($cfg.categories)) {
                 }
             } catch {}
 
-            if ($depth -lt $maxDepth) {
+            if (!$maxDepth -or $depth -lt $maxDepth) {
                 try {
                     foreach ($subDi in $curDi.EnumerateDirectories()) {
                         if (([int]$subDi.Attributes -band 1024) -ne 0) { continue }
@@ -179,18 +178,23 @@ foreach ($cat in @($cfg.categories)) {
     }
 
     $count = $keysList.Count
-    $take = [Math]::Min($maxPerCat, $count)
+    $take = 0
     if ($count -gt 0) {
         $kArr = $keysList.ToArray()
         $vArr = $valsList.ToArray()
         if ($count -gt 1) {
-            [System.Array]::Sort($kArr, $vArr)
+            # Explicit array types prevent PowerShell from sorting a converted copy of the values.
+            [System.Array]::Sort([Array]$kArr, [Array]$vArr, 0, $count)
         }
-        for ($i = 0; $i -lt $take; $i++) {
+        for ($i = 0; $i -lt $count; $i++) {
+            if ($maxPerCat -and $take -ge $maxPerCat) { break }
             $entry = $vArr[$i]
             $ticks = [long]$entry[0]
             $fi = [System.IO.FileInfo]$entry[1]
             $rel = [string]$entry[2]
+            # Select newest files per relative path before counting against the folder total.
+            if ($rel -and $maxPerSubfolder -and $tagCounts[$rel] -ge $maxPerSubfolder) { continue }
+            $take++
             $extLower = $fi.Extension.ToLowerInvariant()
             $mtimeMs = [long]([Math]::Floor(($ticks - $epochTicks) / 10000.0))
             $topTag = if ($rel) { ($rel -split '/')[0] } else { '' }
@@ -238,7 +242,7 @@ if ($gCount -gt 0) {
     $gkArr = $globalKeys.ToArray()
     $gvArr = $globalVals.ToArray()
     if ($gCount -gt 1) {
-        [System.Array]::Sort($gkArr, $gvArr)
+        [System.Array]::Sort([Array]$gkArr, [Array]$gvArr, 0, $gCount)
     }
     $globalArr = $gvArr
 }

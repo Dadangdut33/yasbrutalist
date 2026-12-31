@@ -656,6 +656,11 @@ for page in range(22):
         assert evaluate(editor,"draft.colorfulWidgets").toBool()
         evaluate(lookup("colorful-widgets"),"clicked()")
     if page == 21:
+        for field in ("maxDepth", "maxPerCategory", "maxPerSubfolder"):
+            evaluate(lookup("unlimited-"+field),"clicked()")
+        assert evaluate(editor,"draft.fileShelf.maxPerSubfolder").toInt()==20
+        assert evaluate(editor,"draft.fileShelf.maxDepth").toInt()==0
+        assert evaluate(editor,"draft.fileShelf.maxPerCategory").toInt()==0
         evaluate(lookup("fileshelf-preset-screenshots"),"clicked()")
         assert evaluate(editor,"draft.fileShelf.categories.length").toInt()==2
         evaluate(lookup("fileshelf-default-grouped"),"clicked()")

@@ -1045,6 +1045,14 @@ assert.ok(cal.parseIcs("invalid").error)
     assert.ok(m.validate({...deepShelf, fileShelf: {...deepShelf.fileShelf, maxPerCategory: 1001}}))
     assert.ok(m.validate({...deepShelf, fileShelf: {...deepShelf.fileShelf, maxDepth: 16}}))
 
+    deepShelf.fileShelf = {maxPerCategory:0, maxDepth:0, maxPerSubfolder:5}
+    assert.equal(m.validate(deepShelf),"")
+    const limits = m.fileShelfSettings(m.parse(m.render(deepShelf)))
+    assert.equal(limits.maxPerCategory,0)
+    assert.equal(limits.maxDepth,0)
+    assert.equal(limits.maxPerSubfolder,5)
+    assert.ok(m.validate({...deepShelf,fileShelf:{maxPerSubfolder:-1}}))
+
     // NetworkLog unlimited (days=0, kib=0) retains ancient rows without byte cap
     const netLog = vm.createContext({})
     vm.runInContext(fs.readFileSync("widgets/BrutShell/NetworkLog.js","utf8"), netLog)
