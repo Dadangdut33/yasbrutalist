@@ -77,8 +77,10 @@ if dual_toasts:
         assert len(app.screens()) == 2
 else:
     app = QGuiApplication([])
-for file in ["segoeui", "segoeuib", "consola", "seguisym", "seguisb", "SegoeIcons", "seguiemj"]:
-    QFontDatabase.addApplicationFont(f"C:/Windows/Fonts/{file}.ttf")
+for file in ["segoeui.ttf", "segoeuib.ttf", "consola.ttf", "seguisym.ttf", "seguisb.ttf", "SegoeIcons.ttf", "seguiemj.ttf", "YuGothR.ttc", "YuGothB.ttc"]:
+    fp = f"C:/Windows/Fonts/{file}"
+    if os.path.exists(fp):
+        QFontDatabase.addApplicationFont(fp)
 app.setFont(QFont("Segoe UI"))
 store = Store()
 _stores = [store]
@@ -3403,6 +3405,9 @@ for panel in [bar, bar2]:
                 assert lookup("keyboard-ime-section", window).isVisible()
                 assert lookup("ime-mode-hiragana", window) is not None
                 assert lookup("ime-mode-alphanumeric", window) is not None
+                assert lookup("ime-mode-katakana", window) is not None
+                assert lookup("ime-mode-half-katakana", window) is not None
+                assert lookup("ime-mode-full-alpha", window) is not None
                 if os.environ.get("SHELL_PREVIEWS"):
                     window.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "keyboardinput-ja-ime.png"))
                 evaluate(lookup("ime-mode-hiragana", window), "clicked()")
@@ -3417,6 +3422,17 @@ for panel in [bar, bar2]:
                 chip.togglePopup()
                 QTest.qWait(245)
                 window = next(w for w in app.topLevelWindows() if w.title() == chip.property("heading") and w.isVisible())
+            else:
+                # Vertical bar must show language code AND IME badge cleanly within vertical chip width
+                evaluate(chip, "keyboard.language = {language_code:'JA',country_code:'JP',full_name:'Japanese'}")
+                QTest.qWait(40)
+                vcode = lookup("keyboard-vbar-code", surface)
+                vime = lookup("keyboard-vbar-ime", surface)
+                assert vcode is not None and str(vcode.property("text")) == "JA"
+                assert vime is not None and vime.isVisible()
+                assert chip.implicitWidth() <= 28, chip.implicitWidth()
+                evaluate(chip, "keyboard.language = {language_code:'EN',country_code:'US',full_name:'English'}")
+                QTest.qWait(30)
             evaluate(lookup("keyboard-layout-1", window), "clicked()")
             assert evaluate(chip,"keyboard.sequence").toString() == "remember-refresh-id"
         else:
