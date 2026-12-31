@@ -830,6 +830,119 @@ public static class YbBackdropDaemon {
         return unchecked((uint)Environment.TickCount - input.tick);
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GUITHREADINFO {
+        public int cbSize;
+        public int flags;
+        public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret;
+        public RECT rcCaret;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetGUIThreadInfo(uint idThread, ref GUITHREADINFO lpgui);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetKeyboardLayout(uint idThread);
+
+    [DllImport("imm32.dll")]
+    private static extern IntPtr ImmGetDefaultIMEWnd(IntPtr hwnd);
+
+    private static bool watchIme = false;
+    private static IntPtr lastImeTarget = IntPtr.Zero;
+
+    private static bool IsShellProcess(IntPtr hwnd) {
+        if (hwnd == IntPtr.Zero) return true;
+        var titleBuf = new StringBuilder(256);
+        GetWindowTextW(hwnd, titleBuf, titleBuf.Capacity);
+        if (IsShellOverlay(titleBuf.ToString())) return true;
+        uint pid = 0;
+        GetWindowThreadProcessId(hwnd, out pid);
+        if (pid == 0) return true;
+        string exe = ResolveExePath(pid);
+        string stem = string.IsNullOrEmpty(exe) ? "" : Path.GetFileNameWithoutExtension(exe).ToLowerInvariant();
+        return stem == "yasb";
+    }
+
+    private static IntPtr ResolveImeTarget(IntPtr explicitTarget) {
+        if (explicitTarget != IntPtr.Zero && IsWindow(explicitTarget)) return explicitTarget;
+        IntPtr fg = GetForegroundWindow();
+        if (fg != IntPtr.Zero && !IsShellProcess(fg)) {
+            lastImeTarget = fg;
+            return fg;
+        }
+        if (lastImeTarget != IntPtr.Zero && IsWindow(lastImeTarget)) return lastImeTarget;
+        return fg;
+    }
+
+    private static string QueryImeJson(IntPtr explicitTarget) {
+        try {
+            IntPtr target = ResolveImeTarget(explicitTarget);
+            if (target == IntPtr.Zero) {
+                return "{\"type\":\"ime\",\"langId\":0,\"primary\":0,\"supported\":false,\"open\":false,\"conv\":0,\"hwnd\":0}";
+            }
+            uint pid = 0;
+            uint tid = GetWindowThreadProcessId(target, out pid);
+            IntPtr focusHwnd = target;
+            var gti = new GUITHREADINFO { cbSize = Marshal.SizeOf(typeof(GUITHREADINFO)) };
+            if (tid != 0 && GetGUIThreadInfo(tid, ref gti) && gti.hwndFocus != IntPtr.Zero) {
+                focusHwnd = gti.hwndFocus;
+                uint fpid = 0;
+                uint ftid = GetWindowThreadProcessId(focusHwnd, out fpid);
+                if (ftid != 0) tid = ftid;
+            }
+            IntPtr hkl = GetKeyboardLayout(tid);
+            int langId = (int)((long)hkl & 0xFFFF);
+            int primary = langId & 0x3FF;
+            bool supported = (primary == 0x11 || primary == 0x04 || primary == 0x12);
+            bool isOpen = false;
+            int conv = 0;
+            if (supported) {
+                IntPtr imeWnd = ImmGetDefaultIMEWnd(focusHwnd);
+                if (imeWnd == IntPtr.Zero) imeWnd = ImmGetDefaultIMEWnd(target);
+                if (imeWnd != IntPtr.Zero) {
+                    UIntPtr openRes, convRes;
+                    if (SendMessageTimeoutW(imeWnd, 0x0283, (UIntPtr)0x0005, IntPtr.Zero, 2, 180, out openRes) != IntPtr.Zero)
+                        isOpen = openRes != UIntPtr.Zero;
+                    if (SendMessageTimeoutW(imeWnd, 0x0283, (UIntPtr)0x0001, IntPtr.Zero, 2, 180, out convRes) != IntPtr.Zero)
+                        conv = (int)(ulong)convRes;
+                }
+            }
+            return "{\"type\":\"ime\",\"langId\":" + langId + ",\"primary\":" + primary
+                + ",\"supported\":" + (supported ? "true" : "false")
+                + ",\"open\":" + (isOpen ? "true" : "false")
+                + ",\"conv\":" + conv + ",\"hwnd\":" + ((long)target) + "}";
+        } catch {
+            return "{\"type\":\"ime\",\"langId\":0,\"primary\":0,\"supported\":false,\"open\":false,\"conv\":0,\"hwnd\":0}";
+        }
+    }
+
+    private static string SetImeModeJson(IntPtr explicitTarget, bool open, int conv) {
+        try {
+            IntPtr target = ResolveImeTarget(explicitTarget);
+            if (target != IntPtr.Zero) {
+                uint pid = 0;
+                uint tid = GetWindowThreadProcessId(target, out pid);
+                IntPtr focusHwnd = target;
+                var gti = new GUITHREADINFO { cbSize = Marshal.SizeOf(typeof(GUITHREADINFO)) };
+                if (tid != 0 && GetGUIThreadInfo(tid, ref gti) && gti.hwndFocus != IntPtr.Zero)
+                    focusHwnd = gti.hwndFocus;
+                IntPtr imeWnd = ImmGetDefaultIMEWnd(focusHwnd);
+                if (imeWnd == IntPtr.Zero) imeWnd = ImmGetDefaultIMEWnd(target);
+                if (imeWnd != IntPtr.Zero) {
+                    UIntPtr tmp;
+                    SendMessageTimeoutW(imeWnd, 0x0283, (UIntPtr)0x0006, (IntPtr)(open ? 1 : 0), 2, 220, out tmp);
+                    if (conv >= 0) {
+                        SendMessageTimeoutW(imeWnd, 0x0283, (UIntPtr)0x0002, (IntPtr)conv, 2, 220, out tmp);
+                    }
+                }
+            }
+        } catch {}
+        return QueryImeJson(explicitTarget);
+    }
+
     private static void DispatchCmd(string raw, ref string lastSeq, bool checkDup) {
         if (string.IsNullOrEmpty(raw)) return;
         string seq = JsonString(raw, "seq");
@@ -839,6 +952,22 @@ public static class YbBackdropDaemon {
         if (action == "screenTime") {
             trackActivity = JsonBool(raw, "enabled");
             trackApps = FindJsonValue(raw, "trackApps") < 0 ? true : JsonBool(raw, "trackApps");
+        } else if (action == "imeWatch") {
+            watchIme = JsonBool(raw, "enabled");
+            if (watchIme) {
+                Console.WriteLine(QueryImeJson(IntPtr.Zero));
+                Console.Out.Flush();
+            }
+        } else if (action == "imeQuery") {
+            long targetHwnd = JsonLong(raw, "hwnd", 0);
+            Console.WriteLine(QueryImeJson((IntPtr)targetHwnd));
+            Console.Out.Flush();
+        } else if (action == "imeSet") {
+            long targetHwnd = JsonLong(raw, "hwnd", 0);
+            bool open = JsonBool(raw, "open");
+            int conv = JsonInt(raw, "conv", -1);
+            Console.WriteLine(SetImeModeJson((IntPtr)targetHwnd, open, conv));
+            Console.Out.Flush();
         } else if (action == "everythingSearch") {
             string q = JsonString(raw, "query");
             int max = JsonInt(raw, "max", 40);
@@ -896,7 +1025,8 @@ public static class YbBackdropDaemon {
 
         string lastSeq = "";
         string lastScreens = null;
-        long lastFsCheck = 0, lastActivityCheck = 0;
+        string lastImeJson = null;
+        long lastFsCheck = 0, lastActivityCheck = 0, lastImeCheck = 0;
 
         using (var signal = new AutoResetEvent(false))
         using (var watcher = new FileSystemWatcher(dir, "bdq_*.json"))
@@ -961,6 +1091,16 @@ public static class YbBackdropDaemon {
                     if (screens != lastScreens) {
                         lastScreens = screens;
                         Console.WriteLine("{\"covered\":" + screens + "}");
+                        Console.Out.Flush();
+                    }
+                }
+
+                if (watchIme && nowMs - lastImeCheck >= 350) {
+                    lastImeCheck = nowMs;
+                    string imeJson = QueryImeJson(IntPtr.Zero);
+                    if (imeJson != lastImeJson) {
+                        lastImeJson = imeJson;
+                        Console.WriteLine(imeJson);
                         Console.Out.Flush();
                     }
                 }

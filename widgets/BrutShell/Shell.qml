@@ -263,6 +263,8 @@ QtObject {
     readonly property string backdropCmdFile: shellData.file("backdrop_cmd.json")
     property bool backdropDaemonReady: false
     property var everythingInfo: ({ state: "unknown", connected: false, instance: "", version: "", dbLoaded: false })
+    property var imeState: ({ langId: 0, primary: 0, supported: false, open: false, conv: 0, hwnd: 0 })
+    property int _imeWatchers: 0
     signal everythingSearchResult(string seq, var payload)
     property var coveredScreens: []
     function screenCovered(display) {
@@ -296,7 +298,20 @@ QtObject {
             if (!text.startsWith("{")) return
             try {
                 const msg = JSON.parse(text)
-                if (msg.ready === true) shell.backdropDaemonReady = true
+                if (msg.ready === true) {
+                    shell.backdropDaemonReady = true
+                    if (shell._imeWatchers > 0) shell.enqueueDaemonCmd({ action: "imeWatch", enabled: true })
+                }
+                if (msg.type === "ime") {
+                    shell.imeState = {
+                        langId: Number(msg.langId) || 0,
+                        primary: Number(msg.primary) || 0,
+                        supported: !!msg.supported,
+                        open: !!msg.open,
+                        conv: Number(msg.conv) || 0,
+                        hwnd: Number(msg.hwnd) || 0
+                    }
+                }
                 if (Number.isFinite(msg.idleMs)) shell.screenTime.capture(msg.idleMs, Date.now(), msg.appId || "", msg.appName || "", msg.appPath || "")
                 if (Array.isArray(msg.covered)) shell.coveredScreens = msg.covered
                 if (msg.action === "copyPaste") ClipboardStore.finishFastCopy(msg)
@@ -316,6 +331,35 @@ QtObject {
         }
         onFinished: { shell.backdropDaemonReady = false; shell.coveredScreens = [] }
         onFailed: { shell.backdropDaemonReady = false; shell.coveredScreens = [] }
+    }
+
+    function setImeWatching(delta) {
+        const prev = _imeWatchers
+        _imeWatchers = Math.max(0, _imeWatchers + delta)
+        if (!shuttingDown && backdropDaemonReady) {
+            if (prev === 0 && _imeWatchers > 0) enqueueDaemonCmd({ action: "imeWatch", enabled: true })
+            else if (prev > 0 && _imeWatchers === 0) enqueueDaemonCmd({ action: "imeWatch", enabled: false })
+        }
+    }
+
+    function queryIme(hwnd) {
+        if (!shuttingDown && backdropDaemonReady)
+            enqueueDaemonCmd({ action: "imeQuery", hwnd: Number(hwnd || 0) })
+    }
+
+    function setImeMode(open, conv, hwnd) {
+        const target = Number(hwnd || imeState.hwnd || 0)
+        // Optimistic UI update so the bar badge responds immediately (also works in offscreen tests)
+        imeState = Object.assign({}, imeState, {
+            open: !!open,
+            conv: Number(conv) >= 0 ? Number(conv) : imeState.conv,
+            hwnd: target
+        })
+        if (!shuttingDown && backdropDaemonReady) {
+            enqueueDaemonCmd({ action: "imeSet", hwnd: target, open: !!open, conv: Number(conv) })
+            return true
+        }
+        return false
     }
 
     function fastCopyPaste(text, target, delayMs, paste) {

@@ -3394,6 +3394,29 @@ for panel in [bar, bar2]:
         if panel is bar and os.environ.get("SHELL_PREVIEWS"):
             window.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / (name.lower()+"-popup.png")))
         if name == "KeyboardInput":
+            if panel is bar:
+                # Non-IME language hides IME section
+                assert not evaluate(chip, "imeSupported").toBool()
+                # Switching to Japanese exposes Hiragana / Alphanumeric + Katakana IME modes
+                evaluate(chip, "keyboard.language = {language_code:'JA',country_code:'JP',full_name:'Japanese'}")
+                QTest.qWait(40)
+                assert lookup("keyboard-ime-section", window).isVisible()
+                assert lookup("ime-mode-hiragana", window) is not None
+                assert lookup("ime-mode-alphanumeric", window) is not None
+                if os.environ.get("SHELL_PREVIEWS"):
+                    window.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "keyboardinput-ja-ime.png"))
+                evaluate(lookup("ime-mode-hiragana", window), "clicked()")
+                QTest.qWait(185)
+                assert "あ" in str(chip.property("label")), chip.property("label")
+                chip.togglePrimaryIme()
+                QTest.qWait(30)
+                assert chip.property("activeImeId") == "alphanumeric" and "A" in str(chip.property("label")), chip.property("label")
+                # Restore EN and reopen to verify layout click behavior
+                evaluate(chip, "keyboard.language = {language_code:'EN',country_code:'US',full_name:'English'}")
+                QTest.qWait(30)
+                chip.togglePopup()
+                QTest.qWait(245)
+                window = next(w for w in app.topLevelWindows() if w.title() == chip.property("heading") and w.isVisible())
             evaluate(lookup("keyboard-layout-1", window), "clicked()")
             assert evaluate(chip,"keyboard.sequence").toString() == "remember-refresh-id"
         else:
