@@ -133,7 +133,7 @@ Item {
         smallFont.pixelSize: 12
     }
     readonly property var tabItems: Model.dashboardTabs(Shell.state)
-    property bool compactTabs: !!Shell.state?.dashboardCompactTabs
+    property bool compactTabs: Shell.state?.dashboardCompactTabs !== false
     FontMetrics { id: tabMetrics; font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black }
     // Account for each icon, label, padding and gap before the right-hand actions.
     readonly property real expandedWidth: 8 + tabItems.reduce((w,t) => w + 43 + tabMetrics.advanceWidth(t.label), 0)

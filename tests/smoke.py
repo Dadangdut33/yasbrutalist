@@ -709,7 +709,11 @@ for page in range(22):
         evaluate(lookup("wellbeing-timer-chrome"), "clicked()")
         QTest.qWait(50)
         assert lookup("wellbeing-timer-dialog").isVisible()
-        lookup("wellbeing-wheel-hours").setProperty("currentIndex", 1)
+        hours = lookup("wellbeing-wheel-hours")
+        pt = hours.mapToScene(QPointF(48,63))
+        app.sendEvent(editor, QWheelEvent(pt, pt, QPoint(), QPoint(0,-120), Qt.NoButton, Qt.NoModifier, Qt.ScrollUpdate, False))
+        QTest.qWait(90)
+        assert hours.property("currentIndex") == 1, hours.property("currentIndex")
         lookup("wellbeing-wheel-mins").setProperty("currentIndex", 0)
         QTest.qWait(30)
         if os.environ.get("SHELL_PREVIEWS"):
@@ -910,7 +914,7 @@ for page in range(22):
             editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "launcher-diagnostics.png"))
     if page == 16:
         evaluate(lookup("dashboard-compact-tabs"),"clicked()")
-        assert evaluate(editor,"draft.dashboardCompactTabs").toBool()
+        assert not evaluate(editor,"draft.dashboardCompactTabs").toBool()
         evaluate(lookup("show-dash-network"), "clicked()")
         assert not evaluate(editor,"draft.dashboardTabs.includes('network')").toBool()
         evaluate(lookup("show-dash-network"), "clicked()")

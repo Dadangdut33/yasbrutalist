@@ -16,77 +16,51 @@ Item {
     implicitHeight: summary.implicitHeight
     height: implicitHeight
 
-    // Android-style scrollable wheel tumbler column (hours or minutes)
-    component WheelCol: Item {
-        id: wCol
+    component WheelCol: Tumbler {
+        id: wheel
         required property var values
         required property string suffix
-        property int currentIndex: 0
-        readonly property int count: values.length
-        readonly property int prevIndex: (currentIndex - 1 + count) % count
-        readonly property int nextIndex: (currentIndex + 1) % count
+        model: values
+        visibleItemCount: 3
+        wrap: true
         width: 96; height: 126
-
+        activeFocusOnTab: true
+        Accessible.name: suffix === "hr" ? "Hours" : "Minutes"
+        Accessible.description: String(values[currentIndex] ?? 0)
         function step(delta) {
-            if (count <= 0) return
-            currentIndex = (currentIndex + delta + count) % count
+            if (count) currentIndex = (currentIndex + delta + count) % count
         }
-
-        WheelHandler {
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            onWheel: event => {
-                const dy = event.angleDelta.y || event.pixelDelta.y
-                if (dy > 0) wCol.step(-1)
-                else if (dy < 0) wCol.step(1)
-                event.accepted = true
-            }
-        }
-
-        // Top (previous) row — click to step up
-        Item {
-            y: 0; width: parent.width; height: 40
-            Text {
-                anchors.centerIn: parent
-                text: wCol.values[wCol.prevIndex] + " " + wCol.suffix
-                font.family: "Segoe UI"; font.pixelSize: 14; font.weight: Font.DemiBold
-                color: root.kit.secondary; opacity: 0.7
-            }
-            MouseArea {
-                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                onClicked: wCol.step(-1)
-            }
-        }
-
-        // Center selected row framed by crisp horizontal accent rules (Android style)
-        Rectangle { y: 40; width: parent.width; height: 2; color: root.kit.ink; opacity: 0.8 }
-        Item {
-            y: 42; width: parent.width; height: 42
+        background: Rectangle {
+            color: "transparent"
             Rectangle {
-                anchors { fill: parent; topMargin: 2; bottomMargin: 2 }
-                radius: 6
-                color: Qt.alpha(root.kit.yellow, Skin.isDark ? 0.16 : 0.25)
-            }
-            Text {
                 anchors.centerIn: parent
-                text: wCol.values[wCol.currentIndex] + " " + wCol.suffix
-                font.family: "Segoe UI"; font.pixelSize: 17; font.weight: Font.Black
-                color: root.kit.text
+                width: parent.width; height: 42; radius: 7
+                color: root.kit.inset; border.color: wheel.visualFocus ? root.kit.accent : root.kit.ink
+                border.width: 2
             }
         }
-        Rectangle { y: 84; width: parent.width; height: 2; color: root.kit.ink; opacity: 0.8 }
-
-        // Bottom (next) row — click to step down
-        Item {
-            y: 86; width: parent.width; height: 40
-            Text {
-                anchors.centerIn: parent
-                text: wCol.values[wCol.nextIndex] + " " + wCol.suffix
-                font.family: "Segoe UI"; font.pixelSize: 14; font.weight: Font.DemiBold
-                color: root.kit.secondary; opacity: 0.7
-            }
-            MouseArea {
-                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                onClicked: wCol.step(1)
+        delegate: Text {
+            required property var modelData
+            required property int index
+            text: modelData + " " + wheel.suffix
+            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+            font.family: "Segoe UI"; font.bold: wheel.currentIndex === index
+            font.pixelSize: wheel.currentIndex === index ? 17 : 14
+            color: root.kit.text
+            opacity: Math.max(0.28, 1 - Math.abs(Tumbler.displacement) * 0.42)
+            TapHandler { onTapped: wheel.currentIndex = index }
+        }
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.NoButton
+            property real remainder: 0
+            onWheel: event => {
+                const pixels = event.pixelDelta.y
+                remainder += pixels ? pixels / 42 : event.angleDelta.y / 120
+                const steps = Math.trunc(remainder)
+                remainder -= steps
+                if (steps) wheel.step(-steps)
+                event.accepted = true
             }
         }
     }
@@ -424,7 +398,7 @@ Item {
                     Raised {
                         objectName: "wellbeing-timer-info-close"
                         anchors.top: parent.top
-                        look: root.kit; width: 24; height: 24; label: "✕"
+                        look: root.kit; width: 26; height: 26; glyph: "\ue8bb"; glyphSize: 12
                         Accessible.name: "Dismiss app timers info"
                         onClicked: summary.infoDismissed = true
                     }

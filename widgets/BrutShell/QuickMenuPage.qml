@@ -101,7 +101,7 @@ Column {
             width: parent.width; spacing: 12
             BrutSwitch {
                 objectName: "dashboard-compact-tabs"; look: page.kit
-                checked: !!page.win.draft.dashboardCompactTabs
+                checked: page.win.draft.dashboardCompactTabs !== false
                 activeFocusOnTab: true; Keys.onSpacePressed: clicked()
                 Accessible.name: "Compact popup tabs"
                 onClicked: page.win.setValue(page.win.draft, "dashboardCompactTabs", !checked)
