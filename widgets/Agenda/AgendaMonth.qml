@@ -91,7 +91,7 @@ Column {
                 readonly property bool selected: n === month.day.getDate()
                 readonly property bool today: Cal.dayKey(+value) === AgendaStore.today
                 width: month.width / 7; height: month.compact ? 22 : 31; padding: 0
-                enabled: n > 0; opacity: enabled ? 1 : 0
+                enabled: n > 0; opacity: n > 0 ? 1 : 0
                 Accessible.name: Qt.formatDate(value,"dddd d MMMM yyyy")
                 onClicked: month.picked(value)
                 background: Rectangle {

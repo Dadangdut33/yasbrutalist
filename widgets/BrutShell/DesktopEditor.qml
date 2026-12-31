@@ -297,6 +297,7 @@ Window {
             }
             TileFace {
                 id: preview
+                dashboardPreview: true
                 objectName: "desktop-edit-preview"
                 TapHandler {
                     enabled: (preview.isGallery || preview.isCollage) && preview.mediaImages.length > 1
@@ -309,6 +310,39 @@ Window {
                 spec: Object.assign({}, edit.draft, {size: previewScale * 100})
                 width: Math.round(baseWidth * previewScale)
                 height: Math.round(Model.tileBaseHeight(edit.draft.kind, edit.draft) * previewScale)
+            }
+            Column {
+                visible: edit.draft.kind === "Dashboard"
+                width: parent.width; spacing: 10
+                Row {
+                    width: parent.width; spacing: 12
+                    Caption { text: "Starting tab"; anchors.verticalCenter: parent.verticalCenter }
+                    BrutCombo {
+                        id: startTab
+                        objectName: "desktop-dashboard-start"
+                        look: edit.kit; width: 186
+                        Accessible.name: "Starting tab"
+                        model: Model.dashboardTabs(Shell.editor?.draft ?? Shell.state)
+                        labelFormatter: t => t.label
+                        currentIndex: Math.max(0, model.findIndex(t => t.id === edit.draft.startTab))
+                        onActivated: idx => edit.update("startTab", model[idx].id)
+                    }
+                }
+                Row {
+                    spacing: 10
+                    BrutSwitch {
+                        objectName: "desktop-dashboard-compact"
+                        look: edit.kit; checked: edit.draft.compactTabs !== false
+                        activeFocusOnTab: true; Keys.onSpacePressed: clicked()
+                        Accessible.name: "Compact tabs"
+                        onClicked: edit.update("compactTabs", !checked)
+                    }
+                    Caption { text: "Compact tabs"; anchors.verticalCenter: parent.verticalCenter }
+                }
+                Text {
+                    width: parent.width; wrapMode: Text.Wrap; font: edit.kit.smallFont; color: edit.kit.secondary
+                    text: "Drag the grip at the top to move the dashboard. Right-click to edit. Tabs and shortcuts follow Dashboard settings."
+                }
             }
             BrutField {
                 visible: edit.draft.kind === "Note"
@@ -999,7 +1033,7 @@ Window {
                 Caption { text: "Use HH:mm:ss, h:mm AP or ddd, d MMM yyyy"; color: edit.kit.secondary }
             }
             Column {
-                visible: !["Gallery", "Collage", "Visualizer", "Music"].includes(edit.draft.kind)
+                visible: !["Gallery", "Collage", "Visualizer", "Music", "Dashboard"].includes(edit.draft.kind)
                 width: parent.width; spacing: 6
                 Caption {
                     text: edit.draft.kind === "Clock" || edit.draft.kind === "Date" ? "Top date format"
@@ -1028,8 +1062,8 @@ Window {
                         : "Qt date pattern shown above the main readout (e.g. ddd, d MMM or dddd)."
                 }
             }
-            PaintRow { visible: !edit.draft.frameless; label: "Background"; key: "fill"; fallback: "paper" }
-            PaintRow { label: edit.draft.kind === "Visualizer" ? "Signal" : "Text"; key: "foreground"; fallback: edit.draft.kind === "Music" ? "text" : "onFill" }
+            PaintRow { visible: edit.draft.kind !== "Dashboard" && !edit.draft.frameless; label: "Background"; key: "fill"; fallback: "paper" }
+            PaintRow { visible: edit.draft.kind !== "Dashboard"; label: edit.draft.kind === "Visualizer" ? "Signal" : "Text"; key: "foreground"; fallback: edit.draft.kind === "Music" ? "text" : "onFill" }
             Row {
                 spacing: 12
                 Caption { text: "Size"; width: 74; anchors.verticalCenter: parent.verticalCenter }

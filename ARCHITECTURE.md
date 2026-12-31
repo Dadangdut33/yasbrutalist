@@ -20,6 +20,8 @@ A widget’s settings belong to its bar. For example, `settings.Media.popupWidth
 
 Popup placement starts at the triggering widget. `Shell.placePopup()` maps its position to global coordinates and leaves room for neighboring bars. A monitor to the left of the primary display has a negative origin. Clamping the popup’s x coordinate to zero would put it on the wrong screen.
 
+[DashboardPanel](widgets/BrutShell/DashboardPanel.qml) renders the same tabs and controls inside [DashboardDrawer](widgets/BrutShell/DashboardDrawer.qml) and the desktop widget. The drawer handles popup placement, backdrop and dismissal. A desktop dashboard keeps its size when switching tabs and scrolls long pages. Each instance tracks its own selected tab. Tab order and shortcuts are shared.
+
 For desktop widgets, [DesktopTile](widgets/BrutShell/DesktopTile.qml) owns the window. [TileFace](widgets/BrutShell/TileFace.qml) draws the same content in that window and in the editor. `Model.mergeWidget()` preserves independent changes, such as a drag that happens while the caption editor is open.
 
 ## How Clipboard+ works

@@ -46,6 +46,7 @@ Column {
     }
 
     readonly property var catalogItems: [
+        { kind: "Dashboard", icon: "\ue8a9", tone: "sky", desc: "Live dashboard with interactive tabs, media, weather and shortcuts." },
         { kind: "Clock", icon: "\ue823", tone: "accent", desc: "Bold digital desktop clock with custom time & header formats." },
         { kind: "Date", icon: "\ue787", tone: "green", desc: "Calendar date card with weekday header and custom formats." },
         { kind: "Note", icon: "\ue70b", tone: "yellow", desc: "Pinned reminder note right on your wallpaper." },
@@ -61,13 +62,14 @@ Column {
 
     function kindIcon(kind) {
         return ({
-            Music: "\ue8d6", Visualizer: "\ue995", Clock: "\ue823", Date: "\ue787", Note: "\ue70b", Weather: "\ue753",
+            Dashboard: "\ue8a9", Music: "\ue8d6", Visualizer: "\ue995", Clock: "\ue823", Date: "\ue787", Note: "\ue70b", Weather: "\ue753",
             Pomodoro: "\ue916", Gallery: "\ue91b", Collage: "\ue8a9"
         })[kind] ?? "\ue823"
     }
 
     function widgetSummary(tile) {
         if (!tile) return ""
+        if (tile.kind === "Dashboard") return "Interactive dashboard · " + (tile.compactTabs !== false ? "Compact tabs" : "Automatic tabs")
         if (tile.kind === "Visualizer") return (tile.style || "spectrum") + " · " + (tile.barCount ?? 40) + " bands"
         if (tile.kind === "Gallery" || tile.kind === "Collage") {
             const count = tile.images?.length || (tile.imagePath ? 1 : 0)

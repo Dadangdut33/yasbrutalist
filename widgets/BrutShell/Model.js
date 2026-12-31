@@ -166,7 +166,7 @@ var hotkeyActions = [
     { id: "tasks", name: "Tasks drawer", icon: "\ue73a", desc: "Toggle the quick tasks checklist overlay", suggested: "Alt+Shift+T" },
     { id: "settings", name: "Shell Settings", icon: "\ue713", desc: "Open Yasbrutalist Shell Settings", suggested: "Alt+Shift+S" }
 ]
-var desktopKinds = ["Clock", "Date", "Note", "Weather", "Pomodoro", "Gallery", "Collage", "Visualizer", "Music"]
+var desktopKinds = ["Clock", "Date", "Note", "Weather", "Pomodoro", "Gallery", "Collage", "Visualizer", "Music", "Dashboard"]
 var collagePresets = [
     { id: "grid-2x2", name: "2×2 Grid", slots: 4, desc: "Four balanced square tiles" },
     { id: "hero-left", name: "Hero + 2 Stack", slots: 3, desc: "One large portrait beside two stacked shots" },
@@ -1902,6 +1902,7 @@ function rotatedPhoto(w, h, aspect, degrees, fit) {
     return {width: c*w+s*h, height:s*w+c*h}
 }
 function tileBaseWidth(kind, spec) {
+    if (kind === "Dashboard") return 770
     if (kind === "Gallery" && spec?.galleryLayout === "canvas") return spec.canvasWidth ?? 480
     if (kind === "Music") return 398
     if (kind === "Visualizer") return Math.max(128, Math.min(900, spec?.length ?? 356))
@@ -1915,6 +1916,7 @@ function tileBaseWidth(kind, spec) {
     return 276
 }
 function tileBaseHeight(kind, spec) {
+    if (kind === "Dashboard") return 496
     if (kind === "Gallery" && spec?.galleryLayout === "canvas") return spec.canvasHeight ?? 320
     if (kind === "Music") return spec?.showLyrics ? 300 : 158
     if (kind === "Visualizer") return Math.max(64, Math.min(480, spec?.graphHeight ?? 152))
@@ -2009,6 +2011,8 @@ function move(bar, source, index, target, position) {
 }
 
 function newTile(kind) {
+    if (kind === "Dashboard") return {kind, screen:"primary", x:80, y:100, size:85, fill:"paper",
+        startTab:"overview", compactTabs:true}
     if (kind === "Music") return {kind, screen: "primary", x: 80, y: 100, size: 100,
         fill: "paper", foreground: "text", showLyrics: false}
     if (kind === "Visualizer") return {kind, screen: "primary", x: 80, y: 100, size: 100,
@@ -2078,6 +2082,12 @@ function validate(state, screens) {
     if (!popupEffects.includes(state.popupEffect ?? "slide")) return "Choose a popup animation."
     if (!speeds.includes(state.animation ?? "Normal")) return "Choose an animation speed."
     for (const tile of state.desktop ?? []) {
+        if (tile.kind === "Dashboard") {
+            if (tile.startTab !== undefined && !dashboardChoices.some(t => t.id === tile.startTab))
+                return "Choose a dashboard starting tab."
+            if (tile.compactTabs !== undefined && typeof tile.compactTabs !== "boolean")
+                return "Choose a desktop dashboard tab style."
+        }
         if (tile.interactiveControls !== undefined && typeof tile.interactiveControls !== "boolean")
             return "Choose whether click-through widgets allow control clicks."
         if (["Gallery","Collage"].includes(tile.kind)) {

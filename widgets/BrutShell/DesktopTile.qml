@@ -13,7 +13,10 @@ Window {
         if (modelData && JSON.stringify(spec) !== JSON.stringify(modelData.tile))
             spec = Model.copy(modelData.tile)
     }
-    readonly property real factor: spec.size / 100
+    readonly property bool isDashboard: spec.kind === "Dashboard"
+    readonly property real factor: isDashboard
+        ? Math.min(spec.size / 100, safeScreen.width / Model.tileBaseWidth(spec.kind), safeScreen.height / Model.tileBaseHeight(spec.kind))
+        : spec.size / 100
     readonly property bool locked: !!spec.clickThrough
     readonly property bool allowControls: locked && !!spec.interactiveControls
         && (spec.kind === "Music" || spec.kind === "Pomodoro"
@@ -23,7 +26,7 @@ Window {
     screen: safeScreen
     transientParent: null
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnBottomHint
-        | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
+        | (isDashboard && !locked ? 0 : Qt.WindowDoesNotAcceptFocus) | Qt.NoDropShadowWindowHint
         | (locked || (face.silent && face.opacity === 0) ? Qt.WindowTransparentForInput : 0)
     color: "transparent"
     width: Math.round(Model.tileBaseWidth(spec.kind, spec) * factor)
@@ -39,7 +42,7 @@ Window {
         id: face
         objectName: "desktop-tile-face"
         anchors.fill: parent
-        spec: tile.spec
+        spec: tile.isDashboard ? Object.assign({}, tile.spec, {size: tile.factor * 100}) : tile.spec
         opacity: pointer.pressed && pointer.moved ? 0.86 : face.silent ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: Motion.ms(face.isVisualizer ? 350 : 90); easing.type: Easing.OutCubic } }
     }
@@ -53,7 +56,21 @@ Window {
     }
 
     MouseArea {
+        anchors.fill: parent
+        enabled: tile.isDashboard && !tile.locked
+        acceptedButtons: Qt.RightButton
+        onClicked: tile.edit()
+    }
+    MouseArea {
         id: pointer
+        containmentMask: tile.isDashboard ? dashboardHandles : null
+        QtObject {
+            id: dashboardHandles
+            function contains(point: point): bool {
+                return (point.x > tile.width - 32 && point.y > tile.height - 32)
+                    || !!face.dashboard?.dragArea(point.x / tile.factor, point.y / tile.factor)
+            }
+        }
         anchors.fill: parent
         enabled: !tile.locked
         acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -192,7 +209,7 @@ Window {
             screen: tile.safeScreen
             transientParent: null
             flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnBottomHint
-                | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
+                | (isDashboard && !locked ? 0 : Qt.WindowDoesNotAcceptFocus) | Qt.NoDropShadowWindowHint
             color: "transparent"
             readonly property bool isMusic: tile.spec.kind === "Music"
             readonly property bool isPomo: tile.spec.kind === "Pomodoro"

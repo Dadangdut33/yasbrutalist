@@ -1156,4 +1156,17 @@ const compactDashboard = {...m.defaults(), dashboardCompactTabs:true}
 assert.equal(m.validate(compactDashboard), "")
 assert.equal(m.parse(m.render(compactDashboard)).dashboardCompactTabs,true)
 assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
+{
+    const dashboard = m.newTile("Dashboard")
+    assert.ok(m.desktopKinds.includes("Dashboard") && dashboard.compactTabs)
+    dashboard.startTab = "media"
+    m.editTile(dashboard,1900,1050,85,1920,1080)
+    assert.equal(dashboard.x + Math.round(m.tileBaseWidth("Dashboard")*.85),1920)
+    assert.equal(dashboard.y + Math.round(m.tileBaseHeight("Dashboard")*.85),1080)
+    const config = {...m.defaults(),desktop:[dashboard]}
+    assert.equal(m.validate(config),"")
+    assert.equal(m.parse(m.render(config)).desktop[0].startTab,"media")
+    dashboard.startTab = "invalid"
+    assert.ok(m.validate(config))
+}
 console.log("Shell model tests passed")

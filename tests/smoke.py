@@ -1114,6 +1114,41 @@ assert not any(w.title() == "Desktop grid controls" and w.isVisible() for w in a
 hit("desktop-subtab-0")
 QTest.qWait(70)
 
+# The desktop dashboard stays open, accepts real tab clicks and remembers its initial page.
+evaluate(editor, "launchDesktop(-1, 'Dashboard')")
+QTest.qWait(120)
+dd_dialog = desktop_window("Add desktop widget")
+evaluate(lookup("desktop-dashboard-start",dd_dialog),"activated(1)")
+assert evaluate(dd_dialog,"draft.startTab").toString() == "media"
+assert lookup("desktop-dashboard-compact",dd_dialog).property("checked")
+evaluate(lookup("desktop-dashboard-compact",dd_dialog),"clicked()")
+QTest.qWait(250)
+assert lookup("dash-tab-network", dd_dialog).width() > 45
+evaluate(lookup("desktop-dashboard-compact",dd_dialog),"clicked()")
+evaluate(dd_dialog, "commit(false)")
+QTest.qWait(260)
+desktop_dash = desktop_window("Desktop widget · Dashboard")
+dd_panel = lookup("desktop-dashboard",desktop_dash)
+assert dd_panel.property("currentTab") == 1
+assert desktop_dash.flags() & Qt.WindowStaysOnBottomHint
+dd_size = desktop_dash.size()
+for tab_id, tab in [("overview",0), ("perf",2), ("weather",3), ("wellbeing",5), ("network",6), ("files",7), ("overview",0)]:
+    btn = lookup("dash-tab-"+tab_id,desktop_dash)
+    assert btn.width() < 45
+    QTest.mouseClick(desktop_dash, Qt.LeftButton, Qt.NoModifier, btn.mapToScene(QPointF(12,16)).toPoint())
+    QTest.qWait(260)
+    assert dd_panel.property("currentTab") == tab and btn.width() > 45, tab_id
+    assert desktop_dash.size() == dd_size
+if os.environ.get("SHELL_PREVIEWS"):
+    desktop_dash.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-dashboard.png"))
+editor.requestActivate()
+scroll_to("desktop-remove-1")
+hit("desktop-remove-1")
+QTest.qWait(60)
+hit("confirm-accept")
+QTest.qWait(90)
+assert evaluate(editor,"draft.desktop.length").toInt() == 1
+
 # Desktop Weather, Gallery, and Collage Book widgets creation, render previews, and cleanup
 evaluate(editor, "launchDesktop(-1, 'Weather')")
 QTest.qWait(70)

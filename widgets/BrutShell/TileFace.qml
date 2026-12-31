@@ -13,6 +13,9 @@ Item {
     required property var spec
     readonly property var paletteSet: Skin.current
     readonly property real factor: spec.size / 100
+    property bool dashboardPreview: false
+    readonly property bool isDashboard: spec.kind === "Dashboard"
+    readonly property alias dashboard: dashboardLoader.item
     readonly property bool isWeather: spec.kind === "Weather"
     readonly property bool isPomodoro: spec.kind === "Pomodoro"
     readonly property bool isGallery: spec.kind === "Gallery"
@@ -215,7 +218,7 @@ Item {
     }
 
     Timer {
-        running: !tile.isWeather && !tile.isPomodoro && !tile.isGallery && !tile.isCollage && (tile.spec.kind !== "Note" || !!tile.spec.captionFormat)
+        running: !tile.isDashboard && !tile.isWeather && !tile.isPomodoro && !tile.isGallery && !tile.isCollage && (tile.spec.kind !== "Note" || !!tile.spec.captionFormat)
         interval: 1000
         repeat: true
         onTriggered: tile.now = new Date()
@@ -275,8 +278,26 @@ Item {
         return Qt.resolvedUrl("../BrutClock/icons/" + (files[condition] ?? "sunny-day") + ".svg")
     }
 
+    Loader {
+        id: dashboardLoader
+        active: tile.isDashboard
+        enabled: !tile.dashboardPreview
+        scale: tile.factor
+        transformOrigin: Item.TopLeft
+        sourceComponent: DashboardPanel {
+            objectName: "desktop-dashboard"
+            desktop: true
+            theme: Shell.activeTheme
+            display: tile.Window.window?.screen ?? Qt.application.screens[0]
+            cardWidth: Model.tileBaseWidth("Dashboard") - shadowSize
+            availableHeight: Model.tileBaseHeight("Dashboard") - shadowSize
+            shadowSize: 6
+            compactTabs: tile.spec.compactTabs !== false
+            startTab: tile.spec.startTab ?? "overview"
+        }
+    }
     Rectangle {
-        visible: !tile.isFrameless
+        visible: !tile.isDashboard && !tile.isFrameless
         x: 6
         y: 6
         width: tile.width - 6
@@ -285,6 +306,7 @@ Item {
         color: tile.paletteSet.ink
     }
     Rectangle {
+        visible: !tile.isDashboard
         width: tile.isFrameless ? tile.width : (tile.width - 6)
         height: tile.isFrameless ? tile.height : (tile.height - 6)
         radius: 12
