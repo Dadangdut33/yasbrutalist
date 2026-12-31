@@ -17,7 +17,18 @@ Item {
     readonly property bool isPomodoro: spec.kind === "Pomodoro"
     readonly property bool isGallery: spec.kind === "Gallery"
     readonly property bool isCollage: spec.kind === "Collage"
-    readonly property bool silent: isVisualizer && !!spec.hideIdle && !spectrumLoader.item?.playing
+    Loader {
+        id: desktopMediaLoader
+        active: tile.isVisualizer && !!tile.spec.hideNoMedia
+        sourceComponent: NowPlaying {
+            objectName: "desktop-visualizer-media"
+            positionInterval: 0
+        }
+    }
+    readonly property bool hasPlayingMedia: !!(desktopMediaLoader.item?.available && desktopMediaLoader.item?.playing
+        && (desktopMediaLoader.item?.title || desktopMediaLoader.item?.artist || desktopMediaLoader.item?.playing))
+    readonly property bool silent: isVisualizer && ((!!spec.hideIdle && !spectrumLoader.item?.playing)
+        || (!!spec.hideNoMedia && !hasPlayingMedia))
     readonly property bool isVisualizer: spec.kind === "Visualizer"
     readonly property bool isFrameless: (isGallery || isCollage || isVisualizer) && !!spec.frameless
     readonly property string weatherStyle: isWeather && Model.desktopWeatherStyleIds.includes(spec.weatherStyle) ? spec.weatherStyle : "classic"

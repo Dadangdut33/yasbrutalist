@@ -53,6 +53,7 @@ Column {
         field: "autoStretch"; title: "Auto stretch to fill this bar section"
     }
     SwitchLine { visible: panel.desktop; field: "hideIdle"; title: "Fade out when silent" }
+    SwitchLine { visible: panel.desktop; field: "hideNoMedia"; title: "Show only for playing media" }
     SwitchLine { visible: panel.desktop; field: "frameless"; title: "Frameless" }
 
     Grid {

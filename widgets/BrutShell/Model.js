@@ -1661,7 +1661,7 @@ function newTile(kind) {
     if (kind === "Music") return {kind, screen: "primary", x: 80, y: 100, size: 100,
         fill: "paper", foreground: "text", showLyrics: false}
     if (kind === "Visualizer") return {kind, screen: "primary", x: 80, y: 100, size: 100,
-        fill: "yellow", foreground: "onFill", style: "spectrum", barCount: 40, length: 356, graphHeight: 152, frameless: false, hideIdle: false, idleAfter: 2000}
+        fill: "yellow", foreground: "onFill", style: "spectrum", barCount: 40, length: 356, graphHeight: 152, frameless: false, hideIdle: false, hideNoMedia: false, idleAfter: 2000}
     if (kind === "Weather") {
         return {kind: "Weather", screen: "primary", x: 80, y: 100, size: 100, fill: "sky", units: "metric", weatherStyle: "classic"}
     }
