@@ -1,0 +1,91 @@
+import base64
+import json
+import os
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "widgets" / "BrutShell" / "fileshelf_scan.ps1"
+
+
+def run_scan(cfg: dict, cache_path: Path | None = None, have_cached: bool = False, force: bool = False) -> dict:
+    b64 = base64.b64encode(json.dumps(cfg, separators=(",", ":")).encode("utf-8")).decode("ascii")
+    args = [
+        "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+        "-File", str(SCRIPT), "-ConfigBase64", b64,
+    ]
+    if cache_path is not None:
+        args.extend(["-CachePath", str(cache_path)])
+    if have_cached:
+        args.append("-HaveCached")
+    if force:
+        args.append("-Force")
+    proc = subprocess.run(args, capture_output=True, text=True, timeout=20, check=True)
+    lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip().startswith("{")]
+    assert lines, f"No JSON output. stdout={proc.stdout!r} stderr={proc.stderr!r}"
+    return json.loads(lines[-1])
+
+
+class FileShelfScanTests(unittest.TestCase):
+    def test_deep_subfolders_high_limits_and_mtime_cache_invalidation(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            dl = base / "Downloads"
+            ss = base / "Screenshots"
+            deep = dl / "a" / "b" / "c" / "d" / "e" / "f" / "g" / "h"
+            deep.mkdir(parents=True)
+            ss.mkdir(parents=True)
+            (dl / "root.pdf").write_text("root", encoding="utf-8")
+            (deep / "deep_shot.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+            (ss / "cap1.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+            cache = base / "fileshelf-cache.json"
+
+            cfg = {
+                "categories": [
+                    {"id": "downloads", "name": "Downloads", "path": str(dl), "icon": "\ue896", "tone": "sky"},
+                    {"id": "screenshots", "name": "Screenshots", "path": str(ss), "icon": "\ue722", "tone": "pink"},
+                ],
+                "maxPerCategory": 1000,
+                "maxDepth": 10,
+                "showHidden": False,
+                "defaultView": "recent",
+            }
+
+            cold = run_scan(cfg, cache_path=cache)
+            self.assertTrue(cold["ok"])
+            self.assertFalse(cold["cached"])
+            self.assertEqual(len(cold["categories"]), 2)
+            self.assertEqual(len(cold["items"]), 3)
+            deep_item = next(it for it in cold["items"] if it["name"] == "deep_shot.png")
+            self.assertEqual(deep_item["tag"], "a/b/c/d/e/f/g/h")
+            self.assertTrue(cache.exists())
+            self.assertTrue(Path(str(cache) + ".meta").exists())
+
+            warm_unchanged = run_scan(cfg, cache_path=cache, have_cached=True)
+            self.assertTrue(warm_unchanged["ok"])
+            self.assertTrue(warm_unchanged["cached"])
+            self.assertTrue(warm_unchanged["unchanged"])
+
+            warm_stream = run_scan(cfg, cache_path=cache, have_cached=False)
+            self.assertTrue(warm_stream["ok"])
+            self.assertTrue(warm_stream["cached"])
+            self.assertEqual(len(warm_stream["items"]), 3)
+
+            # Adding a new file mutates NTFS directory mtime and automatically invalidates cache
+            time.sleep(0.05)
+            new_file = ss / "cap2.png"
+            new_file.write_bytes(b"\x89PNG\r\n\x1a\n")
+            os.utime(ss, None)
+
+            refreshed = run_scan(cfg, cache_path=cache, have_cached=True)
+            self.assertTrue(refreshed["ok"])
+            self.assertFalse(refreshed.get("unchanged", False))
+            self.assertFalse(refreshed["cached"])
+            self.assertEqual(len(refreshed["items"]), 4)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -18,6 +18,11 @@ Column {
     property int browsingIndex: -1
     spacing: 16
 
+    Component.onCompleted: {
+        if ((service.items?.length ?? 0) === 0 && !service.scanning)
+            service.refresh(false)
+    }
+
     function updateConfig(patch) {
         const next = Object.assign({}, config, patch)
         win.setValue(win.draft, "fileShelf", next)
@@ -94,7 +99,19 @@ Column {
     Box {
         Item {
             width: parent.width; height: 28
-            Text { text: "Quick-add folder categories"; font: page.kit.titleFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+                Text { text: "Quick-add folder categories"; font: page.kit.titleFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                Tag {
+                    visible: (page.service.items?.length ?? 0) > 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    look: page.kit
+                    fill: page.service.fromCache ? page.kit.green : page.kit.yellow
+                    label: (page.service.fromCache ? "Cached · " : "") + page.service.items.length + " files"
+                        + (page.service.scanMs > 0 ? (" (" + page.service.scanMs + "ms)") : "")
+                }
+            }
             Raised {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 objectName: "fileshelf-rescan"
@@ -281,7 +298,7 @@ Column {
             Title { width: 150; text: "Files per folder"; anchors.verticalCenter: parent.verticalCenter }
             BrutSlider {
                 width: Math.max(80, parent.width - 230); look: page.kit
-                from: 10; to: 200; stepSize: 10; value: page.config.maxPerCategory
+                from: 10; to: 1000; stepSize: 10; value: page.config.maxPerCategory
                 anchors.verticalCenter: parent.verticalCenter
                 onMoved: page.updateConfig({ maxPerCategory: Math.round(value) })
             }
@@ -293,7 +310,7 @@ Column {
             Title { width: 150; text: "Subfolder depth"; anchors.verticalCenter: parent.verticalCenter }
             BrutSlider {
                 width: Math.max(80, parent.width - 230); look: page.kit
-                from: 1; to: 5; stepSize: 1; value: page.config.maxDepth
+                from: 1; to: 15; stepSize: 1; value: page.config.maxDepth
                 anchors.verticalCenter: parent.verticalCenter
                 onMoved: page.updateConfig({ maxDepth: Math.round(value) })
             }

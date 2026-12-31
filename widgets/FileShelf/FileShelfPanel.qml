@@ -25,9 +25,15 @@ Column {
     property string viewMode: service.config.defaultView || "recent"
     property string query: ""
     property var collapsedGroups: ({})
+    property var expandedGroups: ({})
     property string copiedPath: ""
 
     spacing: 10
+
+    Component.onCompleted: {
+        if ((service.items?.length ?? 0) === 0 && !service.scanning)
+            service.refresh(false)
+    }
 
     TextEdit { id: clipBox; visible: false }
     Timer { id: copiedReset; interval: 1600; onTriggered: panel.copiedPath = "" }
@@ -37,6 +43,12 @@ Column {
         if (next[key]) delete next[key]
         else next[key] = true
         collapsedGroups = next
+    }
+
+    function expandAllInGroup(key) {
+        const next = Object.assign({}, expandedGroups)
+        next[key] = true
+        expandedGroups = next
     }
 
     function kindMeta(kind) {
@@ -51,7 +63,7 @@ Column {
     }
 
     readonly property var categoryItems: {
-        const all = service.items ?? []
+        const all = service.toList(service.items)
         if (activeCategory === "all") return all
         return all.filter(it => it.categoryId === activeCategory)
     }
@@ -347,129 +359,157 @@ Column {
         }
     }
 
-    // 4. Scrollable file list (Recent OR Grouped by subfolder tag)
-    Flickable {
-        id: listScroll
+    // 4. Virtualized Recent list OR Grouped subfolder view
+    Item {
         width: parent.width
-        height: Math.min(Math.max(110, listContent.implicitHeight + 4), panel.maxListHeight)
-        contentWidth: width
-        contentHeight: listContent.implicitHeight + 4
-        interactive: contentHeight > height + 1
-        boundsBehavior: Flickable.StopAtBounds
-        clip: true
-        ScrollBar.vertical: BrutScrollBar { look: panel.kit }
-        SmoothWheel { flickable: listScroll; step: 96 }
+        height: panel.filteredItems.length === 0 ? 100
+            : panel.viewMode === "recent"
+                ? Math.min(Math.max(110, panel.filteredItems.length * 60 + 4), panel.maxListHeight)
+                : Math.min(Math.max(110, groupContent.implicitHeight + 4), panel.maxListHeight)
 
-        Column {
-            id: listContent
-            width: listScroll.width - (listScroll.interactive ? 10 : 0)
+        // Empty / Error / Scanning state
+        Rectangle {
+            visible: panel.filteredItems.length === 0
+            width: parent.width; height: 96; radius: 10
+            color: panel.kit.inset; border.width: 2; border.color: panel.kit.ink
+            Column {
+                anchors.centerIn: parent; spacing: 4
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: panel.service.scanning ? "Scanning folders…"
+                        : panel.service.error ? panel.service.error
+                        : panel.query.trim() ? "No files match \"" + panel.query.trim() + "\""
+                        : "No recent files found in this folder"
+                    font: panel.kit.strongFont; color: panel.kit.text
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "Add Downloads, Screenshots or custom folders in File shelf settings."
+                    font: panel.kit.smallFont; color: panel.kit.secondary
+                }
+            }
+        }
+
+        // RECENT VIEW — virtualized ListView handles 1,000+ items smoothly with zero truncation
+        ListView {
+            id: recentList
+            visible: panel.viewMode === "recent" && panel.filteredItems.length > 0
+            anchors.fill: parent
             spacing: 6
+            clip: true
+            cacheBuffer: 320
+            boundsBehavior: Flickable.StopAtBounds
+            model: visible ? panel.filteredItems : []
+            ScrollBar.vertical: BrutScrollBar { look: panel.kit }
+            SmoothWheel { flickable: recentList; step: 112 }
 
-            // Empty / Error / Scanning state
-            Rectangle {
-                visible: panel.filteredItems.length === 0
-                width: parent.width; height: 96; radius: 10
-                color: panel.kit.inset; border.width: 2; border.color: panel.kit.ink
-                Column {
-                    anchors.centerIn: parent; spacing: 4
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: panel.service.scanning ? "Scanning folders…"
-                            : panel.service.error ? panel.service.error
-                            : panel.query.trim() ? "No files match \"" + panel.query.trim() + "\""
-                            : "No recent files found in this folder"
-                        font: panel.kit.strongFont; color: panel.kit.text
-                    }
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: "Add Downloads, Screenshots or custom folders in File shelf settings."
-                        font: panel.kit.smallFont; color: panel.kit.secondary
-                    }
-                }
+            delegate: FileRow {
+                required property var modelData
+                entry: modelData
+                width: recentList.width - (recentList.contentHeight > recentList.height + 1 ? 10 : 0)
             }
+        }
 
-            // RECENT VIEW
-            Repeater {
-                model: panel.viewMode === "recent" ? panel.filteredItems.slice(0, 80) : []
-                delegate: FileRow {
-                    required property var modelData
-                    entry: modelData
-                    width: listContent.width
-                }
-            }
+        // GROUPED VIEW — grouped automatically by subfolder tag with per-group lazy expansion
+        Flickable {
+            id: groupScroll
+            visible: panel.viewMode === "grouped" && panel.filteredItems.length > 0
+            anchors.fill: parent
+            contentWidth: width
+            contentHeight: groupContent.implicitHeight + 4
+            interactive: contentHeight > height + 1
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            ScrollBar.vertical: BrutScrollBar { look: panel.kit }
+            SmoothWheel { flickable: groupScroll; step: 96 }
 
-            // GROUPED VIEW (grouped automatically by subfolder tag)
-            Repeater {
-                model: panel.viewMode === "grouped" ? panel.groupedSections : []
-                delegate: Column {
-                    id: grp
-                    required property var modelData
-                    readonly property bool collapsed: !!panel.collapsedGroups[modelData.key]
-                    width: listContent.width
-                    spacing: 5
+            Column {
+                id: groupContent
+                width: groupScroll.width - (groupScroll.interactive ? 10 : 0)
+                spacing: 6
 
-                    Rectangle {
-                        objectName: "fileshelf-group-" + grp.modelData.tag
-                        width: parent.width; height: 34; radius: 8
-                        color: grpHeadArea.containsMouse ? panel.kit.highlight : panel.kit.face
-                        border.width: 2; border.color: panel.kit.ink
-
-                        MouseArea {
-                            id: grpHeadArea
-                            anchors.fill: parent; hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: panel.toggleGroup(grp.modelData.key)
-                        }
-
-                        Row {
-                            anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
-                            spacing: 8
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: grp.collapsed ? "▸" : "▾"
-                                font.family: "Segoe UI"; font.pixelSize: 13; font.weight: Font.Black
-                                color: panel.kit.text
-                            }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "\ue8b7"
-                                font.family: panel.kit.iconFont.family; font.pixelSize: 14
-                                color: Model.resolvedColor(Skin.current, grp.modelData.categoryTone, "sky")
-                            }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: Math.max(60, parent.width - 156)
-                                elide: Text.ElideRight
-                                text: grp.modelData.isRoot ? (grp.modelData.categoryName + " (Root)") : grp.modelData.tag
-                                font: panel.kit.strongFont; color: panel.kit.text
-                            }
-                            Tag {
-                                visible: !grp.modelData.isRoot && panel.activeCategory === "all"
-                                anchors.verticalCenter: parent.verticalCenter
-                                look: panel.kit
-                                fill: Model.resolvedColor(Skin.current, grp.modelData.categoryTone, "sky")
-                                label: grp.modelData.categoryName
-                            }
-                            Tag {
-                                anchors.verticalCenter: parent.verticalCenter
-                                look: panel.kit; fill: panel.kit.yellow
-                                label: String(grp.modelData.items.length)
-                            }
-                        }
-                    }
-
-                    Column {
-                        visible: !grp.collapsed
-                        x: 10
-                        width: parent.width - 10
+                Repeater {
+                    model: panel.viewMode === "grouped" ? panel.groupedSections : []
+                    delegate: Column {
+                        id: grp
+                        required property var modelData
+                        readonly property bool collapsed: !!panel.collapsedGroups[modelData.key]
+                        readonly property bool showAll: !!panel.expandedGroups[modelData.key]
+                        readonly property int limit: showAll ? modelData.items.length : 25
+                        width: groupContent.width
                         spacing: 5
-                        Repeater {
-                            model: grp.collapsed ? [] : grp.modelData.items.slice(0, 30)
-                            delegate: FileRow {
-                                required property var modelData
-                                entry: modelData
-                                width: parent.width
+
+                        Rectangle {
+                            objectName: "fileshelf-group-" + grp.modelData.tag
+                            width: parent.width; height: 34; radius: 8
+                            color: grpHeadArea.containsMouse ? panel.kit.highlight : panel.kit.face
+                            border.width: 2; border.color: panel.kit.ink
+
+                            MouseArea {
+                                id: grpHeadArea
+                                anchors.fill: parent; hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: panel.toggleGroup(grp.modelData.key)
+                            }
+
+                            Row {
+                                anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
+                                spacing: 8
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: grp.collapsed ? "▸" : "▾"
+                                    font.family: "Segoe UI"; font.pixelSize: 13; font.weight: Font.Black
+                                    color: panel.kit.text
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "\ue8b7"
+                                    font.family: panel.kit.iconFont.family; font.pixelSize: 14
+                                    color: Model.resolvedColor(Skin.current, grp.modelData.categoryTone, "sky")
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.max(60, parent.width - 156)
+                                    elide: Text.ElideRight
+                                    text: grp.modelData.isRoot ? (grp.modelData.categoryName + " (Root)") : grp.modelData.tag
+                                    font: panel.kit.strongFont; color: panel.kit.text
+                                }
+                                Tag {
+                                    visible: !grp.modelData.isRoot && panel.activeCategory === "all"
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    look: panel.kit
+                                    fill: Model.resolvedColor(Skin.current, grp.modelData.categoryTone, "sky")
+                                    label: grp.modelData.categoryName
+                                }
+                                Tag {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    look: panel.kit; fill: panel.kit.yellow
+                                    label: String(grp.modelData.items.length)
+                                }
+                            }
+                        }
+
+                        Column {
+                            visible: !grp.collapsed
+                            x: 10
+                            width: parent.width - 10
+                            spacing: 5
+                            Repeater {
+                                model: grp.collapsed ? [] : grp.modelData.items.slice(0, grp.limit)
+                                delegate: FileRow {
+                                    required property var modelData
+                                    entry: modelData
+                                    width: parent.width
+                                }
+                            }
+                            Raised {
+                                visible: !grp.collapsed && grp.modelData.items.length > grp.limit
+                                look: panel.kit
+                                height: 28
+                                label: "Show all " + grp.modelData.items.length + " files (+" + (grp.modelData.items.length - grp.limit) + ")"
+                                fill: panel.kit.paper
+                                onClicked: panel.expandAllInGroup(grp.modelData.key)
                             }
                         }
                     }

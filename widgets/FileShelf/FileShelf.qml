@@ -43,6 +43,9 @@ Item {
     Accessible.onPressAction: togglePopup()
     Keys.onReturnPressed: togglePopup()
     Keys.onSpacePressed: togglePopup()
+    Component.onCompleted: Qt.callLater(() => {
+        if ((service.items?.length ?? 0) === 0 && !service.scanning) service.refresh(false)
+    })
     Component.onDestruction: popup.hide()
 
     function togglePopup() {

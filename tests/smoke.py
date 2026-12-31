@@ -372,6 +372,69 @@ services = {
         function activate(id) { lastActivatedId = id }
         function setDoNotDisturb(v) { doNotDisturb = v }
         function openNotificationCenter() { centerOpened = true }
+    """,
+    "KomorebiWorkspacesModel": """
+        property string screenName: ""
+        property var appIcons: ({})
+        property bool connected: true
+        property int monitorIndex: 0
+        property bool floatOverride: false
+        property bool paused: false
+        property int lastActivated: -1
+        property var workspaces: [
+            {index: 0, name: "1", active: true, populated: true, windowCount: 3, layout: "BSP", monocle: false, tile: true, layer: "Tiling", icons: []},
+            {index: 1, name: "2", active: false, populated: true, windowCount: 2, layout: "Columns", monocle: false, tile: true, layer: "Tiling", icons: []},
+            {index: 2, name: "3", active: false, populated: false, windowCount: 0, layout: "BSP", monocle: false, tile: true, layer: "Tiling", icons: []}
+        ]
+        signal dataChanged()
+        function activateWorkspace(idx) {
+            lastActivated = idx
+            workspaces = workspaces.map(w => Object.assign({}, w, {active: w.index === idx}))
+            dataChanged()
+        }
+        function switchWorkspace(delta) {
+            const cur = workspaces.findIndex(w => w.active)
+            if (cur >= 0) activateWorkspace((cur + delta + workspaces.length) % workspaces.length)
+        }
+    """,
+    "GlazewmWorkspaceList": """
+        property string serverUri: "ws://localhost:6123"
+        property bool connected: true
+        property string screenName: ""
+        property bool monitorExclusive: true
+        property var appIcons: ({})
+        property string lastActivated: ""
+        property int lastSwitchDelta: 0
+        property var workspaces: [
+            {name: "1", displayName: "1", status: "focused_populated", windowCount: 2, focused: true, displayed: true, icons: []},
+            {name: "2", displayName: "2", status: "populated", windowCount: 1, focused: false, displayed: false, icons: []},
+            {name: "3", displayName: "3", status: "empty", windowCount: 0, focused: false, displayed: false, icons: []}
+        ]
+        signal dataChanged()
+        function activateWorkspace(name) {
+            lastActivated = name
+            workspaces = workspaces.map(w => Object.assign({}, w, {focused: w.name === name, displayed: w.name === name}))
+            dataChanged()
+        }
+        function switchWorkspace(delta) { lastSwitchDelta = delta }
+    """,
+    "GlazewmTiling": """
+        property string serverUri: "ws://localhost:6123"
+        property bool connected: true
+        property string direction: "horizontal"
+        function toggleTilingDirection() {
+            direction = direction === "horizontal" ? "vertical" : "horizontal"
+        }
+    """,
+    "GlazewmBindingModes": """
+        property string serverUri: "ws://localhost:6123"
+        property bool connected: true
+        property string name: "resize"
+        property string displayName: "Resize"
+        property bool active: true
+        signal bindingModeChanged()
+        function enableBindingMode(n) { name = n; displayName = n; active = true; bindingModeChanged() }
+        function disableBindingMode() { name = ""; displayName = ""; active = false; bindingModeChanged() }
     """
 }
 services["AudioInput"] = services["AudioOutput"]
@@ -4030,6 +4093,73 @@ if os.environ.get("SHELL_PREVIEWS"):
 gf_win.hide()
 gf_win.deleteLater()
 QTest.qWait(40)
+
+# Exercise Pomodoro desktop widget layout (compact & normal heights: zero text/bar overlap + custom title)
+for pomo_h in (136, 172):
+    pm_win = QQuickWindow()
+    pm_win.setColor(Qt.transparent)
+    pm_win.resize(320, pomo_h)
+    pm_item = create("widgets/BrutShell/TileFace.qml", width=320, height=pomo_h, spec={
+        "kind": "Pomodoro", "size": 100, "fill": "coral", "foreground": "onFill"
+    })
+    pm_item.setParentItem(pm_win.contentItem())
+    pm_win.show()
+    QTest.qWait(70)
+    pm_head = pm_item.findChild(QObject, "desktop-pomo-heading")
+    pm_time = pm_item.findChild(QObject, "desktop-pomo-time")
+    assert pm_head is not None and pm_head.property("text").startswith("FOCUS"), pm_head.property("text")
+    assert pm_time is not None and pm_time.height() >= 22
+    pm_item.setProperty("spec", {"kind": "Pomodoro", "size": 100, "fill": "coral", "foreground": "onFill", "captionFormat": "Deep Work"})
+    QTest.qWait(40)
+    assert pm_head.property("text") == "Deep Work", pm_head.property("text")
+    if pomo_h == 172 and os.environ.get("SHELL_PREVIEWS"):
+        pm_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-pomodoro.png"))
+    pm_win.hide()
+    pm_win.deleteLater()
+
+# Exercise Komorebi & GlazeWM v3 Workspaces + Control widgets on both horizontal and vertical bars
+for panel in [bar, bar2]:
+    kw = create("widgets/KomorebiWorkspaces/KomorebiWorkspaces.qml", bar=panel)
+    kc = create("widgets/KomorebiControl/KomorebiControl.qml", bar=panel)
+    gw = create("widgets/GlazewmWorkspaces/GlazewmWorkspaces.qml", bar=panel)
+    gc = create("widgets/GlazeWmControl/GlazeWmControl.qml", bar=panel)
+    for w_item in (kw, kc, gw, gc):
+        items.append(w_item)
+        w_item.setParentItem(surface.contentItem())
+    QTest.qWait(80)
+    assert kw.implicitWidth() > 0 and kc.implicitWidth() > 0, (kw.implicitWidth(), kc.implicitWidth())
+    assert gw.implicitWidth() > 0 and gc.implicitWidth() > 0, (gw.implicitWidth(), gc.implicitWidth())
+    assert lookup("komorebi-ws-0", surface) is not None
+    assert lookup("glazewm-ws-1", surface) is not None
+    if panel is bar:
+        assert lookup("glazewm-bar-mode-pill", surface) is not None
+        kw.switchTo(1)
+        QTest.qWait(40)
+        assert kw.property("activeIndex") == 1
+        kc.togglePopup()
+        QTest.qWait(245)
+        k_pop = next(w for w in app.topLevelWindows() if w.title() == "Komorebi control" and w.isVisible())
+        assert lookup("komorebi-layout-bsp", k_pop) is not None
+        assert lookup("komorebi-toggle-monocle", k_pop) is not None
+        if os.environ.get("SHELL_PREVIEWS"):
+            k_pop.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "komorebi-control.png"))
+        kc.togglePopup()
+        QTest.qWait(80)
+
+        gc.togglePopup()
+        QTest.qWait(245)
+        g_pop = next(w for w in app.topLevelWindows() if w.title() == "GlazeWM control" and w.isVisible())
+        assert lookup("glazewm-dir-horizontal", g_pop) is not None
+        assert lookup("glazewm-dir-vertical", g_pop) is not None
+        assert lookup("glazewm-binding-banner", g_pop) is not None
+        assert gc.property("activeDirection") == "horizontal"
+        gc.setDirection("vertical")
+        QTest.qWait(40)
+        assert gc.property("activeDirection") == "vertical"
+        if os.environ.get("SHELL_PREVIEWS"):
+            g_pop.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "glazewm-control.png"))
+        gc.togglePopup()
+        QTest.qWait(80)
 
 assert not errors, errors
 print("QML smoke test passed", flush=True)

@@ -6,50 +6,143 @@ import "Model.js" as Model
 
 // Shared folder-indexed recent files service used by the FileShelf bar widget,
 // Dashboard Files tab, and Shell Settings -> File shelf.
+// Persists a directory-mtime validated cache in Shell.shellData for instant hydration.
 QtObject {
     id: service
 
     readonly property string script: decodeURIComponent(Qt.resolvedUrl("fileshelf_scan.ps1").toString().replace("file:///", ""))
+    readonly property string cachePath: Shell.shellData.file("fileshelf-cache.json")
     readonly property var config: Model.fileShelfSettings(Shell.state)
     readonly property string configSig: JSON.stringify(config)
     property var categories: []
     property var items: []
     property bool scanning: scanner.running
+    property bool fromCache: false
+    property int scanMs: 0
     property real lastScan: 0
     property string error: ""
     property bool queued: false
+    property bool queuedForce: false
 
-    onConfigSigChanged: if (lastScan > 0) refresh(true)
+    Component.onCompleted: {
+        loadDiskCache()
+        warmTimer.start()
+    }
+
+    readonly property Timer warmTimer: Timer {
+        id: warmTimer
+        interval: 2600
+        repeat: false
+        onTriggered: {
+            if (!Shell.shuttingDown && service.items.length === 0 && !service.scanning)
+                service.refresh(false)
+        }
+    }
+
+    onConfigSigChanged: {
+        if (!loadDiskCache() && (lastScan > 0 || items.length > 0))
+            refresh(true)
+        else if (lastScan > 0)
+            refresh(false)
+    }
+
+    // PyQt6 / PySide6 QVariantList proxies fail JS Array.isArray(); normalize safely.
+    function toList(val) {
+        if (!val) return []
+        if (Array.isArray(val)) return val
+        if (typeof val.length === "number") return Array.from(val)
+        return []
+    }
 
     function toBase64Utf8(str) {
         try { return Qt.btoa(unescape(encodeURIComponent(str))) }
         catch (_) { return Qt.btoa(str) }
     }
 
+    function loadDiskCache() {
+        if (!cachePath) return false
+        try {
+            const raw = FileStore.read(cachePath)
+            if (!raw || raw.trim() === "") return false
+            const parsed = JSON.parse(raw)
+            if (!parsed || !parsed.ok || parsed.configSig !== configSig) return false
+            applySnapshot(Object.assign({}, parsed, { cached: true, scanMs: 0 }))
+            return true
+        } catch (_) {
+            return false
+        }
+    }
+
     function refresh(force) {
         if (Shell.shuttingDown) return
         const now = Date.now()
-        if (!force && lastScan > 0 && (now - lastScan) < 12000 && items.length > 0) return
-        if (scanner.running) { queued = true; return }
+        // Serve hot in-memory cache for 60 seconds unless force rescan requested
+        if (!force && lastScan > 0 && (now - lastScan) < 60000 && items.length > 0) return
+        if (scanner.running) {
+            queued = true
+            queuedForce = queuedForce || !!force
+            return
+        }
         queued = false
+        queuedForce = false
         error = ""
-        const payload = toBase64Utf8(JSON.stringify(config))
-        scanner.command = [
+        const payload = toBase64Utf8(configSig)
+        const args = [
             "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", script, "-ConfigBase64", payload
         ]
+        if (cachePath) {
+            args.push("-CachePath", cachePath.replace(/\//g, "\\"))
+            if (!force && items.length > 0) args.push("-HaveCached")
+        }
+        if (force) {
+            args.push("-Force")
+        }
+        scanner.command = args
         if (typeof scanner.run === "function") scanner.run()
         else if (typeof scanner.start === "function") scanner.start()
     }
 
     function applySnapshot(snapshot) {
-        if (!snapshot || !snapshot.ok) {
-            error = snapshot?.error || "Could not scan configured folders."
+        let obj = snapshot
+        if (typeof obj === "string") {
+            const lines = obj.split(/\r?\n/).filter(l => l.trim().startsWith("{"))
+            if (lines.length) {
+                try { obj = JSON.parse(lines[lines.length - 1]) } catch (_) { obj = null }
+            }
+        }
+        if (!obj || !obj.ok) {
+            error = obj?.error || "Could not scan configured folders."
             return
         }
-        categories = Array.isArray(snapshot.categories) ? snapshot.categories : []
-        items = Array.isArray(snapshot.items) ? snapshot.items : []
-        lastScan = Number(snapshot.scannedAt) || Date.now()
+        if (obj.unchanged && items.length > 0) {
+            fromCache = true
+            scanMs = Number(obj.scanMs) || 0
+            lastScan = Date.now()
+            error = ""
+            return
+        }
+        const rawCats = toList(obj.categories)
+        const normalizedCats = []
+        for (let i = 0; i < rawCats.length; ++i) {
+            const c = rawCats[i]
+            if (!c) continue
+            normalizedCats.push({
+                id: String(c.id ?? ""),
+                name: String(c.name ?? ""),
+                path: String(c.path ?? ""),
+                icon: String(c.icon ?? "\ue8b7"),
+                tone: String(c.tone ?? "sky"),
+                exists: !!c.exists,
+                count: Number(c.count) || 0,
+                tags: toList(c.tags)
+            })
+        }
+        categories = normalizedCats
+        items = toList(obj.items)
+        fromCache = !!obj.cached
+        scanMs = Number(obj.scanMs) || 0
+        lastScan = Number(obj.scannedAt) || Date.now()
         error = ""
     }
 
@@ -96,7 +189,7 @@ QtObject {
 
     function grouped(list) {
         const map = new Map()
-        for (const item of (list ?? [])) {
+        for (const item of toList(list)) {
             const tag = item.tag || ""
             const key = item.categoryId + "::" + (tag || "__root__")
             let bucket = map.get(key)
@@ -124,17 +217,21 @@ QtObject {
     readonly property Process scanner: Process {
         id: scanner
         format: "json"
-        timeout: 15000
+        timeout: 30000
         onFinished: {
-            service.applySnapshot(data)
+            const payload = (data && typeof data === "object" && data.ok !== undefined) ? data : output
+            service.applySnapshot(payload)
             if (service.queued) {
+                const f = service.queuedForce
                 service.queued = false
-                Qt.callLater(() => service.refresh(true))
+                service.queuedForce = false
+                Qt.callLater(() => service.refresh(f))
             }
         }
         onFailed: {
             service.error = "Folder scan timed out or failed."
             service.queued = false
+            service.queuedForce = false
         }
     }
 
