@@ -111,7 +111,7 @@ jobs:
       - name: Generate installation instructions and changelog
         shell: pwsh
         run: |
-          python scripts/release.py notes --tag "${{ steps.version.outputs.tag }}"
+          python scripts/release.py notes --tag "${{ steps.version.outputs.tag }}" --assets-dir dist
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Content -LiteralPath dist/RELEASE_NOTES.md -Raw
 

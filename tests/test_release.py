@@ -91,3 +91,35 @@ class ReleaseTests(unittest.TestCase):
         entry = self.read_json("changelog.json")["releases"][0]
         self.assertEqual(entry["highlights"][0]["items"], ["Choose a separate layout for each monitor"])
 
+    def test_notes_with_assets_dir_renders_terminal_before_tables_and_sha256(self):
+        version = "99.2.0"
+        tag = f"v{version}"
+        release.set_version(self.root, tag, changes=["Categorized Settings sidebar."])
+        log = self.read_json("changelog.json")
+        assets_dir = self.root / "dist"
+        assets_dir.mkdir()
+        sample_files = {
+            f"yasbrutalist-{tag}-setup.exe": b"installer-payload" * 100,
+            f"yasbrutalist-{tag}-portable.zip": b"portable-payload" * 80,
+            f"yasbrutalist-{tag}.zip": b"bundle-payload" * 50,
+            f"yasbrutalist-{version}-py3-none-any.whl": b"wheel-payload" * 30,
+            f"yasbrutalist-{version}.tar.gz": b"sdist-payload" * 30,
+        }
+        for fname, payload in sample_files.items():
+            (assets_dir / fname).write_bytes(payload)
+
+        body = release.notes(log, tag, "example/shell", assets_dir=assets_dir)
+        # Terminal install instructions must appear BEFORE the Downloads tables
+        term_pos = body.index("### Quick Install from Terminal")
+        dl_pos = body.index(f"## Downloads — {tag}")
+        table_pos = body.index("| File | Description | Size | SHA256 |")
+        self.assertLess(term_pos, dl_pos)
+        self.assertLess(dl_pos, table_pos)
+        self.assertIn("### Windows Manager & Shell Bundle", body)
+        self.assertIn("### Python Package (uvx / pipx / pip)", body)
+        for fname, payload in sample_files.items():
+            expected_sha = release._sha256(assets_dir / fname)
+            self.assertIn(f"[{fname}](https://github.com/example/shell/releases/download/{tag}/{fname})", body)
+            self.assertIn(f"`{expected_sha}`", body)
+
+

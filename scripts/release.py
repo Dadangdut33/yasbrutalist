@@ -1,11 +1,13 @@
 """Prepare a version or render the same release notes used by GitHub Actions."""
 import argparse
 from datetime import date
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = re.compile(r"v?((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))(?:-(alpha|beta|rc)\.?(\d+))?")
@@ -100,7 +102,72 @@ def set_version(root, target, dry_run=False, changes=None):
         raise
 
 
-def notes(log, tag, repo):
+def _human_size(num_bytes):
+    if num_bytes >= 1_000_000:
+        return f"{num_bytes / 1_000_000:.2f} MB"
+    if num_bytes >= 1_000:
+        return f"{num_bytes / 1_000:.1f} KB"
+    return f"{num_bytes} B"
+
+
+def _sha256(file_path):
+    digest = hashlib.sha256()
+    with file_path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _describe_asset(filename):
+    low = filename.lower()
+    if low.endswith("-setup.exe") or low.endswith(".exe"):
+        return ("windows", "Windows Installer (Recommended) — Installs Yasbrutalist Manager GUI & CLI", 0)
+    if "portable" in low and low.endswith(".zip"):
+        return ("windows", "Portable Windows Manager — Extract anywhere & run `Yasbrutalist Manager.exe`", 1)
+    if low.endswith(".zip"):
+        return ("windows", "Manual Shell Bundle — Extract outside `yasbc -c` & run `.\\Update-Shell.ps1 -Reload`", 2)
+    if low.endswith(".whl"):
+        return ("python", "Python Wheel — Direct install with `pipx` / `uv tool`", 0)
+    if low.endswith(".tar.gz"):
+        return ("python", "Source Archive (sdist) — Standard Python source package", 1)
+    return ("other", "Release asset", 9)
+
+
+def _collect_assets(assets_dir, tag):
+    """Collect built release assets with sizes & SHA-256 checksums, or fallback placeholders."""
+    if assets_dir is not None and Path(assets_dir).is_dir():
+        found = []
+        for path in sorted(Path(assets_dir).iterdir(), key=lambda p: p.name.lower()):
+            if not path.is_file():
+                continue
+            low = path.name.lower()
+            if not (low.endswith("-setup.exe") or low.endswith(".zip") or low.endswith(".whl") or low.endswith(".tar.gz")):
+                continue
+            group, desc, order = _describe_asset(path.name)
+            found.append({
+                "name": path.name,
+                "group": group,
+                "desc": desc,
+                "order": order,
+                "size": _human_size(path.stat().st_size),
+                "sha256": _sha256(path),
+            })
+        if found:
+            return found
+    # Fallback entries when generating notes without local build artifacts
+    return [
+        {"name": f"yasbrutalist-{tag}-setup.exe", "group": "windows", "order": 0,
+         "desc": "Windows Installer (Recommended) — Installs Yasbrutalist Manager GUI & CLI", "size": "—", "sha256": ""},
+        {"name": f"yasbrutalist-{tag}-portable.zip", "group": "windows", "order": 1,
+         "desc": "Portable Windows Manager — Extract anywhere & run `Yasbrutalist Manager.exe`", "size": "—", "sha256": ""},
+        {"name": f"yasbrutalist-{tag}.zip", "group": "windows", "order": 2,
+         "desc": "Manual Shell Bundle — Extract outside `yasbc -c` & run `.\\Update-Shell.ps1 -Reload`", "size": "—", "sha256": ""},
+        {"name": "yasbrutalist.zip", "group": "windows", "order": 3,
+         "desc": "Latest Shell Bundle alias — Same bundle as the versioned ZIP", "size": "—", "sha256": ""},
+    ]
+
+
+def notes(log, tag, repo, assets_dir=None):
     version, _ = parse_version(tag)
     tag = "v" + version
     releases = log["releases"]
@@ -111,7 +178,8 @@ def notes(log, tag, repo):
     entry = releases[index]
     url = f"https://github.com/{repo}"
     source = f"git+{url}.git@{tag}"
-    assets = f"{url}/releases/download/{tag}"
+    latest_source = f"git+{url}.git"
+    assets_url = f"{url}/releases/download/{quote(tag)}"
     if not entry["highlights"] or not entry["title"].strip():
         raise ValueError(f"Missing highlights or title for {tag}")
     lines = [f"## {entry['title']}", ""]
@@ -123,40 +191,80 @@ def notes(log, tag, repo):
         lines.append("")
     if index + 1 < len(releases):
         previous = releases[index + 1]["tag"]
-        lines += [f"[Full changelog from {previous} to {tag}]({url}/compare/{previous}...{tag})", ""]
+        lines += [f"**Full Changelog**: [{previous}...{tag}]({url}/compare/{previous}...{tag})", ""]
     else:
         lines += ["[Original Neobrutal configuration](https://github.com/amnweb/yasb-addons/tree/main/configs/amnweb/neobrutal/1)", ""]
-    lines += [rf"""## Install Yasbrutalist {tag}
 
-Install [YASB 3](https://github.com/amnweb/yasb/releases) on Windows 11 first.
+    # Terminal installation instructions BEFORE the download tables
+    lines += [
+        f"## Install Yasbrutalist {tag}",
+        "",
+        "Install [YASB 3](https://github.com/amnweb/yasb/releases) on Windows 11 first.",
+        "",
+        "### Quick Install from Terminal (uvx / pipx)",
+        "",
+        "The installer asks before replacing another shell and backs it up under `%LOCALAPPDATA%\\Yasbrutalist\\backups`. Updating preserves your `config.yaml`.",
+        "",
+        "```powershell",
+        "# First install with uvx",
+        f'uvx --from "{source}" yasbrutalist install --reload',
+        "",
+        "# Update an existing install (preserves config.yaml)",
+        f'uvx --from "{source}" yasbrutalist update --reload',
+        "",
+        "# Or keep the CLI installed with pipx",
+        f'pipx install "{source}"',
+        "yasbrutalist install --reload",
+        "```",
+        "",
+        "### Latest Commit (Development — uvx / pipx)",
+        "",
+        "Install or update directly from the latest commit on `master` (tracks development builds instead of tagged releases):",
+        "",
+        "```powershell",
+        f'uvx --from "{latest_source}" yasbrutalist install --reload',
+        f'uvx --from "{latest_source}" yasbrutalist update --reload',
+        "```",
+        "",
+        f"## Downloads — {tag}",
+        "",
+        f"> Built automatically via [GitHub Actions]({url}/blob/master/.github/workflows/release.yml). Verify downloads with [SHA256SUMS.txt]({assets_url}/SHA256SUMS.txt).",
+        "",
+    ]
 
-**Windows Manager** — Download the [setup EXE]({assets}/yasbrutalist-{tag}-setup.exe) or extract the [portable ZIP]({assets}/yasbrutalist-{tag}-portable.zip) to a separate folder. Open `Yasbrutalist Manager.exe` and choose **Install shell**. If you already have a shell, review the changes before applying or replacing it. Choose **Start** or **Reload** to activate it.
+    staged = _collect_assets(assets_dir, tag)
+    grouped = {}
+    for item in staged:
+        grouped.setdefault(item["group"], []).append(item)
 
-Both Windows builds include `yasbrutalist.exe` for the command line. Use **Updates** in the manager to check for newer versions of the shell and manager separately. [SHA-256 checksums]({assets}/SHA256SUMS.txt) cover both downloads.
+    group_headings = [
+        ("windows", "### Windows Manager & Shell Bundle"),
+        ("python", "### Python Package (uvx / pipx / pip)"),
+        ("other", "### Additional Downloads"),
+    ]
+    for group_key, heading in group_headings:
+        items = grouped.get(group_key)
+        if not items:
+            continue
+        lines += [
+            heading,
+            "",
+            "| File | Description | Size | SHA256 |",
+            "|------|-------------|------|--------|",
+        ]
+        for item in sorted(items, key=lambda x: (x["order"], x["name"].lower())):
+            fname = item["name"]
+            dl_url = f"{assets_url}/{quote(fname)}"
+            sha_cell = f"`{item['sha256']}`" if item["sha256"] else f"[SHA256SUMS.txt]({assets_url}/SHA256SUMS.txt)"
+            lines.append(f"| [{fname}]({dl_url}) | {item['desc']} | {item['size']} | {sha_cell} |")
+        lines.append("")
 
-**First install with Git and uv** — The installer asks before replacing another shell and backs it up under `%LOCALAPPDATA%\Yasbrutalist\backups`.
-
-```powershell
-uvx --from "{source}" yasbrutalist install --reload
-```
-
-**First install with pipx** — Use this option to keep the CLI installed.
-
-```powershell
-pipx install "{source}"
-yasbrutalist install --reload
-```
-
-**Update an existing install** — This preserves `config.yaml` and works even if your development build has a higher version number.
-
-```powershell
-uvx --from "{source}" yasbrutalist update --reload
-```
-
-**Manual ZIP** — Download [yasbrutalist.zip]({assets}/yasbrutalist.zip) and verify it against [SHA256SUMS.txt]({assets}/SHA256SUMS.txt). Extract outside the folder shown by `yasbc -c`. For a first install, back up that folder and copy the extracted files into the empty folder. To update, run `.\Update-Shell.ps1 -Reload` from the extracted folder.
-
-[Installation guide and pipx commands]({url}/blob/{tag}/README.md#install)
-"""]
+    lines += [
+        "Both Windows Manager builds include `yasbrutalist.exe` for the command line. Use **Updates** in Shell Settings or the Manager to check for newer releases.",
+        "",
+        f"[Installation guide and pipx commands]({url}/blob/{tag}/README.md#install)",
+        "",
+    ]
     return "\n".join(lines)
 
 
@@ -170,6 +278,7 @@ def main():
     generate = actions.add_parser("notes", help="Generate release notes from changelog.json")
     generate.add_argument("--tag")
     generate.add_argument("--repo", default=os.getenv("GITHUB_REPOSITORY") or REPO)
+    generate.add_argument("--assets-dir", type=Path, default=None, help="Directory containing built release assets to include with sizes and SHA-256 checksums")
     generate.add_argument("--output", type=Path, default=ROOT / "dist/RELEASE_NOTES.md")
     args = parser.parse_args()
     try:
@@ -177,7 +286,7 @@ def main():
             set_version(ROOT, args.target, args.dry_run, args.change)
         else:
             log = json.loads((ROOT / "changelog.json").read_text(encoding="utf-8"))
-            body = notes(log, args.tag or log["current"], args.repo)
+            body = notes(log, args.tag or log["current"], args.repo, assets_dir=args.assets_dir)
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(body, encoding="utf-8")
             print(f"Wrote {args.output}")
