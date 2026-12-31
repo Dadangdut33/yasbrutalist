@@ -17,6 +17,7 @@ Column {
     required property Look kit
 
     readonly property var cfg: Model.quickControlSettings(win.draft)
+    readonly property var resolvedActions: Model.quickControlResolvedActions(win.draft)
     readonly property var hk: Model.hotkeySettings(win.draft)
     readonly property var qcHotkey: hk.items?.quickDeck ?? ({ enabled: false, keys: "Alt+Shift+Q" })
 
@@ -31,13 +32,15 @@ Column {
     function toggleAction(id) {
         const list = cfg.actions.slice()
         const idx = list.indexOf(id)
+        let shortcuts = cfg.shortcuts.slice()
         if (idx >= 0) {
             if (list.length <= 1) return
             list.splice(idx, 1)
+            shortcuts = shortcuts.filter(s => list.includes(s.id))
         } else {
             list.push(id)
         }
-        updateQuickControl({ actions: list })
+        updateQuickControl({ actions: list, shortcuts: shortcuts })
     }
 
     function moveAction(idx, delta) {
@@ -47,6 +50,21 @@ Column {
         const moved = list.splice(idx, 1)[0]
         list.splice(nextIdx, 0, moved)
         updateQuickControl({ actions: list })
+    }
+
+    DashboardShortcutEditor {
+        id: shortcutEditor
+        kit: page.kit
+        headingPrefix: "Quick Control action"
+        onSaved: entry => {
+            const cur = Model.quickControlSettings(page.win.draft)
+            const list = cur.actions.slice()
+            const creating = !list.includes(entry.id)
+            if (creating) list.push(entry.id)
+            const edits = cur.shortcuts.filter(s => s.id !== entry.id && list.includes(s.id))
+            if (entry.command || entry.image || entry.icon) edits.push(entry)
+            page.updateQuickControl({ actions: list, shortcuts: edits })
+        }
     }
 
     component CardBox: Rectangle {
@@ -248,70 +266,108 @@ Column {
         }
     }
 
-    // 4. QUICK ACTIONS GRID CUSTOMIZER
+    // 4. QUICK ACTIONS GRID CUSTOMIZER (WITH CUSTOM ICONS & CUSTOM LAUNCH ENTRIES)
     CardBox {
         visible: page.cfg.showActions
         heading: "Quick Actions tiles"
-        badge: page.cfg.actions.length + " active"
+        badge: page.resolvedActions.length + " active"
         badgeFill: page.kit.green
 
-        Text {
-            width: parent.width; wrapMode: Text.WordWrap
-            text: "Reorder active tiles below or add extra actions from the catalog. Displayed in a 4-column grid inside Quick Control."
-            font: page.kit.smallFont; color: page.kit.secondary
+        Item {
+            width: parent.width; height: Math.max(34, hintRowTxt.implicitHeight)
+            Text {
+                id: hintRowTxt
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.max(120, parent.width - addCustomBtn.width - 12)
+                wrapMode: Text.WordWrap
+                text: "Reorder active tiles, customize any tile's icon or image, or add custom app/command launch entries."
+                font: page.kit.smallFont; color: page.kit.secondary
+            }
+            Raised {
+                id: addCustomBtn
+                objectName: "qc-new-custom"
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                look: page.kit; height: 32; fill: page.kit.green
+                label: "+ Custom entry"
+                onClicked: shortcutEditor.edit(null)
+            }
         }
 
-        Flow {
-            width: parent.width; spacing: 10
+        Column {
+            width: parent.width; spacing: 8
             Repeater {
-                model: page.cfg.actions
+                model: page.resolvedActions
                 delegate: Rectangle {
                     id: actRow
-                    required property string modelData
+                    required property var modelData
                     required property int index
-                    readonly property var meta: Model.quickControlActions.find(a => a.id === modelData) ?? ({ id: modelData, title: modelData, glyph: "\ue9e9" })
-                    width: Math.floor((parent.width - 10) / 2)
+                    width: parent.width
                     height: 52; radius: 10
                     color: page.kit.inset; border.width: 2; border.color: page.kit.ink
 
                     Row {
-                        x: 10; anchors.verticalCenter: parent.verticalCenter; spacing: 8
-                        Rectangle {
-                            width: 30; height: 30; radius: 7
-                            color: page.kit.yellow; border.width: 1.5; border.color: page.kit.ink
-                            Text {
-                                anchors.centerIn: parent
-                                text: actRow.meta.glyph
-                                font.family: page.kit.iconFont.family; font.pixelSize: 14
-                                color: Skin.readable(parent.color, page.kit.onFill)
-                            }
+                        x: 10; anchors.verticalCenter: parent.verticalCenter
+                        width: Math.max(80, parent.width - actControls.width - 24)
+                        spacing: 10
+
+                        Raised {
+                            objectName: "qc-action-edit-" + actRow.modelData.id
+                            look: page.kit; width: 84; height: 32
+                            image: actRow.modelData.image
+                            glyph: image ? "" : actRow.modelData.icon
+                            label: actRow.modelData.command ? "Edit" : "Icon"
+                            fill: actRow.modelData.command ? page.kit.sky : page.kit.yellow
+                            Accessible.name: "Edit " + actRow.modelData.name
+                            onClicked: shortcutEditor.edit({
+                                id: actRow.modelData.id,
+                                name: actRow.modelData.name,
+                                command: actRow.modelData.command,
+                                defaultIcon: actRow.modelData.defaultIcon,
+                                icon: actRow.modelData.icon === actRow.modelData.defaultIcon ? "" : actRow.modelData.icon,
+                                image: actRow.modelData.rawImage
+                            })
                         }
-                        Text {
+
+                        Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: actRow.meta.title
-                            font: page.kit.strongFont; color: page.kit.text
+                            width: Math.max(60, parent.width - 96)
+                            spacing: 1
+                            Text {
+                                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                                text: actRow.modelData.name
+                                font: page.kit.strongFont; color: page.kit.text
+                            }
+                            Text {
+                                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                                text: actRow.modelData.desc
+                                font: page.kit.smallFont; color: page.kit.secondary
+                            }
                         }
                     }
 
                     Row {
+                        id: actControls
                         anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                         spacing: 4
                         Raised {
-                            look: page.kit; width: 28; height: 28; label: "←"
+                            look: page.kit; width: 30; height: 30; label: "↑"
+                            Accessible.name: "Move up"
                             enabled: actRow.index > 0
                             onClicked: page.moveAction(actRow.index, -1)
                         }
                         Raised {
-                            look: page.kit; width: 28; height: 28; label: "→"
-                            enabled: actRow.index < page.cfg.actions.length - 1
+                            look: page.kit; width: 30; height: 30; label: "↓"
+                            Accessible.name: "Move down"
+                            enabled: actRow.index < page.resolvedActions.length - 1
                             onClicked: page.moveAction(actRow.index, 1)
                         }
                         Raised {
-                            objectName: "qc-action-remove-" + actRow.modelData
-                            look: page.kit; width: 28; height: 28; label: "×"
+                            objectName: "qc-action-remove-" + actRow.modelData.id
+                            look: page.kit; width: 30; height: 30; label: "×"
                             fill: page.kit.coral
-                            enabled: page.cfg.actions.length > 1
-                            onClicked: page.toggleAction(actRow.modelData)
+                            Accessible.name: "Remove " + actRow.modelData.name
+                            enabled: page.resolvedActions.length > 1
+                            onClicked: page.toggleAction(actRow.modelData.id)
                         }
                     }
                 }
@@ -321,7 +377,7 @@ Column {
         Column {
             visible: Model.quickControlActions.some(a => !page.cfg.actions.includes(a.id))
             width: parent.width; spacing: 8
-            Text { text: "Available actions"; font: page.kit.strongFont; color: page.kit.text }
+            Text { text: "Available built-in actions"; font: page.kit.strongFont; color: page.kit.text }
             Flow {
                 width: parent.width; spacing: 8
                 Repeater {
@@ -332,7 +388,7 @@ Column {
                         look: page.kit; height: 32
                         glyph: modelData.glyph
                         label: "+ " + modelData.title
-                        fill: page.kit.green
+                        fill: page.kit.paper
                         onClicked: page.toggleAction(modelData.id)
                     }
                 }

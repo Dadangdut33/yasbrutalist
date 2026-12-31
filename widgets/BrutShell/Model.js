@@ -1066,8 +1066,31 @@ function quickControlSettings(state) {
     const qc = state?.quickControl ?? {}
     const rawW = Number(qc.width)
     const rawH = Number(qc.mixerMaxHeight)
+    const shortcuts = []
+    const shortcutMap = {}
+    if (Array.isArray(qc.shortcuts)) {
+        for (const s of qc.shortcuts) {
+            if (!s || typeof s.id !== "string" || !s.id.trim()) continue
+            const id = s.id.trim()
+            const isLaunch = id.startsWith("launch:")
+            if (!isLaunch && !quickControlActionIds.includes(id)) continue
+            if (isLaunch && (!String(s.name || "").trim() || !String(s.command || "").trim())) continue
+            const clean = { id: id }
+            if (isLaunch) {
+                clean.name = String(s.name).trim()
+                clean.command = String(s.command).trim()
+            }
+            if (typeof s.icon === "string" && s.icon.trim()) clean.icon = s.icon
+            if (typeof s.image === "string" && s.image.trim()) clean.image = photoPath(s.image)
+            shortcuts.push(clean)
+            shortcutMap[id] = clean
+        }
+    }
     const rawActions = Array.isArray(qc.actions)
-        ? qc.actions.filter((id, i, arr) => quickControlActionIds.includes(id) && arr.indexOf(id) === i)
+        ? qc.actions.filter((id, i, arr) =>
+            typeof id === "string"
+            && (quickControlActionIds.includes(id) || (id.startsWith("launch:") && !!shortcutMap[id]))
+            && arr.indexOf(id) === i)
         : null
     return {
         backdropScrim: qc.backdropScrim !== false,
@@ -1080,8 +1103,48 @@ function quickControlSettings(state) {
         mixerMaxHeight: Number.isFinite(rawH) ? Math.max(140, Math.min(420, Math.round(rawH))) : 220,
         showMedia: qc.showMedia !== false,
         showActions: qc.showActions !== false,
-        actions: rawActions && rawActions.length ? rawActions : quickControlDefaultActions.slice()
+        actions: rawActions && rawActions.length ? rawActions : quickControlDefaultActions.slice(),
+        shortcuts: shortcuts
     }
+}
+
+function quickControlResolvedActions(state) {
+    const cfg = quickControlSettings(state)
+    const byId = {}
+    for (const s of cfg.shortcuts) byId[s.id] = s
+    const out = []
+    for (const id of cfg.actions) {
+        const custom = byId[id]
+        if (id.startsWith("launch:")) {
+            if (!custom) continue
+            out.push({
+                id: id,
+                name: custom.name,
+                title: custom.name,
+                command: custom.command,
+                defaultIcon: "\ue8a7",
+                icon: custom.icon || "\ue8a7",
+                image: custom.image ? photoUrl(custom.image) : "",
+                rawImage: custom.image || "",
+                desc: custom.command
+            })
+        } else {
+            const base = quickControlActions.find(a => a.id === id)
+            if (!base) continue
+            out.push({
+                id: id,
+                name: base.title,
+                title: base.title,
+                command: "",
+                defaultIcon: base.glyph,
+                icon: (custom && custom.icon) ? custom.icon : base.glyph,
+                image: (custom && custom.image) ? photoUrl(custom.image) : "",
+                rawImage: (custom && custom.image) ? custom.image : "",
+                desc: base.desc
+            })
+        }
+    }
+    return out
 }
 
 var barMenuIcons = [

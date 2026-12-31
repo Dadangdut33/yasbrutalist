@@ -10,6 +10,7 @@ Popup {
     required property Look kit
     signal saved(var entry)
     property var item: null
+    property string headingPrefix: "dashboard shortcut"
     property string chosenIcon: ""
     property string imagePath: ""
     readonly property bool launch: !item || item.id.startsWith("launch:")
@@ -65,7 +66,7 @@ Popup {
         Text {
             width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
             font: editor.kit.titleFont; color: editor.kit.text
-            text: !editor.item ? "New dashboard shortcut" : "Edit " + editor.item.name
+            text: !editor.item ? ("New " + editor.headingPrefix) : ("Edit " + editor.item.name)
         }
         BrutField {
             id: nameField

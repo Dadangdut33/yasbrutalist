@@ -11,7 +11,7 @@
           "category": "Quick Control",
           "items": [
             "New Quick Control overlay for instant access to master volume, microphone, brightness, per-app volume mixing, media playback, and one-tap system toggles from a global shortcut, hotzone, or bar menu.",
-            "Added a dedicated Quick Control settings page to choose visible sections, customize quick action tiles, and toggle the dimmed backdrop and click-outside dismissal."
+            "Added a dedicated Quick Control settings page to choose visible sections, customize action icons or add custom launch entries, and toggle the dimmed backdrop and click-outside dismissal."
           ]
         },
         {

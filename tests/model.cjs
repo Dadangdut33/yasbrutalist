@@ -476,10 +476,26 @@ assert.equal(defQc.clickOutsideClose, true)
 assert.equal(defQc.width, 476)
 assert.equal(defQc.showMixer, true)
 assert.deepEqual(defQc.actions, m.quickControlDefaultActions)
-const customQc = m.quickControlSettings({ quickControl: { width: 999, backdropScrim: false, actions: ["dnd", "lock", "bogus", "dnd"] } })
+const customQc = m.quickControlSettings({
+    quickControl: {
+        width: 999,
+        backdropScrim: false,
+        actions: ["dnd", "launch:1", "lock", "bogus", "dnd"],
+        shortcuts: [
+            { id: "dnd", icon: "\ue734" },
+            { id: "launch:1", name: "Terminal", command: "wt.exe", icon: "\ue756" }
+        ]
+    }
+})
 assert.equal(customQc.width, 620)
 assert.equal(customQc.backdropScrim, false)
-assert.deepEqual(customQc.actions, ["dnd", "lock"])
+assert.deepEqual(customQc.actions, ["dnd", "launch:1", "lock"])
+const resolvedQc = m.quickControlResolvedActions({ quickControl: customQc })
+assert.equal(resolvedQc.length, 3)
+assert.equal(resolvedQc[0].icon, "\ue734")
+assert.equal(resolvedQc[1].name, "Terminal")
+assert.equal(resolvedQc[1].command, "wt.exe")
+assert.equal(resolvedQc[1].icon, "\ue756")
 assert.equal(m.autoUpdateCheck(m.defaults()), true)
 assert.equal(m.autoUpdateCheck({ autoUpdateCheck: false }), false)
 assert.ok(m.render(Object.assign(m.defaults(), { autoUpdateCheck: false })).includes("\nupdate_check: false\n"))

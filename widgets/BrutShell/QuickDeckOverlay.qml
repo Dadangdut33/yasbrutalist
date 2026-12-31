@@ -27,6 +27,7 @@ Window {
         smallFont.family: "Segoe UI"
     }
     readonly property var cfg: Model.quickControlSettings(Shell.state)
+    readonly property var resolvedActions: Model.quickControlResolvedActions(Shell.state)
     readonly property var insets: Model.safeInsets(Shell.state, display?.name ?? "", Qt.application.screens[0]?.name ?? "")
     readonly property int cardWidth: Math.min(cfg.width, Math.max(360, (display?.width ?? 1280) - insets.left - insets.right - 48))
     readonly property int maxCardHeight: Math.max(320, (display?.height ?? 800) - insets.top - insets.bottom - 56)
@@ -81,38 +82,62 @@ Window {
         if (next && next.id) PowerPlans.selectPlan(next.id)
     }
 
-    function tileMeta(actionId) {
+    function tileMeta(entry) {
+        const actionId = entry.id
+        let base
         switch (actionId) {
         case "dnd":
-            return { glyph: "\ue708", title: "DND", stateText: dnd.active ? "On" : "Off", active: dnd.active, activeTone: kit.purple }
+            base = { glyph: "\ue708", title: "DND", stateText: dnd.active ? "On" : "Off", active: dnd.active, activeTone: kit.purple }
+            break
         case "wifi":
-            return { glyph: "\ue701", title: "Wi-Fi", stateText: wifi.enabled ? "On" : "Off", active: wifi.enabled, activeTone: kit.sky }
+            base = { glyph: "\ue701", title: "Wi-Fi", stateText: wifi.enabled ? "On" : "Off", active: wifi.enabled, activeTone: kit.sky }
+            break
         case "bt":
-            return { glyph: "\ue702", title: "Bluetooth", stateText: bt.radioOn ? "On" : "Off", active: bt.radioOn, activeTone: kit.accent }
+            base = { glyph: "\ue702", title: "Bluetooth", stateText: bt.radioOn ? "On" : "Off", active: bt.radioOn, activeTone: kit.accent }
+            break
         case "power":
-            return { glyph: "\ue945", title: "Power", stateText: activePowerName, active: true, activeTone: kit.yellow }
+            base = { glyph: "\ue945", title: "Power", stateText: activePowerName, active: true, activeTone: kit.yellow }
+            break
         case "theme":
-            return { glyph: "\ue790", title: "Theme", stateText: Skin.isDark ? "Dark" : "Light", active: false, activeTone: kit.pink }
+            base = { glyph: "\ue790", title: "Theme", stateText: Skin.isDark ? "Dark" : "Light", active: false, activeTone: kit.pink }
+            break
         case "snip":
-            return { glyph: "\ue722", title: "Snip", stateText: "Capture", active: false, activeTone: kit.accent }
+            base = { glyph: "\ue722", title: "Snip", stateText: "Capture", active: false, activeTone: kit.accent }
+            break
         case "taskmgr":
-            return { glyph: "\ue9d9", title: "Task Mgr", stateText: "Monitor", active: false, activeTone: kit.orange }
+            base = { glyph: "\ue9d9", title: "Task Mgr", stateText: "Monitor", active: false, activeTone: kit.orange }
+            break
         case "settings":
-            return { glyph: "\ue713", title: "Settings", stateText: "Shell", active: false, activeTone: kit.yellow }
+            base = { glyph: "\ue713", title: "Settings", stateText: "Shell", active: false, activeTone: kit.yellow }
+            break
         case "soundSettings":
-            return { glyph: "\ue767", title: "Sound", stateText: "Windows", active: false, activeTone: kit.sky }
+            base = { glyph: "\ue767", title: "Sound", stateText: "Windows", active: false, activeTone: kit.sky }
+            break
         case "lock":
-            return { glyph: "\ue72e", title: "Lock PC", stateText: "Session", active: false, activeTone: kit.coral }
+            base = { glyph: "\ue72e", title: "Lock PC", stateText: "Session", active: false, activeTone: kit.coral }
+            break
         case "clipboardPlus":
-            return { glyph: "\uf0e3", title: "Clip+", stateText: "History", active: false, activeTone: kit.sky }
+            base = { glyph: "\uf0e3", title: "Clip+", stateText: "History", active: false, activeTone: kit.sky }
+            break
         case "wallpapers":
-            return { glyph: "\ue91b", title: "Walls", stateText: "Gallery", active: false, activeTone: kit.teal }
+            base = { glyph: "\ue91b", title: "Walls", stateText: "Gallery", active: false, activeTone: kit.teal }
+            break
         default:
-            return { glyph: "\ue9e9", title: actionId, stateText: "", active: false, activeTone: kit.yellow }
+            base = { glyph: "\ue8a7", title: entry.title || actionId, stateText: entry.command ? "Launch" : "", active: false, activeTone: kit.sky }
+            break
         }
+        base.glyph = entry.icon || base.glyph
+        base.image = entry.image || ""
+        return base
     }
 
-    function runTileAction(actionId) {
+    function runTileAction(entry) {
+        const actionId = entry.id
+        if (entry.command) {
+            closeDeck()
+            Shell.runCustomCommand(entry.command)
+            return
+        }
         switch (actionId) {
         case "dnd": dnd.toggle(); break
         case "wifi": wifi.setEnabled(!wifi.enabled); break
@@ -799,7 +824,7 @@ Window {
 
                         // ==================== 6. ONE-TAP QUICK ACTIONS GRID ====================
                         Column {
-                            visible: deck.cfg.showActions && deck.cfg.actions.length > 0
+                            visible: deck.cfg.showActions && deck.resolvedActions.length > 0
                             width: parent.width
                             spacing: 8
 
@@ -816,15 +841,15 @@ Window {
                                 rowSpacing: 8
 
                                 Repeater {
-                                    model: deck.cfg.actions
+                                    model: deck.resolvedActions
                                     delegate: AbstractButton {
                                         id: tile
-                                        required property string modelData
+                                        required property var modelData
                                         readonly property var info: deck.tileMeta(modelData)
                                         readonly property color bg: info.active ? info.activeTone : (hovered ? deck.kit.highlight : deck.kit.face)
                                         readonly property color fg: Skin.readable(bg, info.active ? deck.kit.onFill : deck.kit.text)
 
-                                        objectName: "quick-deck-tile-" + modelData
+                                        objectName: "quick-deck-tile-" + modelData.id
                                         Layout.fillWidth: true
                                         Layout.preferredWidth: 1
                                         Layout.preferredHeight: 66
@@ -867,7 +892,17 @@ Window {
                                                 Item {
                                                     width: parent.width
                                                     height: 22
+                                                    Image {
+                                                        visible: !!tile.info.image
+                                                        anchors.centerIn: parent
+                                                        width: 18; height: 18
+                                                        source: tile.info.image
+                                                        sourceSize: Qt.size(36, 36)
+                                                        fillMode: Image.PreserveAspectFit
+                                                        smooth: true
+                                                    }
                                                     Text {
+                                                        visible: !tile.info.image
                                                         anchors.centerIn: parent
                                                         text: tile.info.glyph
                                                         font.family: deck.kit.iconFont.family
