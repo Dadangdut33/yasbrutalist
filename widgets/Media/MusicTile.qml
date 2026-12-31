@@ -75,7 +75,11 @@ Item {
     LyricsPanel {
         id: lyrics
         objectName: "music-lyrics"
-        x: 18; y: 144; width: 356; height: 132; visible: music.showLyrics
+        x: 18; y: 144; width: 356
+        maxHeight: 148
+        height: preferredHeight
+        inlineSearch: false
+        visible: music.showLyrics && (shown || searchOpen)
         player: playback; ink: music.ink; fetch: music.showLyrics && music.visible
     }
 }

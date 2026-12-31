@@ -50,6 +50,7 @@ Item {
         // The title's widest size on the bar, in pixels
         property int maxLabelWidth: 220
         property int popupWidth: 280
+        property string popupLayout: "classic"
         property bool showLyrics: false
         // The album art in the popup and its rounded corners
         property int imageSize: 160
@@ -468,7 +469,9 @@ Item {
     MotionPopup {
         id: popup
         title: "Now playing"
-        width: media.settings.popupWidth + 40 + (Skin.popupConnected ? 0 : media.look.shadow)
+        readonly property bool isCompact: media.settings.popupLayout === "compact"
+        readonly property int cardWidth: (isCompact ? Math.max(media.settings.popupWidth, 356) : media.settings.popupWidth) + 40
+        width: cardWidth + (Skin.popupConnected ? 0 : media.look.shadow)
         height: cards.implicitHeight + (Skin.popupConnected ? 0 : media.look.shadow)
         anchor: media.popupAnchor
         font: media.settings.popupFont
@@ -496,7 +499,7 @@ Item {
             Column {
                 id: cards
 
-                width: media.settings.popupWidth + 40
+                width: popup.cardWidth
                 spacing: 14
 
                 Card {
@@ -546,6 +549,15 @@ Item {
                             }
 
                             Raised {
+                                visible: media.settings.showLyrics && !mediaLyrics.shown
+                                look: media.look
+                                implicitWidth: 32; implicitHeight: 32
+                                glyph: "\ue721"; glyphSize: 12
+                                Accessible.name: "Search lyrics"
+                                onClicked: mediaLyrics.openSearch()
+                            }
+
+                            Raised {
                                 look: media.look
                                 enabled: media.hasTrack && media.app !== null
                                 glyph: media.app?.muted ? media.settings.popupIcons.muted : media.settings.popupIcons.volume
@@ -556,8 +568,140 @@ Item {
                         }
                     }
 
-                    // The cover, raised like a sticker
+                    // Compact horizontal sticker layout (matches desktop Music card)
                     Item {
+                        objectName: "media-compact-layout"
+                        visible: popup.isCompact
+                        width: parent.width
+                        height: 118
+
+                        Item {
+                            width: 114; height: 114
+                            anchors.verticalCenter: parent.verticalCenter
+
+                            Rectangle { x: 4; y: 4; width: parent.width; height: parent.height; radius: 11; color: media.look.ink }
+                            Rectangle {
+                                anchors.fill: parent; radius: 11; color: media.look.pink
+                                border.width: 2; border.color: media.look.ink
+                                Text {
+                                    anchors.centerIn: parent; visible: compactArt.status !== Image.Ready
+                                    text: media.settings.popupIcons.cover
+                                    font.family: media.look.iconFont.family; font.pixelSize: 40
+                                    color: media.look.onFill
+                                }
+                                Item {
+                                    anchors.fill: parent; anchors.margins: 2
+                                    layer.enabled: true
+                                    layer.effect: MultiEffect {
+                                        maskEnabled: true
+                                        maskSource: compactMask
+                                        maskThresholdMin: 0.5
+                                        maskSpreadAtMin: 1
+                                    }
+                                    Image {
+                                        id: compactArt
+                                        anchors.fill: parent; cache: false; asynchronous: false
+                                        source: !media.artRefreshing ? media.coverSource : ""
+                                        sourceSize: Qt.size(240, 240); fillMode: Image.PreserveAspectCrop
+                                    }
+                                    Rectangle { id: compactMask; anchors.fill: parent; radius: 9; visible: false; layer.enabled: true }
+                                }
+                            }
+                        }
+
+                        Column {
+                            x: 132; anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - 132; spacing: 5
+
+                            Text {
+                                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                                text: media.hasTrack ? (player.title || player.appName || "Unknown Title") : "Nothing playing"
+                                font.family: "Segoe UI"; font.pixelSize: 17; font.weight: Font.Black
+                                color: media.look.text
+                            }
+                            Text {
+                                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                                text: media.hasTrack ? (player.artist || "") : "Open a media player"
+                                font.family: "Segoe UI"; font.pixelSize: 13
+                                color: media.look.secondary
+                            }
+
+                            // Interactive dotted progress bar (click or drag to seek)
+                            Item {
+                                id: dotBar
+                                readonly property real ratio: media.hasTrack && player.duration > 0
+                                    ? Math.min(1, Math.max(0, player.position / player.duration)) : 0
+                                readonly property int dotCount: 21
+                                width: parent.width; height: 22
+
+                                Row {
+                                    anchors.fill: parent; spacing: 3
+                                    Repeater {
+                                        model: dotBar.dotCount
+                                        delegate: Rectangle {
+                                            required property int index
+                                            width: Math.max(3, (dotBar.width - (dotBar.dotCount - 1) * 3) / dotBar.dotCount)
+                                            radius: 4
+                                            height: Math.min(dotBar.dotCount - 1, Math.floor(dotBar.ratio * dotBar.dotCount)) === index ? 18 : 8
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            color: media.look.text
+                                            opacity: index / dotBar.dotCount <= dotBar.ratio ? 1 : 0.22
+                                            Behavior on height { NumberAnimation { duration: Motion.ms(140) } }
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: media.hasTrack && player.canSeek && player.duration > 0
+                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onPressed: mouse => player.seek(Math.max(0, Math.min(1, mouse.x / width)) * player.duration)
+                                    onPositionChanged: mouse => {
+                                        if (pressed) player.seek(Math.max(0, Math.min(1, mouse.x / width)) * player.duration)
+                                    }
+                                }
+                            }
+
+                            Item {
+                                width: parent.width; height: 34
+                                Text {
+                                    anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
+                                    text: media.time(media.hasTrack ? player.position : 0)
+                                    font: media.look.smallFont; color: media.look.secondary
+                                }
+                                Row {
+                                    anchors.centerIn: parent; spacing: 8
+                                    Raised {
+                                        look: media.look; width: 34; height: 34
+                                        glyph: media.settings.popupIcons.previous; glyphSize: 13
+                                        enabled: player.canPrevious; Accessible.name: "Previous"
+                                        onClicked: player.previous()
+                                    }
+                                    Raised {
+                                        look: media.look; width: 42; height: 34; fill: media.look.yellow
+                                        glyph: player.playing ? media.settings.popupIcons.pause : media.settings.popupIcons.play; glyphSize: 15
+                                        enabled: player.canPlayPause; Accessible.name: player.playing ? "Pause" : "Play"
+                                        onClicked: { media.noteManualSession(); player.playPause() }
+                                    }
+                                    Raised {
+                                        look: media.look; width: 34; height: 34
+                                        glyph: media.settings.popupIcons.next; glyphSize: 13
+                                        enabled: player.canNext; Accessible.name: "Next"
+                                        onClicked: player.next()
+                                    }
+                                }
+                                Text {
+                                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                    text: media.time(media.hasTrack ? player.duration : 0)
+                                    font: media.look.smallFont; color: media.look.secondary
+                                }
+                            }
+                        }
+                    }
+
+                    // Classic vertical sticker cover
+                    Item {
+                        visible: !popup.isCompact
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: media.settings.showLyrics ? 116 : media.settings.imageSize + 40
                         height: width
@@ -629,6 +773,7 @@ Item {
                     }
 
                     Column {
+                        visible: !popup.isCompact
                         width: parent.width
                         spacing: 2
 
@@ -655,7 +800,7 @@ Item {
 
                     BrutSlider {
                         id: timeline
-
+                        visible: !popup.isCompact
                         width: parent.width
                         look: media.look
                         fill: media.look.pink
@@ -677,6 +822,7 @@ Item {
                     }
 
                     Item {
+                        visible: !popup.isCompact
                         width: parent.width
                         height: 14
 
@@ -695,6 +841,7 @@ Item {
                     }
 
                     Row {
+                        visible: !popup.isCompact
                         anchors.horizontalCenter: parent.horizontalCenter
                         spacing: 12
 
@@ -760,14 +907,9 @@ Item {
                         }
                     }
 
-                    LyricsPanel {
-                        width: parent.width; height: 118
-                        visible: media.settings.showLyrics
-                        fetch: visible && popup.visible && media.hasTrack
-                        player: media.currentPlayer; ink: media.look.text
-                    }
-
                     RowLayout {
+                        id: volumeRow
+                        objectName: "media-volume-row"
                         width: parent.width
                         visible: media.app !== null
                         spacing: 10
@@ -789,6 +931,17 @@ Item {
                             onMoved: audio.setAppVolume(media.app.key, Math.round(value))
                             Accessible.name: `${player.appName} volume`
                         }
+                    }
+
+                    LyricsPanel {
+                        id: mediaLyrics
+                        objectName: "media-popup-lyrics"
+                        width: parent.width
+                        maxHeight: 172
+                        height: preferredHeight
+                        visible: media.settings.showLyrics && (shown || searchOpen)
+                        fetch: media.settings.showLyrics && popup.visible && media.hasTrack
+                        player: media.currentPlayer; ink: media.look.text
                     }
                 }
             }

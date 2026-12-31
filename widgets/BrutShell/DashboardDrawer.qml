@@ -1116,14 +1116,27 @@ Window {
                         }
                     }
                     Rectangle {
-                        visible: dash.lyricsConfig.dashboard
-                        width: parent.width; height: Math.min(164, Math.max(88, dash.availableHeight - 338))
+                        visible: dash.lyricsConfig.dashboard && (dashLyrics.shown || dashLyrics.searchOpen)
+                        width: parent.width
+                        height: dashLyrics.preferredHeight + (dashLyrics.preferredHeight > 0 ? 14 : 0)
                         radius: 12; color: dash.kit.face; border.width: 2; border.color: dash.kit.ink
                         LyricsPanel {
+                            id: dashLyrics
                             objectName: "dashboard-lyrics-panel"
-                            anchors.fill: parent; anchors.margins: 10
+                            anchors { fill: parent; margins: 7 }
+                            maxHeight: Math.min(164, Math.max(96, dash.availableHeight - 338))
                             player: playerService; ink: dash.kit.text
                             fetch: dash.visible && dash.currentTab === 1 && dash.lyricsConfig.dashboard && dash.hasMedia
+                            onInputFocused: dash.pinForInput()
+                        }
+                    }
+                    Item {
+                        visible: dash.lyricsConfig.dashboard && !dashLyrics.shown && !dashLyrics.searchOpen
+                        width: parent.width; height: 28
+                        Raised {
+                            anchors.right: parent.right
+                            look: dash.kit; height: 28; glyph: "\ue721"; label: "Search lyrics"
+                            onClicked: { dash.pinForInput(); dashLyrics.openSearch() }
                         }
                     }
                 }

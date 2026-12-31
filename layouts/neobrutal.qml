@@ -228,6 +228,7 @@ Bar {
         BrutTheme: Skin.current.slab,
         Systray: Skin.current.tray,
         Media: Skin.current.pink,
+        Lyrics: Skin.isDark ? Skin.current.face : Skin.current.pink,
         Cpu: Skin.current.green,
         Memory: Skin.current.purple,
         BrutClock: theme.colors.accent,

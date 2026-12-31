@@ -277,9 +277,12 @@ var options = {
     ActiveWindow: {maxLength: [32, 16, 24, 48], monitorExclusive: [false, true],
         showEmpty: [false, true], emptyText: ["Desktop", "Workspace", "Ready", ""],
         emptyIcon: ["\ue7f4", "\ue80f", "\ue737", "\ue734"]},
-    Media: {popupWidth: [280, 320, 360, 420, 480], showLyrics: [false, true], hideEmpty: toggles, hidePaused: [false, true], showThumbnail: toggles,
+    Media: {popupWidth: [280, 320, 360, 420, 480], popupLayout: ["classic", "compact"], showLyrics: [false, true], hideEmpty: toggles, hidePaused: [false, true], showThumbnail: toggles,
         showTitle: toggles, showArtist: toggles, showProgress: [false, true],
         controls: ["play", "all", "none"], verticalTitle: [false, true], maxLabelWidth: [220, 100, 160, 280]},
+    Lyrics: {maxWidth: [240, 140, 200, 320, 420], fixedWidth: [false, true], align: ["center", "left", "right"],
+        showIcon: toggles, showProgress: toggles, scrollLong: toggles, hideEmpty: [false, true],
+        hidePaused: [false, true], verticalMode: ["icon", "hide"], iconSize: [15, 18, 20, 22]},
     Visualizer: {style: spectrumStyles, length: [84], barCount: [21], autoStretch: [false, true],
         sensitivity: [65], smoothness: [32], autoGain: toggles, hideIdle: toggles, hideNoMedia: [false, true],
         idleAfter: [2000], framerate: spectrumRates},
@@ -335,7 +338,7 @@ var options = {
 var labels = {
     Recording: "Recording · OBS", ActiveKeys: "Lock keys", Battery: "Battery", Reminder: "Reminders", Agenda: "Calendar",
     PowerMenu: "Power menu", WindowsDesktops: "Workspaces", ActiveWindow: "Active window",
-    Media: "Media player", Visualizer: "Audio visualizer", ControlCenter: "Control center",
+    Media: "Media player", Lyrics: "Lyrics", Visualizer: "Audio visualizer", ControlCenter: "Control center",
     Cpu: "CPU", Memory: "Memory", Gpu: "GPU", Disk: "Storage", Performance: "System monitor",
     Systray: "System tray", Volume: "Volume", VolumeBrightness: "Volume + Brightness", Network: "Network",
     BrutTheme: "Theme picker", BrutClock: "Clock", Divider: "Divider", Notifications: "Notifications", Clipboard: "Clipboard", ClipboardPlus: "Clipboard+",
@@ -353,6 +356,7 @@ var widgetMeta = {
     WindowsDesktops: {icon: "\ue7f4", tone: "face", desc: "Switch and rename virtual desktops"},
     ActiveWindow: {icon: "\ue737", tone: "face", desc: "Focused window title and quick window actions"},
     Media: {icon: "\ue8d6", tone: "pink", desc: "Now playing info, artwork and playback controls"},
+    Lyrics: {icon: "\ue8d6", tone: "pink", desc: "Live synced lyric line on the bar with progress underline & search"},
     Visualizer: {icon: "\ue995", tone: "face", desc: "Live audio spectrum — click to open Now Playing"},
     ControlCenter: {icon: "\ue9e9", tone: "accent", desc: "Quick toggles, volume, brightness and media"},
     Cpu: {icon: "\ue950", tone: "green", desc: "Processor usage meter and history"},
@@ -396,6 +400,12 @@ var optionMeta = {
     lowThreshold: {label: "Low battery", unit: "%"},
     showLyrics: {label: "Fetch lyrics"},
     showPomodoro: {label: "Show Pomodoro timer"},
+    popupLayout: {label: "Popup layout", choices: {classic: "Classic", compact: "Compact"}},
+    maxWidth: {label: "Max lyrics width", unit: "px"},
+    fixedWidth: {label: "Keep fixed width"},
+    align: {label: "Text alignment", choices: {left: "Left", center: "Center", right: "Right"}, order: ["left", "center", "right"]},
+    scrollLong: {label: "Scroll long lyric lines"},
+    verticalMode: {label: "On vertical bar", choices: {icon: "Icon only", hide: "Hide"}},
     popupWidth: {label: "Popup content width", unit: "px"},
     port: {label: "Local OBS WebSocket port"},
     iconSize: {label: "Icon size", unit: "px"},
@@ -707,15 +717,46 @@ function normalizeTabOrder(list) {
 }
 
 var lyricsSources = ["lrclib", "cached", "local"]
+var lyricsUnderlineModes = ["word", "line"]
+var lyricsProviders = [
+    { id: "lrclib", name: "LRCLIB", desc: "Open-source (MIT) primary catalog with exact match & normalized search" },
+    { id: "netease", name: "NetEase Cloud Music (163)", desc: "Japanese, anime & global synced catalog with credit cleanup" },
+    { id: "petitlyrics", name: "PetitLyrics (JP)", desc: "Japanese/Asian fallback (WSY XML when available, plain text fallback)" },
+    { id: "kugou", name: "Kugou Music", desc: "Asian/Japanese & global synced .lrc fallback with duration tolerance" }
+]
+var lyricsProviderIds = lyricsProviders.map(p => p.id)
+var lyricsEmptyModes = ["compact", "hide", "full"]
+
+function normalizeLyricsProviders(list) {
+    const out = []
+    if (Array.isArray(list)) {
+        for (const id of list)
+            if (lyricsProviderIds.includes(id) && !out.includes(id)) out.push(id)
+    }
+    for (const id of lyricsProviderIds)
+        if (!out.includes(id)) out.push(id)
+    return out
+}
+
 function lyricsSettings(state) {
     const l = state?.lyrics ?? {}
+    const disabled = Array.isArray(l.disabledProviders)
+        ? l.disabledProviders.filter((id, i, arr) => lyricsProviderIds.includes(id) && arr.indexOf(id) === i)
+        : []
     return {
         source: lyricsSources.includes(l.source) ? l.source : "lrclib",
         folder: typeof l.folder === "string" ? l.folder.trim() : "",
         dashboard: l.dashboard === true,
         underline: l.underline !== false,
+        underlineMode: lyricsUnderlineModes.includes(l.underlineMode) ? l.underlineMode : "word",
         allowPlain: l.allowPlain !== false,
-        offset: Number.isInteger(l.offset) ? Math.max(-5000, Math.min(5000, l.offset)) : 0
+        offset: Number.isInteger(l.offset) ? Math.max(-5000, Math.min(5000, l.offset)) : 0,
+        fallback: l.fallback !== false,
+        providers: normalizeLyricsProviders(l.providers),
+        disabledProviders: disabled,
+        emptyMode: lyricsEmptyModes.includes(l.emptyMode) ? l.emptyMode : "compact",
+        collapsible: l.collapsible !== false,
+        manualOnly: l.manualOnly === true
     }
 }
 
@@ -1792,7 +1833,13 @@ function validate(state, screens) {
         if (!l || !lyricsSources.includes(l.source ?? "lrclib")) return "Choose a lyrics source."
         if (l.folder !== undefined && typeof l.folder !== "string") return "Choose a folder for local lyrics."
         if (l.offset !== undefined && (!Number.isInteger(l.offset) || Math.abs(l.offset) > 5000)) return "Lyrics timing must be within five seconds."
-        for (const k of ["dashboard", "allowPlain", "underline"])
+        if (l.emptyMode !== undefined && !lyricsEmptyModes.includes(l.emptyMode)) return "Choose how to display missing lyrics."
+        if (l.underlineMode !== undefined && !lyricsUnderlineModes.includes(l.underlineMode)) return "Choose a lyrics underline style."
+        if (l.providers !== undefined && (!Array.isArray(l.providers) || l.providers.some(id => !lyricsProviderIds.includes(id))))
+            return "Choose valid lyrics providers."
+        if (l.disabledProviders !== undefined && (!Array.isArray(l.disabledProviders) || l.disabledProviders.some(id => !lyricsProviderIds.includes(id))))
+            return "Choose valid disabled lyrics providers."
+        for (const k of ["dashboard", "allowPlain", "underline", "fallback", "collapsible", "manualOnly"])
             if (l[k] !== undefined && typeof l[k] !== "boolean") return "Invalid lyrics preference."
     }
     if (state.clipboard !== undefined) {
