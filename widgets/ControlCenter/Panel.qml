@@ -513,6 +513,7 @@ MotionPopup {
                         }
 
                         Column {
+                            id: tileOrderColumn
                             width: parent.width; spacing: 6
                             Repeater {
                                 model: panel.tileOrderDraft
@@ -522,7 +523,7 @@ MotionPopup {
                                     required property int index
                                     readonly property string sz: panel.tileSizesDraft[modelData] || "standard"
                                     objectName: "cc-edit-row-" + modelData
-                                    width: parent.width; height: 38; radius: 8
+                                    width: tileOrderColumn.width; height: 38; radius: 8
                                     color: panel.kit.face
                                     border.width: 2; border.color: panel.kit.ink
 
