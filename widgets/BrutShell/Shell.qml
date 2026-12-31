@@ -1396,10 +1396,41 @@ QtObject {
         }
     }
 
+    function normalizeLocalPath(rawPath) {
+        const clean = String(rawPath ?? "").trim()
+        if (!clean) return ""
+        if (/^file:\/\//i.test(clean)) {
+            let body = clean.replace(/^file:\/+/i, "")
+            try { body = decodeURIComponent(body) } catch (_) {}
+            return body.replace(/\//g, "\\")
+        }
+        return clean.replace(/\//g, "\\")
+    }
+
+    // Fire-and-forget local file/folder opener routed off the Qt GUI thread via the
+    // resident daemon (with detached launch.ps1 fallback) so opening files never freezes the bar.
+    function openLocalPath(rawPath) {
+        const winPath = normalizeLocalPath(rawPath)
+        if (!winPath) return
+        if (enqueueDaemonCmd({ action: "openPath", path: winPath })) return
+        runCustomCommand(winPath)
+    }
+
+    function revealLocalPath(rawPath) {
+        const winPath = normalizeLocalPath(rawPath)
+        if (!winPath) return
+        if (enqueueDaemonCmd({ action: "revealPath", path: winPath })) return
+        runCustomCommand('explorer.exe /select,"' + winPath.replace(/"/g, "") + '"')
+    }
+
     function runCustomCommand(rawCmd) {
         const cmd = String(rawCmd ?? "").trim()
         if (!cmd) return
-        if (/^(https?:|ms-settings:|file:|mailto:|shell:)/i.test(cmd)) {
+        if (/^file:/i.test(cmd)) {
+            openLocalPath(cmd)
+            return
+        }
+        if (/^(https?:|ms-settings:|mailto:|shell:)/i.test(cmd)) {
             Qt.openUrlExternally(cmd)
             return
         }
@@ -1414,7 +1445,7 @@ QtObject {
 
     function openConfigFolder() {
         if (!configDir) return
-        Qt.openUrlExternally("file:///" + configDir.replace(/\\/g, "/"))
+        openLocalPath(configDir)
     }
 
     readonly property Component screenshotCheck: Component {

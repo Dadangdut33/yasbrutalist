@@ -943,6 +943,46 @@ public static class YbBackdropDaemon {
         return QueryImeJson(explicitTarget);
     }
 
+    private static void OpenLocalPathAsync(string targetPath, bool reveal) {
+        if (string.IsNullOrEmpty(targetPath)) return;
+        string clean = targetPath.Trim();
+        if (clean.StartsWith("file:///", StringComparison.OrdinalIgnoreCase)) {
+            try { clean = Uri.UnescapeDataString(clean.Substring(8)).Replace('/', '\\'); } catch {}
+        }
+        // Run ShellExecute on an isolated background STA thread so slow file handlers,
+        // UAC prompts, or DDE apps never block the YASB Qt UI thread or the daemon loop.
+        var worker = new Thread(delegate() {
+            try {
+                if (reveal) {
+                    var psi = new ProcessStartInfo {
+                        FileName = "explorer.exe",
+                        Arguments = "/select,\"" + clean.Replace("\"", "") + "\"",
+                        UseShellExecute = true
+                    };
+                    var p = Process.Start(psi);
+                    if (p != null) p.Dispose();
+                } else {
+                    var psi = new ProcessStartInfo {
+                        FileName = clean,
+                        UseShellExecute = true
+                    };
+                    try {
+                        if (File.Exists(clean)) {
+                            string dir = Path.GetDirectoryName(clean);
+                            if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                                psi.WorkingDirectory = dir;
+                        }
+                    } catch {}
+                    var p = Process.Start(psi);
+                    if (p != null) p.Dispose();
+                }
+            } catch {}
+        });
+        worker.IsBackground = true;
+        try { worker.SetApartmentState(ApartmentState.STA); } catch {}
+        worker.Start();
+    }
+
     private static void DispatchCmd(string raw, ref string lastSeq, bool checkDup) {
         if (string.IsNullOrEmpty(raw)) return;
         string seq = JsonString(raw, "seq");
@@ -952,6 +992,8 @@ public static class YbBackdropDaemon {
         if (action == "screenTime") {
             trackActivity = JsonBool(raw, "enabled");
             trackApps = FindJsonValue(raw, "trackApps") < 0 ? true : JsonBool(raw, "trackApps");
+        } else if (action == "openPath" || action == "revealPath") {
+            OpenLocalPathAsync(JsonString(raw, "path"), action == "revealPath");
         } else if (action == "imeWatch") {
             watchIme = JsonBool(raw, "enabled");
             if (watchIme) {

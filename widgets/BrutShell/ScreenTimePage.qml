@@ -211,7 +211,7 @@ Column {
                 id: openBtn; look: page.kit; height: 34; label: "Open folder"; fill: page.kit.sky
                 onClicked: {
                     const folder = page.log.location.replace(/[\\/][^\\/]+$/, "")
-                    if (folder) Qt.openUrlExternally("file:///" + folder.replace(/\\/g, "/"))
+                    if (folder) Shell.openLocalPath(folder)
                 }
             }
         }

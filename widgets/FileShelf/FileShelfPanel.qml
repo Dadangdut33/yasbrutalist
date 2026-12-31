@@ -243,8 +243,8 @@ Column {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: {
-                panel.service.openFile(fRow.entry.path)
                 panel.closeRequested()
+                panel.service.openFile(fRow.entry.path)
             }
         }
 

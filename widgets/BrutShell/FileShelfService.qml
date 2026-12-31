@@ -148,20 +148,17 @@ QtObject {
 
     function openFile(filePath) {
         if (!filePath) return
-        Qt.openUrlExternally(Model.photoUrl(filePath))
+        Shell.openLocalPath(filePath)
     }
 
     function openFolder(dirPath) {
         if (!dirPath) return
-        Qt.openUrlExternally(Model.photoUrl(dirPath))
+        Shell.openLocalPath(dirPath)
     }
 
     function revealInExplorer(filePath) {
         if (!filePath) return
-        const winPath = String(filePath).replace(/\//g, "\\")
-        explorerRunner.command = ["explorer.exe", "/select," + winPath]
-        if (typeof explorerRunner.run === "function") explorerRunner.run()
-        else if (typeof explorerRunner.start === "function") explorerRunner.start()
+        Shell.revealLocalPath(filePath)
     }
 
     function formatSize(bytes) {
@@ -236,10 +233,5 @@ QtObject {
             service.queued = false
             service.queuedForce = false
         }
-    }
-
-    readonly property Process explorerRunner: Process {
-        id: explorerRunner
-        timeout: 5000
     }
 }

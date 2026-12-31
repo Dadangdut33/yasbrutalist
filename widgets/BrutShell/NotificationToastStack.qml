@@ -99,7 +99,7 @@ QtObject {
         const index = indexOfUid(uid)
         const file = index >= 0 ? toastModel.get(index).screenshotUrl : ""
         if (file) {
-            Qt.openUrlExternally(file)
+            Shell.openLocalPath(file)
             beginDismiss(uid)
             return
         }

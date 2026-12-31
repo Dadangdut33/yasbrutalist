@@ -121,7 +121,7 @@ Window {
             const p = matches.get(index).path
             if (!p) return
             closeLauncher()
-            Qt.openUrlExternally("file:///" + p.replace(/\\/g, "/"))
+            Shell.openLocalPath(p)
             return
         }
         if (!localApps) { search.execute(index); return }
@@ -403,11 +403,10 @@ Window {
                             Shell.copyPlainText(fp)
                         } else if (modelData.id === "open_folder") {
                             launcher.closeLauncher()
-                            const dir = fp.replace(/[\\/][^\\/]+$/, "")
-                            if (dir) Qt.openUrlExternally("file:///" + dir.replace(/\\/g, "/"))
+                            Shell.revealLocalPath(fp)
                         } else {
                             launcher.closeLauncher()
-                            Qt.openUrlExternally("file:///" + fp.replace(/\\/g, "/"))
+                            Shell.openLocalPath(fp)
                         }
                         return
                     }

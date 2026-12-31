@@ -361,7 +361,7 @@ Column {
         }
         Raised {
             label: "Open cache folder"; look: page.kit
-            onClicked: Qt.openUrlExternally("file:///" + LyricsStore.displayCachePath.replace(/\\/g, "/").replace(/[^/]+$/, ""))
+            onClicked: Shell.openLocalPath(LyricsStore.displayCachePath.replace(/[\\/][^\\/]+$/, ""))
         }
         Hint { text: "Lyrics, song offsets and manual selections persist here. Clearing the cache removes all three." }
     }

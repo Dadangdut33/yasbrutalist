@@ -3,7 +3,7 @@
 param([Parameter(Mandatory)][string]$CommandText)
 $ErrorActionPreference = 'Stop'
 $line = [Environment]::ExpandEnvironmentVariables([Uri]::UnescapeDataString($CommandText).Trim())
-if (Test-Path -LiteralPath $line -PathType Leaf -ErrorAction SilentlyContinue) {
+if (Test-Path -LiteralPath $line -ErrorAction SilentlyContinue) {
     $file = $line
     $arguments = ''
 } elseif ($line -match '^(?:"([^"]+)"|(\S+))(?:\s+(.*))?$') {
@@ -20,6 +20,12 @@ $start = [Diagnostics.ProcessStartInfo]::new()
 $start.FileName = $file
 $start.Arguments = [string]$arguments
 $start.UseShellExecute = $true
+if (Test-Path -LiteralPath $file -PathType Leaf -ErrorAction SilentlyContinue) {
+    $dir = Split-Path -Parent $file
+    if ($dir -and (Test-Path -LiteralPath $dir -PathType Container -ErrorAction SilentlyContinue)) {
+        $start.WorkingDirectory = $dir
+    }
+}
 if ($PSCmdlet.ShouldProcess("$file $arguments", 'Launch')) {
     $process = [Diagnostics.Process]::Start($start)
     if ($process) { $process.Dispose() }
