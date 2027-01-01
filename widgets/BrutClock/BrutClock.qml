@@ -11,6 +11,7 @@ import "../BrutKit"
 import "../Agenda"
 import "../BrutSkin"
 import "../BrutShell"
+import "../Weather/WeatherIcons.js" as WeatherIcons
 
 // Neo-brutalist Clock widget:
 // - Customizable popup sections: Hero Time (+ optional Analog Dial), World Clocks, Interactive Calendar, and Weather
@@ -121,16 +122,6 @@ Label {
     function dayOfYear(date: date): int {
         const start = new Date(date.getFullYear(), 0, 0)
         return Math.floor((date - start) / 86400000)
-    }
-
-    function picture(condition: string): url {
-        const files = {
-            sunnyDay: "sunny-day", clearNight: "clear-night", cloudyDay: "cloudy-day", cloudyNight: "cloudy-night",
-            foggyDay: "foggy", foggyNight: "foggy", drizzleDay: "drizzle", drizzleNight: "drizzle",
-            rainyDay: "rainy-day", rainyNight: "rainy-night", snowyDay: "snowy", snowyNight: "snowy",
-            thunderstormDay: "thunderstorm", thunderstormNight: "thunderstorm"
-        }
-        return Qt.resolvedUrl(`icons/${files[condition] ?? "sunny-day"}.svg`)
     }
 
     function placePopup() {
@@ -492,7 +483,7 @@ Label {
                                 Image {
                                     Layout.preferredWidth: 46; Layout.preferredHeight: 46
                                     sourceSize: Qt.size(92, 92)
-                                    source: root.picture(forecast.condition)
+                                    source: WeatherIcons.picture(forecast.condition)
                                 }
                                 Text {
                                     text: forecast.values.temp
@@ -787,7 +778,7 @@ Label {
                                         Layout.preferredWidth: 52
                                         Layout.preferredHeight: 52
                                         sourceSize: Qt.size(104, 104)
-                                        source: root.picture(forecast.condition)
+                                        source: WeatherIcons.picture(forecast.condition)
                                     }
 
                                     Text {
@@ -862,7 +853,7 @@ Label {
                                                     anchors.horizontalCenter: parent.horizontalCenter
                                                     width: 28; height: 28
                                                     sourceSize: Qt.size(56, 56)
-                                                    source: root.picture(hour.modelData.condition)
+                                                    source: WeatherIcons.picture(hour.modelData.condition)
                                                 }
                                                 Text {
                                                     width: parent.width

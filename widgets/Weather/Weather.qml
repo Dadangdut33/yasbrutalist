@@ -10,6 +10,7 @@ import Yasb.Themes
 import "../BrutKit"
 import "../BrutSkin"
 import "../BrutShell"
+import "WeatherIcons.js" as WeatherIcons
 
 // Standalone neo-brutalist weather widget sharing locationId "weather" with Clock,
 // Desktop Weather, and Control Center.
@@ -33,19 +34,6 @@ Item {
         property bool showCondition: false
         property int hours: 5
         property color textColor: root.look.onFill
-    }
-
-    function picture(condition) {
-        const files = {
-            sunnyDay: "sunny-day", clearNight: "clear-night",
-            cloudyDay: "cloudy-day", cloudyNight: "cloudy-night",
-            foggyDay: "foggy", foggyNight: "foggy",
-            drizzleDay: "drizzle", drizzleNight: "drizzle",
-            rainyDay: "rainy-day", rainyNight: "rainy-night",
-            snowyDay: "snowy", snowyNight: "snowy",
-            thunderstormDay: "thunderstorm", thunderstormNight: "thunderstorm"
-        }
-        return Qt.resolvedUrl("../BrutClock/icons/" + (files[condition] ?? "sunny-day") + ".svg")
     }
 
     readonly property bool popupOpen: popup.visible
@@ -97,7 +85,7 @@ Item {
             Layout.preferredWidth: root.bar.vertical ? 18 : 20
             Layout.preferredHeight: root.bar.vertical ? 18 : 20
             sourceSize: Qt.size(40, 40)
-            source: root.picture(forecastService.condition)
+            source: WeatherIcons.picture(forecastService.condition)
         }
 
         Text {
@@ -182,7 +170,7 @@ Item {
                 width: parent.width
                 look: root.look
                 forecast: forecastService
-                picture: root.picture
+                picture: WeatherIcons.picture
                 hours: root.settings.hours
             }
         }

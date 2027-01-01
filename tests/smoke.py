@@ -4200,6 +4200,19 @@ QTest.qWait(240)
 idle_grids = [w for w in app.topLevelWindows() if w.title() == "Desktop grid"]
 assert all(w.width() <= 1 and w.height() <= 1 for w in idle_grids), [(w.width(), w.height()) for w in idle_grids]
 
+# Exercise the shared condition map with Qt's real relative URL resolution.
+icons = create(b'''import QtQuick
+import "widgets/Weather/WeatherIcons.js" as Icons
+QtObject {
+    function picture(condition: string): url { return Icons.picture(condition) }
+}''')
+for condition in ("sunnyDay", "clearNight", "cloudyDay", "cloudyNight", "foggyDay", "foggyNight",
+                  "drizzleDay", "drizzleNight", "rainyDay", "rainyNight", "snowyDay", "snowyNight",
+                  "thunderstormDay", "thunderstormNight"):
+    assert Path(icons.picture(condition).toLocalFile()).is_file(), condition
+assert icons.picture("unknown").fileName() == "sunny-day.svg"
+assert icons.picture("clearNight").fileName() == "clear-night.svg"
+
 # Reuse the editor's tile instance across kinds. Hidden views must release timers and services.
 switching_tile = create("widgets/BrutShell/TileFace.qml", width=344, height=256,
                         spec={"kind": "Clock", "size": 100, "format": "HH:mm"})

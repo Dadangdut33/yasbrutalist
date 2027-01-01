@@ -9,6 +9,7 @@ import "../BrutKit"
 import "../BrutShell"
 import "../BrutSkin"
 import "../BrutShell/Model.js" as Model
+import "../Weather/WeatherIcons.js" as WeatherIcons
 
 // Clean single-view Neo-Brutalist Control Center popup (reverted from tabbed hub).
 // Provides Speaker & Brightness sliders with inline device picker, customizable Quick Tiles,
@@ -47,19 +48,6 @@ MotionPopup {
     width: 428 + shadowSize
     height: Math.min(content.implicitHeight + 36, Math.max(340, (display?.height ?? 800) - (connected ? 48 : 110))) + shadowSize
     backdropItem: panelSurface
-
-    function weatherIcon(condition) {
-        const files = {
-            sunnyDay: "sunny-day", clearNight: "clear-night",
-            cloudyDay: "cloudy-day", cloudyNight: "cloudy-night",
-            foggyDay: "foggy", foggyNight: "foggy",
-            drizzleDay: "drizzle", drizzleNight: "drizzle",
-            rainyDay: "rainy-day", rainyNight: "rainy-night",
-            snowyDay: "snowy", snowyNight: "snowy",
-            thunderstormDay: "thunderstorm", thunderstormNight: "thunderstorm"
-        }
-        return Qt.resolvedUrl("../BrutClock/icons/" + (files[condition] ?? "sunny-day") + ".svg")
-    }
 
     function placeSelf() {
         Shell.placePopup(panel, anchor, host, anchor === host ? "right" : "center")
@@ -772,7 +760,7 @@ MotionPopup {
                                 Image {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 40; height: 40; sourceSize: Qt.size(80, 80)
-                                    source: panel.weatherIcon(weather.condition)
+                                    source: WeatherIcons.picture(weather.condition)
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter

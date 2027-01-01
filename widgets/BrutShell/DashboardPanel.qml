@@ -16,6 +16,7 @@ import "../FileShelf"
 import "../AiUsage"
 import "../GitHub"
 import "Model.js" as Model
+import "../Weather/WeatherIcons.js" as WeatherIcons
 
 // Tab IDs stay stable when the menu is customized. Page 4 is the calendar detail view.
 Item {
@@ -157,19 +158,6 @@ Item {
     }
     onTabItemsChanged: ensureTab()
     Component.onCompleted: { if (desktop) selectStart(); else ensureTab() }
-
-    function weatherIcon(condition) {
-        const files = {
-            sunnyDay: "sunny-day", clearNight: "clear-night",
-            cloudyDay: "cloudy-day", cloudyNight: "cloudy-night",
-            foggyDay: "foggy", foggyNight: "foggy",
-            drizzleDay: "drizzle", drizzleNight: "drizzle",
-            rainyDay: "rainy-day", rainyNight: "rainy-night",
-            snowyDay: "snowy", snowyNight: "snowy",
-            thunderstormDay: "thunderstorm", thunderstormNight: "thunderstorm"
-        }
-        return Qt.resolvedUrl("../BrutClock/icons/" + (files[condition] ?? "sunny-day") + ".svg")
-    }
 
     function fmtTime(sec) {
         const s = Math.max(0, Math.floor(sec || 0))
@@ -780,7 +768,7 @@ Item {
                                         Image {
                                             anchors.verticalCenter: parent.verticalCenter
                                             width: 48; height: 48; sourceSize: Qt.size(96, 96)
-                                            source: dash.weatherIcon(weather.condition)
+                                            source: WeatherIcons.picture(weather.condition)
                                         }
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
@@ -1452,7 +1440,7 @@ Item {
                                 sourceComponent: ForecastPanel {
                                     look: dash.kit
                                     forecast: weather
-                                    picture: dash.weatherIcon
+                                    picture: WeatherIcons.picture
                                     onPickingChanged: if (picking) dash.pinForInput()
                                 }
                             }

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Yasb
 import "../Model.js" as Model
+import "../../Weather/WeatherIcons.js" as WeatherIcons
 
 TileContent {
     id: weatherRoot
@@ -11,20 +12,6 @@ TileContent {
         units: weatherRoot.spec.units === "imperial" ? "imperial" : "metric"
         hideDecimal: true
     }
-
-    function weatherPicture(condition) {
-        const files = {
-            sunnyDay: "sunny-day", clearNight: "clear-night",
-            cloudyDay: "cloudy-day", cloudyNight: "cloudy-night",
-            foggyDay: "foggy", foggyNight: "foggy",
-            drizzleDay: "drizzle", drizzleNight: "drizzle",
-            rainyDay: "rainy-day", rainyNight: "rainy-night",
-            snowyDay: "snowy", snowyNight: "snowy",
-            thunderstormDay: "thunderstorm", thunderstormNight: "thunderstorm"
-        }
-        return Qt.resolvedUrl("../../BrutClock/icons/" + (files[condition] ?? "sunny-day") + ".svg")
-    }
-
 
     readonly property string cityText: {
         const custom = String(Model.desktopCaption(weatherRoot.spec) ?? "").trim()
@@ -99,7 +86,7 @@ TileContent {
                 width: Math.round(46 * weatherRoot.factor)
                 height: Math.round(46 * weatherRoot.factor)
                 sourceSize: Qt.size(92, 92)
-                source: weatherRoot.weatherPicture(weatherRoot.forecast?.condition ?? "")
+                source: WeatherIcons.picture(weatherRoot.forecast?.condition ?? "")
             }
 
             Column {
@@ -169,7 +156,7 @@ TileContent {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.round(34 * weatherRoot.factor); height: Math.round(34 * weatherRoot.factor)
                     sourceSize: Qt.size(68, 68)
-                    source: weatherRoot.weatherPicture(weatherRoot.forecast?.condition ?? "")
+                    source: WeatherIcons.picture(weatherRoot.forecast?.condition ?? "")
                 }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
@@ -355,7 +342,7 @@ TileContent {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.round(34 * weatherRoot.factor); height: Math.round(34 * weatherRoot.factor)
                     sourceSize: Qt.size(68, 68)
-                    source: weatherRoot.weatherPicture(weatherRoot.forecast?.condition ?? "")
+                    source: WeatherIcons.picture(weatherRoot.forecast?.condition ?? "")
                 }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
@@ -418,7 +405,7 @@ TileContent {
                             x: Math.round(46 * weatherRoot.factor); anchors.verticalCenter: parent.verticalCenter
                             width: Math.round(18 * weatherRoot.factor); height: Math.round(18 * weatherRoot.factor)
                             sourceSize: Qt.size(36, 36)
-                            source: weatherRoot.weatherPicture(fRow.modelData.condition ?? "")
+                            source: WeatherIcons.picture(fRow.modelData.condition ?? "")
                         }
                         Text {
                             x: Math.round(68 * weatherRoot.factor); width: Math.round(28 * weatherRoot.factor); anchors.verticalCenter: parent.verticalCenter
@@ -466,7 +453,7 @@ TileContent {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.round(44 * weatherRoot.factor); height: Math.round(44 * weatherRoot.factor)
                 sourceSize: Qt.size(88, 88)
-                source: weatherRoot.weatherPicture(weatherRoot.forecast?.condition ?? "")
+                source: WeatherIcons.picture(weatherRoot.forecast?.condition ?? "")
             }
             Column {
                 anchors.verticalCenter: parent.verticalCenter
