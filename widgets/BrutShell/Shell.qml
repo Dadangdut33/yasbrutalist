@@ -148,6 +148,14 @@ QtObject {
     function raiseHotzones() {
         hotzoneRaiseTimer.restart()
     }
+    // Only the launcher belongs to QML. Recovery must survive the outgoing process.
+    readonly property Process guardLauncher: Process {
+        command: ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", shell.configDir + "/widgets/BrutShell/reload_guard.ps1"]
+        format: "lines"
+        timeout: 10000
+    }
+
     // Stagger background daemons after bar creation so YASB finishes building all bars & monitors smoothly
     // on startup / display hotplug reloads without spawning 4+ PowerShell instances in the same tick.
     readonly property Timer startupStage1: Timer {
@@ -174,6 +182,7 @@ QtObject {
         onTriggered: {
             if (shell.shuttingDown) return
             AgendaStore.start()
+            if (Model.screenRecovery(shell.state)) shell.guardLauncher.run()
             shell.networkLog.start()
             shell.screenTime.start()
             shell.syncLockKeysWatcher()

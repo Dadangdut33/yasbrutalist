@@ -2790,6 +2790,10 @@ function hasActiveHotkeys(state) {
         || hk.blocked.some(b => b.enabled && b.keys)
 }
 
+function screenRecovery(state) {
+    return state?.screenRecovery !== false
+}
+
 function autoUpdateCheck(state) {
     return state?.autoUpdateCheck !== false
 }

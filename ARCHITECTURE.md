@@ -12,6 +12,8 @@ YASB 3 reads `config.yaml` and creates a Qt Quick window for each bar on each ma
 
 ## Settings and windows
 
+On a display change, YASB may time out waiting for the previous process. [The recovery helper](widgets/BrutShell/reload_guard.ps1) waits for that process to exit, then checks the latest log entries for this specific timeout. It tries one start if the session has no running bar. You can disable it under **Diagnostics → Recover after a display change**.
+
 The first line of `config.yaml` stores the editor’s JSON state in a comment. The YAML below it describes the windows YASB creates. A frame shows why the two differ. One top bar in the editor can produce four windows per monitor because `Model.surfaces()` fills the three unused edges with borders.
 
 [SettingsWindow](widgets/BrutShell/SettingsWindow.qml) keeps the title, icon, accent, search terms and view for each page together in `pages`. Shortcuts address pages by index. [SettingsCatalog](widgets/BrutShell/settings/SettingsCatalog.qml) controls the sidebar order separately and builds the search index from those pages and the widget catalog.

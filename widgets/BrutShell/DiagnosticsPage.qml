@@ -457,6 +457,32 @@ Column {
         badge: diag.logHealth?.crashCount > 0 ? (diag.logHealth.crashCount + " crash(es)") : "Healthy"
         badgeFill: diag.logHealth?.crashCount > 0 ? diag.kit.coral : diag.kit.green
 
+        Item {
+            width: parent.width
+            implicitHeight: recoveryInfo.implicitHeight + 10
+            Column {
+                id: recoveryInfo
+                width: parent.width - 80
+                spacing: 4
+                Text { text: "Recover after a display change"; font: diag.kit.strongFont; color: diag.kit.text }
+                Text {
+                    width: parent.width; wrapMode: Text.WordWrap
+                    text: "If a display reload times out and YASB exits, retry startup once. A helper waits for YASB to exit. Changes apply on the next start."
+                    font: diag.kit.smallFont; color: diag.kit.secondary
+                }
+            }
+            BrutSwitch {
+                objectName: "screen-recovery"
+                look: diag.kit
+                anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                activeFocusOnTab: true
+                Accessible.name: "Recover after a display change"
+                checked: Model.screenRecovery(diag.win.draft)
+                Keys.onSpacePressed: clicked()
+                onClicked: diag.win.setValue(diag.win.draft, "screenRecovery", !checked)
+            }
+        }
+
         // Connected monitors
         Column {
             width: parent.width; spacing: 6
