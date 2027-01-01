@@ -21,7 +21,13 @@ On a display change, YASB may time out waiting for the previous process. [The re
 
 The first line of `config.yaml` stores the editor’s JSON state in a comment. The YAML below it describes the windows YASB creates. A frame shows why the two differ. One top bar in the editor can produce four windows per monitor because `Model.surfaces()` fills the three unused edges with borders.
 
-[SettingsWindow](shell/BrutShell/pages/SettingsWindow.qml) keeps the title, icon, accent, search terms and view for each page together in `pages`. Shortcuts address pages by index. [SettingsCatalog](shell/BrutShell/pages/SettingsCatalog.qml) controls the sidebar order separately and builds the search index from those pages and the widget catalog.
+### QML ownership
+
+A feature folder contains the entry view and its private helpers. [Appearance](shell/BrutShell/pages/Appearance/) owns the color export editor and Spicetify instructions. [Onboarding](shell/BrutShell/overlays/Onboarding/) owns its illustrations and restore prompt. Older updaters check the original [restore banner path](shell/BrutShell/overlays/RestoreBanner.qml) before offering timed recovery, so it forwards to the new component.
+
+Views shared by multiple features live in [BrutShell/components](shell/BrutShell/components/). [BrutKit](shell/BrutKit/qmldir) and [BrutMenu](shell/BrutMenu/qmldir) expose their reusable controls through directory imports.
+
+[SettingsWindow](shell/BrutShell/pages/Settings/SettingsWindow.qml) keeps the title, icon, accent, search terms and view for each page together in `pages`. Shortcuts address pages by index. [SettingsCatalog](shell/BrutShell/pages/Settings/SettingsCatalog.qml) controls the sidebar order separately and builds the search index from those pages and the widget catalog.
 
 The settings window edits a draft. On Apply, `Shell.save()` checks for changes on disk, validates the draft, backs up the previous file and writes `Model.render(draft)`. Editing only the generated YAML can leave the header out of sync. If `Model.parse()` rejects a file, compare both parts with `config.yaml.bak`.
 
@@ -29,9 +35,9 @@ A widget’s settings belong to its bar. For example, `settings.Media.popupWidth
 
 Popup placement starts at the triggering widget. `Shell.placePopup()` maps its position to global coordinates and leaves room for neighboring bars. A monitor to the left of the primary display has a negative origin. Clamping the popup’s x coordinate to zero would put it on the wrong screen.
 
-[DashboardPanel](shell/BrutShell/overlays/DashboardPanel.qml) renders the same tabs and controls inside [DashboardDrawer](shell/BrutShell/overlays/DashboardDrawer.qml) and the desktop widget. The drawer handles popup placement, backdrop and dismissal. A desktop dashboard keeps its size when switching tabs and scrolls long pages. Each instance tracks its own selected tab. Tab order and shortcuts are shared.
+[DashboardPanel](shell/BrutShell/components/DashboardPanel.qml) renders the same tabs and controls inside [DashboardDrawer](shell/BrutShell/overlays/DashboardDrawer.qml) and the desktop widget. The drawer handles popup placement, backdrop and dismissal. A desktop dashboard keeps its size when switching tabs and scrolls long pages. Each instance tracks its own selected tab. Tab order and shortcuts are shared.
 
-For desktop widgets, [DesktopTile](shell/BrutShell/desktop/DesktopTile.qml) owns the window. [TileFace](shell/BrutShell/desktop/TileFace.qml) draws the same frame in that window and in the editor. It loads the [selected view](shell/BrutShell/desktop) on demand. For example, [PhotoTile](shell/BrutShell/desktop/PhotoTile.qml) owns the folder scan and timers for a gallery or collage. Changing the photo keeps that view alive. Switching to a clock releases it. `Model.mergeWidget()` preserves independent changes, such as a drag that happens while the caption editor is open.
+For desktop widgets, [DesktopTile](shell/BrutShell/desktop/Tiles/DesktopTile.qml) owns the window. [TileFace](shell/BrutShell/desktop/Tiles/TileFace.qml) draws the same frame in that window and in the editor. It loads the [selected view](shell/BrutShell/desktop/Tiles) on demand. For example, [PhotoTile](shell/BrutShell/desktop/Tiles/PhotoTile.qml) owns the folder scan and timers for a gallery or collage. Changing the photo keeps that view alive. Switching to a clock releases it. `Model.mergeWidget()` preserves independent changes, such as a drag that happens while the caption editor is open.
 
 ## How Clipboard+ works
 
@@ -51,7 +57,7 @@ The first bar hosts [BrutHotkeys](widgets/BrutHotkeys/BrutHotkeys.qml). The shel
 
 With Win+V bound to Clipboard+, the listener sends an action ID and screen coordinates to the shell. The shell finds the monitor and calls `openClipboardPlus()`, the same entry point the bar button uses.
 
-An administrator app can prevent the listener from intercepting a shortcut. The [review card](shell/BrutShell/overlays/ShortcutAdminCard.qml) lets the user request elevation or ignore further prompts for the session. Windows handles consent.
+An administrator app can prevent the listener from intercepting a shortcut. The [review card](shell/BrutShell/components/ShortcutAdminCard.qml) lets the user request elevation or ignore further prompts for the session. Windows handles consent.
 
 The [elevated helper](shell/BrutShell/scripts/win_v_admin.ps1) receives key codes and the listener’s process ID. It signals key presses through named Windows events. The normal process still runs custom commands and handles clipboard data. Approving UAC therefore doesn’t grant permission to paste into an elevated app.
 
@@ -73,11 +79,11 @@ When screen time is enabled, the [Windows helper](shell/BrutShell/scripts/backdr
 
 [GlazewmWorkspaces](widgets/GlazewmWorkspaces/GlazewmWorkspaces.qml) and [GlazeWmControl](widgets/GlazeWmControl/GlazeWmControl.qml) bind YASB’s native `GlazewmWorkspaceList`, `GlazewmTiling` and `GlazewmBindingModes` services to a configurable WebSocket URI (`ws://localhost:6123` by default), supporting GlazeWM v3 and GlazeWM v3-compatible IPC servers. The [control connection](widgets/GlazeWmControl/WmConnection.qml) runs inside YASB so MotionWM can verify the executable against its trusted clients. It reads the server version to select the controls and sends commands over the same socket.
 
-[MotionWM workspaces](widgets/MotionWmWorkspaces/MotionWmWorkspaces.qml) and [MotionWM control](widgets/MotionWmControl/MotionWmControl.qml) share [one connection](shell/BrutShell/services/MotionWmService.qml) across bars. Each bar matches the monitor snapshot to its own screen. [WorkspaceMap](shell/BrutKit/workspaces/WorkspaceMap.js) also handles this for the GlazeWM fallback connection. [WorkspaceStrip](shell/BrutKit/workspaces/WorkspaceStrip.qml) draws the tiles and emits activation and scrolling requests. Each widget sends those requests to its own window manager.
+[MotionWM workspaces](widgets/MotionWmWorkspaces/MotionWmWorkspaces.qml) and [MotionWM control](widgets/MotionWmControl/MotionWmControl.qml) share [one connection](shell/BrutShell/services/MotionWmService.qml) across bars. Each bar matches the monitor snapshot to its own screen. [WorkspaceMap](shell/BrutKit/components/Workspaces/WorkspaceMap.js) also handles this for the GlazeWM fallback connection. [WorkspaceStrip](shell/BrutKit/components/Workspaces/WorkspaceStrip.qml) draws the tiles and emits activation and scrolling requests. Each widget sends those requests to its own window manager.
 
 ## Adding a widget
 
-1. Follow [Battery.qml](widgets/Battery/Battery.qml) for a bar widget. Bind the YASB service there and expose options through `settings`. [StatusChip](shell/BrutKit/StatusChip.qml) handles the label and popup.
-2. Register the widget in `Model.options`, even if its value is `{}`. [WidgetsPage](shell/BrutShell/pages/WidgetsPage.qml) builds the catalog from those keys. Add the label, description and option names in `labels`, `widgetMeta` and `optionMeta`.
+1. Follow [Battery.qml](widgets/Battery/Battery.qml) for a bar widget. Bind the YASB service there and expose options through `settings`. [StatusChip](shell/BrutKit/components/StatusChip.qml) handles the label and popup.
+2. Register the widget in `Model.options`, even if its value is `{}`. [WidgetsPage](shell/BrutShell/pages/Widgets/WidgetsPage.qml) builds the catalog from those keys. Add the label, description and option names in `labels`, `widgetMeta` and `optionMeta`.
 3. Give reusable content its own component. For example, [ForecastPanel](widgets/Weather/ForecastPanel.qml) takes a forecast from either the bar or the dashboard. Each caller controls its own window and placement.
 4. Run the [development tests](README.md#development). Check two bars with different settings, both orientations and both palettes. The smoke tests simulate YASB services. Native focus, clipboard delivery and UAC need a Windows session.

@@ -20,16 +20,17 @@ Keep clear boundaries between shell internals, real YASB widgets, layouts, and t
 shell/
   BrutShell/           Core singleton (Shell.qml), ShellData.qml, and shared JS helpers
     model/             Feature settings, validation and config generation, exported through Model.js
-    pages/             SettingsWindow, SettingsCatalog, all Settings *Page.qml views & sub-editors
+    components/        Views shared across features, including BarPreview and UsageSummary
+    pages/             Standalone pages and feature folders such as Settings/, Widgets/ and Appearance/
     overlays/          Dashboard, Launcher, Quick Control, Onboarding, OSD, Notifications & pickers
     desktop/           DesktopGrid, DesktopTile, TileFace, DesktopEditor & on-demand *Tile.qml views
     services/          Shell-wide background services (GitHub, AI Usage, File Shelf, Screen Time, Network, Wallpapers, …)
     scripts/           PowerShell helpers, daemons, updater, backup & community fetchers (.ps1)
     native/            Standalone C# interop helpers (.cs) loaded by scripts/*.ps1
     sounds/            Bundled OSD & notification audio cues (.wav)
-  BrutKit/             Reusable neo-brutalist UI primitives (Card, Raised, BrutSwitch, MotionPopup, …)
+  BrutKit/components/  Reusable controls such as Card, Raised, BrutSwitch and MotionPopup
   BrutSkin/            Palettes, Matugen integration, custom themes, and motion timings
-  BrutMenu/            Bar & widget right-click context menus
+  BrutMenu/components/ Bar and widget context menus
 widgets/               Strictly real YASB 3 bar widgets referenced in config.yaml
   <WidgetName>/
     <WidgetName>.qml   Required by YASB 3’s widget loader
@@ -49,6 +50,14 @@ tests/                 Model tests, PowerShell sync/shortcut tests, Python unit 
 - Use `shell/BrutSkin/Skin` and `shell/BrutKit` components for paper/ink surfaces, bold borders, hard offset shadows, and limited accents.
 - Always verify both **Paper** (light) and **Night** (dark) palettes — check text contrast (`Skin.readable`), focus rings, and keyboard activation (`activeFocusOnTab`, `Keys.onReturnPressed`, `Keys.onSpacePressed`, `Accessible.name`).
 - Keep popups inside the originating monitor and test both **horizontal** and **vertical** bars.
+
+### Where to put a component
+
+Keep a feature’s entry view, private components and helper scripts together. For example, [Widgets](shell/BrutShell/pages/Widgets/) owns `WidgetsPage.qml`, `WidgetLivePreview.qml`, `Chip.js` and the `previews/` folder. A single-file page can stay directly in `pages/`.
+
+When another feature needs the same component, move it into the appropriate `components/` folder above. Shared components with private helpers follow the same pattern as [UsageSummary](shell/BrutShell/components/UsageSummary/). Export general controls and menu types from their module’s `qmldir` so callers can continue importing `BrutKit` and `BrutMenu`.
+
+Update imports, dynamic URLs and tests when moving files. Record shipped paths in [qml_moves.json](shell/BrutShell/scripts/qml_moves.json) so installers can back up obsolete copies.
 
 ### QML & YASB 3 Guidelines
 - Check installed YASB 3 QML modules under `C:\Program Files\YASB\core\qml\Yasb` and service signatures in `core/qmltypes/Yasb/plugins.qmltypes` before assuming Linux Quickshell APIs exist.
