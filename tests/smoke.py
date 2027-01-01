@@ -3013,8 +3013,23 @@ for panel in [bar, bar2]:
             evaluate(find_w(wp_win.contentItem(), "wp-aspect"), "clicked()")
             assert wp_win.property("fitImage") is True
             evaluate(find_w(wp_win.contentItem(), "wp-aspect"), "clicked()")
+            library = wp_win.findChild(QObject, "wallpaper-picker-library")
+            sample = library.property("images")
+            library.setProperty("images", [{"path": wp_a, "name": f"Wall {i}"} for i in range(1001)])
+            QTest.qWait(30)
+            assert wp_grid.property("count") == 48
+            wp_win.moveSelection(47)
+            wp_win.moveSelection(1)
+            assert wp_win.property("pageIndex") == 1 and wp_win.property("localIndex") == 0
+            wp_win.turnPage(19)
+            assert wp_grid.property("count") == 41 and wp_win.property("selectedIndex") == 960
+            wp_win.setProperty("query", "Wall 1000")
+            assert wp_grid.property("count") == 1 and wp_win.property("selectedIndex") == 0
+            wp_win.setProperty("query", "")
+            library.setProperty("images", sample)
             wp_win.closePicker()
             QTest.qWait(40)
+            assert wp_grid.property("count") == 0
         if name == "Clipboard" and panel is bar:
             item.togglePopup()
             QTest.qWait(60)

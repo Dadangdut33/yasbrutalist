@@ -22,7 +22,6 @@ Window {
     property bool fitImage: false
     property bool wasActivated: false
     property bool pendingCurrentSelect: false
-    readonly property int pageSize: Math.max(2, Math.floor((width - 48) / 212))
     readonly property bool strip: !expanded
     onWidthChanged: if (visible) place()
     onHeightChanged: if (visible) place()
@@ -43,14 +42,28 @@ Window {
     readonly property var rawImages: lib.images ?? []
     readonly property var filteredImages: {
         const q = query.trim().toLowerCase()
+        if (!q) return rawImages
         const out = []
         for (let i = 0; i < rawImages.length; ++i) {
             const img = rawImages[i]
             const name = String(img.name || img.path || "")
-            if (!q || name.toLowerCase().includes(q)) out.push(img)
+            if (name.toLowerCase().includes(q)) out.push(img)
         }
         return out
     }
+    readonly property int pageSize: 48
+    readonly property int pageCount: Math.ceil(filteredImages.length / pageSize)
+    readonly property int pageIndex: Math.max(0, Math.min(pageCount - 1, Math.floor(selectedIndex / pageSize)))
+    readonly property int pageStart: pageIndex * pageSize
+    readonly property int localIndex: selectedIndex - pageStart
+    readonly property var pageImages: visible ? Array.prototype.slice.call(filteredImages, pageStart, pageStart + pageSize) : []
+    onFilteredImagesChanged: selectedIndex = Math.max(0, Math.min(selectedIndex, filteredImages.length - 1))
+
+    function turnPage(delta) {
+        const page = Math.max(0, Math.min(pageCount - 1, pageIndex + delta))
+        if (page !== pageIndex) moveSelection(page * pageSize - selectedIndex)
+    }
+
     readonly property var pickedItem: filteredImages[Math.max(0, Math.min(selectedIndex, filteredImages.length - 1))] ?? null
     readonly property var screenTargets: {
         const list = [{ id: "all", label: "All displays" }]
@@ -105,16 +118,17 @@ Window {
         }
         if (!targetPath) return false
         const norm = normPath(targetPath)
-        const matchIdx = filteredImages.findIndex(img => normPath(img.path) === norm)
+        const matchIdx = Array.prototype.findIndex.call(filteredImages, img => normPath(img.path) === norm)
         if (matchIdx < 0) return false
         selectedIndex = matchIdx
         pendingCurrentSelect = false
-        Qt.callLater(() => { if (picker.visible) grid.positionViewAtIndex(matchIdx, GridView.Center) })
+        Qt.callLater(() => { if (picker.visible) grid.positionViewAtIndex(picker.localIndex, GridView.Center) })
         return true
     }
 
     WallpaperLibrary {
         id: lib
+        objectName: "wallpaper-picker-library"
         folders: picker.activeProfile.folder ? [picker.activeProfile.folder] : []
         transition: ""
         transitionDuration: picker.activeProfile.duration ?? 800
@@ -231,7 +245,7 @@ Window {
         if (!filteredImages.length) return
         pendingCurrentSelect = false
         selectedIndex = Math.max(0, Math.min(filteredImages.length - 1, selectedIndex + delta))
-        grid.positionViewAtIndex(selectedIndex, GridView.Contain)
+        Qt.callLater(() => { if (picker.visible) grid.positionViewAtIndex(picker.localIndex, GridView.Contain) })
     }
 
     onActiveChanged: {
@@ -284,6 +298,10 @@ Window {
         Keys.onDownPressed: picker.moveSelection(grid.cols)
         Keys.onReturnPressed: picker.applySelected(picker.pickedItem)
         Keys.onPressed: event => {
+            if (event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown) {
+                picker.turnPage(event.key === Qt.Key_PageUp ? -1 : 1)
+                event.accepted = true
+            }
             if (event.key === Qt.Key_Slash) { searchField.forceActiveFocus(); event.accepted = true }
         }
 
@@ -378,7 +396,7 @@ Window {
                             label: picker.expanded ? "Strip" : "Grid"
                             onClicked: {
                                 picker.expanded = !picker.expanded
-                                Qt.callLater(() => grid.positionViewAtIndex(picker.selectedIndex, GridView.Contain))
+                                Qt.callLater(() => grid.positionViewAtIndex(picker.localIndex, GridView.Contain))
                             }
                         }
                         Raised {
@@ -469,12 +487,15 @@ Window {
                             : Math.min(gridArea.width, visibleCols * cardW)
                         height: parent.height
                         flow: picker.strip ? GridView.FlowTopToBottom : GridView.FlowLeftToRight
-                        currentIndex: picker.selectedIndex
+                        currentIndex: picker.localIndex
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
                         cellWidth: cardW
                         cellHeight: cardH
-                        model: picker.filteredImages
+                        model: picker.pageImages
+                        reuseItems: true
+                        cacheBuffer: picker.strip ? cardW : cardH
+                        keyNavigationEnabled: false
                         ScrollBar.vertical: BrutScrollBar { look: picker.kit; visible: !picker.strip }
                         ScrollBar.horizontal: BrutScrollBar { look: picker.kit; visible: picker.strip }
                         SmoothWheel { flickable: grid; step: grid.cellHeight; enabled: !picker.strip }
@@ -487,7 +508,7 @@ Window {
                             id: cell
                             required property var modelData
                             required property int index
-                            readonly property bool selected: picker.selectedIndex === index
+                            readonly property bool selected: picker.localIndex === index
                             width: grid.cellWidth
                             height: grid.cellHeight
 
@@ -516,10 +537,10 @@ Window {
                                     Image {
                                         anchors.fill: parent
                                         asynchronous: true
-                                        cache: true
+                                        cache: false
                                         fillMode: picker.fitImage ? Image.PreserveAspectFit : Image.PreserveAspectCrop
-                                        sourceSize: Qt.size(480, 270)
-                                        source: cell.modelData.path ? "file:///" + String(cell.modelData.path).replace(/\\/g, "/") : ""
+                                        sourceSize: Qt.size(Math.min(480, grid.cardW * 1.5), Math.min(270, grid.cardH * 1.5))
+                                        source: cell.modelData.path ? "file:///" + String(cell.modelData.path).replace(/\\/g, "/").replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F") : ""
 
                                         Rectangle {
                                             anchors.fill: parent
@@ -546,8 +567,8 @@ Window {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         picker.pendingCurrentSelect = false
-                                        if (picker.selectedIndex === cell.index) picker.applySelected(cell.modelData)
-                                        else picker.selectedIndex = cell.index
+                                        if (picker.localIndex === cell.index) picker.applySelected(cell.modelData)
+                                        else picker.selectedIndex = picker.pageStart + cell.index
                                     }
                                     onDoubleClicked: picker.applySelected(cell.modelData)
                                 }
@@ -581,13 +602,42 @@ Window {
                 Item {
                     width: parent.width; height: 34
                     Row {
+                        visible: !pager.visible || parent.width > 550
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 7
                         Raised { look: picker.kit; width: 32; glyph: "\ue76b"; Accessible.name: "Previous wallpaper"; enabled: picker.selectedIndex>0; onClicked: picker.moveSelection(-1) }
                         Raised { look: picker.kit; width: 32; glyph: "\ue76c"; Accessible.name: "Next wallpaper"; enabled: picker.selectedIndex+1<picker.filteredImages.length; onClicked: picker.moveSelection(1) }
                     }
+                    Row {
+                        id: pager
+                        visible: picker.pageCount > 1
+                        x: parent.width > 550 ? 82 : 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 6
+                        Raised {
+                            objectName: "wp-page-back"
+                            look: picker.kit; width: 32; glyph: "\ue892"
+                            Accessible.name: "Previous page"
+                            enabled: picker.pageIndex > 0
+                            onClicked: picker.turnPage(-1)
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            font: picker.kit.strongFont; color: picker.kit.text
+                            text: (picker.pageIndex + 1) + " / " + picker.pageCount
+                        }
+                        Raised {
+                            objectName: "wp-page-next"
+                            look: picker.kit; width: 32; glyph: "\ue893"
+                            Accessible.name: "Next page"
+                            enabled: picker.pageIndex + 1 < picker.pageCount
+                            onClicked: picker.turnPage(1)
+                        }
+                    }
                     Rectangle {
-                        x: 90; height: 32; width: parent.width-322; radius: 8
+                        x: pager.visible ? pager.x + pager.width + 10 : 90
+                        height: 32; width: Math.max(0, parent.width - x - 232); radius: 8
+                        visible: width > 50
                         color: picker.kit.face; border.color: picker.kit.ink; border.width: 2
                         Text {
                             anchors.centerIn: parent; width: parent.width-20
