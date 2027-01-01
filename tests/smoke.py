@@ -693,7 +693,12 @@ def lookup(name, window=None):
     raise AssertionError(name)
 
 assert evaluate(host, 'skin.readable("#004965","#121016")').toString() == "#ffffff"
-for page in range(23):
+page_count = evaluate(editor, "pages.length").toInt()
+assert page_count >= 26
+assert evaluate(editor, "pages.every(p => p.title && p.icon && p.desc && p.terms && p.view && subject.kit[p.tone])").toBool()
+assert sorted(evaluate(editor, "catalog.matches").toVariant()) == list(range(page_count))
+assert evaluate(editor, "catalog.searchCatalog.every(e => !!subject.pages[e.item.page])").toBool()
+for page in range(page_count):
     editor.setProperty("page", page)
     if page == 2:
         evaluate(editor, f'draft.desktop.push({{kind:"Clock",screen:"primary",size:100,x:30,y:40,fill:"pink",format:"HH:mm"}}, {{kind:"Collage",screen:"primary",size:100,x:340,y:40,fill:"yellow",foreground:"onFill",preset:"scrapbook",images:["{wp_a}","{wp_b}"],gap:6,caption:"Memories"}})')

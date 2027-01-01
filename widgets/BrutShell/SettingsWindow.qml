@@ -6,6 +6,7 @@ import Yasb.Themes
 import "../BrutKit"
 import "../BrutSkin"
 import "."
+import "settings"
 import "Model.js" as Model
 
 Window {
@@ -68,110 +69,71 @@ Window {
     }
     readonly property var monitors: ["**", "primary"].concat(Qt.application.screens.map(s => s.name).filter(Boolean))
     readonly property bool vertical: ["left", "right"].includes(bar.edge)
-    readonly property var pages: ["Bars", "Bar widgets", "Desktop widgets", "Dock", "Appearance", "Updates", "Control center", "Wallpapers", "Hotzones", "Hotkeys", "Clipboard", "OSD", "Diagnostics", "About", "Bar menu", "Launcher", "Dashboard", "Lyrics", "Calendar", "Network", "Screen time", "File shelf", "Notifications", "Quick control", "AI Usage", "GitHub"]
-    readonly property var details: ["Position, style & frame", "Modules, order & colors", "Monitors, clocks & galleries",
-        "Taskbar, launcher & Windhawk", "Themes, backdrop & motion", "Version, CLI & releases", "Quick settings & tiles", "Folders, effects & timers", "Edge, corner & free zones", "Global shortcuts", "Limits, blur & Clip+", "Volume, brightness & lock keys", "Health, tools & paths", "Version, credits & support", "Right-click actions & custom items", "Apps, files & quick menu", "Tabs & quick buttons", "Source, timing & display", "Events, reminders & sync", "Usage, speed & retention", "Digital wellbeing & limits", "Folders, categories & tags", "Alerts, stack, sounds & suppression", "Sliders, app mixer & quick toggles", "Codex, Claude & Antigravity", "Heatmap, streak, repos & inbox"]
-    readonly property var icons: ["\ue7f4","\ueca5","\ue8a9","\ue8a1","\ue790","\ue895","\ue9e9","\ue91b","\ue740","\ue765","\ue77f","\ue767","\ue9d9","\ue946","\ue700","\ue721","\ue8a9","\ue8d6","\ue787","\ueda3","\ue916","\ue8b7","\uea8f","\ue9e9","\ue99a","\ue943"]
-    readonly property var accents: [kit.yellow,kit.pink,kit.green,kit.accent,kit.purple,kit.coral,kit.accent,kit.teal,kit.orange,kit.sky,kit.teal,kit.coral,kit.sky,kit.pink,kit.orange,kit.teal,kit.yellow,kit.sky,kit.green,kit.teal,kit.orange,kit.sky,kit.yellow,kit.purple,kit.purple,kit.green]
-    readonly property var pageTerms: [
-        "display screen radius frame join priority order hide gap islands thickness rename padding margin spacing border outline line auto color",
-        Object.values(Model.labels).join(" ") + " widget group combine " + " " + Object.values(Model.options).map(o => Object.keys(o).join(" ")).join(" "),
-        "edit position clock date weather audio visualizer note gallery collage book photos grid snap scale auto show click through lock monitor display",
-        "dock taskbar auto hide windows taskbar hide restore preview thumbnail process stats cpu ram gpu launcher size border outline windhawk styler mod json",
-        "theme paper night bauhaus cyber sunset mono gruvbox nord rose pine tokyo night custom palette builder matugen wallpaper colors monitor scheme animation motion speed backdrop blur mica acrylic opacity popup connected app sync export windows terminal discord vencord equicord vesktop betterdiscord vscode cursor spicetify wezterm alacritty obsidian",
-        "github pipx uvx cli backup zip manual",
-        "sound bluetooth wifi brightness weather palette chooser",
-        "wallpaper auto change folder monitor interval transition random circle diamond split zoom hyperspeed sweep drops dive transform",
-        "hotzone mouse hover edge corner dashboard volume brightness control center notes tasks clipboard plus launcher",
-        "hotkey shortcut keybind global keyboard clipboard plus dashboard launcher wallpaper chooser record",
-        "clipboard history max items retention days size blur backdrop acrylic mica opacity cover bars click outside close emoji chooser",
-        "osd on screen display volume brightness media dnd sound timeout position monitor preview test lock keys caps num scroll insert hide windows",
-        "diagnostics health doctor dependencies install missing matugen uvx pipx python git fonts storage paths config log crash hotkeys monitors",
-        "about support me donate funding kofi ko-fi paypal sponsor author credits attribution github version",
-        "bar menu right click context menu custom entry command url shortcut header divider order",
-        "launcher apps files everything backend quick menu search recent",
-        "dashboard walls notes tasks quick actions clock media lyrics",
-        "lyrics sync music lrclib local lrc timing offset underline playback",
-        "agenda events ics webcal local calendars subscriptions reminders recurring",
-        "network traffic download upload speed history usage retention storage wifi ethernet",
-        "digital wellbeing screen time activity idle tracking goal history",
-        "file shelf recent media downloads screenshots folders subfolder tags grouped",
-        "notification notifications toast alerts popup stack dnd sound timeout position monitor preview test fullscreen games backdrop opacity hide windows",
-        "quick control deck app volume mixer per app audio mic brightness media toggles backdrop scrim click outside",
-        "ai usage codex claude antigravity tokens quota rate limit sessions turns local logs",
-        "github contributions heatmap streak commits repos pull requests notifications gh cli pat token"
+    // Page numbers are also used by shortcuts and deep links. Append new entries here.
+    readonly property var pages: [
+        { title: "Bars", desc: "Position, style & frame", icon: "\ue7f4", tone: "yellow", view: bars,
+          terms: "display screen radius frame join priority order hide gap islands thickness rename padding margin spacing border outline line auto color" },
+        { title: "Bar widgets", desc: "Modules, order & colors", icon: "\ueca5", tone: "pink", view: widgets,
+          terms: Object.values(Model.labels).join(" ") + " widget group combine " + " " + Object.values(Model.options).map(o => Object.keys(o).join(" ")).join(" ") },
+        { title: "Desktop widgets", desc: "Monitors, clocks & galleries", icon: "\ue8a9", tone: "green", view: desktop,
+          terms: "edit position clock date weather audio visualizer note gallery collage book photos grid snap scale auto show click through lock monitor display" },
+        { title: "Dock", desc: "Taskbar, launcher & Windhawk", icon: "\ue8a1", tone: "accent", view: dock,
+          terms: "dock taskbar auto hide windows taskbar hide restore preview thumbnail process stats cpu ram gpu launcher size border outline windhawk styler mod json" },
+        { title: "Appearance", desc: "Themes, backdrop & motion", icon: "\ue790", tone: "purple", view: palettePage,
+          terms: "theme paper night bauhaus cyber sunset mono gruvbox nord rose pine tokyo night custom palette builder matugen wallpaper colors monitor scheme animation motion speed backdrop blur mica acrylic opacity popup connected app sync export windows terminal discord vencord equicord vesktop betterdiscord vscode cursor spicetify wezterm alacritty obsidian" },
+        { title: "Updates", desc: "Version, CLI & releases", icon: "\ue895", tone: "coral", view: updatesPage,
+          terms: "github pipx uvx cli backup zip manual" },
+        { title: "Control center", desc: "Quick settings & tiles", icon: "\ue9e9", tone: "accent", view: quickPage,
+          terms: "sound bluetooth wifi brightness weather palette chooser" },
+        { title: "Wallpapers", desc: "Folders, effects & timers", icon: "\ue91b", tone: "teal", view: wallpapersPage,
+          terms: "wallpaper auto change folder monitor interval transition random circle diamond split zoom hyperspeed sweep drops dive transform" },
+        { title: "Hotzones", desc: "Edge, corner & free zones", icon: "\ue740", tone: "orange", view: hotzonesPage,
+          terms: "hotzone mouse hover edge corner dashboard volume brightness control center notes tasks clipboard plus launcher" },
+        { title: "Hotkeys", desc: "Global shortcuts", icon: "\ue765", tone: "sky", view: hotkeysPage,
+          terms: "hotkey shortcut keybind global keyboard clipboard plus dashboard launcher wallpaper chooser record" },
+        { title: "Clipboard", desc: "Limits, blur & Clip+", icon: "\ue77f", tone: "teal", view: clipboardPage,
+          terms: "clipboard history max items retention days size blur backdrop acrylic mica opacity cover bars click outside close emoji chooser" },
+        { title: "OSD", desc: "Volume, brightness & lock keys", icon: "\ue767", tone: "coral", view: osdPage,
+          terms: "osd on screen display volume brightness media dnd sound timeout position monitor preview test lock keys caps num scroll insert hide windows" },
+        { title: "Diagnostics", desc: "Health, tools & paths", icon: "\ue9d9", tone: "sky", view: diagnosticsPage,
+          terms: "diagnostics health doctor dependencies install missing matugen uvx pipx python git fonts storage paths config log crash hotkeys monitors" },
+        { title: "About", desc: "Version, credits & support", icon: "\ue946", tone: "pink", view: aboutPage,
+          terms: "about support me donate funding kofi ko-fi paypal sponsor author credits attribution github version" },
+        { title: "Bar menu", desc: "Right-click actions & custom items", icon: "\ue700", tone: "orange", view: barMenuPage,
+          terms: "bar menu right click context menu custom entry command url shortcut header divider order" },
+        { title: "Launcher", desc: "Apps, files & quick menu", icon: "\ue721", tone: "teal", view: launcherPage,
+          terms: "launcher apps files everything backend quick menu search recent" },
+        { title: "Dashboard", desc: "Tabs & quick buttons", icon: "\ue8a9", tone: "yellow", view: dashboardPage,
+          terms: "dashboard walls notes tasks quick actions clock media lyrics" },
+        { title: "Lyrics", desc: "Source, timing & display", icon: "\ue8d6", tone: "sky", view: lyricsPage,
+          terms: "lyrics sync music lrclib local lrc timing offset underline playback" },
+        { title: "Calendar", desc: "Events, reminders & sync", icon: "\ue787", tone: "green", view: calendarPage,
+          terms: "agenda events ics webcal local calendars subscriptions reminders recurring" },
+        { title: "Network", desc: "Usage, speed & retention", icon: "\ueda3", tone: "teal", view: networkPage,
+          terms: "network traffic download upload speed history usage retention storage wifi ethernet" },
+        { title: "Screen time", desc: "Digital wellbeing & limits", icon: "\ue916", tone: "orange", view: screenTimePage,
+          terms: "digital wellbeing screen time activity idle tracking goal history" },
+        { title: "File shelf", desc: "Folders, categories & tags", icon: "\ue8b7", tone: "sky", view: fileShelfPage,
+          terms: "file shelf recent media downloads screenshots folders subfolder tags grouped" },
+        { title: "Notifications", desc: "Alerts, stack, sounds & suppression", icon: "\uea8f", tone: "yellow", view: notificationsPage,
+          terms: "notification notifications toast alerts popup stack dnd sound timeout position monitor preview test fullscreen games backdrop opacity hide windows" },
+        { title: "Quick control", desc: "Sliders, app mixer & quick toggles", icon: "\ue9e9", tone: "purple", view: quickControlPage,
+          terms: "quick control deck app volume mixer per app audio mic brightness media toggles backdrop scrim click outside" },
+        { title: "AI Usage", desc: "Codex, Claude & Antigravity", icon: "\ue99a", tone: "purple", view: aiUsagePage,
+          terms: "ai usage codex claude antigravity tokens quota rate limit sessions turns local logs" },
+        { title: "GitHub", desc: "Heatmap, streak, repos & inbox", icon: "\ue943", tone: "green", view: githubPage,
+          terms: "github contributions heatmap streak commits repos pull requests notifications gh cli pat token" }
     ]
+    readonly property SettingsCatalog catalog: SettingsCatalog {
+        pages: win.pages
+        query: search.text
+    }
+    readonly property var searchResults: catalog.results
     property bool grouping: false
     property int pendingSubTab: -1
     property string pendingCatalogQuery: ""
     property bool searchDismissed: false
     readonly property bool showingSearch: search.text.trim() !== "" && !searchDismissed
-    readonly property var searchCatalog: {
-        const list = [
-            { title: "Matugen · Wallpaper Colors", desc: "Auto-extract palette, Smart mode, schemes & color swatches", page: 4, subTab: 1, icon: "\ue91b", tag: "Appearance", tone: "purple", keywords: "matugen wallpaper colors smart scheme tonal spot vibrant palette hex" },
-            { title: "Backdrop, Blur, Acrylic & Mica", desc: "Windows 11 blur, opacity sliders & floating/connected popup style", page: 4, subTab: 2, icon: "\ue74c", tag: "Appearance", tone: "sky", keywords: "backdrop blur acrylic mica opacity popup connected floating corners" },
-            { title: "Motion & Popup Animations", desc: "Popup slide/fade/zoom effect and shell animation speed", page: 4, subTab: 3, icon: "\ue945", tag: "Appearance", tone: "yellow", keywords: "motion animation speed slide fade zoom instant" },
-            { title: "App Theme Sync · Windows Terminal, Discord & VS Code", desc: "Export & auto-sync active palette to Terminal, Vencord, VS Code, Cursor, Spicetify & more", page: 4, subTab: 4, icon: "\ue895", tag: "Appearance", tone: "green", keywords: "app sync export theme windows terminal discord vencord equicord vesktop betterdiscord vscode cursor spicetify wezterm alacritty obsidian css json" },
-            { title: "Colorful Bar Widgets", desc: "Toggle multi-accent colors from the active theme preset", page: 4, subTab: 0, icon: "\ue790", tag: "Appearance", tone: "pink", keywords: "colorful widgets theme preset palette dark light" },
-            { title: "Desktop Snap Grid", desc: "Grid size, auto-show during drag and snap-all controls", page: 2, subTab: 2, icon: "\uf0e2", tag: "Desktop widgets", tone: "green", keywords: "grid snap drag hud overlay align pixels" },
-            { title: "Windhawk Taskbar Styler", desc: "Windows 11 floating dock presets, Tray/Search/Widgets toggles & JSON", page: 3, subTab: 4, icon: "\ue8a1", tag: "Dock", tone: "accent", keywords: "windhawk styler docklike taskbar tray widgets search json" },
-            { title: "Dashboard Tabs & Quick Buttons", desc: "Choose which tabs appear in Dashboard (Wellbeing, Network, Files…)", page: 16, subTab: -1, icon: "\ue8a9", tag: "Dashboard", tone: "yellow", keywords: "dashboard tabs overview media performance weather wellbeing network files shortcuts" },
-            { title: "Quick Control · Sliders, App Mixer & Toggles", desc: "Customize backdrop, click-outside close, sections & quick action tiles", page: 23, subTab: -1, icon: "\ue9e9", tag: "Quick control", tone: "purple", keywords: "quick control deck app volume mixer per app audio mic brightness media hotkey keybind backdrop" },
-            { title: "AI Usage · Codex, Claude & Antigravity", desc: "Local quota bars, tokens, sessions & Dashboard AI Usage tab", page: 24, subTab: -1, icon: "\ue99a", tag: "AI Usage", tone: "purple", keywords: "ai usage codex claude antigravity quota rate limits tokens turns" },
-            { title: "GitHub · Contributions, Streak & Inbox", desc: "Configure username, gh CLI or local PAT for bar & desktop GitHub widgets", page: 25, subTab: -1, icon: "\ue943", tag: "GitHub", tone: "green", keywords: "github contributions heatmap streak commits repos pull requests notifications token" },
-            { title: "Custom Shortcuts & Block Windows Keys", desc: "Launch apps via global hotkeys or block Win+V, Win+W and more", page: 9, subTab: -1, icon: "\ue765", tag: "Hotkeys", tone: "sky", keywords: "hotkey shortcut keybind custom app block windows admin helper" },
-            { title: "Network Usage History & Retention", desc: "Hourly/daily/monthly charts, unlimited retention & disk usage", page: 19, subTab: -1, icon: "\ueda3", tag: "Network", tone: "teal", keywords: "network traffic speed history retention unlimited days size limit" },
-            { title: "Screen Time & Digital Wellbeing", desc: "Daily goal, idle timeout, unlimited history & 30-day chart", page: 20, subTab: -1, icon: "\ue916", tag: "Screen time", tone: "orange", keywords: "screen time digital wellbeing active idle goal unlimited history" },
-            { title: "File Shelf · Downloads & Screenshots", desc: "Watched folders, automatic subfolder tags, Recent & Grouped views", page: 21, subTab: -1, icon: "\ue8b7", tag: "File shelf", tone: "sky", keywords: "file shelf recent media downloads screenshots folders tags grouped" },
-            { title: "Komorebi & GlazeWM v3 Workspaces", desc: "Tiling WM workspaces, layout & split controls, binding modes and IPC URI", page: 1, subTab: -1, catalogQuery: "workspace", icon: "\ue7f4", tag: "Bar widgets", tone: "purple", keywords: "komorebi glazewm v3 leopardwm tiling workspace control whkd websocket ipc binding mode" }
-        ]
-        for (const w of Object.keys(Model.options)) {
-            if (w === "Taskbar") continue
-            const meta = Model.meta(w)
-            const opts = Object.keys(Model.options[w] ?? {}).map(k => Model.optionLabel(k)).join(" ")
-            list.push({
-                title: Model.label(w),
-                desc: meta.desc || "Bar widget configuration",
-                page: 1, subTab: -1, widget: w,
-                icon: meta.icon, tag: "Bar widget", tone: meta.tone || "accent",
-                keywords: w + " " + Model.label(w) + " " + (meta.desc || "") + " " + opts
-            })
-        }
-        for (const dk of Model.desktopKinds) {
-            list.push({
-                title: dk + " desktop widget",
-                desc: "Customize position, scale, click-through & appearance on desktop",
-                page: 2, subTab: 0, icon: "\ue8a9", tag: "Desktop widget", tone: "green",
-                keywords: dk + " desktop widget click through frameless slider random collage gallery weather clock"
-            })
-        }
-        for (let i = 0; i < win.pages.length; ++i) {
-            list.push({
-                title: win.pages[i],
-                desc: win.details[i],
-                page: i, subTab: -1, icon: win.icons[i], tag: "Settings page", tone: "yellow",
-                keywords: win.pages[i] + " " + win.details[i] + " " + (win.pageTerms[i] || "")
-            })
-        }
-        return list
-    }
-    readonly property var searchResults: {
-        const raw = search.text.trim().toLowerCase()
-        if (!raw) return []
-        const compact = raw.replace(/\s+/g, "")
-        const tokens = raw.split(/\s+/).filter(Boolean)
-        const scored = []
-        for (const item of (searchCatalog || [])) {
-            const t = (item.title || "").toLowerCase()
-            const hay = (item.title + " " + item.desc + " " + item.tag + " " + item.keywords).toLowerCase()
-            const hayCompact = hay.replace(/\s+/g, "")
-            if (!tokens.every(tok => hay.includes(tok)) && !hayCompact.includes(compact)) continue
-            const rank = t === raw ? 0 : t.startsWith(raw) ? 1 : t.includes(raw) ? 2 : item.widget ? 3 : 4
-            scored.push({ rank, item })
-        }
-        scored.sort((a, b) => a.rank - b.rank || a.item.title.localeCompare(b.item.title))
-        return scored.slice(0, 24).map(s => s.item)
-    }
     function openSearchResult(entry) {
         if (!entry) return
         searchDismissed = true
@@ -771,7 +733,7 @@ Window {
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: win.pages[win.page]
+                    text: win.pages[win.page].title
                     font: win.kit.strongFont; color: win.kit.secondary
                 }
                 Rectangle {
@@ -841,7 +803,7 @@ Window {
             onTextEdited: win.searchDismissed = false
             onAccepted: {
                 if (win.searchResults.length) win.openSearchResult(win.searchResults[0])
-                else if (nav.matches.length) { win.searchDismissed = true; win.page = nav.matches[0] }
+                else if (win.catalog.matches.length) { win.searchDismissed = true; win.page = win.catalog.matches[0] }
             }
         }
         Shortcut { sequence: "Ctrl+F"; onActivated: search.forceActiveFocus() }
@@ -853,41 +815,13 @@ Window {
             clip: true
             ScrollBar.vertical: BrutScrollBar { look: win.kit }
             SmoothWheel { flickable: nav; step: 92 }
-            readonly property var terms: win.pageTerms
-            readonly property var navGroups: [
-                { id: "layout", title: "BARS & LAYOUT", items: [0, 1, 14, 3, 2] },
-                { id: "panels", title: "PANELS & HUBS", items: [16, 23, 6, 15, 24, 25, 18, 19, 20, 21, 17] },
-                { id: "input", title: "INPUT & SHORTCUTS", items: [9, 8, 10] },
-                { id: "alerts", title: "ALERTS & LOOKS", items: [11, 22, 4, 7] },
-                { id: "system", title: "SYSTEM", items: [5, 12, 13] }
-            ]
-            readonly property string queryNorm: search.text.toLowerCase().replace(/\s/g, "")
-            readonly property var filteredGroups: {
-                const out = []
-                for (const g of navGroups) {
-                    const hits = g.items.filter(i => {
-                        if (!queryNorm) return true
-                        return (win.pages[i] + " " + win.details[i] + " " + (terms[i] || "") + " " + g.title)
-                            .toLowerCase().replace(/\s/g, "").includes(queryNorm)
-                    })
-                    if (hits.length) out.push({ id: g.id, title: g.title, items: hits })
-                }
-                return out
-            }
-            readonly property var matches: {
-                const flat = []
-                for (const g of filteredGroups) {
-                    for (const id of g.items) flat.push(id)
-                }
-                return flat
-            }
             Column {
                 id: links
                 width: 224
                 spacing: 12
-                Hint { text: "No matching settings"; visible: !nav.matches.length }
+                Hint { text: "No matching settings"; visible: !win.catalog.matches.length }
                 Repeater {
-                    model: nav.filteredGroups
+                    model: win.catalog.filteredGroups
                     delegate: Column {
                         id: groupCol
                         required property var modelData
@@ -925,11 +859,13 @@ Window {
                                 id: link
                                 required property int modelData
                                 objectName: "nav-page-" + modelData
+                                readonly property var entry: win.pages[modelData]
+                                readonly property color accent: win.kit[entry.tone]
                                 readonly property bool current: win.page === modelData
                                 width: 224; height: 54
                                 scale: down ? 0.965 : 1
                                 Behavior on scale { NumberAnimation { duration: Motion.ms(90) } }
-                                Accessible.name: win.pages[modelData]
+                                Accessible.name: entry.title
                                 onClicked: { win.searchDismissed = true; win.page = modelData }
                                 background: Rectangle {
                                     color: link.current ? win.kit.ink : "transparent"
@@ -938,26 +874,26 @@ Window {
                                 contentItem: Rectangle {
                                     radius: 10
                                     Behavior on color { ColorAnimation { duration: Motion.ms(130) } }
-                                    color: link.current ? win.accents[link.modelData] : link.hovered ? win.kit.highlight : win.kit.face
+                                    color: link.current ? link.accent : link.hovered ? win.kit.highlight : win.kit.face
                                     border.color: win.kit.ink
                                     border.width: link.current || link.activeFocus ? 2 : 0
                                     Rectangle {
                                         x: 9; anchors.verticalCenter: parent.verticalCenter
                                         width: 32; height: 32; radius: 8
-                                        color: link.current ? win.kit.face : win.accents[link.modelData]
+                                        color: link.current ? win.kit.face : link.accent
                                         border.width: 1; border.color: win.kit.ink
                                         Text {
                                             anchors.centerIn: parent
                                             font.family: win.kit.iconFont.family
-                                            font.pixelSize: 16; text: win.icons[link.modelData]
+                                            font.pixelSize: 16; text: link.entry.icon
                                             color: link.current ? win.kit.text : Skin.readable(parent.color, win.kit.onFill)
                                         }
                                     }
                                     Column {
                                         x: 50; width: parent.width - 58; anchors.verticalCenter: parent.verticalCenter
                                         spacing: 1
-                                        Text { width: parent.width; elide: Text.ElideRight; text: win.pages[link.modelData]; font: win.kit.strongFont; color: link.current ? Skin.readable(win.accents[link.modelData], win.kit.onFill) : win.kit.text }
-                                        Text { width: parent.width; elide: Text.ElideRight; text: win.details[link.modelData]; font: win.kit.smallFont; color: link.current ? Skin.readable(win.accents[link.modelData], win.kit.onFill) : win.kit.secondary }
+                                        Text { width: parent.width; elide: Text.ElideRight; text: link.entry.title; font: win.kit.strongFont; color: link.current ? Skin.readable(link.accent, win.kit.onFill) : win.kit.text }
+                                        Text { width: parent.width; elide: Text.ElideRight; text: link.entry.desc; font: win.kit.smallFont; color: link.current ? Skin.readable(link.accent, win.kit.onFill) : win.kit.secondary }
                                     }
                                 }
                             }
@@ -972,7 +908,7 @@ Window {
         anchors { left: rail.right; right: parent.right; top: titleBar.bottom; margins: 22 }
         height: 42
         Text {
-            text: win.showingSearch ? "Search results" : win.pages[win.page]
+            text: win.showingSearch ? "Search results" : win.pages[win.page].title
             color: win.kit.text
             font.pixelSize: 30; font.weight: Font.Black
         }
@@ -1161,7 +1097,7 @@ Window {
                 from: 0.35; to: 1; duration: Motion.ms(140)
                 easing.type: Easing.OutCubic
             }
-            sourceComponent: [bars, widgets, desktop, dock, palettePage, updatesPage, quickPage, wallpapersPage, hotzonesPage, hotkeysPage, clipboardPage, osdPage, diagnosticsPage, aboutPage, barMenuPage, launcherPage, dashboardPage, lyricsPage, calendarPage, networkPage, screenTimePage, fileShelfPage, notificationsPage, quickControlPage, aiUsagePage, githubPage][win.page]
+            sourceComponent: win.pages[win.page]?.view ?? null
         }
     }
 
