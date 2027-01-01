@@ -23,16 +23,14 @@ def run_script(*args: str) -> dict:
 
 
 class _MockGitHubHandler(http.server.BaseHTTPRequestHandler):
-    require_auth_for_stars = False
     contributions = 55
-    seen_auth: list[str] = []
+    paths: list[str] = []
 
     def log_message(self, format, *args):
         return
 
     def do_GET(self):
-        auth = self.headers.get("Authorization", "")
-        self.__class__.seen_auth.append(auth)
+        self.paths.append(self.path)
         if self.path == "/repos/owner/repo":
             payload = {"full_name": "owner/repo", "stargazers_count": 42, "forks_count": 7}
             self._send_json(200, payload)
@@ -46,15 +44,6 @@ class _MockGitHubHandler(http.server.BaseHTTPRequestHandler):
                 {"login": "bob", "avatar_url": "https://example.test/bob.png", "contributions": 12, "html_url": "https://github.com/bob"},
             ]
             self._send_json(200, payload)
-        elif self.path.startswith("/repos/owner/repo/stargazers"):
-            if self.__class__.require_auth_for_stars and not auth:
-                self._send_json(401, {"message": "Requires authentication"})
-            else:
-                payload = [
-                    {"login": "star1", "avatar_url": "https://example.test/s1.png", "html_url": "https://github.com/star1"},
-                    {"login": "star2", "avatar_url": "https://example.test/s2.png", "html_url": "https://github.com/star2"},
-                ]
-                self._send_json(200, payload)
         else:
             self._send_json(404, {"message": "Not Found"})
 
@@ -69,8 +58,7 @@ class _MockGitHubHandler(http.server.BaseHTTPRequestHandler):
 
 class RepoCommunityTests(unittest.TestCase):
     def test_live_fetch_cache_and_offline_fallback_with_non_ascii_path(self):
-        _MockGitHubHandler.require_auth_for_stars = False
-        _MockGitHubHandler.seen_auth = []
+        _MockGitHubHandler.paths = []
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _MockGitHubHandler)
         port = server.server_address[1]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -88,9 +76,11 @@ class RepoCommunityTests(unittest.TestCase):
                 self.assertEqual([c["login"] for c in res["contributors"]], ["alice", "bob"])
                 self.assertEqual([c["contributions"] for c in res["contributors"]], [55, 12])
                 self.assertIn("s=64", res["contributors"][0]["avatarUrl"])
-                # Stargazers reversed so newest appear first
-                self.assertEqual([s["login"] for s in res["stargazers"]], ["star2", "star1"])
-                self.assertTrue(cache.is_file())
+                self.assertEqual(_MockGitHubHandler.paths, [
+                    "/repos/owner/repo", "/repos/owner/repo/contributors?per_page=30",
+                ])
+                self.assertNotIn("stargazers", res)
+                self.assertEqual(json.loads(cache.read_text(encoding="utf-8-sig")), res)
 
                 # 2. Fresh cache returns immediately even when API is unreachable
                 cached = run_script("-Repo", "owner/repo", "-CachePath", str(cache), "-ApiBase", "http://127.0.0.1:1")
@@ -121,7 +111,7 @@ class RepoCommunityTests(unittest.TestCase):
                 self.assertTrue(stale["cached"])
                 self.assertTrue(stale["offline"])
                 self.assertEqual(stale["starCount"], 42)
-                self.assertEqual(len(stale["stargazers"]), 2)
+                self.assertNotIn("stargazers", stale)
 
                 # 4. Offline with no cache returns clean ok=False, offline=True
                 empty_cache = Path(tmp) / "empty 東京" / "missing.json"
@@ -129,42 +119,26 @@ class RepoCommunityTests(unittest.TestCase):
                 self.assertFalse(offline["ok"])
                 self.assertTrue(offline["offline"])
                 self.assertEqual(offline["contributors"], [])
-                self.assertEqual(offline["stargazers"], [])
+                self.assertNotIn("stargazers", offline)
         finally:
             server.shutdown()
             server.server_close()
 
-    def test_stargazers_401_and_token_upgrade(self):
-        _MockGitHubHandler.require_auth_for_stars = True
-        _MockGitHubHandler.seen_auth = []
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _MockGitHubHandler)
-        port = server.server_address[1]
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                cache = Path(tmp) / "community.json"
-                token_file = Path(tmp) / "github_token.txt"
-
-                # Without token: contributors + starCount load, stargazersAuthRequired=True
-                res1 = run_script("-Repo", "owner/repo", "-CachePath", str(cache), "-TokenPath", str(token_file), "-ApiBase", f"http://127.0.0.1:{port}")
-                self.assertTrue(res1["ok"])
-                self.assertEqual(res1["starCount"], 42)
-                self.assertEqual(len(res1["contributors"]), 2)
-                self.assertEqual(res1["stargazers"], [])
-                self.assertTrue(res1["stargazersAuthRequired"])
-
-                # Once token is written, even without -Force the script upgrades the cache with stargazers
-                token_file.write_text("ghp_test_token_123", encoding="utf-8")
-                res2 = run_script("-Repo", "owner/repo", "-CachePath", str(cache), "-TokenPath", str(token_file), "-ApiBase", f"http://127.0.0.1:{port}")
-                self.assertTrue(res2["ok"])
-                self.assertFalse(res2["cached"])
-                self.assertFalse(res2["stargazersAuthRequired"])
-                self.assertEqual([s["login"] for s in res2["stargazers"]], ["star2", "star1"])
-                self.assertIn("Bearer ghp_test_token_123", _MockGitHubHandler.seen_auth)
-        finally:
-            server.shutdown()
-            server.server_close()
+    def test_old_cache_keeps_count_without_returning_accounts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp) / "community.json"
+            cache.write_text(json.dumps({
+                "ok": True, "repo": "owner/repo", "fetchedAt": int(time.time() * 1000),
+                "contributors": [{"login": "alice"}], "starCount": 7,
+                "stargazers": [{"login": "fan"}], "stargazersAuthRequired": True,
+            }), encoding="utf-8")
+            result = run_script("-Repo", "owner/repo", "-CachePath", str(cache), "-ApiBase", "http://127.0.0.1:1")
+            self.assertTrue(result["cached"])
+            self.assertFalse(result["offline"])
+            self.assertEqual(result["starCount"], 7)
+            self.assertEqual(result["contributors"], [{"login": "alice"}])
+            self.assertNotIn("stargazers", result)
+            self.assertNotIn("stargazersAuthRequired", result)
 
 
 if __name__ == "__main__":

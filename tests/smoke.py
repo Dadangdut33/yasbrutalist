@@ -176,7 +176,7 @@ QtObject {
                 && String(command).includes("repo_community.ps1") && format === "json") {
             const forced = command.includes("-Force")
             data = {ok: true, cached: !forced, fetchedAt: Date.now(), starCount: forced ? 42 : 35,
-                    contributors: [{login: "test", contributions: forced ? 12 : 10}], stargazers: []}
+                    contributors: [{login: "test", contributions: forced ? 12 : 10}]}
             finished(0)
         }
         if (String(command).includes("check_screenshot.ps1")) {
@@ -1053,14 +1053,13 @@ for page in range(page_count):
         paypal_btn = lookup("about-funding-open-1")
         assert "Ko-fi" in kofi_btn.property("label"), "About page must load Ko-fi from FUNDING.yml"
         assert "PayPal" in paypal_btn.property("label"), "About page must load PayPal from FUNDING.yml"
-        # Verify cached contributors, stargazers, star CTA, and offline fallback
+        # Verify cached contributors, star total, star CTA, and offline fallback
         about_view = lookup("about-community-card").parentItem()
         assert lookup("about-hero-star") is not None
         assert lookup("about-star-cta") is not None
         evaluate(about_view, """applyCommunity({
             ok: true, cached: true, offline: false, error: '',
             fetchedAt: Date.now(), starCount: 35, forkCount: 4,
-            stargazersAuthRequired: false,
             contributors: [
                 { login: 'Dadangdut33', avatarUrl: '', contributions: 151, url: 'https://github.com/Dadangdut33' },
                 { login: 'contributor2', avatarUrl: '', contributions: 12, url: 'https://github.com/contributor2' }
@@ -1074,22 +1073,14 @@ for page in range(page_count):
         assert "35" in lookup("about-hero-star").property("label")
         assert lookup("about-contributor-0") is not None
         assert lookup("about-contributor-1") is not None
-        assert lookup("about-stargazer-0") is not None
+        assert about_view.findChild(QObject, "about-stargazers-section") is None
         # Drive the actual button and the one-argument Yasb.Process.finished contract.
         evaluate(lookup("about-community-refresh"), "clicked()")
         assert about_view.property("starCount") == 42
         assert evaluate(about_view, "contributors[0].contributions").toInt() == 12
         assert not about_view.property("communityCached")
-        # Auth-required stargazers note
-        evaluate(about_view, """applyCommunity({
-            ok: true, cached: false, offline: false, error: '',
-            fetchedAt: Date.now(), starCount: 5, forkCount: 1,
-            stargazersAuthRequired: true,
-            contributors: [{ login: 'Dadangdut33', avatarUrl: '', contributions: 151, url: 'https://github.com/Dadangdut33' }],
-            stargazers: []
-        })""")
-        QTest.qWait(30)
-        assert lookup("about-stargazers-auth-note").isVisible()
+        evaluate(about_view, "applyCommunity({ok:true, starCount:0, fetchedAt:Date.now(), contributors:[]})")
+        assert "0 stars" in lookup("about-community-card").property("badge")
         # Offline fallback with cached data stays clean
         evaluate(about_view, "applyCommunity({ ok: false, offline: true, error: 'Offline test' })")
         QTest.qWait(30)
@@ -1098,14 +1089,9 @@ for page in range(page_count):
         evaluate(about_view, """applyCommunity({
             ok: true, cached: true, offline: false, error: '',
             fetchedAt: Date.now(), starCount: 35, forkCount: 4,
-            stargazersAuthRequired: false,
             contributors: [
                 { login: 'Dadangdut33', avatarUrl: '', contributions: 151, url: 'https://github.com/Dadangdut33' },
                 { login: 'contributor2', avatarUrl: '', contributions: 12, url: 'https://github.com/contributor2' }
-            ],
-            stargazers: [
-                { login: 'fan1', avatarUrl: '', url: 'https://github.com/fan1' },
-                { login: 'fan2', avatarUrl: '', url: 'https://github.com/fan2' }
             ]
         })""")
         QTest.qWait(30)

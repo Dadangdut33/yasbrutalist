@@ -9,7 +9,7 @@ import "../Model.js" as Model
 import "../ProcessData.js" as ProcessData
 
 // Dedicated About & Support page reading version metadata from manifest.json,
-// cached GitHub contributors & stargazers, and sponsorship links from .github/FUNDING.yml.
+// cached GitHub contributors and star count, and sponsorship links from .github/FUNDING.yml.
 Column {
     id: page
 
@@ -28,7 +28,6 @@ Column {
     readonly property string repoUrl: "https://github.com/" + repoSlug
     readonly property string communityScript: decodeURIComponent(Qt.resolvedUrl("../scripts/repo_community.ps1").toString().replace("file:///", ""))
     readonly property string communityCachePath: Shell.shellData.file("repo-community-cache.json")
-    readonly property string githubTokenPath: Shell.shellData.file("github_token.txt")
     readonly property int communityCacheTtlMs: 360 * 60000
 
     readonly property string fundingRaw: {
@@ -42,13 +41,11 @@ Column {
     property bool communityLoading: communityProc.running
     property bool communityCached: false
     property bool communityOffline: false
-    property bool stargazersAuthRequired: false
     property string communityError: ""
     property real communityFetchedAt: 0
     property int starCount: 0
     property int forkCount: 0
     property var contributors: []
-    property var stargazers: []
     property bool _destroyed: false
 
     spacing: 16
@@ -90,13 +87,6 @@ Column {
         }
     }
 
-    function hasLocalGitHubToken() {
-        try {
-            const raw = FileStore.read(githubTokenPath)
-            return !!(raw && raw.trim().length > 0)
-        } catch (_) { return false }
-    }
-
     function loadCommunityCache() {
         try {
             const raw = FileStore.read(communityCachePath)
@@ -105,21 +95,17 @@ Column {
             if (!parsed || !parsed.ok) return false
             applyCommunity(Object.assign({}, parsed, { cached: true, offline: false }))
             const age = Date.now() - Number(parsed.fetchedAt || 0)
-            const needsAuthUpgrade = !!parsed.stargazersAuthRequired && hasLocalGitHubToken()
-            return !needsAuthUpgrade && age >= 0 && age < communityCacheTtlMs
+            return age >= 0 && age < communityCacheTtlMs
         } catch (_) { return false }
     }
 
     function applyCommunity(data) {
         if (!data || typeof data !== "object") return
         const nextContribs = ProcessData.toList(data.contributors)
-        const nextStars = ProcessData.toList(data.stargazers)
         if (data.ok) {
             starCount = Math.max(0, Number(data.starCount || 0))
             forkCount = Math.max(0, Number(data.forkCount || 0))
             contributors = nextContribs
-            stargazers = nextStars
-            stargazersAuthRequired = !!data.stargazersAuthRequired
             communityCached = !!data.cached
             communityOffline = !!data.offline
             communityError = String(data.error || "")
@@ -137,8 +123,7 @@ Column {
             "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", communityScript,
             "-Repo", repoSlug,
-            "-CachePath", communityCachePath,
-            "-TokenPath", githubTokenPath
+            "-CachePath", communityCachePath
         ]
         if (force) args.push("-Force")
         communityProc.command = args
@@ -347,8 +332,8 @@ Column {
     AboutCard {
         objectName: "about-community-card"
         heading: "Community & Stars"
-        subtitle: "Contributors and stargazers from GitHub — cached locally for 6 hours so it works offline too."
-        badge: page.starCount > 0
+        subtitle: "GitHub contributors and star count are saved locally for 6 hours and available offline."
+        badge: page.communityFetchedAt > 0
             ? ("★ " + page.starCount + (page.starCount === 1 ? " star" : " stars"))
             : (page.communityOffline ? "Offline" : "GitHub")
         badgeFill: page.communityOffline && page.starCount === 0 ? page.kit.inset : page.kit.yellow
@@ -592,168 +577,6 @@ Column {
                 text: page.communityOffline
                     ? "Contributor list will appear once connected (cached automatically for offline use)."
                     : "No contributors loaded yet."
-                font: page.kit.smallFont; color: page.kit.secondary
-            }
-        }
-
-        // Stargazers section
-        Column {
-            objectName: "about-stargazers-section"
-            width: parent.width
-            spacing: 8
-
-            Item {
-                width: parent.width
-                height: Math.max(starHeading.implicitHeight, viewAllStarsBtn.implicitHeight)
-
-                Row {
-                    id: starHeading
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 8
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "STARGAZERS"
-                        font.family: page.kit.strongFont.family; font.pixelSize: 11; font.weight: Font.Black; font.letterSpacing: 0.8
-                        color: page.kit.secondary
-                    }
-                    Tag {
-                        look: page.kit; fill: page.kit.yellow
-                        label: "★ " + page.starCount
-                    }
-                }
-
-                Raised {
-                    id: viewAllStarsBtn
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    look: page.kit; height: 26
-                    glyph: "\ue8a7"; label: "View on GitHub"
-                    fill: page.kit.face
-                    onClicked: Qt.openUrlExternally(page.repoUrl + "/stargazers")
-                }
-            }
-
-            Flow {
-                visible: page.stargazers.length > 0
-                width: parent.width
-                spacing: 6
-
-                Repeater {
-                    model: page.stargazers
-                    delegate: Rectangle {
-                        id: starChip
-                        required property var modelData
-                        required property int index
-                        objectName: "about-stargazer-" + index
-                        width: starInner.implicitWidth + 14
-                        height: 32
-                        radius: 8
-                        color: starMouse.containsMouse || starChip.activeFocus ? page.kit.highlight : page.kit.inset
-                        border.width: 2
-                        border.color: starChip.activeFocus ? page.kit.accent : page.kit.ink
-                        activeFocusOnTab: true
-                        Accessible.role: Accessible.Button
-                        Accessible.name: "Stargazer @" + (modelData.login || "")
-
-                        function openProfile() {
-                            const url = starChip.modelData.url || ("https://github.com/" + starChip.modelData.login)
-                            if (url) Qt.openUrlExternally(url)
-                        }
-                        Keys.onReturnPressed: openProfile()
-                        Keys.onSpacePressed: openProfile()
-
-                        Row {
-                            id: starInner
-                            anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
-                            spacing: 6
-
-                            Rectangle {
-                                width: 20; height: 20; radius: 5
-                                anchors.verticalCenter: parent.verticalCenter
-                                color: page.kit.yellow
-                                border.width: 1; border.color: page.kit.ink
-                                clip: true
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: page.initialsFor(starChip.modelData.login)
-                                    font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black
-                                    color: page.kit.onFill
-                                }
-                                Image {
-                                    anchors.fill: parent
-                                    anchors.margins: 1
-                                    source: starChip.modelData.avatarUrl || ""
-                                    asynchronous: true
-                                    cache: true
-                                    fillMode: Image.PreserveAspectCrop
-                                    visible: status === Image.Ready
-                                }
-                            }
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "@" + (starChip.modelData.login || "")
-                                font: page.kit.smallFont; color: page.kit.text
-                            }
-                        }
-
-                        MouseArea {
-                            id: starMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: starChip.openProfile()
-                        }
-                    }
-                }
-
-                Raised {
-                    visible: page.starCount > page.stargazers.length
-                    look: page.kit; height: 32
-                    glyph: "\ue8a7"
-                    label: "+" + (page.starCount - page.stargazers.length) + " more"
-                    fill: page.kit.yellow
-                    onClicked: Qt.openUrlExternally(page.repoUrl + "/stargazers")
-                }
-            }
-
-            Rectangle {
-                objectName: "about-stargazers-auth-note"
-                visible: page.stargazers.length === 0 && page.stargazersAuthRequired && page.starCount > 0
-                width: parent.width
-                height: authNoteRow.implicitHeight + 16
-                radius: 9
-                color: page.kit.inset
-                border.width: 2; border.color: page.kit.ink
-
-                Row {
-                    id: authNoteRow
-                    x: 12; y: 8; width: parent.width - 24
-                    spacing: 10
-                    Text {
-                        width: Math.max(120, parent.width - connectGhBtn.implicitWidth - 10)
-                        anchors.verticalCenter: parent.verticalCenter
-                        wrapMode: Text.WordWrap
-                        text: "GitHub requires authentication to list individual stargazer accounts. Connect GitHub in Settings to show their avatars here, or view all " + page.starCount + " on GitHub."
-                        font: page.kit.smallFont; color: page.kit.secondary
-                    }
-                    Raised {
-                        id: connectGhBtn
-                        anchors.verticalCenter: parent.verticalCenter
-                        look: page.kit; height: 28
-                        glyph: "\ue77b"; label: "Connect GitHub"
-                        fill: page.kit.green
-                        onClicked: page.win.page = 25
-                    }
-                }
-            }
-
-            Text {
-                visible: page.stargazers.length === 0 && !(page.stargazersAuthRequired && page.starCount > 0) && !page.communityLoading
-                width: parent.width; wrapMode: Text.WordWrap
-                text: page.communityOffline
-                    ? "Stargazers will load once you're back online."
-                    : "Be the first to star Yasbrutalist on GitHub!"
                 font: page.kit.smallFont; color: page.kit.secondary
             }
         }
