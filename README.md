@@ -179,37 +179,46 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 
 ## What's Inside
 
-- Customizable **Bars & Frames** with multi-monitor targeting and corner priority ordering.
-- 35+ **Modular Widgets** with independent settings and colors, including **Komorebi** and **GlazeWM v3** workspaces & control popups, System monitor (custom icons & individual per-GPU labels, styles and colors), Battery, clickable Lock keys, Recording, Calendar, Reminders and File shelf.
-- **App & Everything File Launcher** with in-memory app indexing, direct **Everything 1.4 & 1.5a** IPC integration, live connection diagnostics and automatic disk fallback.
-- Turn on **Appearance → Colorful bar widgets** to use accents from the current palette. Individual color overrides still take priority.
-- Open **Network traffic → History** or **Settings → Network** for adapter usage, transfer totals and peak speeds. The shell saves hourly totals and peaks while YASB runs. You can also limit recording to when the traffic widget is configured. The oldest records expire after 30 days or when the file reaches 256 KiB, or you can choose **Unlimited** retention. You can change both limits, check disk usage, pause recording or clear the file here.
-- Add **Screen time** to any bar or open **Settings → Screen time** for a daily limit, active session, 7-day or 30-day history, optional per-app foreground usage breakdown and daily app timers. Windows lock and inactivity pause the timer. Screen time and network history are on by default (with optional **Unlimited** history). Choose either in **Welcome** or change them later on their settings pages.
-- Add **File shelf** to a bar or open **Dashboard → Files** to browse recent files by folder and tag. Under **Settings → File shelf**, set separate limits for each folder’s total, files per subfolder and scan depth. Choose **No limit** for any of the three.
-- Add **Keyboard input** under **Settings → Bar widgets** to switch the active window’s layout. Use **Language settings** in the popup to install more layouts in Windows.
-- Customizable bar right-click menus.
+- Customizable **Bars & Frames** with multi-monitor targeting, customizeable shapes, and more.
+- 35+ **Modular Widgets** with independent settings and colors, including dedicated **MotionWM**, **Komorebi** and **GlazeWM v3** workspaces & control popups, and more.
+- **Built in Launcher** with in-memory app indexing, and optional direct **Everything 1.4 & 1.5a** IPC integration
+- Screen time & Network Traffic tracker
 - Built-in **Dock** or optional **Windhawk Windows 11 Taskbar Styler** integration.
-- Choose **Settings → Desktop widgets → Dashboard** for a persistent dashboard. Pick its starting tab, drag the top grip to move it, and right-click to edit. Each dashboard has its own selected tab. Enable **Settings → Dashboard → Compact popup tabs** to expand only the active label in the popup.
-- Ten **Desktop Widgets** with drag, resize, click-through lock (with optional clickable controls for Music, Pomodoro, Gallery and Collage) and snap grid. Music includes playback controls and optional lyrics. The visualizer can fade out when audio stops. Choose **Gallery → Draw canvas** to arrange up to 36 frames. Rotate each photo inside its frame and change **Frame index** to move it through the stack. Frame 1 is at the back. **Use layout** returns to the widget editor, where you can save or discard the changes.
-- In **Gallery** and **Collage**, click a photo to change it even with **Auto change** off. **Random order** shuffles the photos. Use the **Auto change** slider (from **Off** up to **24h**) and choose **Fixed** or **Random per image** so each photo frame changes on its own randomized timer.
-- Choose and rearrange dashboard tabs under **Settings → Dashboard** (or drag tabs directly inside the Dashboard popup), including **Screen time**, **Network** and **Files**, plus up to 8 quick shortcuts that automatically collapse into compact icon buttons when 4 or more are added. The Control Center and Dashboard can also open from hotzones, keyboard shortcuts or clicking the Clock widget.
-- Clipboard integration with **Clipboard+** workspace, categorized history, pinned sidebar, ToDo list, sticky notes canvas, and searchable emoji chooser.
 - On-screen display (OSD) and animated notification toasts. Choose slide, fade, zoom or instant popups under **Appearance → Motion**.
 - Dynamic **Themes, Wallpapers & Triggers** with live wallpaper theming, transitions, and automated wallpaper rotation.
 
-### Optional integrations
+---
 
-| Widget | How to use it |
+## External Integrations Highlight
+
+<table>
+  <tr>
+    <td width="42%" align="center" valign="middle">
+      <img src="assets/screenshots/motionwm.png" alt="MotionWM control popup with 10-layout picker and Overview" /><br />
+      <sub><b>MotionWM Control</b> — Live layout picker &amp; Overview</sub>
+    </td>
+    <td width="58%" valign="top">
+      <h3><a href="https://github.com/braces157/MotionWM">MotionWM</a> support</h3>
+      <ul>
+        <li><b>Workspaces &amp; live layout icon</b> — Per-monitor workspaces and a bar icon that reflects your focused tiling profile in real time.</li>
+        <li><b>Visual 10-layout picker &amp; Overview</b> — Switch between Columns, Rows, Grid, Stacks, Dwindle, Scrolling and Monocle (with Niri/Hyprland mode awareness) or toggle workspace <b>Overview</b> straight from the popup.</li>
+        <li><b>Searchable keybinds cheat sheet</b> — Add <b>MotionWM keybinds</b> to read shortcuts directly from your <code>config.toml</code>.</li>
+        <li><b>Optional Hotzone actions</b> — Under <b>Settings → Hotzones → Integrations</b>, bind any screen edge, corner or free zone to Overview, layout cycling, floating/fullscreen or window switching. Stays completely out of the way if MotionWM isn’t installed.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+### All optional integrations
+
+| Integration | How to use it |
 | --- | --- |
-| Komorebi workspaces & control | Add **Komorebi workspaces** and **Komorebi control** from **Settings → Bar widgets**. Uses YASB’s live `KomorebiWorkspacesModel` for per-monitor workspaces, optional app icons and layer badges, plus a visual 9-layout picker, Monocle/Tiling/Flip/Retile controls, Start/Stop/Reload (`--whkd`, `--masir`, `--bar`), and an optional `whkdrc` hotkeys viewer. |
-| [MotionWM](https://github.com/braces157/MotionWM) | Add **MotionWM workspaces** and **MotionWM control** to the bar. In MotionWM’s `[bar_compat]` section, add the full path to `yasb.exe` to `trusted_clients` and restart MotionWM. The control shows the [focused layout](https://github.com/braces157/MotionWM/blob/main/docs/tiling-profiles.md). Open it to change layouts or toggle [Overview](https://github.com/braces157/MotionWM/blob/main/docs/workspace-controls.md#see-all-workspaces), which needs animations and the hybrid renderer. GlazeWM control also shows Overview when connected to MotionWM. If needed, set the widgets’ IPC address to `ws://127.0.0.1:6123`. |
-| GlazeWM v3 workspaces & control | Add **GlazeWM workspaces** and **GlazeWM control** from **Settings → Bar widgets**. Connects to GlazeWM v3 or any GlazeWM v3-compatible WebSocket IPC server (default `ws://localhost:6123`, configurable per bar in **IPC WebSocket URI**). Shows workspaces, live Horizontal/Vertical split orientation and active binding mode pills, with a popup for split switching, workspace jumps, Float/Fullscreen/Minimize/Force Tiling, Pause/Resume, Reload Config and Redraw. |
-| Calendar & Reminders | Add a one-time or repeating event and choose when to be reminded. **Settings → Calendar** lets you edit local events and subscribe to a local `.ics` file or an HTTPS or Webcal subscription. Subscriptions are read-only and refresh every 30 minutes. |
-| Recording | Enable the WebSocket server in OBS Studio. The widget connects to localhost on port 4455 by default. Set the `OBS_PASSWORD` environment variable before starting YASB if authentication is enabled. |
-| Privacy | Shows live Windows microphone and camera sessions, plus reported location and screen sharing activity. A five-second badge marks images copied by ShareX or Snipping Tool and new images in standard screenshot folders or File Shelf’s Screenshots folder. Tools that bypass these sources may be missed. |
-| Music & Media player | Enable lyrics per bar, desktop tile or dashboard. **Settings → Lyrics** sets the preferred player, lyrics source and providers. Leave both app fields empty to follow Windows playback. The music note in the player overrides those choices for the session. The clock beside a synced line adjusts timing for that song. Online lookup sends track metadata to the enabled providers. Local LRC files also work offline. Reopen search to compare the last results for a track. The eight most recent searches stay in memory until the shell restarts. |
-
-Under **Settings → Hotzones**, assign a MotionWM command to an edge, corner or free zone. Each visit runs it once, even if you click after hovering. Hotzones work without a bar widget and stay inactive while disconnected. Jump to window and app switching need a build newer than the MotionWM 0.2.7 release.
+| [MotionWM](https://github.com/braces157/MotionWM) | Add **MotionWM workspaces**, **MotionWM control** and **MotionWM keybinds** from **Settings → Bar widgets**. In MotionWM’s `[bar_compat]` section, add the full path to `yasb.exe` to `trusted_clients` and restart MotionWM. The control shows the [focused layout](https://github.com/braces157/MotionWM/blob/main/docs/tiling-profiles.md). |
+| Komorebi workspaces & control | Add **Komorebi workspaces** and **Komorebi control** from **Settings → Bar widgets**. Uses YASB’s live `KomorebiWorkspacesModel` for komorebi integration. |
+| GlazeWM v3 workspaces & control | Add **GlazeWM workspaces** and **GlazeWM control** from **Settings → Bar widgets**. Connects to GlazeWM v3 or any GlazeWM v3-compatible WebSocket IPC server (default `ws://localhost:6123`, configurable per bar in **IPC WebSocket URI**). |
+| Calendar & Reminders | Add a one-time or repeating event and choose when to be reminded. **Settings → Calendar** lets you edit local events and subscribe to a local `.ics` file or an HTTPS or Webcal subscription. |
+| OBS Recording | Enable the WebSocket server in OBS Studio. The widget connects to localhost on port 4455 by default. Set the `OBS_PASSWORD` environment variable before starting YASB if authentication is enabled. |
+| Lyrics Integration | Enable lyrics per bar, desktop tile or dashboard. Searches for lyrics using the enabled providers in settings. |
 
 ---
 
@@ -231,7 +240,7 @@ yasbc addons update dadangdut33.yasbrutalist
 
 Choose an alternative method below if you prefer the GUI Manager or CLI. Replace `v0.3.0` with the tag from the [latest release](https://github.com/Dadangdut33/yasbrutalist/releases/latest) or [any other release](https://github.com/Dadangdut33/yasbrutalist/releases).
 
-### GUI Manager
+### Install with Yasbrutalist GUI manager
 
 From [GitHub Releases](https://github.com/Dadangdut33/yasbrutalist/releases).
 
@@ -258,7 +267,7 @@ Run the installer once with [pipx](https://pipx.pypa.io/) and Git.
 pipx run --spec "git+https://github.com/Dadangdut33/yasbrutalist.git@v0.1.0" yasbrutalist install --reload
 ```
 
-### Manager and CLI commands
+### GUI Manager and CLI commands
 
 The release also include a prebuilt `yasbrutalist.exe` beside the GUI..
 
@@ -300,7 +309,23 @@ We also provide a PowerShell helper script to update the shell and reload YASB. 
 
 ## Update Existing Installation
 
-For the latest stable version, open **Shell Settings → Updates → Stable releases**, check GitHub, review the changes and install. Choose **Reload YASB now** when ready.
+### Using yasbc addons
+
+Just run `yasbc addons update dadangdut33.yasbrutalist` to check for updates and install the latest stable release.
+
+### In App / Shell Settings
+
+For the latest stable version, open **Shell Settings → Updates → Stable releases**, check GitHub, review the changes and install.
+
+### GUI Manager
+
+If you installed with the GUI manager, open it and click **Check for updates**. If a newer version is available, click **Update**.
+
+### Yasbrutalist CLI
+
+If you installed with the CLI, run `yasbrutalist check` to see if a newer version is available. If so, run `yasbrutalist update --latest --reload`.
+
+### Uvx / Pipx
 
 To switch versions with **uvx** or **pipx**, use the same install command above with the desired tag and replace `install` with `update`. The updater backs up replaced files and keeps `config.yaml`.
 
