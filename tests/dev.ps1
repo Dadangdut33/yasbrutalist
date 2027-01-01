@@ -6,9 +6,8 @@ $root = Join-Path ([IO.Path]::GetTempPath()) ('yasbrutalist-test-' + [guid]::New
 $target = Join-Path $root 'config'
 $config = Join-Path $target 'config.yaml'
 $model = Join-Path $target 'widgets\BrutShell\Model.js'
-$previous = $env:LOCALAPPDATA
+$backupRoot = Join-Path $root 'yasb-backups'
 try {
-    $env:LOCALAPPDATA = $root
     & $dev sync -Destination $target -WhatIf 6>$null | Out-Null
     if (Test-Path -LiteralPath $target) { throw 'Dry run wrote files' }
     & $dev sync -Destination $target | Out-Null
@@ -27,7 +26,7 @@ try {
         throw "Same-version edit was not detected. $report"
     }
     if ((Get-FileHash -LiteralPath $config).Hash -ne $custom) { throw 'Overwrote live config' }
-    $backup = Get-ChildItem -LiteralPath "$root\Yasbrutalist\backups" -Directory
+    $backup = Get-ChildItem -LiteralPath $backupRoot -Directory
     if ((Get-FileHash -LiteralPath "$($backup.FullName)\widgets\BrutShell\Model.js").Hash -ne $oldHash) {
         throw 'Missing original shell file in backup'
     }
@@ -36,11 +35,10 @@ try {
         !($report -match '^Skipped config.yaml')) { throw "Unexpected sync report. $report" }
     & $dev sync -Destination $target -IncludeConfig | Out-Null
     if ((Get-FileHash -LiteralPath $config).Hash -ne $original) { throw 'Config copy failed' }
-    $saved = Get-ChildItem -LiteralPath "$root\Yasbrutalist\backups" -Recurse -Filter config.yaml
+    $saved = Get-ChildItem -LiteralPath $backupRoot -Recurse -Filter config.yaml
     if ((Get-FileHash -LiteralPath $saved.FullName).Hash -ne $custom) { throw 'Config backup failed' }
     Write-Output 'Developer sync tests passed'
 } finally {
-    $env:LOCALAPPDATA = $previous
     if ((Test-Path -LiteralPath $root) -and (Split-Path -Leaf $root) -match '^yasbrutalist-test-[0-9a-f]{32}$') {
         Remove-Item -LiteralPath $root -Recurse -Force
     }

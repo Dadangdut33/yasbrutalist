@@ -319,7 +319,7 @@ From the repository root, use the PowerShell helper to work with the active YASB
 
 If the bars disappear, run `status` to check the visible window count and UI response. Frame edges count as windows. Use `restart` to start a fresh process and wait up to 45 seconds for responsive bars. If it times out, check `yasb.log` in the folder printed by `status`.
 
-Sync uses `yasbc -c` to locate the active folder. Every run compares SHA-256 hashes for the widgets, layouts, themes, manifest, changelog and funding file, even when the version stays the same. It lists new and modified files and backs up replaced files under `%LOCALAPPDATA%\Yasbrutalist\backups`.
+Sync uses `yasbc -c` to locate the active folder. Every run compares SHA-256 hashes for the widgets, layouts, themes, manifest, changelog and funding file, even when the version stays the same. It lists new and modified files and saves replaced files in `yasb-backups` beside the destination folder. For the default installation, that is `%USERPROFILE%\.config\yasb-backups`.
 
 Use `sync -Destination <folder>` to stage a copy. A fresh folder gets the starter config. **`sync -IncludeConfig` replaces an existing Yasbrutalist config with the checkout's config.yaml**, including your bar and desktop settings.
 
