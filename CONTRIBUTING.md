@@ -113,7 +113,8 @@ Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
 $env:SHELL_PALETTE = 'paper'
 uv run --no-project --with pyside6-essentials --with pyyaml python tests/smoke.py
 $env:SHELL_PALETTE = 'night'
-uv run --no-project --with pyside6-essentials --with pyyaml python tests/smoke.py
+# Simulate a Nightly upgrade that left old QML pages alongside the new ones.
+uv run --no-project --with pyside6-essentials --with pyyaml python tests/smoke.py --legacy-pages
 Remove-Item Env:SHELL_PALETTE -ErrorAction SilentlyContinue
 uv run --no-project --with pyside6-essentials --with pyyaml python tests/smoke.py --dual-toasts
 ```

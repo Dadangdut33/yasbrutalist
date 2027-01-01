@@ -5,7 +5,8 @@ import Yasb.Themes
 import "../Widgets"
 import "../Hotkeys"
 import "../Appearance"
-import ".."
+// Older ZIP installers left copies of SettingsCatalog and WidgetsPage in pages/.
+import ".." as Pages
 import "../../../BrutKit"
 import "../../../BrutSkin"
 import "../.."
@@ -821,26 +822,26 @@ Window {
         }
     }
 
-    Component { id: launcherPage; QuickMenuPage { win: win; kit: win.kit; panel: "launcher" } }
-    Component { id: fileShelfPage; FileShelfPage { win: win; kit: win.kit } }
-    Component { id: quickControlPage; QuickControlPage { win: win; kit: win.kit } }
-    Component { id: aiUsagePage; AiUsagePage { win: win; kit: win.kit } }
-    Component { id: githubPage; GitHubPage { win: win; kit: win.kit } }
-    Component { id: screenTimePage; ScreenTimePage { win: win; kit: win.kit } }
-    Component { id: networkPage; NetworkPage { win: win; kit: win.kit } }
-    Component { id: calendarPage; CalendarPage { win: win; kit: win.kit } }
-    Component { id: lyricsPage; LyricsPage { win: win; kit: win.kit } }
-    Component { id: dashboardPage; QuickMenuPage { win: win; kit: win.kit; panel: "dashboard" } }
+    Component { id: launcherPage; Pages.QuickMenuPage { win: win; kit: win.kit; panel: "launcher" } }
+    Component { id: fileShelfPage; Pages.FileShelfPage { win: win; kit: win.kit } }
+    Component { id: quickControlPage; Pages.QuickControlPage { win: win; kit: win.kit } }
+    Component { id: aiUsagePage; Pages.AiUsagePage { win: win; kit: win.kit } }
+    Component { id: githubPage; Pages.GitHubPage { win: win; kit: win.kit } }
+    Component { id: screenTimePage; Pages.ScreenTimePage { win: win; kit: win.kit } }
+    Component { id: networkPage; Pages.NetworkPage { win: win; kit: win.kit } }
+    Component { id: calendarPage; Pages.CalendarPage { win: win; kit: win.kit } }
+    Component { id: lyricsPage; Pages.LyricsPage { win: win; kit: win.kit } }
+    Component { id: dashboardPage; Pages.QuickMenuPage { win: win; kit: win.kit; panel: "dashboard" } }
 
     Component {
         id: bars
-        BarsPage {
+        Pages.BarsPage {
             win: win
             kit: win.kit
         }
     }
 
-    Component { id: quickPage; ControlCenterPage { win: win } }
+    Component { id: quickPage; Pages.ControlCenterPage { win: win } }
 
     Component {
         id: widgets
@@ -852,7 +853,7 @@ Window {
 
     Component {
         id: desktop
-        DesktopPage {
+        Pages.DesktopPage {
             win: win
             kit: win.kit
         }
@@ -860,7 +861,7 @@ Window {
 
     Component {
         id: dock
-        DockPage {
+        Pages.DockPage {
             win: win
             kit: win.kit
         }
@@ -868,7 +869,7 @@ Window {
 
     Component {
         id: wallpapersPage
-        WallpapersPage {
+        Pages.WallpapersPage {
             win: win
             kit: win.kit
         }
@@ -876,7 +877,7 @@ Window {
 
     Component {
         id: hotzonesPage
-        HotzonesPage {
+        Pages.HotzonesPage {
             win: win
             kit: win.kit
         }
@@ -892,7 +893,7 @@ Window {
 
     Component {
         id: clipboardPage
-        ClipboardPage {
+        Pages.ClipboardPage {
             win: win
             kit: win.kit
         }
@@ -900,7 +901,7 @@ Window {
 
     Component {
         id: osdPage
-        OsdNotificationsPage {
+        Pages.OsdNotificationsPage {
             win: win
             kit: win.kit
             section: "osd"
@@ -909,7 +910,7 @@ Window {
 
     Component {
         id: notificationsPage
-        OsdNotificationsPage {
+        Pages.OsdNotificationsPage {
             win: win
             kit: win.kit
             section: "notifications"
@@ -918,7 +919,7 @@ Window {
 
     Component {
         id: diagnosticsPage
-        DiagnosticsPage {
+        Pages.DiagnosticsPage {
             win: win
             kit: win.kit
         }
@@ -926,7 +927,7 @@ Window {
 
     Component {
         id: aboutPage
-        AboutPage {
+        Pages.AboutPage {
             win: win
             kit: win.kit
         }
@@ -934,15 +935,15 @@ Window {
 
     Component {
         id: barMenuPage
-        BarMenuPage {
+        Pages.BarMenuPage {
             win: win
             kit: win.kit
         }
     }
 
-    Component { id: systemMonitorPage; SystemMonitorPage { width: parent.width; kit: win.kit; win: win } }
-    Component { id: backupsPage; BackupsPage { width: parent.width; look: win.kit; settingsWindow: win } }
-    Component { id: updatesPage; Updates { width: parent.width; look: win.kit; settingsWindow: win } }
+    Component { id: systemMonitorPage; Pages.SystemMonitorPage { width: parent.width; kit: win.kit; win: win } }
+    Component { id: backupsPage; Pages.BackupsPage { width: parent.width; look: win.kit; settingsWindow: win } }
+    Component { id: updatesPage; Pages.Updates { width: parent.width; look: win.kit; settingsWindow: win } }
     Component {
         id: palettePage
         AppearancePage {

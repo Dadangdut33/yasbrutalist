@@ -19,6 +19,19 @@ from PySide6.QtTest import QTest
 from PySide6.QtQuick import QQuickWindow
 
 root = Path(__file__).resolve().parents[1]
+temp = tempfile.TemporaryDirectory()
+base = Path(temp.name)
+if "--legacy-pages" in sys.argv:
+    # Pre-0.5.3 ZIP installs can leave old page types in the parent directory.
+    # These deliberately incomplete copies must never be selected by Settings.
+    staged = base / "legacy"
+    for folder in ("shell", "widgets", "themes", "layouts", ".github"):
+        shutil.copytree(root / folder, staged / folder)
+    for filename in ("config.yaml", "manifest.json", "changelog.json"):
+        shutil.copy2(root / filename, staged / filename)
+    root = staged
+    for name in ("SettingsCatalog", "WidgetsPage", "AppearancePage", "HotkeysPage"):
+        (root / "shell/BrutShell/pages" / (name + ".qml")).write_text("import QtQuick\nItem {}\n")
 path = (root / "config.yaml").as_posix()
 config = Path(path).read_text(encoding="utf8")
 assert yaml.safe_load(config)["bars"]["yasb-bar"]["screens"] == ["**"]
@@ -94,8 +107,6 @@ qmlRegisterSingletonType(Store, "Yasb", 1, 0, "FileStore", _make_store)
 engine = QQmlEngine()
 errors = []
 engine.warnings.connect(lambda messages: errors.extend(m.toString() for m in messages))
-temp = tempfile.TemporaryDirectory()
-base = Path(temp.name)
 yasb = base / "Yasb"
 installed = Path(os.environ["ProgramFiles"]) / "YASB/core/qml/Yasb"
 # Simulate the Qt WebSockets plugin packaged by YASB without connecting to a live WM.
