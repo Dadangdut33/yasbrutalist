@@ -212,6 +212,7 @@ if ($Action -eq "copy") {
 $imgDir = Clean-Path $ImageDir
 
 if ($Action -eq "watch") {
+    Add-Type -Path (Join-Path $PSScriptRoot 'ClipboardWatch.cs') -ErrorAction Stop
     [YbClipWatch]::StartParentWatch()
     if (-not [YbClipWatch]::Init()) {
         Emit @{ ok = $false; error = "Could not register clipboard listener" }
