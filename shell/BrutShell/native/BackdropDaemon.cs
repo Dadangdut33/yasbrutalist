@@ -259,6 +259,21 @@ public static class YbBackdropDaemon {
             title == "Frame corner";
     }
 
+    // Capture tools put a focusable selection surface over the desktop.
+    // Look through it, preserving any fullscreen app underneath on that monitor.
+    public static bool IsCaptureOverlay(string exePath) {
+        switch (Path.GetFileName(exePath).ToLowerInvariant()) {
+            case "screenclippinghost.exe":
+            case "snippingtool.exe":
+            case "snippingtoolhost.exe":
+            case "screensketch.exe":
+            case "sharex.exe":
+                return true;
+            default:
+                return false;
+        }
+    }
+
     // Shell fullscreen notifications can be missed during focus changes and
     // do not identify a monitor. Walk visible applications in stacking order.
     // Qt uses native monitor origins even on mixed-DPI Windows desktops.
@@ -295,7 +310,12 @@ public static class YbBackdropDaemon {
                 // resize border. Only the actual client area counts here.
                 bool full = client.Left <= r.Left + 2 && client.Top <= r.Top + 2 &&
                     client.Right >= r.Right - 2 && client.Bottom >= r.Bottom - 2;
-                if (full) covered.Add("[" + r.Left + "," + r.Top + "]");
+                if (full) {
+                    uint pid;
+                    GetWindowThreadProcessId(hwnd, out pid);
+                    if (IsCaptureOverlay(ResolveExePath(pid))) return true;
+                    covered.Add("[" + r.Left + "," + r.Top + "]");
+                }
                 if (full || hwnd == foreground || (ex & 0x88) == 0) decided.Add(monitor);
                 return decided.Count < count;
             }, IntPtr.Zero);

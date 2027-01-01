@@ -1122,14 +1122,14 @@ QtObject {
     readonly property string transferFile: shellData.file("addon-transfer.json")
     property string protectedSettings: FileStore.read(settingsFile) || ""
     property string settingsWarning: ""
-    readonly property bool starterConfig: !!state && Model.normalize(source) === Model.normalize(Model.render(Model.defaults()))
+    readonly property bool starterConfig: !!state && Model.isStarterConfig(source)
     readonly property bool recoveryAvailable: starterConfig && !!protectedSettings
         && Model.normalize(source) !== Model.normalize(protectedSettings) && !!Model.parse(protectedSettings)
 
     function protectSettings(raw, explicitSave) {
         if (!raw || !Model.parse(raw)) return false
         // A freshly installed config must never replace the user's separate copy.
-        if (!explicitSave && Model.normalize(raw) === Model.normalize(Model.render(Model.defaults()))) return true
+        if (!explicitSave && Model.isStarterConfig(raw)) return true
         if (raw === protectedSettings && FileStore.read(settingsFile) === raw) {
             settingsWarning = ""
             return true

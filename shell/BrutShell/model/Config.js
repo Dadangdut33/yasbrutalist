@@ -39,7 +39,7 @@ function render(state, legacy) {
     const lines = [prefix + JSON.stringify(state), "update_check: " + (autoUpdateCheck(state) ? "true" : "false"), "theme: neobrutal", "bars:"]
     const isNoHotkeys = legacy === "noHotkeys"
     const isBorderTop = legacy === "borderTop"
-    const isLegacyLayout = !!legacy && !isNoHotkeys && !isBorderTop
+    const isLegacyLayout = !!legacy && !isNoHotkeys && !isBorderTop && legacy !== "hostFullscreen"
     const bCfg = Wallpaper.backdropSettings(state)
     const useBackdrop = !isLegacyLayout && (bCfg.blur || bCfg.mode !== "none")
     // Always mount the zero-size BrutHotkeys host on the first real bar so newly registered
@@ -56,7 +56,9 @@ function render(state, legacy) {
         const alwaysOnTop = (!isBorderTop && !isLegacyLayout && !isNoHotkeys && b.style === "border" && b.edge === "bottom") ? "false" : "true"
         lines.push("  " + b.id + ":", "    layout: neobrutal", "    screens: " + JSON.stringify([b.screen]),
             "    edge: " + b.edge, "    thickness: " + thickness, "    reserve_space: " + reserve,
-            "    backdrop: " + (useBackdrop ? "true" : "false"), "    always_on_top: " + alwaysOnTop, "    hide_on_fullscreen: true")
+            "    backdrop: " + (useBackdrop ? "true" : "false"), "    always_on_top: " + alwaysOnTop,
+            // Only the shell's monitor scan can distinguish screenshot overlays from games.
+            "    hide_on_fullscreen: " + (legacy ? "true" : "false"))
         if (b.id === "dock") lines.push("    length: " + (b.frame ? '"100%"' : "auto"), "    align: center")
         if (b.id === "dock" || b.autoHide) lines.push("    auto_hide: " + b.autoHide)
         const margins = []
@@ -82,13 +84,18 @@ function normalize(raw) {
     return raw.replace(/\r\n/g, "\n").trim()
 }
 
+function isStarterConfig(raw) {
+    const source = normalize(raw)
+    return [false, "hostFullscreen"].some(format => render(defaults(), format).trim() === source)
+}
+
 function parse(raw) {
     const source = normalize(raw)
     if (!source.startsWith(prefix)) return null
     try {
         const state = JSON.parse(source.split("\n")[0].slice(prefix.length))
         // Earlier releases shortened the dock, used outer margins inside frames, kept bottom frame borders topmost, or omitted BrutHotkeys injection.
-        return [false, "borderTop", "noHotkeys", "unordered", true, "inset"].some(format => {
+        return [false, "hostFullscreen", "borderTop", "noHotkeys", "unordered", true, "inset"].some(format => {
             return render(state, format).trim() === source
         }) ? upgrade(state) : null
     } catch (_) { return null }

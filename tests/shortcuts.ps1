@@ -186,4 +186,10 @@ foreach ($overlayPath in @((Join-Path $widgets 'ClipboardPlus\ClipboardPlusOverl
     }
 }
 if ([YbBackdropDaemon]::IsShellOverlay('Fullscreen game')) { throw 'Ordinary app excluded' }
+foreach ($exe in 'ShareX.exe', 'ScreenClippingHost.exe', 'SnippingTool.exe', 'SnippingToolHost.exe', 'ScreenSketch.exe') {
+    if (![YbBackdropDaemon]::IsCaptureOverlay("C:\Apps\$($exe.ToUpperInvariant())")) { throw "Capture overlay counted as fullscreen: $exe" }
+}
+foreach ($exe in '', 'game.exe', 'ShareX-viewer.exe', 'C:\ShareX.exe\game.exe') {
+    if ([YbBackdropDaemon]::IsCaptureOverlay($exe)) { throw "Ordinary fullscreen app excluded: $exe" }
+}
 Write-Output 'Shortcut and fullscreen overlay tests passed'

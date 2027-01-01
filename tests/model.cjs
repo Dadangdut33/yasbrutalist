@@ -402,7 +402,7 @@ assert.deepEqual(m.parse(renderedWithHk), m.copy(rich))
 // Defaults always mount zero-size BrutHotkeys so newly registered hotkeys bind immediately without bar reload
 assert.ok(m.render(m.defaults()).includes('"BrutHotkeys"'))
 // Backwards-compatible parse for legacy configs saved without BrutHotkeys
-const legacyNoHk = m.render(rich).replace('"BrutHotkeys",', '')
+const legacyNoHk = m.render(rich, "hostFullscreen").replace('"BrutHotkeys",', '')
 assert.equal(m.parse(legacyNoHk).hotkeys.enabled, true)
 
 // New 18-item additions: Divider, VolumeBrightness, Volume.showValue, BrutClock.orientation,
@@ -798,6 +798,13 @@ const frameState = m.defaults()
 frameState.bars[0].edge = "left"
 frameState.bars[0].style = "frame"
 const frameYaml = m.render(frameState)
+assert.equal(frameYaml.match(/hide_on_fullscreen: false/g).length, 4)
+const hostFullscreen = frameYaml.replaceAll("hide_on_fullscreen: false", "hide_on_fullscreen: true")
+assert.deepEqual(m.parse(hostFullscreen), frameState)
+assert.equal(m.render(m.parse(hostFullscreen)), frameYaml)
+assert.equal(m.parse(frameYaml.replace("hide_on_fullscreen: false", "hide_on_fullscreen: true")), null)
+assert.ok(m.isStarterConfig(m.render(m.defaults(), "hostFullscreen")))
+assert.ok(!m.isStarterConfig(hostFullscreen))
 const bottomBlock = frameYaml.split("yasb-bar-bottom:")[1]
 assert.ok(bottomBlock && bottomBlock.includes("always_on_top: false"), "Bottom frame border must render always_on_top: false")
 assert.ok(frameYaml.split("yasb-bar-right:")[1].split("yasb-bar-bottom:")[0].includes("always_on_top: true"))

@@ -10,7 +10,7 @@ bars:
     reserve_space: true
     backdrop: false
     always_on_top: true
-    hide_on_fullscreen: true
+    hide_on_fullscreen: false
     margin:
       top: 6
       right: 6

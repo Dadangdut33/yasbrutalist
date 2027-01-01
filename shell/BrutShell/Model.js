@@ -87,6 +87,7 @@ var autoUpdateCheck = Config.autoUpdateCheck
 var prefix = Config.prefix
 var render = Config.render
 var normalize = Config.normalize
+var isStarterConfig = Config.isStarterConfig
 var parse = Config.parse
 
 var dashboardChoices = Dashboard.dashboardChoices
