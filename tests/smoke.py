@@ -4500,21 +4500,30 @@ switching_tile.deleteLater()
 QTest.qWait(30)
 
 # Real temporary files, with an initially empty WallpaperLibrary until refresh().
+def wait_for_photo(window, kind, expected):
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        QTest.qWait(30)
+        actual = window.grabWindow().pixelColor(65, 55).name()
+        if actual == expected:
+            return
+    raise AssertionError((kind, expected, actual, errors))
+
+
 photo_windows = []
 for kind in ("Gallery", "Collage"):
     window = QQuickWindow()
     window.resize(344, 256)
     spec = dict(kind=kind, size=100, folder=f'"{photo_folder}"', frameless=True, transition="none",
-                interval=2, preset="custom", customBands=[1, 3, 2], customWeights=[2, 1, 1], photoLimit=5)
+                interval=0, preset="custom", customBands=[1, 3, 2], customWeights=[2, 1, 1], photoLimit=5)
     face = create("shell/BrutShell/desktop/TileFace.qml", width=344, height=256, spec=spec)
     face.setParentItem(window.contentItem())
     window.show()
     photo_windows.append((window, face, spec))
-QTest.qWait(650)
 for window, face, spec in photo_windows:
+    wait_for_photo(window, spec["kind"], "#38bdf8")
     assert face.property("folderCount") == 6, (face.property("mediaFolder"),face.property("scannedFolder"),errors)
     assert evaluate(face, "folderLib.refreshed").toInt() == 1
-    assert window.grabWindow().pixelColor(65, 55).name() == "#38bdf8"
     if spec["kind"] == "Gallery":
         counter = face.findChild(QObject, "gallery-counter")
         assert counter.isVisible()
@@ -4525,9 +4534,11 @@ for window, face, spec in photo_windows:
         assert face.findChild(QObject, "collage-canvas").property("slotCount") == 5
     if os.environ.get("SHELL_PREVIEWS"):
         window.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / ("folder-" + spec["kind"].lower() + ".png")))
-QTest.qWait(2000)
 for window, face, spec in photo_windows:
-    assert window.grabWindow().pixelColor(65, 55).name() == "#f472b6", spec
+    spec["interval"] = 2
+    face.setProperty("spec", spec)
+for window, face, spec in photo_windows:
+    wait_for_photo(window, spec["kind"], "#f472b6")
     assert evaluate(face, "folderLib.refreshed").toInt() == 1
     face.setProperty("spec", dict(spec, interval=0, images=[(photo_folder / "0 # photo.png").as_uri()]))
     assert evaluate(face, "mediaImages.length").toInt() == 6
