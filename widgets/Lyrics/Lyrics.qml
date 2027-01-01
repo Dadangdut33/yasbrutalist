@@ -51,11 +51,14 @@ Item {
     }
 
     readonly property var cfg: Model.lyricsSettings(Shell.state)
-    readonly property bool hasTrack: player.available && !!(player.title || player.artist)
+    // NowPlaying can report playback before the title arrives. A manual search,
+    // an instrumental gap or a provider request must not collapse the bar slot.
+    readonly property bool hasTrack: player.available && !!(player.playing || player.title || player.artist)
+    readonly property bool canFetch: player.available && !!player.title.trim()
     readonly property string bKey: LyricsStore.baseKey(player.title, player.artist, player.duration)
     readonly property string cKey: LyricsStore.cacheKey(player.title, player.artist, player.albumTitle, player.duration, cfg)
     readonly property var storeEntry: LyricsStore.lookupResult(player.title, player.artist, player.albumTitle, player.duration, cfg)
-    readonly property bool loading: LyricsStore.isLoading(player.title, player.artist, player.albumTitle, player.duration, cfg)
+    readonly property bool loading: canFetch && LyricsStore.isLoading(player.title, player.artist, player.albumTitle, player.duration, cfg)
     readonly property bool needsPrompt: cfg.manualOnly && !storeEntry && !loading
         && !LyricsStore.hasManualOverride(player.title, player.artist, player.duration) && hasTrack
 
@@ -98,11 +101,11 @@ Item {
     readonly property string fallback: idle ? settings.idleText : !currentLine ? settings.missingText : ""
     readonly property bool verticalIconOnly: bar.vertical || (fallback === "icon" && !loading)
     readonly property bool shown: popup.visible || (!(bar.vertical && settings.verticalMode === "hide")
-        && !(settings.hidePaused && idle) && !(settings.hideEmpty && !currentLine)
+        && !(settings.hidePaused && idle) && !(settings.hideEmpty && !hasTrack)
         && (loading || fallback !== "hide"))
     readonly property bool popupOpen: popup.visible
     readonly property string displayText: loading ? "Loading lyrics…" : !fallback ? currentLine
-        : fallback === "track" && hasTrack ? (player.title || player.artist)
+        : fallback === "track" && hasTrack ? (player.title || player.artist || player.appName || qsTr("Now playing"))
         : fallback === "message" ? (idle ? "Nothing playing" : "No lyrics") : ""
     readonly property real textBudget: Math.max(36, settings.maxWidth - (settings.showIcon ? settings.iconSize + 10 : 0))
     readonly property real contentWidth: verticalIconOnly
@@ -121,7 +124,7 @@ Item {
         id: autoFetchDelay
         interval: 450
         onTriggered: {
-            if (!root.hasTrack || player.selection.selecting || root.cfg.manualOnly) return
+            if (!root.canFetch || player.selection.selecting || root.cfg.manualOnly) return
             if (root.storeEntry || root.loading || LyricsStore.hasManualOverride(player.title, player.artist, player.duration)) return
             LyricsStore.request(player.title, player.artist, player.albumTitle, player.duration, root.cfg, false)
         }
@@ -129,7 +132,7 @@ Item {
 
     function maybeFetch() {
         autoFetchDelay.stop()
-        if (!hasTrack || player.selection.selecting || cfg.manualOnly) return
+        if (!canFetch || player.selection.selecting || cfg.manualOnly) return
         if (storeEntry || loading || LyricsStore.hasManualOverride(player.title, player.artist, player.duration)) return
         autoFetchDelay.restart()
     }
@@ -137,7 +140,7 @@ Item {
     Connections { target: player.selection; function onSelectingChanged() { root.maybeFetch() } }
     onBKeyChanged: maybeFetch()
     onCKeyChanged: maybeFetch()
-    onShownChanged: maybeFetch()
+    onCanFetchChanged: maybeFetch()
     Component.onCompleted: maybeFetch()
     Component.onDestruction: popup.hide()
 
@@ -325,7 +328,7 @@ Item {
                     height: preferredHeight
                     visible: shown || searchOpen
                     mediaPlayer: player; ink: root.look.text
-                    fetch: popup.visible && root.hasTrack
+                    fetch: popup.visible && root.canFetch
                 }
             }
         }

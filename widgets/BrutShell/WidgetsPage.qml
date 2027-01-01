@@ -1509,7 +1509,9 @@ Column {
                 visible: page.activeWidget === "Media" || page.activeWidget === "Lyrics"
                 width: parent.width; wrapMode: Text.WordWrap
                 font: page.kit.smallFont; color: page.kit.secondary
-                text: "Lyrics use the provider priority list, caching, underline mode, and manual-search rules in Shell Settings → Lyrics."
+                text: page.activeWidget === "Lyrics"
+                    ? "Hide when empty hides the widget when there’s no track. Choose what appears during playback under No lyrics. Manage providers and manual search in Settings → Lyrics."
+                    : "Manage lyric providers, caching and manual search in Settings → Lyrics."
             }
             Text {
                 visible: page.activeWidget === "GlazewmWorkspaces" || page.activeWidget === "GlazeWmControl"
