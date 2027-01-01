@@ -28,7 +28,7 @@ Column {
     property bool failed: false
     property bool needsReload: false
     property string operation: ""
-    readonly property bool development: channel === "main"
+    readonly property bool development: channel === "nightly" || channel === "main"
     readonly property bool busy: inspector.running || checker.running || worker.running
     readonly property string build: development ? revision.slice(0, 7) : revision
     readonly property bool checkout: /checkout/i.test(installSource)
@@ -49,8 +49,8 @@ Column {
         failed = !revision
         if (failed) message = result?.error || "Could not check GitHub. Please try again."
         else if (development) message = canInstall
-            ? "Build " + build + " is available from the default branch. It may contain unfinished changes."
-            : "You already have development build " + build + "."
+            ? "Nightly build " + build + " is available from the nightly branch. It may contain unfinished changes."
+            : "You already have nightly build " + build + "."
         else {
             const diff = Release.compare(revision, version)
             if (diff === null) {
@@ -64,7 +64,7 @@ Column {
     function requestInstall() {
         if (!canInstall || busy || settingsWindow.hasChanges) return
         const label = "Install " + build
-        settingsWindow.askConfirm(label + "?", "Download the " + (development ? "development build" : "stable release")
+        settingsWindow.askConfirm(label + "?", "Download the " + (development ? "nightly build" : "stable release")
             + " from GitHub and replace changed shell files in " + (installDir || "your YASB folder")
             + (development ? "? Changed files will be backed up. Reload when ready."
                 : "? The installer saves a backup and keeps your settings. YASB may close and restart."),
@@ -232,7 +232,7 @@ Column {
         Row {
             spacing: 10
             Repeater {
-                model: [{ id: "release", label: "Stable releases" }, { id: "main", label: "Development" }]
+                model: [{ id: "release", label: "Stable releases" }, { id: "nightly", label: "Nightly (Dev)" }]
                 delegate: Raised {
                     required property var modelData
                     readonly property bool selected: updates.channel === modelData.id
@@ -247,7 +247,7 @@ Column {
         }
         Detail {
             text: updates.development
-                ? "The latest commit on the default branch. Choose this to try changes before release."
+                ? "The latest commit on the nightly branch. Choose this to try changes before release."
                 : "Published versions only. Recommended for everyday use."
         }
         LoadingBanner {
@@ -261,7 +261,7 @@ Column {
                 : updates.operation === "backup" ? "Creating backup snapshot…"
                 : (updates.operation === "restore" || updates.operation === "rollback") ? "Restoring backup snapshot…"
                 : "Working…"
-            detail: checker.running ? ("Querying " + updates.repo + " (" + (updates.development ? "development branch" : "latest stable release") + ")")
+            detail: checker.running ? ("Querying " + updates.repo + " (" + (updates.development ? "nightly branch" : "latest stable release") + ")")
                 : inspector.running ? "Reading installed version, manifest, and ~/.config/yasb-backups"
                 : updates.message
         }
@@ -293,7 +293,7 @@ Column {
                 objectName: "updates-check-btn"
                 visible: !updates.needsReload
                 label: checker.running ? "Checking GitHub…" : updates.revision ? "Check again"
-                    : updates.development ? "Check development build" : "Check stable releases"
+                    : updates.development ? "Check nightly build" : "Check stable releases"
                 look: updates.look; height: 36
                 fill: updates.canInstall ? updates.look.paper : updates.look.green
                 enabled: !updates.busy
@@ -314,7 +314,7 @@ Column {
             Raised {
                 look: updates.look; height: 36
                 label: updates.development ? "View commits ↗" : "Release notes ↗"
-                onClicked: Qt.openUrlExternally("https://github.com/" + updates.repo + (updates.development ? "/commits" : "/releases"))
+                onClicked: Qt.openUrlExternally("https://github.com/" + updates.repo + (updates.development ? "/commits/nightly" : "/releases"))
             }
         }
         Detail {

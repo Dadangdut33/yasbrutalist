@@ -1,6 +1,6 @@
 param(
     [ValidateSet('inspect', 'check', 'update', 'backup', 'restore', 'rollback', 'readSettings', 'migrate', 'reload')][string]$Action = 'inspect',
-    [ValidateSet('release', 'main')][string]$Channel = 'release',
+    [ValidateSet('release', 'nightly', 'main')][string]$Channel = 'release',
     [string]$Repo = 'Dadangdut33/yasbrutalist',
     [string]$Revision = '',
     [string]$TargetDir = '',
@@ -209,14 +209,14 @@ if ($Action -eq 'check') {
             if (!$rel.tag_name) { throw 'No stable version was returned.' }
             $result = @{ ok = $true; revision = [string]$rel.tag_name }
         } else {
-            $head = @(Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/commits?per_page=1" -Headers $headers -TimeoutSec 12)[0]
+            $head = @(Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/commits?sha=nightly&per_page=1" -Headers $headers -TimeoutSec 12)[0]
             $sha = [string]($head.sha | Select-Object -First 1)
-            if ($sha -notmatch '^[a-f0-9]{40}$') { throw 'No development build was returned.' }
+            if ($sha -notmatch '^[a-f0-9]{40}$') { throw 'No nightly build was returned.' }
             $result = @{ ok = $true; revision = $sha }
         }
     } catch {
         $message = if ($Channel -eq 'release' -and $_.Exception.Response.StatusCode -eq 404) {
-            'No stable release is available from this repository. You can check Development separately.'
+            'No stable release is available from this repository. You can check Nightly separately.'
         } else { 'Could not check GitHub. Try again later.' }
         $result = @{ ok = $false; error = $message }
     }
@@ -286,11 +286,11 @@ if ($Action -eq 'update') {
             }
         } catch {}
     }
-    if (-not $downloadUrl -and $Channel -eq 'main') {
+    if (-not $downloadUrl -and ($Channel -eq 'nightly' -or $Channel -eq 'main')) {
         if ($Revision -match '^[a-f0-9]{40}$') {
             $commitRef = $Revision
             $downloadUrl = "https://github.com/$Repo/archive/$commitRef.zip"
-            $sourceLabel = "Development ($($commitRef.Substring(0,7)))"
+            $sourceLabel = "Nightly ($($commitRef.Substring(0,7)))"
         }
     }
     if (-not $downloadUrl) {
