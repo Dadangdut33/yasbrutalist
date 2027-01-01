@@ -24,18 +24,19 @@ QtObject {
         planType: "", primaryUsedPct: -1, primaryWindowMin: 300, primaryResetsAt: 0,
         secondaryUsedPct: -1, secondaryWindowMin: 10080, secondaryResetsAt: 0,
         contextWindow: 0, tokensToday: 0, inputToday: 0, outputToday: 0, cachedToday: 0,
-        tokens7d: 0, sessionsToday: 0, sessions7d: 0, sessionsTotal: 0, lastActiveMs: 0, sourcePath: ""
+        tokens7d: 0, input7d: 0, output7d: 0, cached7d: 0,
+        sessionsToday: 0, sessions7d: 0, sessionsTotal: 0, lastActiveMs: 0, recentSessions: [], sourcePath: ""
     })
     property var claude: ({
         id: "claude", name: "Claude", installed: false, status: "not_installed",
         model: "", tokensToday: 0, inputToday: 0, outputToday: 0, cachedToday: 0,
-        tokens7d: 0, messagesToday: 0, messages7d: 0, sessionsToday: 0, sessions7d: 0,
-        sessionsTotal: 0, lastActiveMs: 0, sourcePath: ""
+        tokens7d: 0, input7d: 0, output7d: 0, cached7d: 0, messagesToday: 0, messages7d: 0, sessionsToday: 0, sessions7d: 0,
+        sessionsTotal: 0, lastActiveMs: 0, recentSessions: [], sourcePath: ""
     })
     property var antigravity: ({
         id: "antigravity", name: "Antigravity", installed: false, status: "not_installed",
         turnsToday: 0, turns7d: 0, toolCallsToday: 0, toolCalls7d: 0,
-        conversationsToday: 0, conversations7d: 0, conversationsTotal: 0, lastActiveMs: 0, sourcePath: ""
+        conversationsToday: 0, conversations7d: 0, conversationsTotal: 0, lastActiveMs: 0, recentChats: [], sourcePath: ""
     })
     property var totals: ({
         tokensToday: 0, tokens7d: 0, sessionsToday: 0, sessions7d: 0, turnsToday: 0, turns7d: 0
@@ -110,6 +111,13 @@ QtObject {
         else if (typeof proc.start === "function") proc.start()
     }
 
+    function toList(val) {
+        if (!val) return []
+        if (Array.isArray(val)) return val
+        if (typeof val.length === "number") return Array.from(val)
+        return []
+    }
+
     function applySnapshot(snapshot) {
         let obj = snapshot
         if (typeof obj === "string") {
@@ -122,14 +130,21 @@ QtObject {
             error = obj?.error || "Could not read local AI usage logs."
             return
         }
-        if (obj.codex) codex = obj.codex
-        if (obj.claude) claude = obj.claude
-        if (obj.antigravity) antigravity = obj.antigravity
+        if (obj.codex) codex = Object.assign({}, obj.codex, { recentSessions: toList(obj.codex.recentSessions) })
+        if (obj.claude) claude = Object.assign({}, obj.claude, { recentSessions: toList(obj.claude.recentSessions) })
+        if (obj.antigravity) antigravity = Object.assign({}, obj.antigravity, { recentChats: toList(obj.antigravity.recentChats) })
         if (obj.totals) totals = obj.totals
         checkedAt = Number(obj.checkedAt) || Date.now()
         scanMs = Number(obj.scanMs) || 0
         nowSec = Math.floor(Date.now() / 1000)
         error = ""
+    }
+
+    function formatResetAt(epochSec) {
+        const t = Number(epochSec) || 0
+        if (t <= 0) return ""
+        const d = new Date(t * 1000)
+        return Qt.formatDateTime(d, "ddd HH:mm")
     }
 
     function formatTokens(n) {

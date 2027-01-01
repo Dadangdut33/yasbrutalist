@@ -1006,10 +1006,23 @@ Item {
     Component {
         id: githubComp
         GridLayout {
+            id: ghGrid
             columns: root.vertical ? 1 : 3
             rowSpacing: 2; columnSpacing: 5
             readonly property string mode: String(root.opt("viewMode", "streak"))
             readonly property bool showLbl: !!root.opt("showLabel", true)
+            readonly property string customFmt: String(root.opt("barFormat", "")).trim()
+            readonly property string sampleCustom: customFmt
+                .replace(/\{streak\}/gi, "11")
+                .replace(/\{longest\}/gi, "28")
+                .replace(/\{today\}/gi, "8")
+                .replace(/\{week\}/gi, "42")
+                .replace(/\{year\}/gi, "980")
+                .replace(/\{unread\}/gi, "3")
+                .replace(/\{stars\}/gi, "148")
+                .replace(/\{repos\}/gi, "24")
+                .replace(/\{followers\}/gi, "64")
+                .replace(/\{user\}/gi, "octocat")
             Text {
                 Layout.alignment: Qt.AlignCenter
                 text: "\ue943"
@@ -1017,7 +1030,7 @@ Item {
                 color: root.chipFg
             }
             Row {
-                visible: parent.mode === "sparkline"
+                visible: ghGrid.mode === "sparkline"
                 Layout.alignment: Qt.AlignCenter
                 spacing: root.vertical ? 1 : 2
                 Repeater {
@@ -1033,12 +1046,14 @@ Item {
                 }
             }
             Text {
-                visible: parent.mode !== "icon" && (parent.mode !== "sparkline" || (!root.vertical && parent.showLbl))
+                visible: ghGrid.customFmt !== ""
+                    || (ghGrid.mode !== "icon" && (ghGrid.mode !== "sparkline" || (!root.vertical && ghGrid.showLbl)))
                 Layout.alignment: Qt.AlignCenter
-                text: parent.mode === "today" ? "+8"
-                    : parent.mode === "notifications" ? "3"
-                    : parent.mode === "sparkline" ? "+42"
-                    : (!root.vertical && parent.showLbl ? "11d · +8" : "11d")
+                text: ghGrid.customFmt !== "" ? ghGrid.sampleCustom
+                    : ghGrid.mode === "today" ? "+8"
+                    : ghGrid.mode === "notifications" ? "3"
+                    : ghGrid.mode === "sparkline" ? "+42"
+                    : (!root.vertical && ghGrid.showLbl ? "11d · +8" : "11d")
                 font.family: "Segoe UI"; font.pixelSize: root.vertical ? 9 : 11; font.weight: Font.Black
                 color: root.chipFg
             }

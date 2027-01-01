@@ -67,15 +67,20 @@ $codex = [ordered]@{
     outputToday = [long]0
     cachedToday = [long]0
     tokens7d = [long]0
+    input7d = [long]0
+    output7d = [long]0
+    cached7d = [long]0
     sessionsToday = 0
     sessions7d = 0
     sessionsTotal = 0
     lastActiveMs = [long]0
+    recentSessions = @()
     sourcePath = $codexDir
 }
 
 if ($codex.installed) {
     $codex.status = "ready"
+    $codexRecent = New-Object System.Collections.Generic.List[object]
     $sessionFiles = New-Object System.Collections.Generic.List[System.IO.FileInfo]
     foreach ($sub in @("sessions", "archived_sessions")) {
         $p = Join-Path $codexDir $sub
@@ -144,16 +149,32 @@ if ($codex.installed) {
                     }
                     $u = $lastTokenEvent.total_token_usage
                     $tot = [long]($u.total_tokens)
+                    $inT = [long]($u.input_tokens)
+                    $outT = [long]($u.output_tokens)
+                    $cacT = [long]($u.cached_input_tokens)
                     $codex.tokens7d += $tot
+                    $codex.input7d += $inT
+                    $codex.output7d += $outT
+                    $codex.cached7d += $cacT
                     if ($isToday) {
                         $codex.tokensToday += $tot
-                        $codex.inputToday += [long]($u.input_tokens)
-                        $codex.outputToday += [long]($u.output_tokens)
-                        $codex.cachedToday += [long]($u.cached_input_tokens)
+                        $codex.inputToday += $inT
+                        $codex.outputToday += $outT
+                        $codex.cachedToday += $cacT
+                    }
+                    if ($codexRecent.Count -lt 5) {
+                        $baseName = [System.IO.Path]::GetFileNameWithoutExtension($fi.Name)
+                        if ($baseName.Length -gt 28) { $baseName = $baseName.Substring(0, 28) }
+                        $codexRecent.Add([ordered]@{
+                            name = $baseName
+                            tokens = $tot
+                            timeMs = $mtime.ToUnixTimeMilliseconds()
+                        })
                     }
                 }
             }
         }
+        $codex.recentSessions = @($codexRecent.ToArray())
         if ($codex.sessions7d -gt 0 -or $gotLimits) { $codex.status = "active" }
     }
 }
@@ -171,17 +192,22 @@ $claude = [ordered]@{
     outputToday = [long]0
     cachedToday = [long]0
     tokens7d = [long]0
+    input7d = [long]0
+    output7d = [long]0
+    cached7d = [long]0
     messagesToday = 0
     messages7d = 0
     sessionsToday = 0
     sessions7d = 0
     sessionsTotal = 0
     lastActiveMs = [long]0
+    recentSessions = @()
     sourcePath = $claudeDir
 }
 
 if ($claude.installed) {
     $claude.status = "ready"
+    $claudeRecent = New-Object System.Collections.Generic.List[object]
     $claudeFiles = New-Object System.Collections.Generic.List[System.IO.FileInfo]
     foreach ($sub in @("projects", "sessions")) {
         $p = Join-Path $claudeDir $sub
@@ -204,6 +230,7 @@ if ($claude.installed) {
             $claude.sessions7d++
             $isFileToday = $mtime -ge $todayStartUtc
             if ($isFileToday) { $claude.sessionsToday++ }
+            $fileTok = [long]0
 
             try {
                 $fs = [System.IO.File]::Open($fi.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
@@ -224,7 +251,11 @@ if ($claude.installed) {
                             $cacheRead = [long]($u.cache_read_input_tokens)
                             $cacheCreate = [long]($u.cache_creation_input_tokens)
                             $tot = $inTok + $outTok + $cacheRead + $cacheCreate
+                            $fileTok += $tot
                             $claude.tokens7d += $tot
+                            $claude.input7d += $inTok
+                            $claude.output7d += $outTok
+                            $claude.cached7d += ($cacheRead + $cacheCreate)
                             $claude.messages7d++
                             $entryToday = if ($ts) { $ts -ge $todayStartUtc } else { $isFileToday }
                             if ($entryToday) {
@@ -243,7 +274,13 @@ if ($claude.installed) {
                     $fs.Dispose()
                 }
             } catch {}
+            if ($claudeRecent.Count -lt 5) {
+                $bn = [System.IO.Path]::GetFileNameWithoutExtension($fi.Name)
+                if ($bn.Length -gt 24) { $bn = $bn.Substring(0, 24) }
+                $claudeRecent.Add([ordered]@{ name = $bn; tokens = $fileTok; timeMs = $mtime.ToUnixTimeMilliseconds() })
+            }
         }
+        $claude.recentSessions = @($claudeRecent.ToArray())
         if ($claude.sessions7d -gt 0 -or $claude.tokens7d -gt 0) { $claude.status = "active" }
     }
 
@@ -289,10 +326,12 @@ $antigravity = [ordered]@{
     conversations7d = 0
     conversationsTotal = 0
     lastActiveMs = [long]0
+    recentChats = @()
     sourcePath = if (Test-Path -LiteralPath $agyHome) { $agyHome } else { $orcaAgy }
 }
 
 if ($agyInstalled) {
+    $agyRecent = New-Object System.Collections.Generic.List[object]
     $brainDirs = New-Object System.Collections.Generic.List[string]
     $homeBrain = Join-Path $agyHome "brain"
     if (Test-Path -LiteralPath $homeBrain) { $brainDirs.Add($homeBrain) }
@@ -328,6 +367,8 @@ if ($agyInstalled) {
                 $convToday = $mtimeUtc -ge $todayStartUtc
                 if ($convToday) { $antigravity.conversationsToday++ }
 
+                $convTurns = 0
+                $convTools = 0
                 if ($hasLog) {
                     try {
                         $fs = [System.IO.File]::Open($tlog, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
@@ -352,6 +393,7 @@ if ($agyInstalled) {
                                 }
                                 if ($isStep7d) {
                                     $antigravity.turns7d++
+                                    $convTurns++
                                     $tcCount = 0
                                     $tcIdx = $ln.IndexOf('"tool_calls":[')
                                     if ($tcIdx -ge 0) {
@@ -359,6 +401,7 @@ if ($agyInstalled) {
                                         $tcCount = ([regex]::Matches($tcSub, '"name"\s*:\s*"')).Count
                                     }
                                     $antigravity.toolCalls7d += $tcCount
+                                    $convTools += $tcCount
                                     if ($isStepToday) {
                                         $antigravity.turnsToday++
                                         $antigravity.toolCallsToday += $tcCount
@@ -370,6 +413,12 @@ if ($agyInstalled) {
                         }
                     } catch {}
                 }
+                $agyRecent.Add([ordered]@{
+                    id = if ($cid.Length -gt 12) { $cid.Substring(0, 12) } else { $cid }
+                    turns = $convTurns
+                    toolCalls = $convTools
+                    timeMs = $ms
+                })
             }
         } catch {}
     }
@@ -396,6 +445,7 @@ if ($agyInstalled) {
     }
 
     $antigravity.lastActiveMs = $maxMtimeMs
+    $antigravity.recentChats = @($agyRecent | Sort-Object timeMs -Descending | Select-Object -First 5)
     if ($antigravity.conversations7d -gt 0 -or $antigravity.turns7d -gt 0) {
         $antigravity.status = "active"
     }

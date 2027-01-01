@@ -1636,6 +1636,37 @@ Column {
                             onEditingFinished: if (!text.trim() && optCol.spec.fallback) page.setWidgetOption(page.activeWidget, optCol.modelData, optCol.spec.fallback)
                         }
 
+                        Flow {
+                            visible: optCol.spec.control === "text" && page.activeWidget === "GitHub" && optCol.modelData === "barFormat"
+                            width: parent.width
+                            spacing: 6
+                            Repeater {
+                                model: [
+                                    { label: "Streak + Today", val: "{streak}d · +{today}" },
+                                    { label: "Today", val: "+{today} today" },
+                                    { label: "Week", val: "+{week} wk" },
+                                    { label: "User + Streak", val: "@{user} · {streak}d" },
+                                    { label: "Stars", val: "★ {stars}" },
+                                    { label: "Year", val: "{year}/yr" },
+                                    { label: "Reset default", val: "" }
+                                ]
+                                delegate: Raised {
+                                    required property var modelData
+                                    look: page.kit; height: 24
+                                    label: modelData.label
+                                    fill: String(optCol.cur ?? "") === modelData.val && modelData.val !== "" ? page.kit.yellow : page.kit.face
+                                    onClicked: page.setWidgetOption("GitHub", "barFormat", modelData.val)
+                                }
+                            }
+                        }
+
+                        Text {
+                            visible: optCol.spec.control === "text" && page.activeWidget === "GitHub" && optCol.modelData === "barFormat"
+                            width: parent.width; wrapMode: Text.WordWrap
+                            text: "Tokens: {streak} {longest} {today} {week} {year} {unread} {stars} {repos} {followers} {user}"
+                            font: page.kit.smallFont; color: page.kit.secondary
+                        }
+
                         BrutField {
                             id: optNum
                             objectName: "number-" + page.activeWidget + "-" + optCol.modelData

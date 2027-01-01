@@ -14,6 +14,7 @@ import "../Agenda"
 import "../Clipboard"
 import "../FileShelf"
 import "../AiUsage"
+import "../GitHub"
 import "Model.js" as Model
 
 // Tab IDs stay stable when the menu is customized. Page 4 is the calendar detail view.
@@ -1410,6 +1411,28 @@ Item {
                                     kit: dash.kit
                                     wide: true
                                     onOpenSettingsRequested: { dash.closeDashboard(); Shell.openSettingsPage(24) }
+                                }
+                            }
+                        }
+                        Flickable {
+                            id: githubFlick
+                            visible: dash.currentTab === 9
+                            objectName: "dash-page-github"
+                            width: parent.width
+                            height: Math.min(githubLoader.height, Math.max(210, dash.availableHeight - 96))
+                            contentHeight: githubLoader.height
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            ScrollBar.vertical: BrutScrollBar { look: dash.kit }
+                            Loader {
+                                id: githubLoader
+                                active: dash.visible && dash.currentTab === 9
+                                width: githubFlick.width - (githubFlick.contentHeight > githubFlick.height + 1 ? 16 : 0)
+                                onActiveChanged: if (active && Shell.github.username) Shell.github.refresh(false)
+                                sourceComponent: GitHubPanel {
+                                    kit: dash.kit
+                                    wide: true
+                                    onOpenSettingsRequested: { dash.closeDashboard(); Shell.openSettingsPage(25) }
                                 }
                             }
                         }

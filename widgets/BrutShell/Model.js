@@ -339,7 +339,7 @@ var options = {
     FileShelf: {showLabel: toggles, showCount: toggles, iconSize: [15, 18, 20, 22]},
     AiUsage: {viewMode: ["bars", "summary", "compact", "icon"], showCodex: toggles, showClaude: toggles,
         showAntigravity: toggles, showResetTime: toggles, iconSize: [15, 18, 20, 22]},
-    GitHub: {viewMode: ["streak", "today", "sparkline", "notifications", "icon"], showLabel: toggles,
+    GitHub: {viewMode: ["streak", "today", "sparkline", "notifications", "icon"], barFormat: [""], showLabel: toggles,
         iconSize: [15, 18, 20, 22]},
     PowerMenu: {iconSize: [15, 18, 20, 22]},
     WindowsDesktops: {squareSize: [20, 16, 18, 22], scrollSwitching: toggles},
@@ -613,6 +613,7 @@ var optionMeta = {
     showSize: {label: "Show total size on bar"},
     hideWhenEmpty: {label: "Hide when Recycle Bin is empty"},
     viewMode: {label: "Display style", choices: {bars: "Quota bars", summary: "Summary", compact: "Compact", icon: "Icon only", streak: "Streak", today: "Today", sparkline: "7-day sparkline", notifications: "Notifications"}},
+    barFormat: {label: "Custom bar text", control: "text", placeholder: "e.g. {streak}d · +{today} (leave blank for default)"},
     showCodex: {label: "Show Codex"},
     showClaude: {label: "Show Claude Code"},
     showAntigravity: {label: "Show Antigravity"},
@@ -1858,8 +1859,10 @@ var dashboardChoices = [
     {id:"wellbeing", tab:5, icon:"\ue916", label:"Screen time"},
     {id:"network", tab:6, icon:"\ueda3", label:"Network"},
     {id:"files", tab:7, icon:"\ue8b7", label:"Files"},
-    {id:"aiUsage", tab:8, icon:"\ue99a", label:"AI"}
+    {id:"aiUsage", tab:8, icon:"\ue99a", label:"AI"},
+    {id:"github", tab:9, icon:"\ue943", label:"GitHub"}
 ]
+var defaultDashboardTabIds = ["overview", "media", "perf", "weather", "wellbeing", "network", "files", "aiUsage"]
 function aiUsageSettings(state) {
     const cfg = state?.aiUsage ?? {}
     const rawMin = Number(cfg.refreshMinutes)
@@ -1905,9 +1908,10 @@ function themeSyncSettings(state) {
 }
 function dashboardTabs(state) {
     const ids = state?.dashboardTabs
-    if (!Array.isArray(ids)) return dashboardChoices
+    const fallback = defaultDashboardTabIds.map(id => dashboardChoices.find(t => t.id === id)).filter(Boolean)
+    if (!Array.isArray(ids)) return fallback
     const tabs = ids.map(id => dashboardChoices.find(t => t.id === id)).filter(Boolean)
-    return tabs.length ? tabs : dashboardChoices
+    return tabs.length ? tabs : fallback
 }
 function screenTimeSettings(state) {
     const cfg = state?.screenTime ?? {}
