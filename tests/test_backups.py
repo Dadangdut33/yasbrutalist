@@ -82,6 +82,66 @@ class BackupTests(unittest.TestCase):
         self.call("restore", "-Revision", backup["backupName"], ok=False)
         self.assertEqual(self.widget.read_bytes(), b"new version")
 
+    def test_hidden_installer_sends_one_answer_and_times_out(self):
+        stub = self.root / "prompt.ps1"
+        stub.write_text("""
+        [Console]::Out.Write('Do you want to install it? [y/N] ')
+        if ([Console]::In.ReadLine() -ne 'y') { exit 3 }
+        if ($null -ne [Console]::In.ReadLine()) { exit 4 }
+        [Console]::Out.WriteLine('x' * 80000)
+        [Console]::Error.WriteLine('x' * 80000)
+        exit 0
+        """, encoding="utf-8")
+        code = r"""
+        . ./addon_transfer.ps1
+        $exe = (Get-Command powershell.exe).Source
+        Invoke-InstallerProcess $exe ('-NoProfile -NonInteractive -File "' + $env:STUB + '"') 8000
+        try { Invoke-InstallerProcess $exe '-NoProfile -Command "Start-Sleep 8"' 400; throw 'No timeout' }
+        catch { if ($_.Exception.Message -notmatch 'timed out') { throw } }
+        try { Invoke-InstallerProcess $exe '-NoProfile -Command "exit 1"'; throw 'No failure' }
+        catch { if ($_.Exception.Message -notmatch 'yasbc returned 1') { throw } }
+        exit 0
+        """
+        subprocess.run(PS + ["-Command", code], cwd=SHELL, check=True, timeout=20,
+                       env={**os.environ, "STUB": str(stub)})
+
+    def test_verified_update_and_no_op(self):
+        code = r"""
+        . ./backup_store.ps1
+        . ./addon_transfer.ps1
+        function Get-BackupRoot { return $env:TEST_BACKUPS }
+        function Stop-RunningBar {}
+        function yasbc { if ($args[0] -eq '-c') { return $env:TEST_DEST }; throw 'Unexpected call' }
+        $manifest = Join-Path $env:TEST_DEST 'manifest.json'
+        $layout = Join-Path $env:TEST_DEST 'config.yaml'
+        $base = @{id='dadangdut33.yasbrutalist'; source='https://github.com/Dadangdut33/yasbrutalist'; version=7; shellVersion='0.5.0'}
+        $base | ConvertTo-Json | Set-Content $manifest
+        $external = Join-Path $env:LOCALAPPDATA 'YASB\data\dadangdut33.yasbrutalist\BrutShell\settings.yaml'
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $external))
+        [IO.File]::Copy($layout, $external)
+        $snap = New-FullBackup $env:TEST_DEST pre-update
+        [IO.File]::WriteAllText((Join-Path $snap.path 'update-request.json'), '{"starter":"starter","revision":"v0.5.1"}')
+        function Invoke-ConfirmedAddon {}
+        try { Invoke-AddonTransfer $snap.path update; throw 'Accepted no-op' }
+        catch { if ($_.Exception.Message -notmatch 'did not install') { throw } }
+        function Invoke-ConfirmedAddon {
+            $base.version = 8
+            $base.shellVersion = '0.5.1'
+            $base | ConvertTo-Json | Set-Content $manifest
+            [IO.File]::WriteAllText($layout,'starter')
+            $banner = Join-Path $env:TEST_DEST 'shell\BrutShell\overlays\RestoreBanner.qml'
+            [void][IO.Directory]::CreateDirectory((Split-Path -Parent $banner))
+            [IO.File]::WriteAllText($banner,'test')
+        }
+        Invoke-AddonTransfer $snap.path update
+        if ((Read-NormalizedConfig $layout) -ne 'starter') { throw 'Expected countdown handoff' }
+        exit 0
+        """
+        subprocess.run(PS + ["-Command", code], cwd=SHELL, check=True, timeout=20,
+                       env={**os.environ, "TEST_DEST": str(self.target), "TEST_BACKUPS": str(self.history),
+                            "LOCALAPPDATA": str(self.root / "local")})
+        self.assertEqual((self.root / "local/YASB/data/dadangdut33.yasbrutalist/BrutShell/settings.yaml").read_bytes(), CONFIG.encode())
+
     def test_migration_and_failed_update_preserve_settings(self):
         # Stub all process control and native commands. The simulated addon replaces
         # the entire temporary install, including the running updater's scripts.
@@ -93,13 +153,15 @@ class BackupTests(unittest.TestCase):
         function Stop-RunningBar {}
         function yasbc {
             if ($args[0] -eq '-c') { return $env:TEST_DEST }
-            if ($args[0] -ne 'addons' -or $args[1] -ne $expected) { throw 'Unexpected call' }
-            $global:LASTEXITCODE = 0
+            throw 'Unexpected call'
+        }
+        function Invoke-ConfirmedAddon($action) {
+            if ($action -ne 'migrate' -and $action -ne 'update') { throw 'Unexpected call' }
             [IO.Directory]::Move($env:TEST_DEST, "$env:TEST_DEST-$expected")
             [void][IO.Directory]::CreateDirectory($env:TEST_DEST)
             [IO.File]::WriteAllText("$env:TEST_DEST\config.yaml", 'starter')
-            [IO.File]::WriteAllText("$env:TEST_DEST\manifest.json", '{"id":"dadangdut33.yasbrutalist","source":"test"}')
-            if ($expected -eq 'update') { $global:LASTEXITCODE = 1 }
+            [IO.File]::WriteAllText("$env:TEST_DEST\manifest.json", '{"id":"dadangdut33.yasbrutalist","source":"https://github.com/Dadangdut33/yasbrutalist","version":7}')
+            if ($expected -eq 'update') { throw 'yasbc returned 1.' }
         }
         $expected = 'install'
         $snap = New-FullBackup $env:TEST_DEST pre-migrate

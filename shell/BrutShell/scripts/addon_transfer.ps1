@@ -23,6 +23,56 @@ function Stop-RunningBar {
     if (Get-RunningBar) { throw 'Another YASB session started.' }
 }
 
+# The app has confirmed this exact addon. Send one answer, then EOF.
+function Invoke-ConfirmedAddon([string]$Operation) {
+    $cli = Get-Command yasbc.exe -CommandType Application -ErrorAction Stop
+    $arguments = if ($Operation -eq 'migrate') {
+        'addons install https://github.com/Dadangdut33/yasbrutalist --force'
+    } else {
+        'addons update dadangdut33.yasbrutalist'
+    }
+    Invoke-InstallerProcess $cli.Source $arguments
+}
+
+function Invoke-InstallerProcess([string]$Executable, [string]$Arguments, [int]$TimeoutMs = 120000) {
+    $proc = [Diagnostics.Process]::new()
+    $proc.StartInfo = [Diagnostics.ProcessStartInfo]::new($Executable, $Arguments)
+    $proc.StartInfo.UseShellExecute = $false
+    $proc.StartInfo.CreateNoWindow = $true
+    $proc.StartInfo.RedirectStandardInput = $true
+    $proc.StartInfo.RedirectStandardOutput = $true
+    $proc.StartInfo.RedirectStandardError = $true
+    try {
+        if (!$proc.Start()) { throw 'Could not start yasbc.' }
+        $stdout = $proc.StandardOutput.ReadToEndAsync()
+        $stderr = $proc.StandardError.ReadToEndAsync()
+        try {
+            $proc.StandardInput.WriteLine('y')
+            $proc.StandardInput.Close()
+        } catch [IO.IOException] {
+            # A CLI that exits before asking still needs its exit code checked.
+        }
+        if (!$proc.WaitForExit($TimeoutMs)) {
+            $proc.Kill()
+            [void]$proc.WaitForExit(5000)
+            throw 'yasbc timed out while installing the addon.'
+        }
+        if ($proc.ExitCode -ne 0) {
+            $detail = ''
+            foreach ($stream in $stderr, $stdout) {
+                if ($stream.Wait(1000)) { $detail = $stream.Result.Trim() }
+                if ($detail) { break }
+            }
+            if ($detail.Length -gt 480) { $detail = $detail.Substring($detail.Length - 480) }
+            throw "yasbc returned $($proc.ExitCode). $detail"
+        }
+    } finally { $proc.Dispose() }
+}
+
+function Read-NormalizedConfig([string]$Path) {
+    return [IO.File]::ReadAllText($Path).Replace([string][char]13,'').Trim()
+}
+
 function Invoke-AddonTransfer([string]$Snapshot, [string]$Operation) {
     $meta = [IO.File]::ReadAllText((Join-Path $Snapshot 'backup-meta.json')) | ConvertFrom-Json
     $dest = Get-CanonicalPath ((& yasbc -c | Out-String).Trim())
@@ -36,19 +86,43 @@ function Invoke-AddonTransfer([string]$Snapshot, [string]$Operation) {
         ![IO.File]::ReadAllText($saved).StartsWith('# Yasbrutalist v1 ')) {
         throw 'Settings changed or could not be verified. Try again.'
     }
+    $manifestPath = Join-Path $dest 'manifest.json'
+    $requestPath = Join-Path $Snapshot 'update-request.json'
+    $request = if (Test-Path -LiteralPath $requestPath) { [IO.File]::ReadAllText($requestPath) | ConvertFrom-Json }
+    $repo = 'https://github.com/Dadangdut33/yasbrutalist'
     $installStarted = $false
+    $deferSettings = $false
     try {
         Stop-RunningBar
         if ($hash -ne (Get-SnapshotHash $current)) { throw 'Settings changed while YASB was closing.' }
-        $installStarted = $true
-        if ($Operation -eq 'migrate') {
-            & yasbc addons install 'https://github.com/Dadangdut33/yasbrutalist' --force | Out-Null
-        } else {
-            & yasbc addons update dadangdut33.yasbrutalist | Out-Null
+        if ($Operation -eq 'update') {
+            $before = [IO.File]::ReadAllText($manifestPath) | ConvertFrom-Json
+            if ($before.id -ne 'dadangdut33.yasbrutalist' -or ([string]$before.source).TrimEnd('/') -ne $repo) {
+                throw 'The installed addon source changed.'
+            }
         }
-        if ($LASTEXITCODE -ne 0) { throw "yasbc returned $LASTEXITCODE." }
-        $installed = [IO.File]::ReadAllText((Join-Path $dest 'manifest.json')) | ConvertFrom-Json
-        if ($installed.id -ne 'dadangdut33.yasbrutalist' -or !$installed.source) { throw 'Could not verify the installed addon.' }
+        $installStarted = $true
+        Invoke-ConfirmedAddon $Operation
+        $installed = [IO.File]::ReadAllText($manifestPath) | ConvertFrom-Json
+        if ($installed.id -ne 'dadangdut33.yasbrutalist' -or ([string]$installed.source).TrimEnd('/') -ne $repo) {
+            throw 'Could not verify the installed addon.'
+        }
+        if ($Operation -eq 'update') {
+            if ([int]$installed.version -le [int]$before.version -or
+                ($request.revision -and "v$($installed.shellVersion)" -ne $request.revision)) {
+                throw "yasbc did not install the selected release. Found v$($installed.shellVersion)."
+            }
+            # Only defer recovery with a verified external copy and a known starter layout.
+            $external = Join-Path $env:LOCALAPPDATA 'YASB\data\dadangdut33.yasbrutalist\BrutShell\settings.yaml'
+            if ($request.starter -and (Test-Path -LiteralPath $external -PathType Leaf) -and
+                (Test-Path -LiteralPath (Join-Path $dest 'shell\BrutShell\overlays\RestoreBanner.qml')) -and
+                (Test-Path -LiteralPath $current -PathType Leaf)) {
+                $original = Read-NormalizedConfig $saved
+                $deferSettings = $original -cne $request.starter -and
+                    (Read-NormalizedConfig $external) -ceq $original -and
+                    (Read-NormalizedConfig $current) -ceq $request.starter
+            }
+        }
     } catch {
         # A failed unpack may have left no working shell to start. Restore the
         # verified snapshot, leaving unrelated files and the backup untouched.
@@ -71,6 +145,7 @@ function Invoke-AddonTransfer([string]$Snapshot, [string]$Operation) {
             # Some versions of yasbc restart the bar even when it was stopped.
             try { Stop-RunningBar } finally {
                 foreach ($name in @('config.yaml','config.yaml.bak')) {
+                    if ($deferSettings -and $name -eq 'config.yaml') { continue }
                     $src = Join-Path $files $name
                     if (!(Test-Path -LiteralPath $src)) { continue }
                     Assert-SnapshotPath $dest $name
@@ -99,7 +174,8 @@ try {
     $result = @{ok=$false; message="Addon transfer failed. $($_.Exception.Message)"}
 } finally {
     $result.message += " Backup: $(Split-Path $PSScriptRoot -Leaf)"
-    [IO.File]::WriteAllText($report, ($result | ConvertTo-Json -Compress))
+    $result.attempt = Split-Path $PSScriptRoot -Leaf
+    try { [IO.File]::WriteAllText($report, ($result | ConvertTo-Json -Compress)) } catch {}
     $mutex.ReleaseMutex()
     $mutex.Dispose()
     if (!(Get-RunningBar)) { & yasbc start --silent | Out-Null }
