@@ -74,12 +74,33 @@ Item {
         if (widgetName !== "Performance") return []
         const o = opts ?? {}
         const baseMode = String(o.display ?? "icon + text")
+        const pickMode = m => (m && m !== "inherit") ? String(m) : baseMode
         const out = []
-        if (o.cpu !== false) out.push({ name: "CPU", glyph: o.cpuIcon || "\ueea1", pct: 34, mode: (o.cpuMode && o.cpuMode !== "inherit") ? o.cpuMode : baseMode, color: o.cpuColor || "" })
-        if (o.memory !== false) out.push({ name: "RAM", glyph: o.memoryIcon || "\ueea0", pct: 58, mode: (o.memoryMode && o.memoryMode !== "inherit") ? o.memoryMode : baseMode, color: o.memoryColor || "" })
-        if (o.gpu) out.push({ name: "GPU", glyph: o.gpuIcon || "\uf211", pct: 46, mode: (o.gpuMode && o.gpuMode !== "inherit") ? o.gpuMode : baseMode, color: o.gpuColor || "" })
-        if (o.vram) out.push({ name: "VRAM", glyph: o.vramIcon || "\ue7f4", pct: 52, mode: (o.vramMode && o.vramMode !== "inherit") ? o.vramMode : baseMode, color: o.vramColor || "" })
-        if (o.disk) out.push({ name: (o.drive || "C") + ":", glyph: o.diskIcon || "\ueda2", pct: 71, mode: (o.diskMode && o.diskMode !== "inherit") ? o.diskMode : baseMode, color: o.diskColor || "" })
+        if (o.cpu !== false) out.push({ name: "CPU", glyph: o.cpuIcon || "\ueea1", pct: 34, mode: pickMode(o.cpuMode), color: o.cpuColor || "" })
+        if (o.memory !== false) out.push({ name: "RAM", glyph: o.memoryIcon || "\ueea0", pct: 58, mode: pickMode(o.memoryMode), color: o.memoryColor || "" })
+        if (o.gpu) {
+            const gpus = Model.selectedGpus(o)
+            for (const g of gpus) {
+                const gs = Model.gpuStyle(o, g)
+                const lbl = gs.label || (gpus.length > 1 ? ("G" + g) : "GPU")
+                const gm = (gs.mode && gs.mode !== "inherit") ? gs.mode : pickMode(o.gpuMode)
+                const gc = gs.color || (g === 0 ? o.gpuColor : (g === 1 ? o.gpu1Color : "")) || ""
+                out.push({ name: lbl, glyph: gs.icon || o.gpuIcon || "\uf211", pct: g === 0 ? 46 : 18, mode: gm, color: gc })
+            }
+        }
+        if (o.vram) {
+            const gpus = Model.selectedGpus(o)
+            for (const g of gpus) {
+                const gs = Model.gpuStyle(o, g)
+                const lbl = gs.label ? ("V·" + gs.label) : (gpus.length > 1 ? ("V" + g) : "VRAM")
+                out.push({ name: lbl, glyph: o.vramIcon || "\ue7f4", pct: 41, mode: pickMode(o.vramMode), color: gs.vramColor || o.vramColor || "" })
+            }
+        }
+        if (o.disk) {
+            for (const d of Model.selectedDrives(o)) {
+                out.push({ name: d + ":", glyph: o.diskIcon || "\ueda2", pct: 71, mode: pickMode(o.diskMode), color: o.diskColor || "" })
+            }
+        }
         if (!out.length) out.push({ name: "CPU", glyph: "\ueea1", pct: 34, mode: baseMode, color: "" })
         return out
     }
@@ -302,12 +323,14 @@ Item {
     Component {
         id: perfComp
         GridLayout {
-            columns: root.vertical ? 1 : Math.min(root.compact ? 2 : 4, root.perfMetrics.length)
+            columns: root.vertical ? 1 : Math.min(root.compact ? 2 : 5, root.perfMetrics.length)
             rowSpacing: 3; columnSpacing: 6
             Repeater {
-                model: root.perfMetrics.slice(0, root.vertical ? (root.compact ? 2 : 3) : (root.compact ? 2 : 4))
+                model: root.perfMetrics.slice(0, root.vertical ? (root.compact ? 2 : 4) : (root.compact ? 2 : 5))
                 delegate: Meter {
                     required property var modelData
+                    required property int index
+                    objectName: root.compact ? "" : ("perf-preview-meter-" + index)
                     Layout.alignment: Qt.AlignCenter
                     vertical: root.vertical
                     mode: modelData.mode

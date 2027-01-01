@@ -155,10 +155,13 @@ Column {
                 onTextEdited: if (acceptableInput) cr.applyColor(text)
                 onActiveFocusChanged: if (!activeFocus && !acceptableInput) text = Qt.binding(() => cr.chosen ? String(Model.resolvedColor(Skin.current, cr.chosen, cr.fallback)) : "")
             }
-            Rectangle {
-                width: 34; height: 34; radius: 7
-                color: Model.resolvedColor(Skin.current, cr.chosen, cr.fallback)
-                border.color: page.kit.ink; border.width: 2
+            ColorPickButton {
+                objectName: "picker-" + cr.keyName
+                look: page.kit
+                swatchSize: 34
+                dialogTitle: cr.caption
+                currentColor: Model.resolvedColor(Skin.current, cr.chosen, cr.fallback)
+                onPicked: hex => cr.applyColor(hex)
             }
         }
         Flow {

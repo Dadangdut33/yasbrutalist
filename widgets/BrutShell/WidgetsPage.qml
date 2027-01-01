@@ -1754,13 +1754,16 @@ Column {
                             onEditingFinished: if (!acceptableInput) text = Qt.binding(() => colorRow.chosen
                                 ? String(Model.resolvedColor(Skin.current, colorRow.chosen, colorRow.modelData.fallback)) : "")
                         }
-                        Rectangle {
-                            width: 28; height: 28; radius: 7
+                        ColorPickButton {
+                            objectName: "picker-" + page.activeWidget + "-" + colorRow.modelData.key
+                            look: page.kit
+                            swatchSize: 30
                             anchors.verticalCenter: parent.verticalCenter
-                            color: colorRow.modelData.key === "background"
+                            dialogTitle: Model.label(page.activeWidget) + " " + colorRow.modelData.label
+                            currentColor: colorRow.modelData.key === "background"
                                 ? page.resolvedChipBg(page.activeWidget)
                                 : page.resolvedChipFg(page.activeWidget)
-                            border.width: 2; border.color: page.kit.ink
+                            onPicked: hex => page.setWidgetColor(page.activeWidget, colorRow.modelData.key, hex)
                         }
                     }
                     Flow {

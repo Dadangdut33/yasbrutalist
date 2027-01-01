@@ -129,112 +129,24 @@ Column {
         return list
     }
 
-    // 1. Live Bar Chip Preview Banner (renders real Meter widgets matching the selected styles & bar orientation)
-    Rectangle {
-        objectName: "perf-live-preview"
-        width: parent.width
-        height: prevCol.implicitHeight + 22
-        radius: 11
-        color: perfStudio.kit.inset
-        border.width: 2; border.color: perfStudio.kit.ink
-
-        Column {
-            id: prevCol
-            x: 12; y: 11
-            width: parent.width - 24
-            spacing: 8
-
-            Row {
-                width: parent.width; spacing: 8
-                Text { text: "Live bar preview"; font: perfStudio.kit.strongFont; color: perfStudio.kit.text; anchors.verticalCenter: parent.verticalCenter }
-                Text {
-                    text: "Default: " + (perfStudio.perfOpts.display ?? Model.options.Performance.display[0])
-                        + "  ·  " + (perfStudio.barVertical ? "Vertical bar" : "Horizontal bar")
-                        + "  ·  " + perfStudio.previewChips.length + " active meter" + (perfStudio.previewChips.length === 1 ? "" : "s")
-                    font: perfStudio.kit.smallFont; color: perfStudio.kit.secondary; anchors.verticalCenter: parent.verticalCenter
-                }
-            }
-
-            Item {
-                width: Math.min(parent.width, prevChipFace.width + 3)
-                height: prevChipFace.height + 3
-
-                Rectangle {
-                    x: 3; y: 3
-                    width: prevChipFace.width; height: prevChipFace.height
-                    radius: 8; color: perfStudio.kit.ink
-                }
-
-                Rectangle {
-                    id: prevChipFace
-                    width: Math.min(prevCol.width - 3, Math.max(perfStudio.barVertical ? 44 : 72, prevMeters.implicitWidth + 24))
-                    height: Math.max(36, prevMeters.implicitHeight + 14)
-                    radius: 8
-                    color: perfStudio.chipBg
-                    border.width: 2; border.color: perfStudio.kit.ink
-                    clip: true
-
-                    GridLayout {
-                        id: prevMeters
-                        anchors.centerIn: parent
-                        columns: perfStudio.barVertical ? 1 : Math.max(1, perfStudio.previewChips.length)
-                        rowSpacing: 8
-                        columnSpacing: 12
-
-                        Repeater {
-                            model: perfStudio.previewChips
-                            delegate: Meter {
-                                required property var modelData
-                                required property int index
-                                objectName: "perf-preview-meter-" + index
-                                Layout.alignment: Qt.AlignCenter
-                                vertical: perfStudio.barVertical
-                                mode: modelData.mode
-                                glyph: modelData.icon
-                                name: modelData.name
-                                percent: modelData.percent
-                                samples: modelData.samples
-                                ink: modelData.col
-                                iconFont: perfStudio.kit.iconFont
-                                labelFont: perfStudio.kit.strongFont
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // 2. Global Defaults Row
+    // 1. Refresh Interval Row (Live preview is shown once in the unified top inspector header)
     Row {
         width: parent.width
-        spacing: 16
-        Column {
-            width: 250; spacing: 6
-            Text { text: "Default meter style"; font: perfStudio.kit.smallFont; color: perfStudio.kit.secondary }
-            BrutCombo {
-                objectName: "setting-Performance-display"
-                look: perfStudio.kit
-                width: parent.width; height: 36
-                model: Model.options.Performance.display
-                currentIndex: Math.max(0, model.indexOf(perfStudio.perfOpts.display ?? model[0]))
-                Accessible.name: "Default meter style"
-                onActivated: idx => perfStudio.change("display", model[idx])
-            }
+        spacing: 12
+        Text {
+            text: "Refresh interval"
+            font: perfStudio.kit.strongFont; color: perfStudio.kit.text
+            anchors.verticalCenter: parent.verticalCenter
         }
-        Column {
-            width: Math.max(160, parent.width - 266); spacing: 6
-            Text { text: "Refresh interval"; font: perfStudio.kit.smallFont; color: perfStudio.kit.secondary }
-            BrutCombo {
-                objectName: "setting-Performance-updateInterval"
-                look: perfStudio.kit
-                width: 220; height: 36
-                model: Model.sortedOptionValues("updateInterval", Model.options.Performance.updateInterval)
-                currentIndex: Math.max(0, model.indexOf(perfStudio.perfOpts.updateInterval ?? Model.options.Performance.updateInterval[0]))
-                labelFormatter: v => Model.formatOptionValue("updateInterval", v)
-                Accessible.name: "Performance refresh interval"
-                onActivated: idx => perfStudio.change("updateInterval", model[idx])
-            }
+        BrutCombo {
+            objectName: "setting-Performance-updateInterval"
+            look: perfStudio.kit
+            width: 200; height: 34
+            model: Model.sortedOptionValues("updateInterval", Model.options.Performance.updateInterval)
+            currentIndex: Math.max(0, model.indexOf(perfStudio.perfOpts.updateInterval ?? Model.options.Performance.updateInterval[0]))
+            labelFormatter: v => Model.formatOptionValue("updateInterval", v)
+            Accessible.name: "Performance refresh interval"
+            onActivated: idx => perfStudio.change("updateInterval", model[idx])
         }
     }
 
@@ -315,8 +227,14 @@ Column {
                             anchors.verticalCenter: parent.verticalCenter
                             enabled: meterCard.on
                             opacity: enabled ? 1 : 0.45
-                            model: Model.meterModes
-                            currentIndex: Math.max(0, model.indexOf(perfStudio.perfOpts[meterCard.modelData.modeKey] ?? "inherit"))
+                            model: Model.options.Performance.display
+                            readonly property string resolvedMode: {
+                                const raw = perfStudio.perfOpts[meterCard.modelData.modeKey]
+                                if (raw && raw !== "inherit" && model.includes(raw)) return raw
+                                const fb = perfStudio.perfOpts.display
+                                return (fb && model.includes(fb)) ? fb : model[0]
+                            }
+                            currentIndex: Math.max(0, model.indexOf(resolvedMode))
                             Accessible.name: meterCard.modelData.label + " style"
                             onActivated: idx => perfStudio.change(meterCard.modelData.modeKey, model[idx])
                         }
@@ -463,6 +381,13 @@ Column {
                                 }
                             }
                         }
+                        ColorPickButton {
+                            look: perfStudio.kit
+                            swatchSize: 24; y: 1
+                            dialogTitle: meterCard.modelData.label + " color"
+                            currentColor: meterCard.effColor
+                            onPicked: hex => perfStudio.change(meterCard.modelData.colorKey, hex)
+                        }
                     }
 
                     // Dedicated Individual Per-GPU Studio (each enabled GPU gets its own label, icon, style, GPU color & VRAM color!)
@@ -547,8 +472,14 @@ Column {
                                             BrutCombo {
                                                 objectName: "perf-gpu-mode-" + gCard.gpuId
                                                 look: perfStudio.kit; width: 138; height: 28
-                                                model: Model.meterModes
-                                                currentIndex: Math.max(0, model.indexOf(gCard.gs.mode))
+                                                model: Model.options.Performance.display
+                                                readonly property string resolvedGpuMode: {
+                                                    if (gCard.gs.mode && gCard.gs.mode !== "inherit" && model.includes(gCard.gs.mode)) return gCard.gs.mode
+                                                    const fb = perfStudio.perfOpts.gpuMode
+                                                    if (fb && fb !== "inherit" && model.includes(fb)) return fb
+                                                    return perfStudio.perfOpts.display ?? model[0]
+                                                }
+                                                currentIndex: Math.max(0, model.indexOf(resolvedGpuMode))
                                                 Accessible.name: "GPU " + gCard.gpuId + " display style"
                                                 onActivated: idx => perfStudio.setGpuStyleField(gCard.gpuId, "mode", model[idx])
                                             }
@@ -605,6 +536,13 @@ Column {
                                                     }
                                                 }
                                             }
+                                            ColorPickButton {
+                                                look: perfStudio.kit
+                                                swatchSize: 24; y: 1
+                                                dialogTitle: "GPU #" + gCard.gpuId + " color"
+                                                currentColor: Model.resolvedColor(Skin.current, gCard.gs.color || gCard.defTone, gCard.defTone)
+                                                onPicked: hex => perfStudio.setGpuStyleField(gCard.gpuId, "color", hex)
+                                            }
                                         }
 
                                         // Optional Per-GPU VRAM Color Swatches when VRAM is enabled
@@ -633,6 +571,13 @@ Column {
                                                         border.width: gCard.gs.vramColor === vSw.modelData || vSw.hovered ? 3 : 1.5
                                                     }
                                                 }
+                                            }
+                                            ColorPickButton {
+                                                look: perfStudio.kit
+                                                swatchSize: 24; y: 1
+                                                dialogTitle: "GPU #" + gCard.gpuId + " VRAM color"
+                                                currentColor: Model.resolvedColor(Skin.current, gCard.gs.vramColor || gCard.defVramTone, gCard.defVramTone)
+                                                onPicked: hex => perfStudio.setGpuStyleField(gCard.gpuId, "vramColor", hex)
                                             }
                                         }
                                     }

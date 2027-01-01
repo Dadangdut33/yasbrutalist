@@ -557,11 +557,12 @@ Window {
                 onActiveFocusChanged: if (!activeFocus && !acceptableInput)
                     text = Qt.binding(() => paint.chosen ? String(Model.resolvedColor(Skin.current, paint.chosen, paint.fallback)) : "")
             }
-            Rectangle {
-                width: 34; height: 34; radius: 7
-                color: Model.resolvedColor(Skin.current, paint.chosen, paint.fallback)
-                border.color: win.kit.ink
-                border.width: 2
+            ColorPickButton {
+                look: win.kit
+                swatchSize: 34
+                dialogTitle: paint.caption
+                currentColor: Model.resolvedColor(Skin.current, paint.chosen, paint.fallback)
+                onPicked: hex => paint.applyColor(hex)
             }
         }
         Flow {
@@ -635,11 +636,13 @@ Window {
                     onEditingFinished: if (!acceptableInput) text = Qt.binding(() => tone.chosen
                         ? String(Model.resolvedColor(Skin.current, tone.chosen, "face")) : "")
                 }
-                Rectangle {
-                    width: 30; height: 30; radius: 8
-                    color: Model.resolvedColor(Skin.current, tone.chosen, tone.modelData === "foreground" ? "text" : "face")
-                    border.width: 2; border.color: win.kit.ink
+                ColorPickButton {
+                    look: win.kit
+                    swatchSize: 30
                     anchors.verticalCenter: parent.verticalCenter
+                    dialogTitle: win.friendly(tone.modelData) + " color"
+                    currentColor: Model.resolvedColor(Skin.current, tone.chosen, tone.modelData === "foreground" ? "text" : "face")
+                    onPicked: hex => colors.update(tone.modelData, hex)
                 }
             }
         }

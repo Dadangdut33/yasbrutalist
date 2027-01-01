@@ -216,13 +216,23 @@ Window {
             }
         }
         BrutField {
-            width: 96; look: edit.kit
+            width: 90; look: edit.kit
             Accessible.name: paint.label + " hex"
-            leftPadding: 10; rightPadding: 8
+            leftPadding: 8; rightPadding: 6
             text: String(Model.resolvedColor(Skin.current, paint.value, paint.fallback))
             validator: RegularExpressionValidator { regularExpression: /#[0-9a-fA-F]{6}/ }
             onTextEdited: if (acceptableInput) edit.update(paint.key, text)
             onEditingFinished: text = Qt.binding(() => String(Model.resolvedColor(Skin.current, paint.value, paint.fallback)))
+        }
+        ColorPickButton {
+            look: edit.kit
+            swatchSize: 30
+            anchors.verticalCenter: parent.verticalCenter
+            dialogTitle: paint.label + " color"
+            currentColor: Model.resolvedColor(Skin.current, paint.value, paint.fallback)
+            onDialogOpened: edit.pickingFiles = true
+            onDialogClosed: { edit.pickingFiles = false; edit.raise(); edit.requestActivate() }
+            onPicked: hex => edit.update(paint.key, hex)
         }
     }
     Flickable {

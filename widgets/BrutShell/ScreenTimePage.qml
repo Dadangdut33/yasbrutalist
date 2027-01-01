@@ -86,7 +86,7 @@ Column {
             Hint {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "·   " + (page.config.days === 0 ? "Unlimited retention" : ("Keeping up to " + page.config.days + " days"))
-                    + "   ·   " + page.log.hours.length + " hourly buckets"
+                    + "   ·   " + page.log.hours.length + (page.log.hours.length === 1 ? " hour recorded" : " hours recorded")
             }
         }
         Rectangle {
