@@ -184,6 +184,7 @@ QtObject {
     function teardown() {
         if (shuttingDown) return
         shuttingDown = true
+        try { motionWm.disconnectNow() } catch (_) {}
         networkLog.flush()
         screenTime.flush()
         for (const t of [
@@ -860,7 +861,7 @@ QtObject {
     }
     readonly property Timer suppressRestartTimer: Timer {
         id: suppressRestartTimer
-        interval: 90
+        interval: 450
         repeat: false
         onTriggered: shell.startNativeSuppressor()
     }
@@ -1660,6 +1661,7 @@ QtObject {
     readonly property FileShelfService fileShelf: FileShelfService {}
     readonly property AiUsageService aiUsage: AiUsageService {}
     readonly property GitHubService github: GitHubService {}
+    readonly property MotionWmService motionWm: MotionWmService {}
     readonly property ThemeSyncService themeSync: ThemeSyncService {}
 
     function setGridHudHover(screenName, hovered) {

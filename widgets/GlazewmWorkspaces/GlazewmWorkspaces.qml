@@ -284,9 +284,15 @@ Item {
         })
     }
 
-    readonly property bool needDirectSocket: !workspaceList.connected || nativeWorkspaces.length === 0
+    readonly property bool needDirectSocket: !Shell.shuttingDown && (!workspaceList.connected || nativeWorkspaces.length === 0)
+    property int directRetryDelay: 4000
     onNeedDirectSocketChanged: {
-        if (needDirectSocket && directSocket.status !== WebSocket.Open) directRetry.restart()
+        if (needDirectSocket && !directSocket.active && !directRetry.running) directRetry.restart()
+        else if (!needDirectSocket) {
+            directRetry.stop()
+            directRefreshDebounce.stop()
+            if (directSocket.active) directSocket.active = false
+        }
     }
 
     Timer {
@@ -294,8 +300,7 @@ Item {
         interval: 4000
         repeat: false
         onTriggered: {
-            if (glazewmWorkspaces.needDirectSocket && directSocket.status !== WebSocket.Open) {
-                directSocket.active = false
+            if (glazewmWorkspaces.needDirectSocket && !directSocket.active) {
                 directSocket.active = true
             }
         }
@@ -364,13 +369,19 @@ Item {
         }
 
         onTextMessageReceived: message => handleRaw(message)
-        onStatusChanged: {
+        onStatusChanged: status => {
             if (status === WebSocket.Open) {
                 directRetry.stop()
+                glazewmWorkspaces.directRetryDelay = 4000
                 queryAll()
             } else if (status === WebSocket.Closed || status === WebSocket.Error) {
                 glazewmWorkspaces.directSubscribed = false
-                if (glazewmWorkspaces.needDirectSocket) directRetry.restart()
+                if (directSocket.active) directSocket.active = false
+                if (glazewmWorkspaces.needDirectSocket) {
+                    directRetry.interval = glazewmWorkspaces.directRetryDelay
+                    glazewmWorkspaces.directRetryDelay = Math.min(15000, Math.round(glazewmWorkspaces.directRetryDelay * 1.5))
+                    directRetry.restart()
+                }
             }
         }
     }

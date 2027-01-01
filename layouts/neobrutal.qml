@@ -51,7 +51,7 @@ Bar {
     Component.onCompleted: {
         if (!Shell.desktopTheme) Shell.desktopTheme = bar.theme
         if (!Shell.hostBar) Shell.hostBar = bar
-        Shell.refreshSource()
+        if (!Shell.source) Shell.refreshSource()
         if (typeof Shell.checkFirstRun === "function") Shell.checkFirstRun()
         if (typeof Shell.raiseHotzones === "function") Shell.raiseHotzones()
         Qt.callLater(applyOptions)

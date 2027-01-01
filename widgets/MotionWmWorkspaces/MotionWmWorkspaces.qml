@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
-import QtWebSockets
 import Yasb
 import Yasb.Bar
 import Yasb.Themes
@@ -10,9 +9,8 @@ import "../BrutSkin"
 import "../BrutShell"
 import "../BrutShell/Model.js" as Model
 
-// Dedicated Neo-brutalist MotionWM workspaces switcher.
-// Talks directly to MotionWM's local WebSocket IPC inside YASB (no GlazeWM native client overhead),
-// with accurate per-monitor workspace filtering and clean teardown across display reloads.
+// Dedicated Neo-brutalist MotionWM workspaces switcher backed by the shared Shell.motionWm IPC service.
+// Shares ONE WebSocket across all bars & monitors, with per-monitor filtering and instant reload teardown.
 Item {
     id: motionWorkspaces
 
@@ -49,8 +47,9 @@ Item {
         theme: motionWorkspaces.theme
     }
 
+    readonly property var svc: Shell.motionWm
     readonly property bool vertical: bar.vertical
-    readonly property bool isConnected: directSocket.status === WebSocket.Open
+    readonly property bool isConnected: svc.online
     readonly property bool shown: isConnected || (!settings.hideIfOffline && settings.offlineLabel !== "")
     readonly property string effectiveStyle: settings.tileStyle || "brutal"
     readonly property color effFocusedColor: settings.focusedTone ? Model.resolvedColor(Skin.current, settings.focusedTone, "slab") : settings.focusedColor
@@ -59,18 +58,15 @@ Item {
     readonly property color effEmptyColor: settings.emptyTone ? Model.resolvedColor(Skin.current, settings.emptyTone, "face") : settings.emptyColor
     readonly property color effInkColor: settings.borderTone ? Model.resolvedColor(Skin.current, settings.borderTone, "ink") : settings.inkColor
     property real scrolled: 0
-    property var rawMonitors: []
-    property var rawWorkspaces: []
-    property bool subscribed: false
+    // Optional local overrides (used by tests); live mode reads directly from Shell.motionWm
+    property var rawMonitors: svc.rawMonitors
+    property var rawWorkspaces: svc.rawWorkspaces
 
-    readonly property string wmReportKey: "motionwm-ws:" + (bar?.name || "bar")
-    onIsConnectedChanged: Shell.reportExternalWm(wmReportKey, isConnected)
-    Component.onCompleted: Shell.reportExternalWm(wmReportKey, isConnected)
-    Component.onDestruction: {
-        retryTimer.stop()
-        refreshDebounce.stop()
-        directSocket.active = false
-        Shell.reportExternalWm(wmReportKey, false)
+    Component.onCompleted: svc.retain(settings.serverUri)
+    Component.onDestruction: svc.release()
+    Connections {
+        target: motionWorkspaces.settings
+        function onServerUriChanged() { motionWorkspaces.svc.setUri(motionWorkspaces.settings.serverUri) }
     }
 
     function monitorBounds(m) {
@@ -233,87 +229,12 @@ Item {
 
     function activateWorkspaceByName(name) {
         const target = String(name ?? "").trim()
-        if (!target || directSocket.status !== WebSocket.Open) return
-        directSocket.sendTextMessage("command focus --workspace " + target)
+        if (!target) return
+        svc.command("focus --workspace " + target)
     }
 
     function stepWorkspace(direction) {
-        if (directSocket.status !== WebSocket.Open) return
-        directSocket.sendTextMessage(direction < 0 ? "command focus --prev-workspace" : "command focus --next-workspace")
-    }
-
-    Timer {
-        id: retryTimer
-        interval: 4000
-        repeat: false
-        onTriggered: {
-            if (directSocket.status !== WebSocket.Open) {
-                directSocket.active = false
-                directSocket.active = true
-            }
-        }
-    }
-
-    Timer {
-        id: refreshDebounce
-        interval: 60
-        repeat: false
-        onTriggered: {
-            if (directSocket.status === WebSocket.Open) {
-                directSocket.sendTextMessage("query monitors")
-                directSocket.sendTextMessage("query workspaces")
-            }
-        }
-    }
-
-    WebSocket {
-        id: directSocket
-        objectName: "motionwm-ws-socket"
-        url: motionWorkspaces.settings.serverUri || "ws://localhost:6123"
-        active: true
-
-        function queryAll() {
-            if (status !== WebSocket.Open) return
-            if (!motionWorkspaces.subscribed) {
-                sendTextMessage("sub -e workspace_updated workspace_activated workspace_deactivated focus_changed window_managed window_unmanaged")
-                motionWorkspaces.subscribed = true
-            }
-            sendTextMessage("query monitors")
-            sendTextMessage("query workspaces")
-        }
-
-        function handleRaw(raw) {
-            let reply
-            try { reply = JSON.parse(raw) } catch (_) { return }
-            if (!reply || typeof reply !== "object") return
-            if (reply.messageType === "event_subscription") {
-                if (!refreshDebounce.running) refreshDebounce.start()
-                return
-            }
-            const req = String(reply.clientMessage ?? reply.client_message ?? "")
-            const data = reply.data ?? {}
-            if (reply.success === false) return
-            if (req === "query monitors") {
-                const mons = Array.isArray(data.monitors) ? data.monitors : (Array.isArray(data) ? data : [])
-                motionWorkspaces.rawMonitors = mons
-            } else if (req === "query workspaces") {
-                const ws = Array.isArray(data.workspaces) ? data.workspaces : (Array.isArray(data) ? data : [])
-                motionWorkspaces.rawWorkspaces = ws
-            } else if (/^(command|c) /.test(req)) {
-                refreshDebounce.restart()
-            }
-        }
-
-        onTextMessageReceived: message => handleRaw(message)
-        onStatusChanged: {
-            if (status === WebSocket.Open) {
-                retryTimer.stop()
-                queryAll()
-            } else if (status === WebSocket.Closed || status === WebSocket.Error) {
-                motionWorkspaces.subscribed = false
-                retryTimer.restart()
-            }
-        }
+        svc.command(direction < 0 ? "focus --prev-workspace" : "focus --next-workspace")
     }
 
     WheelHandler {

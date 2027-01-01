@@ -33,6 +33,7 @@ Item {
     readonly property Settings settings: Settings {
         theme: control.theme
     }
+    readonly property var ipc: Shell.motionWm
     readonly property Look look: Look { theme: control.theme }
     readonly property var profile: Profiles.profile(ipc.layoutKey)
     readonly property string layoutName: profile?.label ?? ipc.layoutKey.replace(/_/g, " ")
@@ -52,13 +53,12 @@ Item {
     readonly property bool shown: connected || !settings.hideIfOffline
     readonly property bool popupOpen: popup.visible
 
-    readonly property string wmReportKey: "motionwm-ctl:" + (bar?.name || "bar")
-    onConnectedChanged: Shell.reportExternalWm(wmReportKey, connected)
-    Component.onCompleted: Shell.reportExternalWm(wmReportKey, connected)
+    Component.onCompleted: ipc.retain(effectiveUri)
     Component.onDestruction: {
         popup.hide()
-        Shell.reportExternalWm(wmReportKey, false)
+        ipc.release()
     }
+    onEffectiveUriChanged: ipc.setUri(effectiveUri)
 
     readonly property string activeDirection: String(ipc.direction || "horizontal").toLowerCase() === "vertical" ? "vertical" : "horizontal"
     readonly property bool ipcPaused: ipc.paused
@@ -132,13 +132,6 @@ Item {
             Behavior on width { enabled: si.animate; NumberAnimation { duration: Motion.ms(220); easing.type: Easing.OutCubic } }
             Behavior on height { enabled: si.animate; NumberAnimation { duration: Motion.ms(220); easing.type: Easing.OutCubic } }
         }
-    }
-
-    WmConnection {
-        id: ipc
-        objectName: "motionwm-connection"
-        assumeMotion: true
-        url: control.effectiveUri
     }
 
     Process {

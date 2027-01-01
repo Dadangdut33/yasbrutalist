@@ -24,23 +24,29 @@ WebSocket {
     property string issue: ""
     readonly property bool online: status === WebSocket.Open
     readonly property bool running: deadline.running
+    property int retryDelayMs: 5000
     readonly property Timer retry: Timer {
         interval: 5000
-        onTriggered: socket.connectNow()
+        onTriggered: if (!socket.active) socket.active = true
     }
     readonly property Timer deadline: Timer {
         interval: 3500
         onTriggered: {
             socket.issue = "No reply from the window manager."
-            socket.active = false
+            if (socket.active) socket.active = false
+            socket.retry.interval = 2500
             socket.retry.restart()
         }
     }
 
     function connectNow() {
         retry.stop()
-        if (status !== WebSocket.Open) {
+        if (status === WebSocket.Open || status === WebSocket.Connecting) return
+        if (active) {
             active = false
+            retry.interval = 150
+            retry.restart()
+        } else {
             active = true
         }
     }
@@ -126,19 +132,23 @@ WebSocket {
         active = false
     }
     onTextMessageReceived: message => receive(message)
-    onStatusChanged: {
-        if (socket.status === WebSocket.Open) {
+    onStatusChanged: status => {
+        if (status === WebSocket.Open) {
             retry.stop()
+            retryDelayMs = 5000
             issue = ""
             sendTextMessage("query app-metadata")
             refresh()
-        } else if (socket.status === WebSocket.Error || socket.status === WebSocket.Closed) {
+        } else if (status === WebSocket.Error || status === WebSocket.Closed) {
             deadline.stop()
-            if (socket.status === WebSocket.Error)
+            if (status === WebSocket.Error)
                 issue = /401|403/.test(errorString) ? "Access denied. Check the trusted YASB path in MotionWM and restart MotionWM." : errorString
             clearLayout()
             version = ""; direction = ""; paused = false
             focusedTitle = ""; focusedProcess = ""; focusedState = ""
+            if (socket.active) socket.active = false
+            retry.interval = retryDelayMs
+            retryDelayMs = Math.min(15000, Math.round(retryDelayMs * 1.5))
             retry.restart()
         }
     }

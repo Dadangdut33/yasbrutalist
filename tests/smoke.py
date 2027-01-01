@@ -4588,8 +4588,7 @@ for panel in [bar, bar2]:
         mc.togglePopup()
         QTest.qWait(220)
         m_pop = next(w for w in app.topLevelWindows() if w.title() == "MotionWM control" and w.isVisible())
-        msock = mc.findChild(QObject, "motionwm-connection")
-        msock.receive(json.dumps({"clientMessage":"query workspaces","data":{"workspaces":[{"name":"1","layout":"scrolling","isDisplayed":True,"hasFocus":True}]}}))
+        evaluate(mc, 'ipc.receive(\'{"clientMessage":"query workspaces","data":{"workspaces":[{"name":"1","layout":"scrolling","isDisplayed":true,"hasFocus":true}]}}\')')
         QTest.qWait(40)
         assert mc.property("layoutName") == "Scrolling"
         mc.togglePopup()
