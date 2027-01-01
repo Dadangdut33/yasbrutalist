@@ -1,5 +1,5 @@
 # Staged beside backup-meta.json, never inside the directory yasbc replaces.
-param([ValidateSet('migrate','update')][string]$Mode, [int]$LauncherPid)
+param([ValidateSet('migrate','update','zip')][string]$Mode, [int]$LauncherPid)
 
 $ErrorActionPreference = 'Stop'
 
@@ -113,6 +113,19 @@ function Invoke-AddonTransfer([string]$Snapshot, [string]$Operation) {
             }
         }
         $installStarted = $true
+        if ($Operation -eq 'zip') {
+            . (Join-Path $Snapshot 'payload_io.ps1')
+            $stage = Join-Path $Snapshot 'payload'
+            $payloadManifest = [IO.File]::ReadAllText((Join-Path $stage 'manifest.json')) | ConvertFrom-Json
+            if ($payloadManifest.id -ne 'dadangdut33.yasbrutalist' -or $payloadManifest.shellVersion -ne $request.version) {
+                throw 'Staged package changed.'
+            }
+            $null = Copy-ShellPayload $stage $dest 'inapp' -FullBackup
+            if ((Get-SnapshotHash $manifestPath) -ne (Get-SnapshotHash (Join-Path $stage 'manifest.json')) -or
+                (Get-SnapshotHash $current) -ne $hash) { throw 'Could not verify the updated shell.' }
+            [IO.File]::WriteAllText((Join-Path $dest '.yasbrutalist-install.json'), ($request | ConvertTo-Json -Compress))
+            return
+        }
         Invoke-ConfirmedAddon $Operation
         $installed = [IO.File]::ReadAllText($manifestPath) | ConvertFrom-Json
         if ($installed.id -ne 'dadangdut33.yasbrutalist' -or ([string]$installed.source).TrimEnd('/') -ne $repo) {
@@ -152,7 +165,7 @@ function Invoke-AddonTransfer([string]$Snapshot, [string]$Operation) {
         }
         throw
     } finally {
-        if ($installStarted) {
+        if ($installStarted -and $Operation -ne 'zip') {
             # Some versions of yasbc restart the bar even when it was stopped.
             try { Stop-RunningBar } finally {
                 foreach ($name in @('config.yaml','config.yaml.bak')) {
@@ -180,10 +193,15 @@ try {
     $launcher = Get-Process -Id $LauncherPid -ErrorAction SilentlyContinue
     if ($launcher -and !$launcher.WaitForExit(15000)) { throw 'Updater did not finish preparing the backup.' }
     Invoke-AddonTransfer $PSScriptRoot $Mode
-    $result = @{ok=$true; message='Installed with yasbc and verified your settings.'}
+    $message = if ($Mode -eq 'zip') { 'Updated the shell and preserved your settings.' }
+        else { 'Installed with yasbc and verified your settings.' }
+    $result = @{ok=$true; message=$message}
 } catch {
     $result = @{ok=$false; message="Addon transfer failed. $($_.Exception.Message)"}
 } finally {
+    if ($Mode -eq 'zip') {
+        Remove-Item -LiteralPath (Join-Path $PSScriptRoot 'payload') -Recurse -Force -ErrorAction SilentlyContinue
+    }
     $result.message += " Backup: $(Split-Path $PSScriptRoot -Leaf)"
     $result.attempt = Split-Path $PSScriptRoot -Leaf
     try { [IO.File]::WriteAllText($report, ($result | ConvertTo-Json -Compress)) } catch {}

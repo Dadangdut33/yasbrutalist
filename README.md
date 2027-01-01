@@ -352,6 +352,8 @@ We also provide a PowerShell helper script to update the shell and reload YASB. 
 
 **Shell Settings → Updates** shows release notes before installing. For stable addon installs, confirming here also answers the yasbc prompt. The updater backs up the config, restarts YASB and checks the installed version.
 
+Nightly downloads the selected commit from the nightly branch. Stable installations without a registered addon use the release ZIP. Both ZIP paths stage the files and make a backup before stopping YASB. The updater then copies the shell files, keeps your config.yaml and starts YASB again. Check **Settings → Backups** for the result.
+
 ### Recover your settings
 
 Open **Shell Settings → Backups**. Applying changes saves a separate copy at `%LOCALAPPDATA%\YASB\data\dadangdut33.yasbrutalist\BrutShell\settings.yaml`. If an update replaces your layout with the starter config, the changelog window offers to restore that copy automatically after 30 seconds. Choose **Restore now** to skip the wait or **Cancel restore** to keep the starter layout. You can still choose **Restore saved settings** in Backups later.

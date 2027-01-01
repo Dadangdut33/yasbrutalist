@@ -81,8 +81,7 @@ Column {
                 + "? It runs with your user rights and replaces the entire config folder after a backup. YASB will restart. Your saved layout will be restored after 30 seconds unless you cancel."
             : "Download the " + (development ? "nightly build" : "stable release")
             + " from GitHub and replace changed shell files in " + (installDir || "your YASB folder")
-            + (development ? "? Changed files will be backed up. Reload when ready."
-                : "? The installer saves a backup and keeps your settings. YASB may close and restart.")
+            + "? YASB will restart after the download. The installer backs up your files and keeps your settings."
         settingsWindow.askConfirm(label + "?", explanation,
             label, () => {
                 if (!Shell.protectSettings(Shell.source, false)) { failed = true; message = Shell.settingsWarning; return }
@@ -349,7 +348,7 @@ Column {
             text: updates.needsReload ? (updates.settingsWindow.hasChanges ? "Save or discard your pending edits before reloading."
                 : "Reloading briefly closes the bars and this window.")
                 : updates.nativeInstall && !updates.development ? "After a backup, yasbc replaces the config folder. You can cancel the automatic settings restore when YASB restarts."
-                : "Review the update before installing. Changed shell files are backed up and config.yaml is preserved."
+                : "YASB will restart to install the update. Your files are backed up and config.yaml is preserved."
         }
     }
 
