@@ -361,6 +361,8 @@ To switch back to your old shell, restore its snapshot in **Backups** first. Uni
 
 ## Development
 
+Planning a pull request? Start with the [contributing guide](CONTRIBUTING.md) for our `nightly` / `master` branch workflow, folder layout, QML/PowerShell best practices, and testing checklist.
+
 The [architecture guide](ARCHITECTURE.md) follows a settings change from the editor to the bar, explains [how Clipboard+ stores history](ARCHITECTURE.md#how-clipboard-works) and [when shortcuts need UAC](ARCHITECTURE.md#how-shortcuts-and-uac-work), and shows [where to add a widget](ARCHITECTURE.md#adding-a-widget).
 
 ### Development Setup

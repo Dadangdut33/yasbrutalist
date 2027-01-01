@@ -18,10 +18,14 @@ Keep clear boundaries between shell internals, real YASB widgets, layouts, and t
 
 ```text
 shell/
-  BrutShell/           Shell singleton, Model.js, SettingsWindow, overlays, services, scripts
-    native/            Standalone C# interop helpers (.cs) loaded by shell PowerShell scripts
-    desktop/           On-demand Loader views for desktop widgets
-    settings/          Settings sidebar grouping and pre-indexed search catalog
+  BrutShell/           Core singleton (Shell.qml), ShellData.qml, and JS modules (Model.js, ProcessData.js, …)
+    pages/             SettingsWindow, SettingsCatalog, all Settings *Page.qml views & sub-editors
+    overlays/          Dashboard, Launcher, Quick Control, Onboarding, OSD, Notifications & pickers
+    desktop/           DesktopGrid, DesktopTile, TileFace, DesktopEditor & on-demand *Tile.qml views
+    services/          Shell-wide background services (GitHub, AI Usage, File Shelf, Screen Time, Network, Wallpapers, …)
+    scripts/           PowerShell helpers, daemons, updater, backup & community fetchers (.ps1)
+    native/            Standalone C# interop helpers (.cs) loaded by scripts/*.ps1
+    sounds/            Bundled OSD & notification audio cues (.wav)
   BrutKit/             Reusable neo-brutalist UI primitives (Card, Raised, BrutSwitch, MotionPopup, …)
   BrutSkin/            Palettes, Matugen integration, custom themes, and motion timings
   BrutMenu/            Bar & widget right-click context menus
@@ -51,11 +55,11 @@ tests/                 Model tests, PowerShell sync/shortcut tests, Python unit 
 - Keep component inputs explicit: prefer typed `required property` inputs, read-only bindings, and signals for actions. Use `pragma ComponentBehavior: Bound` in delegates that reference outer IDs.
 - Use `Loader` for expensive, mutually exclusive views so hidden tabs/views do not keep timers or service subscriptions alive. Release timers, listeners, and helper processes in `Component.onDestruction`.
 - Prefer service change signals over polling. Share a single singleton/service subscription only for truly global state; keep monitor filtering and per-bar settings local to each bar instance.
-- **Persistent shell data:** YASB’s `DataFolder` only allows callers inside `widgets/`, `themes/`, or `layouts/`. Code inside `shell/` must use `ShellData` (`shell/BrutShell/ShellData.qml`) or `FileStore.resolve()` so user data stays under `%LOCALAPPDATA%\YASB\data\<config-id>\`.
+- **Persistent shell data & offline resilience:** YASB’s `DataFolder` only allows callers inside `widgets/`, `themes/`, or `layouts/`. Code inside `shell/` must use `ShellData` (`shell/BrutShell/ShellData.qml`) or `FileStore.resolve()` so user data stays under `%LOCALAPPDATA%\YASB\data\<config-id>\`. Every online feature (GitHub, About community stats, Calendar ICS, Lyrics, Updater) must cache results on disk and degrade cleanly offline without blocking UI or crashing.
 - **Settings & `Model.js`:** Register all editable settings in `shell/BrutShell/Model.js` and preserve existing `SettingsWindow.pages` indices (append new pages to the end and list each index once in `SettingsCatalog.navGroups`). Only regenerate starter `config.yaml` with `node tests/model.cjs --defaults` in a clean checkout.
 
 ### PowerShell & C# Interop
-- **Keep C# out of `.ps1` files:** Place shell-level native C# helpers in `shell/BrutShell/native/*.cs` and widget-specific C# helpers beside their owning `.ps1` script, loading them via `Add-Type -Path (Join-Path $PSScriptRoot ...)`. Avoid inline `Add-Type -TypeDefinition` blocks.
+- **Keep C# out of `.ps1` files:** Place shell-level native C# helpers in `shell/BrutShell/native/*.cs` (loaded via `Add-Type -Path (Join-Path $PSScriptRoot '..\native\...')` from `shell/BrutShell/scripts/*.ps1`) and widget-specific C# helpers beside their owning `.ps1` script. Avoid inline `Add-Type -TypeDefinition` blocks.
 - Use `shell/BrutShell/ProcessData.js` (`toList`, `toBase64Utf8`) when crossing the QML ↔ PowerShell JSON boundary, and include non-ASCII paths in tests.
 - Always canonicalize paths with `[IO.Path]::GetFullPath(...)` before slicing relative paths so Windows 8.3 short paths (such as `RUNNER~1` on CI) never shift substrings.
 
@@ -89,7 +93,8 @@ $env:QT_QPA_PLATFORM = 'offscreen'
 uv run --no-project --with PyQt6 --with pyyaml python -m unittest `
   tests/test_cli.py tests/test_release.py tests/test_manager.py `
   tests/test_backups.py tests/test_reload_guard.py `
-  tests/test_fileshelf_scan.py tests/test_screen_time_icons.py -v
+  tests/test_fileshelf_scan.py tests/test_screen_time_icons.py `
+  tests/test_repo_community.py -v
 uv run --no-project --with PyQt6 --with pyyaml python -m unittest tests/test_glazewm_ipc.py -v
 
 # 3. Offscreen QML smoke tests (Paper, Night, and dual-monitor toasts)
