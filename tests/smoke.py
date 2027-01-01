@@ -4,6 +4,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -808,7 +809,6 @@ for page in range(page_count):
         evaluate(lookup("usage-days-30"),"clicked()")
         QTest.qWait(90)
     if page == 19:
-        import time
         network = lookup("network-page")
         evaluate(lookup("record-network"),"clicked()")
         assert evaluate(editor,"draft.networkHistory.mode").toString()=="off"
@@ -3642,9 +3642,22 @@ for panel in [bar, bar2]:
 counts = evaluate(host2, f'seedClipboardPlus("{wp_a}")').toVariant()
 assert counts["image"] >= 1 and counts["color"] >= 1 and counts["link"] >= 1 and counts["code"] >= 1 and counts["files"] >= 1, counts
 assert "emoji" not in counts, "Emoji must NOT be a clipboard category"
-host2.openClipboardPlus()
-QTest.qWait(160)
-cp_win = next(w for w in app.topLevelWindows() if w.objectName() == "clipboard-plus-overlay" and w.isVisible())
+
+
+def open_clipboard_overlay():
+    host2.openClipboardPlus()
+    # A loaded offscreen renderer can miss several frames while building the window.
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        window = host2.property("clipboardPlus")
+        if window and window.isVisible() and window.property("reveal") > 0.5:
+            assert window.objectName() == "clipboard-plus-overlay"
+            return window
+        QTest.qWait(15)
+    raise AssertionError("Clipboard+ did not open and animate within two seconds")
+
+
+cp_win = open_clipboard_overlay()
 # Verify pinned items are excluded from bottom history strip and render in compact pinned cards
 assert evaluate(cp_win, "filteredEntries.every(e => !e.pinned)").toBool(), "Pinned entries must not clutter bottom history strip"
 assert cp_win.property("focusZone") == "history"
@@ -3722,10 +3735,7 @@ QTest.mouseClick(cp_win, Qt.LeftButton, Qt.NoModifier, QPoint(cp_win.width() - 2
 QTest.qWait(90)
 assert host2.property("clipboardPlus") is None, "Clipboard+ must destroy its HWND on close so 2nd open never inherits stale DWM state"
 # Item 1: Verify 2nd open succeeds cleanly with backdrop active AND again cleanly with backdrop = none (Off)
-host2.openClipboardPlus()
-QTest.qWait(360)
-cp_win2 = next((w for w in app.topLevelWindows() if w.objectName() == "clipboard-plus-overlay" and w.isVisible()), None)
-assert cp_win2 is not None and cp_win2.property("reveal") > 0.5, f"2nd Clipboard+ open must succeed cleanly, got reveal={cp_win2.property('reveal') if cp_win2 else None}"
+cp_win2 = open_clipboard_overlay()
 assert cp_win2.property("backdropActive"), "Mica/blur backdrop must be active when selected"
 assert lookup("cp-note-body-0", cp_win2).property("text") == closing_text
 # The process stub records arguments without touching the Windows clipboard.
@@ -3745,10 +3755,8 @@ host2.refreshSource()
 if host2.property("editor"):
     host2.property("editor").reloadFile()
 QTest.qWait(40)
-host2.openClipboardPlus()
-QTest.qWait(180)
-cp_win3 = next((w for w in app.topLevelWindows() if w.objectName() == "clipboard-plus-overlay" and w.isVisible()), None)
-assert cp_win3 is not None and not cp_win3.property("backdropActive"), "Backdrop Off ('none') must NOT activate DWM blur"
+cp_win3 = open_clipboard_overlay()
+assert not cp_win3.property("backdropActive"), "Backdrop Off ('none') must NOT activate DWM blur"
 # Both the input area and the backdrop must stay clear of the bars.
 insets = evaluate(cp_win3, "insets").toVariant()
 assert sum(insets.values()) > 0
