@@ -19,6 +19,15 @@ Column {
     readonly property bool showOsdSection: section === "osd" || (section === "" && subTab === 0)
     readonly property bool showNotifSection: section === "notifications" || (section === "" && subTab === 1)
     readonly property var osd: Model.osdSettings(win.draft)
+    property string placementKind: ""
+    readonly property string placement: Model.osdPosition(osd, placementKind)
+    function setPlacement(position) {
+        if (!placementKind) return setOsd("position", position)
+        const overrides = Object.assign({}, osd.positions)
+        if (position) overrides[placementKind] = position
+        else delete overrides[placementKind]
+        setOsd("positions", overrides)
+    }
     readonly property var notif: Model.notificationSettings(win.draft)
     readonly property var monitorChoices: [
         { id: "all", label: "All displays" },
@@ -176,6 +185,28 @@ Column {
             heading: "Placement & Style"
             subtitle: "Click any spot on the monitor to position the OSD, pick a visual layout, and choose which display shows it."
 
+            Flow {
+                width: parent.width
+                spacing: 8
+                BrutCombo {
+                    objectName: "osd-placement-kind"
+                    look: page.kit
+                    width: 204
+                    Accessible.name: "Position for OSD event"
+                    model: [""].concat(Model.osdKinds)
+                    currentIndex: model.indexOf(page.placementKind)
+                    labelFormatter: k => ({"": "Default position", volume: "Volume", brightness: "Brightness", media: "Media", dnd: "Do not disturb", locks: "Lock keys"})[k] + (page.osd.positions[k] ? " •" : "")
+                    onActivated: i => page.placementKind = model[i]
+                }
+                Raised {
+                    objectName: "osd-reset-placement"
+                    look: page.kit
+                    visible: page.placementKind !== ""
+                    enabled: !!page.osd.positions[page.placementKind]
+                    label: enabled ? "Use default" : "Using default"
+                    onClicked: page.setPlacement("")
+                }
+            }
             // Visual 8-point monitor placement picker
             Rectangle {
                 width: parent.width; height: 186; radius: 12
@@ -189,7 +220,7 @@ Column {
 
                     Text {
                         anchors.centerIn: parent
-                        text: Model.osdPositions.find(p => p.id === page.osd.position)?.name ?? page.osd.position
+                        text: Model.osdPositions.find(p => p.id === page.placement)?.name ?? page.placement
                         font: page.kit.strongFont; color: page.kit.secondary
                     }
 
@@ -199,8 +230,8 @@ Column {
                         objectName: "osd-pos-" + posId
                         look: page.kit; height: 28
                         label: shortName
-                        fill: page.osd.position === posId ? page.kit.yellow : page.kit.face
-                        onClicked: page.setOsd("position", posId)
+                        fill: page.placement === posId ? page.kit.yellow : page.kit.face
+                        onClicked: page.setPlacement(posId)
                     }
 
                     PosSpot { posId: "top-left"; shortName: "TL"; x: 10; y: 10; width: 62 }

@@ -1474,6 +1474,18 @@ Column {
             }
         }
 
+        Loader {
+            active: ["Performance", "Cpu", "Gpu", "Memory", "Disk"].includes(page.activeWidget)
+            visible: active
+            width: parent.width
+            sourceComponent: SensorEditor {
+                kit: page.kit
+                widget: page.activeWidget
+                options: page.bar.settings[widget] ?? ({})
+                onEdited: sensors => page.setWidgetOption(widget, "sensors", sensors)
+            }
+        }
+
         // Custom placeholder editor for Active Window (text + icon when nothing is focused)
         Column {
             visible: page.activeWidget === "ActiveWindow"

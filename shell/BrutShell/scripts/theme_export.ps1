@@ -241,23 +241,9 @@ $themeJson = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64
 $t = $themeJson | ConvertFrom-Json
 
 $name = if ($t.name) { [string]$t.name } else { "Yasbrutalist" }
-$paper = Hex-Clean $t.paper "#F8EEE2"
-$face = Hex-Clean $t.face "#FFFAF3"
-$inset = Hex-Clean $t.inset "#EEDFCF"
-$ink = Hex-Clean $t.ink "#15110E"
-$text = Hex-Clean $t.text "#15110E"
-$secondary = Hex-Clean $t.secondary "#453D36"
-$onFill = Hex-Clean $t.onFill "#15110E"
-$accent = Hex-Clean $t.accent "#8FBBFF"
-$slab = Hex-Clean $t.slab "#FF7A45"
-$yellow = Hex-Clean $t.yellow "#FFD24A"
-$green = Hex-Clean $t.green "#B4EA9F"
-$pink = Hex-Clean $t.pink "#FFB7CD"
-$purple = Hex-Clean $t.purple "#CDBBFF"
-$coral = Hex-Clean $t.coral "#FF9D8C"
-$sky = Hex-Clean $t.sky "#7DD3FC"
-$teal = Hex-Clean $t.teal "#5EEAD4"
-$orange = Hex-Clean $t.orange "#FFA94D"
+$overrides = $t.exportColors
+$t.PSObject.Properties.Remove('exportColors')
+$baseTheme = $t
 
 # Apply the same 4.5:1 threshold as Skin.readable to each individual fill.
 function Get-RelativeLuminance([string]$Hex) {
@@ -279,7 +265,8 @@ function Get-DiscordForeground([string]$Fill, [string]$Preferred = $onFill, [str
     return '#FFFFFF'
 }
 
-$discordPalette = @"
+function Get-DiscordPalette {
+    return @"
 /**
  * @name Yasbrutalist ($name)
  * @author Yasbrutalist Theme Sync
@@ -314,10 +301,38 @@ $discordPalette = @"
   --yb-link: $(Get-DiscordForeground $paper $accent $text);
 }
 "@
+}
 
 foreach ($tid in $targetList) {
     $info = $infoMap[$tid]
     if (-not $info) { continue }
+    # Resolve all references against the original palette, including color swaps.
+    $t = $baseTheme.PSObject.Copy()
+    foreach ($key in 'paper','face','inset','ink','text','secondary','onFill','accent','slab','yellow','green','pink','purple','coral','sky','teal','orange') {
+        $choice = [string]$overrides.$tid.$key
+        if (!$choice) { continue }
+        $value = if ($choice -match '^#[0-9a-f]{6}$') { $choice } else { [string]$baseTheme.$choice }
+        if ($value -match '^#[0-9a-f]{6}$') {
+            $t | Add-Member -NotePropertyName $key -NotePropertyValue $value -Force
+        }
+    }
+    $paper = Hex-Clean $t.paper "#F8EEE2"
+    $face = Hex-Clean $t.face "#FFFAF3"
+    $inset = Hex-Clean $t.inset "#EEDFCF"
+    $ink = Hex-Clean $t.ink "#15110E"
+    $text = Hex-Clean $t.text "#15110E"
+    $secondary = Hex-Clean $t.secondary "#453D36"
+    $onFill = Hex-Clean $t.onFill "#15110E"
+    $accent = Hex-Clean $t.accent "#8FBBFF"
+    $slab = Hex-Clean $t.slab "#FF7A45"
+    $yellow = Hex-Clean $t.yellow "#FFD24A"
+    $green = Hex-Clean $t.green "#B4EA9F"
+    $pink = Hex-Clean $t.pink "#FFB7CD"
+    $purple = Hex-Clean $t.purple "#CDBBFF"
+    $coral = Hex-Clean $t.coral "#FF9D8C"
+    $sky = Hex-Clean $t.sky "#7DD3FC"
+    $teal = Hex-Clean $t.teal "#5EEAD4"
+    $orange = Hex-Clean $t.orange "#FFA94D"
     $p = [string]$info.path
     $ok = $false; $msg = ""
     try {
@@ -364,7 +379,7 @@ foreach ($tid in $targetList) {
             }
             { $_ -in @("vencord", "equicord", "vesktop", "betterDiscord") } {
                 $rules = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'discord.css'))
-                Write-Utf8 -Path $p -Text ($discordPalette + "`n`n" + $rules)
+                Write-Utf8 -Path $p -Text ((Get-DiscordPalette) + "`n`n" + $rules)
                 $ok = $true; $msg = "Wrote Yasbrutalist.theme.css"
             }
             { $_ -in @("vscode", "cursor") } {

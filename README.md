@@ -184,8 +184,16 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 - **Built in Launcher** with in-memory app indexing, and optional direct **Everything 1.4 & 1.5a** IPC integration
 - Screen time & Network Traffic tracker
 - Built-in **Dock** or optional **Windhawk Windows 11 Taskbar Styler** integration.
-- On-screen display (OSD) and animated notification toasts. Choose slide, fade, zoom or instant popups under **Appearance → Motion**.
-- Dynamic **Themes, Wallpapers & Triggers** with live wallpaper theming, transitions, and automated wallpaper rotation.
+- **OSD** positions can be set separately for volume, brightness, media, Do Not Disturb and lock keys. Choose an event under **Settings → OSD → Placement & Style**, then pick a spot on the monitor.
+- Dynamic **Themes, Wallpapers & Triggers** with live wallpaper theming, transitions, and automated wallpaper rotation. The wallpaper chooser presents 48 results per page. Use Page Up and Page Down to browse, or search the whole library.
+
+### Hardware readings and processes
+
+In **Settings → Bar widgets**, open **System monitor**, **CPU**, **GPU**, **Memory** or **Storage** and look for **Temperature & power**. Meters are off by default. The maximum sets the scale for graphs and rings. The numeric label still shows the actual reading.
+
+- GPU readings come from YASB for each selected adapter.
+- CPU package, RAM and storage readings require a running LibreHardwareMonitor or OpenHardwareMonitor instance that publishes WMI sensors. For multiple memory modules or drives the highest available reading is shown. Missing readings show **N/A**. The shell does not install drivers.
+- Open **System monitor → Processes** to sort, group or search the live list. CPU usage appears after two samples. Select a group to see the individual processes. Ending a task requires confirmation and can discard unsaved work. Process samples stay in memory on your PC and are cleared when you leave the tab or close the popup.
 
 ---
 
@@ -233,6 +241,10 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 | Calendar & Reminders | Add a one-time or repeating event and choose when to be reminded. **Settings → Calendar** lets you edit local events and subscribe to a local `.ics` file or an HTTPS or Webcal subscription. |
 | OBS Recording | Enable the WebSocket server in OBS Studio. The widget connects to localhost on port 4455 by default. Set the `OBS_PASSWORD` environment variable before starting YASB if authentication is enabled. |
 | Lyrics Integration | Enable lyrics per bar, desktop tile or dashboard. Searches for lyrics using the enabled providers in settings. |
+
+### Customize App Sync colors
+
+In **Settings → Appearance → App Sync**, open an app’s **Settings** and choose an export variable. Select a palette color to follow theme changes, or click the swatch to pin a fixed color. For example, mapping Spicetify’s `accent` to `pink` changes its buttons and selected rows while leaving other apps unchanged. **Reset** restores the selected variable. **Reset all** clears overrides for that app. Export immediately to try the draft and apply your shell settings to keep it for future exports.
 
 ### Apply the Spotify theme with Spicetify
 

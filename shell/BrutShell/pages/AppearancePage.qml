@@ -1406,7 +1406,7 @@ Column {
                     label: Shell.themeSync.busy ? "Working…" : ("Export '" + Skin.current.name + "' now (" + page.tsCfg.targets.length + ")")
                     fill: page.kit.green
                     enabled: !Shell.themeSync.busy && page.tsCfg.targets.length > 0
-                    onClicked: Shell.themeSync.exportTheme(Skin.current, page.tsCfg.targets, page.tsCfg.setTerminalDefault, page.tsCfg.paths)
+                    onClicked: Shell.themeSync.exportTheme(Skin.current, page.tsCfg.targets, page.tsCfg.setTerminalDefault, page.tsCfg.paths, page.tsCfg.colors)
                 }
                 Raised {
                     objectName: "appsync-revert-btn"
@@ -1552,6 +1552,21 @@ Column {
                                     width: parent.width - 24
                                     spacing: 10
 
+                                    Loader {
+                                        width: parent.width
+                                        active: appRow.expanded
+                                        sourceComponent: ExportColors {
+                                            kit: page.kit
+                                            appId: appRow.appId
+                                            overrides: page.tsCfg.colors[appId] ?? ({})
+                                            onEdited: values => {
+                                                const colors = Object.assign({}, page.tsCfg.colors)
+                                                colors[appId] = values
+                                                page.setThemeSync({ colors })
+                                            }
+                                        }
+                                    }
+
                                     // Custom export path / detection folder override
                                     Column {
                                         width: parent.width; spacing: 5
@@ -1621,7 +1636,7 @@ Column {
                                             label: "Export to " + appRow.modelData.name
                                             fill: page.kit.green
                                             enabled: !Shell.themeSync.busy
-                                            onClicked: Shell.themeSync.exportTheme(Skin.current, [appRow.appId], page.tsCfg.setTerminalDefault, page.tsCfg.paths)
+                                            onClicked: Shell.themeSync.exportTheme(Skin.current, [appRow.appId], page.tsCfg.setTerminalDefault, page.tsCfg.paths, page.tsCfg.colors)
                                         }
                                         Raised {
                                             look: page.kit; height: 30

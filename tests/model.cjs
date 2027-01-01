@@ -1415,4 +1415,41 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
     assert.equal(prof.style(added), "niri")
     assert.equal(prof.setStyle(sample, "invalid"), "")
 }
+assert.deepEqual(m.themeSyncSettings({themeSync:{colors:{vencord:{accent:"pink", ink:"#112233", face:"face", text:"oops", bad:"ink"}, fake:{ink:"text"}}}}).colors,
+    {vencord:{accent:"pink", ink:"#112233"}})
+const positioned = m.osdSettings({osd:{position:"bottom-left",positions:{volume:"top-right",locks:"top-center",media:"wrong"}}})
+assert.equal(m.osdPosition(positioned,"volume"), "top-right")
+assert.equal(m.osdPosition(positioned,"lock-off"), "top-center")
+assert.equal(m.osdPosition(positioned,"brightness"), "bottom-left")
+assert.equal(m.osdPosition(positioned,"media"), "bottom-left")
+const sensorState = m.defaults()
+const meters = sensorState.bars[0].settings.Performance = {cpu:false,memory:false,gpus:[0,1],sensors:{
+    gpu1Power:{enabled:true, mode:"graph + text",color:"#DD3344",scale:350},cpuTemp:{enabled:true}
+}}
+assert.equal(m.validate(sensorState),"")
+assert.deepEqual(m.parse(m.render(sensorState)).bars[0].settings.Performance,meters)
+assert.deepEqual(m.sensorOptions("Performance",meters).filter(s=>s.enabled).map(s=>s.key),["cpuTemp","gpu1Power"])
+assert.equal(m.sensorOptions("Cpu",meters).length,2)
+meters.sensors.cpuTemp.scale = -42
+assert.match(m.validate(sensorState),/sensor/)
+{
+    const processes = vm.createContext({})
+    vm.runInContext(fs.readFileSync("widgets/Performance/ProcessRows.js","utf8"), processes)
+    const rows = [{pid:7,name:"Editor",ticks:"123",cpuMs:200,ram:52,threads:6},
+                  {pid:8,name:"Editor",ticks:"124",cpuMs:100,ram:17,threads:2}]
+    const first = processes.measure(rows,1000,4,{})
+    assert.equal(rows[0].cpu,null)
+    rows[0].cpuMs += 2000
+    rows[1].ticks = "125"
+    processes.measure(rows,3000,4,first)
+    assert.equal(rows[0].cpu,25)
+    assert.equal(rows[1].cpu,null)
+    const grouped = processes.visibleRows(rows,"edi",true,"ram",true)
+    assert.equal(grouped.length,1)
+    assert.equal(grouped[0].ram,69)
+    assert.equal(grouped[0].threads,8)
+    assert.equal(grouped[0].pid,null)
+    assert.equal(processes.visibleRows(rows,"8",false,"cpu",true)[0].pid,8)
+    assert.equal(processes.visibleRows(rows,"",false,"ticks",true)[0].pid,8)
+}
 console.log("Shell model tests passed")

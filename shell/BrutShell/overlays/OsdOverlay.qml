@@ -331,7 +331,7 @@ QtObject {
             required property int index
             readonly property var scr: modelData ?? Qt.application.screens[0]
             readonly property int off: Math.max(8, Math.min(180, ctrl.cfg.offset ?? 48))
-            readonly property string pos: ctrl.cfg.position || "bottom-center"
+            readonly property string pos: Model.osdPosition(ctrl.cfg, ctrl.kind)
 
             title: "Yasbrutalist OSD"
             objectName: index === 0 ? "yasbrutalist-osd" : ("yasbrutalist-osd-" + index)

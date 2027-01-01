@@ -182,6 +182,8 @@ var lyricsEmptyModes = Lyrics.lyricsEmptyModes
 var normalizeLyricsProviders = Lyrics.normalizeLyricsProviders
 var lyricsSettings = Lyrics.lyricsSettings
 
+var osdKinds = Notifications.osdKinds
+var osdPosition = Notifications.osdPosition
 var osdPositions = Notifications.osdPositions
 var osdPositionIds = Notifications.osdPositionIds
 var osdStyles = Notifications.osdStyles
@@ -197,6 +199,7 @@ var notificationSettings = Notifications.notificationSettings
 
 var meterOptions = Performance.meterOptions
 var drives = Performance.drives
+var sensorOptions = Performance.sensorOptions
 var meterModes = Performance.meterModes
 var performanceIcons = Performance.performanceIcons
 var selectedGpus = Performance.selectedGpus
@@ -237,6 +240,7 @@ var wallpaperSettings = Wallpaper.wallpaperSettings
 var monitorWallpaper = Wallpaper.monitorWallpaper
 var pickTransition = Wallpaper.pickTransition
 var backdropSettings = Wallpaper.backdropSettings
+var exportTokens = Wallpaper.exportTokens
 var themeSyncAppIds = Wallpaper.themeSyncAppIds
 var themeSyncSettings = Wallpaper.themeSyncSettings
 

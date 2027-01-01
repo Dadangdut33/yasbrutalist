@@ -10,6 +10,7 @@ import Yasb
 import Yasb.Bar
 import Yasb.Common
 import Yasb.Themes
+import "../Performance" as Perf
 import "../../shell/BrutKit"
 import "../../shell/BrutSkin"
 import "../../shell/BrutShell"
@@ -31,6 +32,7 @@ Item {
         // as {virtual_mem_percent:.0f}. Right-click shows the alternate label.
         property string label: "{virtual_mem_percent:.0f}%"
         property string alternateLabel: "{virtual_mem_free}/{virtual_mem_total}"
+        property var sensors: ({})
         property string display: "icon + text"
         property int updateInterval: 5000
         property color graphColor: theme.colors.accent
@@ -210,19 +212,31 @@ Item {
         function onYChanged() { if (popup.visible && !popup.pinned) memory.placePopup() }
     }
 
-    Meter {
+    GridLayout {
         id: row
         anchors.centerIn: parent
-        vertical: memory.bar.vertical
-        mode: memory.settings.display
-        name: "RAM"
-        glyph: memory.settings.icon
-        ink: memory.settings.textColor
-        iconFont: memory.settings.iconFont
-        labelFont: memory.theme.bar.font
-        label: memory.bar.vertical ? Math.round(percent) + "%" : memory.text
-        percent: monitor.data.virtual.percent
-        samples: memory.history
+        columns: memory.bar.vertical ? 1 : 2
+        columnSpacing: 12
+        rowSpacing: 9
+        Meter {
+            Layout.alignment: Qt.AlignCenter
+            vertical: memory.bar.vertical
+            mode: memory.settings.display
+            name: "RAM"
+            glyph: memory.settings.icon
+            ink: memory.settings.textColor
+            iconFont: memory.settings.iconFont
+            labelFont: memory.theme.bar.font
+            label: memory.bar.vertical ? Math.round(percent) + "%" : memory.text
+            percent: monitor.data.virtual.percent
+            samples: memory.history
+        }
+        Perf.SensorStrip {
+            bar: memory.bar
+            settings: memory.settings
+            widget: "Memory"
+            Layout.alignment: Qt.AlignCenter
+        }
     }
 
     MouseArea {

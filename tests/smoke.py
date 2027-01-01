@@ -698,6 +698,15 @@ QTest.keyClick(editor, Qt.Key_Escape)
 QTest.qWait(60)
 assert editor.isVisible(), "Pressing Escape in Shell Settings must not close Settings"
 
+def find_w(root_item, obj_name):
+    q = [root_item]
+    while q:
+        c = q.pop()
+        if c.objectName() == obj_name:
+            return c
+        q.extend(c.childItems())
+    return None
+
 def lookup(name, window=None):
     queue = [(window or editor).contentItem()]
     while queue:
@@ -1732,6 +1741,9 @@ scroll_to("catalog-add-Performance")
 hit("catalog-add-Performance")
 QTest.qWait(120)
 assert perf_loader.property("active")
+evaluate(lookup("toggle-cpuTemp"), "clicked()")
+assert evaluate(editor, "bar.settings.Performance.sensors.cpuTemp.enabled").toBool()
+evaluate(lookup("toggle-cpuTemp"), "clicked()")
 scroll_to("setting-Performance-gpu")
 hit("setting-Performance-gpu")
 QTest.qWait(50)
@@ -2226,10 +2238,16 @@ lookup("settings-scroll").setProperty("contentY", 0)
 QTest.qWait(50)
 hit("osd-style-card")
 hit("osd-pos-top-center")
+evaluate(lookup("osd-placement-kind"), "activated(1)")
+hit("osd-pos-top-right")
 hit("osd-test-volume")
 QTest.qWait(220)
 osd_win = next((w for w in app.topLevelWindows() if w.objectName() == "yasbrutalist-osd" and w.isVisible()), None)
 assert osd_win is not None, "OSD preview window should appear when clicking Test Volume"
+assert osd_win.property("pos") == "top-right"
+evaluate(lookup("osd-reset-placement"), "clicked()")
+assert osd_win.property("pos") == "top-center"
+evaluate(lookup("osd-placement-kind"), "activated(0)")
 if os.environ.get("SHELL_PREVIEWS"):
     osd_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "osd-preview.png"))
 hit("osd-test-capslock")
@@ -2915,6 +2933,13 @@ for panel in [bar, bar2]:
             assert evaluate(item, "series['disk-C'].value").toInt() == 72
             assert evaluate(item, "series['disk-G'].value").toInt() == 44
             assert evaluate(item, "metrics.length").toInt() == 8
+            evaluate(item, 'settings.sensors=({gpu1Temp:{enabled:true},gpu0Power:{enabled:true,mode:"graph + text",scale:50},cpuTemp:{enabled:true}})')
+            QTest.qWait(50)
+            assert find_w(item, "sensor-gpu1Temp").property("label") == "59°C"
+            assert find_w(item, "sensor-gpu0Power").property("label") == "75W"
+            assert find_w(item, "sensor-gpu0Power").property("percent") == 100
+            assert find_w(item, "sensor-cpuTemp").property("label") == "N/A"
+            evaluate(item, "settings.sensors=({})")
             if panel is bar:
                 # Verify extractProcesses handles wrapped JSON object, JSON string, and ignores blank {} objects
                 assert evaluate(item, "extractProcesses({}).length").toInt() == 0
@@ -2925,11 +2950,28 @@ for panel in [bar, bar2]:
                 evaluate(item, 'processes = subject.extractProcesses({ok:true, items:[{pid:100,name:"yasb",ram:128,cpu:4.2,started:"10:15:00"},{pid:204,name:"firefox",ram:640,cpu:11.6,started:"10:18:22"},{pid:312,name:"code",ram:418,cpu:6.4,started:"10:21:09"}]})')
                 QTest.qWait(60)
                 assert evaluate(item, "processes.length").toInt() == 3
+                proc_window = next(w for w in app.topLevelWindows() if w.title() == "System monitor" and w.isVisible())
+                proc_view = lookup("process-monitor", proc_window)
+                evaluate(lookup("proc-sort-ram", proc_window), "clicked()")
+                assert evaluate(proc_view, "rows[0].name").toString() == "firefox"
+                proc_search = lookup("proc-search", proc_window)
+                proc_search.setProperty("text", "312")
+                assert evaluate(proc_view, "rows.length").toInt() == 1
+                proc_search.setProperty("text", "")
+                evaluate(lookup("proc-pause", proc_window), "clicked()")
+                assert proc_view.property("paused")
+                evaluate(proc_view, 'choose({pid:312, name:"code", ticks:"123"})')
+                evaluate(lookup("proc-end", proc_window), "clicked()")
+                assert proc_view.property("confirming")
+                evaluate(lookup("proc-clear", proc_window), "clicked()")
+                assert not proc_view.property("confirming")
+                evaluate(lookup("proc-pause", proc_window), "clicked()")
                 if os.environ.get("SHELL_PREVIEWS"):
                     perf_win = next(w for w in app.topLevelWindows() if w.title() == "System monitor" and w.isVisible())
                     perf_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "perf-processes.png"))
                 item.setProperty("activeTab", 0)
                 QTest.qWait(50)
+                assert find_w(proc_window.contentItem(), "process-monitor") is None
                 if os.environ.get("SHELL_PREVIEWS"):
                     perf_win = next(w for w in app.topLevelWindows() if w.title() == "System monitor" and w.isVisible())
                     perf_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "perf-overview.png"))
@@ -2956,14 +2998,6 @@ for panel in [bar, bar2]:
             w_pop = item.findChild(QObject, "weather-popup")
             assert w_pop is not None
             # Verify interactive hourly temperature curve + scrubber
-            def find_w(root_item, obj_name):
-                q = [root_item]
-                while q:
-                    c = q.pop()
-                    if c.objectName() == obj_name:
-                        return c
-                    q.extend(c.childItems())
-                return None
             assert find_w(w_win.contentItem(), "weather-temp-canvas") is not None
             w_scrub = find_w(w_win.contentItem(), "weather-hour-scrub")
             w_flick = find_w(w_win.contentItem(), "weather-hour-flick")
@@ -3007,8 +3041,23 @@ for panel in [bar, bar2]:
             evaluate(find_w(wp_win.contentItem(), "wp-aspect"), "clicked()")
             assert wp_win.property("fitImage") is True
             evaluate(find_w(wp_win.contentItem(), "wp-aspect"), "clicked()")
+            library = wp_win.findChild(QObject, "wallpaper-picker-library")
+            sample = library.property("images")
+            library.setProperty("images", [{"path": wp_a, "name": f"Wall {i}"} for i in range(1001)])
+            QTest.qWait(30)
+            assert wp_grid.property("count") == 48
+            wp_win.moveSelection(47)
+            wp_win.moveSelection(1)
+            assert wp_win.property("pageIndex") == 1 and wp_win.property("localIndex") == 0
+            wp_win.turnPage(19)
+            assert wp_grid.property("count") == 41 and wp_win.property("selectedIndex") == 960
+            wp_win.setProperty("query", "Wall 1000")
+            assert wp_grid.property("count") == 1 and wp_win.property("selectedIndex") == 0
+            wp_win.setProperty("query", "")
+            library.setProperty("images", sample)
             wp_win.closePicker()
             QTest.qWait(40)
+            assert wp_grid.property("count") == 0
         if name == "Clipboard" and panel is bar:
             item.togglePopup()
             QTest.qWait(60)
@@ -5142,6 +5191,10 @@ QTest.qWait(100)
 assert lookup("appearance-appsync-panel", ed2).isVisible()
 spice_settings = lookup("appsync-config-spicetify", ed2)
 evaluate(spice_settings, "clicked()")
+evaluate(lookup("export-source-spicetify", ed2), "activated(0)")
+assert evaluate(ed2, "draft.themeSync.colors.spicetify.accent").toString() == "paper"
+evaluate(lookup("export-color-spicetify", ed2), 'picked("#102030")')
+assert evaluate(ed2, "draft.themeSync.colors.spicetify.accent").toString() == "#102030"
 commands = lookup("spicetify-commands", ed2)
 expected_commands = "spicetify config current_theme Yasbrutalist\nspicetify apply"
 assert commands.property("text") == expected_commands
