@@ -21,9 +21,10 @@ Item {
     property bool compact: false
     property string meterObjectName: ""
 
+    readonly property string baseName: Model.widgetType(widgetName)
     readonly property var opts: bar?.settings?.[widgetName] ?? ({})
-    readonly property var defaults: Model.options[widgetName] ?? ({})
-    readonly property var meta: Model.meta(widgetName)
+    readonly property var defaults: Model.options[baseName] ?? ({})
+    readonly property var meta: Model.meta(baseName)
 
     function opt(key, fallback) {
         if (opts && opts[key] !== undefined) return opts[key]
@@ -33,17 +34,18 @@ Item {
 
     readonly property color chipBg: {
         const key = (bar?.style !== "frame") ? (Model.groupOf(bar, widgetName)?.[0] ?? widgetName) : widgetName
+        const keyType = Model.widgetType(key)
         const custom = bar?.paint?.[key]?.background
         if (custom) return Model.resolvedColor(Skin.current, custom, "face")
-        const vivid = draft?.colorfulWidgets && Model.colorfulTone(key)
+        const vivid = draft?.colorfulWidgets && Model.colorfulTone(keyType)
         if (vivid && Skin.current[vivid]) return Skin.current[vivid]
-        if (key === "Divider") return Skin.current.inset
-        if (key === "ControlCenter" || key === "Performance") return Skin.current.face
+        if (keyType === "Divider") return Skin.current.inset
+        if (keyType === "ControlCenter" || keyType === "Performance") return Skin.current.face
         const darkNeutral = ["Clipboard", "ClipboardPlus", "Notes", "Tasks", "Weather",
             "WallpaperChooser", "NetworkTraffic", "PowerPlan", "RecycleBin", "VolumeBrightness",
             "KomorebiControl", "GlazeWmControl", "MotionWmControl", "MotionWmKeybinds"]
-        if (Skin.isDark && darkNeutral.includes(key)) return Skin.current.face
-        return Skin.current[Model.meta(key).tone] ?? kit.face
+        if (Skin.isDark && darkNeutral.includes(keyType)) return Skin.current.face
+        return Skin.current[Model.meta(keyType).tone] ?? kit.face
     }
     readonly property color chipFg: {
         const custom = bar?.paint?.[widgetName]?.foreground
@@ -51,8 +53,8 @@ Item {
         return Skin.chipText(chipBg)
     }
     readonly property int iconPx: Math.max(12, Math.min(compact ? 18 : 24, Number(opt("iconSize", 15)) || 15))
-    readonly property bool isMeter: ["Cpu", "Memory", "Gpu", "Disk"].includes(widgetName)
-    readonly property bool isDivider: widgetName === "Divider"
+    readonly property bool isMeter: ["Cpu", "Memory", "Gpu", "Disk"].includes(baseName)
+    readonly property bool isDivider: baseName === "Divider"
     readonly property string meterMode: String(opt("display", "icon + text"))
     readonly property string meterGlyph: widgetName === "Cpu" ? "\ueea1"
         : widgetName === "Memory" ? "\ueea0"

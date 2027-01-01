@@ -157,9 +157,9 @@ Window {
         searchDismissed = true
         pendingSubTab = entry.subTab !== undefined ? entry.subTab : -1
         if (entry.widget) {
-            const onBar = Model.placed(win.bar).includes(entry.widget)
-            if (onBar) {
-                win.openWidget = entry.widget
+            const firstMatch = Model.firstWidgetKey(win.bar, entry.widget)
+            if (firstMatch) {
+                win.openWidget = firstMatch
                 pendingCatalogQuery = ""
             } else {
                 pendingCatalogQuery = Model.label(entry.widget)
@@ -1088,8 +1088,8 @@ Window {
                                     visible: !!resBtn.modelData.widget
                                     anchors.verticalCenter: parent.verticalCenter
                                     look: win.kit
-                                    fill: resBtn.modelData.widget && Model.placed(win.bar).includes(resBtn.modelData.widget) ? win.kit.green : win.kit.sky
-                                    label: resBtn.modelData.widget && Model.placed(win.bar).includes(resBtn.modelData.widget) ? "On bar" : "In catalog"
+                                    fill: resBtn.modelData.widget && Model.countWidget(win.bar, resBtn.modelData.widget) > 0 ? win.kit.green : win.kit.sky
+                                    label: resBtn.modelData.widget && Model.countWidget(win.bar, resBtn.modelData.widget) > 0 ? "On bar" : "In catalog"
                                 }
                             }
                             Text {

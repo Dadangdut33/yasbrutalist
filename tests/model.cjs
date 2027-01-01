@@ -1331,4 +1331,57 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
     assert.match(m.validate(state), /MotionWM/)
     assert.equal(m.hotzoneSettings(state).zones[0].motionCommand, undefined)
 }
+// Repeatable widgets (e.g., Divider) can be placed multiple times with independent settings/paint.
+{
+    const state = m.defaults()
+    const bar = state.bars[0]
+    assert.equal(m.isRepeatable("Divider"), true)
+    assert.equal(m.isRepeatable("BrutClock"), false)
+    const d1 = m.nextWidgetKey(bar, "Divider")
+    assert.equal(d1, "Divider")
+    bar.left.push(d1)
+    const d2 = m.nextWidgetKey(bar, "Divider")
+    assert.equal(d2, "Divider#2")
+    bar.center.push(d2)
+    const d3 = m.nextWidgetKey(bar, "Divider")
+    assert.equal(d3, "Divider#3")
+    bar.right.push(d3)
+    bar.settings.Divider = { dividerStyle: "line", length: 16 }
+    bar.settings["Divider#2"] = { dividerStyle: "dots", length: 24 }
+    bar.settings["Divider#3"] = { dividerStyle: "spacer", length: 12 }
+    assert.equal(m.countWidget(bar, "Divider"), 3)
+    assert.equal(m.label("Divider"), "Divider")
+    assert.equal(m.label("Divider#2"), "Divider 2")
+    assert.equal(m.label("Divider#3"), "Divider 3")
+    assert.equal(m.widgetType("Divider#2"), "Divider")
+    assert.equal(m.optionControlSpec("Divider#2", "length", m.options.Divider.length).max, 48)
+    assert.equal(m.validate(state), "")
+
+    const rendered = m.render(state)
+    assert.match(rendered, /"Divider"/)
+    assert.doesNotMatch(rendered, /\n\s+(left|center|right):.*Divider#2/)
+    const parsed = m.parse(rendered)
+    assert.ok(parsed)
+    assert.equal(m.countWidget(parsed.bars[0], "Divider"), 3)
+    assert.equal(parsed.bars[0].settings["Divider#2"].dividerStyle, "dots")
+    assert.equal(parsed.bars[0].settings["Divider#3"].length, 12)
+
+    // Disabling one copy omits only that copy from YAML.
+    m.setWidgetDisabled(parsed.bars[0], "Divider#2", true)
+    const disabledRender = m.render(parsed)
+    assert.match(disabledRender, /left:.*Divider/)
+    assert.doesNotMatch(disabledRender, /center:.*Divider/)
+    assert.match(disabledRender, /right:.*Divider/)
+
+    // Non-repeatable widgets still reject duplicates and invalid # suffixes.
+    const bad = m.defaults()
+    bad.bars[0].right.push("BrutClock")
+    assert.match(m.validate(bad), /distinct widgets/i)
+    const badSuffix = m.defaults()
+    badSuffix.bars[0].right.push("BrutClock#2")
+    assert.match(m.validate(badSuffix), /distinct widgets/i)
+    const badIdx = m.defaults()
+    badIdx.bars[0].right.push("Divider#1")
+    assert.match(m.validate(badIdx), /distinct widgets/i)
+}
 console.log("Shell model tests passed")

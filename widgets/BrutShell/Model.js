@@ -668,16 +668,58 @@ var optionMeta = {
     showAntigravity: {label: "Show Antigravity"},
     showResetTime: {label: "Show quota reset countdown"}
 }
-function label(name) { return labels[name] ?? name }
+var repeatableWidgets = ["Divider"]
+function widgetType(name) {
+    const raw = String(name ?? "")
+    const hash = raw.indexOf("#")
+    return widgetId(hash >= 0 ? raw.slice(0, hash) : raw)
+}
+function widgetInstanceIndex(name) {
+    const raw = String(name ?? "")
+    const hash = raw.indexOf("#")
+    if (hash < 0) return 1
+    const n = parseInt(raw.slice(hash + 1), 10)
+    return Number.isInteger(n) && n >= 2 ? n : 1
+}
+function isRepeatable(name) {
+    return repeatableWidgets.includes(widgetType(name))
+}
+function nextWidgetKey(bar, baseName) {
+    const base = widgetType(baseName)
+    if (!isRepeatable(base)) return base
+    const used = placed(bar)
+    if (!used.includes(base)) return base
+    let n = 2
+    while (used.includes(base + "#" + n)) ++n
+    return base + "#" + n
+}
+function countWidget(bar, baseName) {
+    const base = widgetType(baseName)
+    return placed(bar).filter(w => widgetType(w) === base).length
+}
+function firstWidgetKey(bar, baseName) {
+    const base = widgetType(baseName)
+    return placed(bar).find(w => widgetType(w) === base) ?? ""
+}
+function label(name) {
+    const base = widgetType(name)
+    const text = labels[base] ?? base
+    const idx = widgetInstanceIndex(name)
+    return idx >= 2 ? text + " " + idx : text
+}
 // Shared by the bar and its editor. Leave the tray and app icons on their original surfaces.
 var extraTones = { ActiveWindow:"purple", Gpu:"orange", Disk:"teal", Volume:"yellow",
     Network:"green", NetworkTraffic:"teal", Weather:"sky", Lyrics:"purple", ClipboardPlus:"pink",
     KomorebiControl:"purple", GlazeWmControl:"teal", MotionWmControl:"teal", MotionWmKeybinds:"yellow", AiUsage:"purple", GitHub:"green" }
 function colorfulTone(name) {
-    const tone = extraTones[name] ?? meta(name).tone
+    const base = widgetType(name)
+    const tone = extraTones[base] ?? meta(base).tone
     return ["face","tray","inset","slab"].includes(tone) ? "" : tone
 }
-function meta(name) { return widgetMeta[name] ?? {icon: "\ueca5", tone: "face", desc: ""} }
+function meta(name) {
+    const base = widgetType(name)
+    return widgetMeta[base] ?? {icon: "\ueca5", tone: "face", desc: ""}
+}
 function optionLabel(key) { return optionMeta[key]?.label ?? key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, c => c.toUpperCase()) }
 function formatOptionValue(key, value) {
     const info = optionMeta[key]
@@ -710,13 +752,14 @@ function optionControlSpec(widgetName, key, values) {
     let min = info.min ?? 0
     let max = info.max ?? 100
     let step = info.step ?? 1
-    if (widgetName === "Taskbar" && key === "iconSize") {
+    const baseWidget = widgetType(widgetName)
+    if (baseWidget === "Taskbar" && key === "iconSize") {
         min = 16; max = 40; step = 1
     }
-    if (widgetName === "Divider" && key === "length") {
+    if (baseWidget === "Divider" && key === "length") {
         min = 6; max = 48; step = 2
     }
-    if (widgetName === "Battery" && key === "lowThreshold") {
+    if (baseWidget === "Battery" && key === "lowThreshold") {
         min = 5; max = 50; step = 5
     }
     return {
@@ -1889,7 +1932,7 @@ function detach(bar, name) {
 }
 function combine(bar, first, next) {
     const slot = slots.find(s => bar[s].includes(first))
-    if (!slot || first === next || !options[next]) return
+    if (!slot || first === next || !options[widgetType(next)]) return
     detach(bar, next)
     for (const s of slots) bar[s] = bar[s].filter(n => n !== next)
     const group = groupOf(bar, first) ?? [first]
@@ -2633,7 +2676,14 @@ function validate(state, screens) {
                     return "Enter a valid ws:// or wss:// server URI for " + label(gw) + " on " + title(bar) + "."
             }
             if (!names.length) return "Add a widget to " + bar.id + "."
-            if (names.some((n,i) => !options[n] || names.indexOf(n) !== i))
+            if (names.some((n, i) => {
+                const base = widgetType(n)
+                if (!options[base]) return true
+                if (n !== base && (!isRepeatable(base) || widgetInstanceIndex(n) < 2 || n !== base + "#" + widgetInstanceIndex(n))) return true
+                if (names.indexOf(n) !== i) return true
+                if (!isRepeatable(base) && names.findIndex(m => widgetType(m) === base) !== i) return true
+                return false
+            }))
                 return "Choose distinct widgets for " + bar.id + "."
         }
         if (bar.enabled === false) continue
@@ -2834,7 +2884,7 @@ function render(state, legacy) {
         const addHost = injectHotkeys && !injectedHotkeys && b.style !== "border" && b.id !== "dock"
         if (addHost) injectedHotkeys = true
         for (const slot of slots) {
-            const visibleSlot = b[slot].filter(w => !isWidgetDisabled(b, w))
+            const visibleSlot = b[slot].filter(w => !isWidgetDisabled(b, w)).map(widgetType)
             const items = addHost && slot === "left" ? ["BrutHotkeys"].concat(visibleSlot) : visibleSlot
             lines.push("      " + slot + ": " + JSON.stringify(items))
         }

@@ -62,14 +62,19 @@ Bar {
     property bool _optionsAppliedOnce: false
     property var _paintedKeys: ({})
 
+    function visibleKeysForSlot(slotName) {
+        return (spec?.[slotName] ?? []).filter(w => !Model.isWidgetDisabled(spec, w))
+    }
+
     readonly property bool colorful: Shell.state?.colorfulWidgets === true
     function chipFillFor(name) {
         const group = Model.groupOf(spec, name)
         const leader = mode === "frame" ? name : (group?.[0] ?? name)
+        const leaderType = Model.widgetType(leader)
         const fill = spec?.paint?.[leader]?.background
         if (fill) return Model.resolvedColor(Skin.current, fill, "face")
-        const tone = colorful && Model.colorfulTone(leader)
-        return tone && Skin.current[tone] ? Skin.current[tone] : (chipColors[leader] ?? chipColor)
+        const tone = colorful && Model.colorfulTone(leaderType)
+        return tone && Skin.current[tone] ? Skin.current[tone] : (chipColors[leaderType] ?? chipColor)
     }
 
     function autoForegroundFor(name) {
@@ -79,6 +84,8 @@ Bar {
     function applyOptions() {
         let appliedAny = false
         for (const slot of slots) {
+            const keys = visibleKeysForSlot(slot.name)
+            let keyIdx = 0
             for (const loader of slot.content.children) {
                 if (!loader.item || !loader.modelData) continue
                 appliedAny = true
@@ -87,16 +94,18 @@ Bar {
                     loader.visible = Qt.binding(() => loader.status === Loader.Ready && !!loader.item?.shown)
                 }
                 if (loader.modelData.name === "BrutHotkeys") continue
+                const base = Model.widgetId(loader.modelData.name)
+                const name = (keyIdx < keys.length && Model.widgetType(keys[keyIdx]) === base) ? keys[keyIdx++] : base
                 // Skip whole-widget scaling feedback on Divider and Taskbar (Taskbar animates each individual dock icon).
-                if (loader.modelData.name !== "Divider" && loader.modelData.name !== "Taskbar") {
-                    const hasFx = Array.from(loader.children ?? []).some(ch => ch.objectName === "widget-feedback")
-                    if (!hasFx) feedback.createObject(loader, {parent: loader})
+                if (base !== "Divider" && base !== "Taskbar") {
+                    const existingFx = Array.from(loader.children ?? []).find(ch => ch.objectName === "widget-feedback")
+                    if (!existingFx) feedback.createObject(loader, {parent: loader, instanceKey: name})
+                    else existingFx.instanceKey = name
                 }
                 if (!loader.item.settings) continue
-                const name = Model.widgetId(loader.modelData.name)
                 const overrides = spec?.settings?.[name] ?? {}
                 if (_optionsAppliedOnce) {
-                    const defs = Model.options[name] ?? {}
+                    const defs = Model.options[base] ?? {}
                     for (const key of Object.keys(defs)) {
                         if (loader.item.settings[key] !== undefined && overrides[key] === undefined) {
                             const defVal = Array.isArray(defs[key]) ? defs[key][0] : defs[key]
@@ -109,22 +118,22 @@ Bar {
                         loader.item.settings[key] = overrides[key]
                 }
                 const color = spec?.paint?.[name]?.foreground
-                const colorKeys = name === "BrutClock" ? ["barTextColor"]
-                    : (name === "WindowsDesktops" || name === "KomorebiWorkspaces") ? ["activeColor", "inkColor"]
-                    : (name === "GlazewmWorkspaces" || name === "MotionWmWorkspaces") ? ["focusedColor", "inkColor"]
-                    : name === "Taskbar" ? ["textColor", "indicatorColor", "countTextColor"] : ["textColor"]
+                const colorKeys = base === "BrutClock" ? ["barTextColor"]
+                    : (base === "WindowsDesktops" || base === "KomorebiWorkspaces") ? ["activeColor", "inkColor"]
+                    : (base === "GlazewmWorkspaces" || base === "MotionWmWorkspaces") ? ["focusedColor", "inkColor"]
+                    : base === "Taskbar" ? ["textColor", "indicatorColor", "countTextColor"] : ["textColor"]
                 if (color) {
                     _paintedKeys[name] = true
                     for (const key of colorKeys) {
                         if (loader.item.settings[key] !== undefined)
                             loader.item.settings[key] = Qt.binding(() => Model.resolvedColor(Skin.current, color, "text"))
                     }
-                } else if (name === "Divider") {
+                } else if (base === "Divider") {
                     if (_paintedKeys[name]) {
                         delete _paintedKeys[name]
                         loader.item.settings.textColor = Qt.binding(() => loader.item.autoColor)
                     }
-                } else if (name !== "WindowsDesktops" && name !== "KomorebiWorkspaces" && name !== "GlazewmWorkspaces" && name !== "MotionWmWorkspaces" && name !== "Taskbar" && name !== "Systray") {
+                } else if (base !== "WindowsDesktops" && base !== "KomorebiWorkspaces" && base !== "GlazewmWorkspaces" && base !== "MotionWmWorkspaces" && base !== "Taskbar" && base !== "Systray") {
                     delete _paintedKeys[name]
                     for (const key of colorKeys) {
                         if (loader.item.settings[key] !== undefined)
@@ -148,6 +157,7 @@ Bar {
         Item {
             id: fx
             objectName: "widget-feedback"
+            property string instanceKey: ""
             anchors.fill: parent
             visible: parent.width > 0 && parent.height > 0
             z: 20
@@ -159,9 +169,9 @@ Bar {
             // Right-clicking directly over a bar widget opens its dedicated Widget Settings context menu by default.
             // Skip Systray & Taskbar so native Windows tray/app icon right-click menus keep working.
             TapHandler {
-                readonly property string wName: fx.parent?.modelData?.name ? Model.widgetId(fx.parent.modelData.name) : ""
+                readonly property string wName: fx.instanceKey || (fx.parent?.modelData?.name ? Model.widgetId(fx.parent.modelData.name) : "")
                 enabled: !!(Model.barMenuSettings(Shell.state).widgetContextMenu
-                    && wName !== "" && wName !== "Systray" && wName !== "Taskbar")
+                    && wName !== "" && Model.widgetType(wName) !== "Systray" && Model.widgetType(wName) !== "Taskbar")
                 acceptedButtons: Qt.RightButton
                 grabPermissions: PointerHandler.CanTakeOverFromAnything
                 onTapped: eventPoint => {
@@ -372,20 +382,27 @@ Bar {
             const start = vertical ? topPadding + slot.y + slot.contentStart
                                    : leftPadding + slot.x + slot.contentStart
             const runs = []
+            const keys = visibleKeysForSlot(slot.name)
+            let keyIdx = 0
             for (const widget of slot.content.children) {
                 // The slot's Repeater is a child too, and has no modelData
-                if (widget.modelData === undefined || !widget.visible)
+                if (widget.modelData === undefined)
+                    continue
+                const base = Model.widgetId(widget.modelData.name)
+                if (base === "BrutHotkeys")
+                    continue
+                const name = (keyIdx < keys.length && Model.widgetType(keys[keyIdx]) === base) ? keys[keyIdx++] : base
+                if (!widget.visible)
                     continue
                 const size = vertical ? widget.height : widget.width
                 if (size <= 0)
                     continue
-                const name = Model.widgetId(widget.modelData.name)
-                if (name === "Divider")
+                if (base === "Divider")
                     continue
                 const from = start + (vertical ? widget.y : widget.x)
                 const background = spec?.paint?.[name]?.background
                 const group = Model.groupOf(spec, name)
-                const shared = group?.[0] ?? (!colorful && !background && mode !== "separated" && mode !== "frame" && capsule.includes(name) ? "system" : "")
+                const shared = group?.[0] ?? (!colorful && !background && mode !== "separated" && mode !== "frame" && capsule.includes(base) ? "system" : "")
                 const tone = chipFillFor(name)
                 const last = runs[runs.length - 1]
                 if (shared && last?.shared === shared) {

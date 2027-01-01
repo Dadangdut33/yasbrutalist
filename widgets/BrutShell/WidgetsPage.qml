@@ -37,7 +37,7 @@ Column {
         const q = catalogQuery.trim().toLowerCase()
         const cat = catalogCategory
         return allCatalogWidgets.filter(n => {
-            if (cat === "active" && !placed.includes(n)) return false
+            if (cat === "active" && !placed.some(w => Model.widgetType(w) === n)) return false
             if (cat !== "all" && cat !== "active" && widgetCategory(n) !== cat) return false
             if (!q) return true
             return (Model.label(n) + " " + n + " " + Model.meta(n).desc).toLowerCase().includes(q)
@@ -115,18 +115,19 @@ Column {
 
     function resolvedChipBg(widgetName) {
         if (bar.style !== "frame") widgetName = Model.groupOf(bar, widgetName)?.[0] ?? widgetName
+        const base = Model.widgetType(widgetName)
         const custom = bar.paint?.[widgetName]?.background
         if (custom) return Model.resolvedColor(Skin.current, custom, "face")
-        const vivid = win.draft.colorfulWidgets && Model.colorfulTone(widgetName)
+        const vivid = win.draft.colorfulWidgets && Model.colorfulTone(base)
         if (vivid && Skin.current[vivid]) return Skin.current[vivid]
         // Mirror layouts/neobrutal.qml's real chip colors (including dark/Matugen neutral faces)
-        if (widgetName === "Divider") return Skin.current.inset
-        if (widgetName === "ControlCenter" || widgetName === "Performance") return Skin.current.face
+        if (base === "Divider") return Skin.current.inset
+        if (base === "ControlCenter" || base === "Performance") return Skin.current.face
         const darkNeutral = ["Clipboard", "ClipboardPlus", "Notes", "Tasks", "Weather",
             "WallpaperChooser", "NetworkTraffic", "PowerPlan", "RecycleBin", "VolumeBrightness",
             "KomorebiControl", "GlazeWmControl", "MotionWmControl", "MotionWmKeybinds"]
-        if (Skin.isDark && darkNeutral.includes(widgetName)) return Skin.current.face
-        const tone = Model.meta(widgetName).tone
+        if (Skin.isDark && darkNeutral.includes(base)) return Skin.current.face
+        const tone = Model.meta(base).tone
         return Skin.current[tone] ?? kit.face
     }
 
@@ -208,10 +209,33 @@ Column {
                 Model.detach(bar, widgetName)
                 Model.setWidgetDisabled(bar, widgetName, false)
                 bar[slotName].splice(idx, 1)
+                if (Model.widgetInstanceIndex(widgetName) >= 2) {
+                    if (bar.settings?.[widgetName]) delete bar.settings[widgetName]
+                    if (bar.paint?.[widgetName]) {
+                        delete bar.paint[widgetName]
+                        if (!Object.keys(bar.paint).length) delete bar.paint
+                    }
+                }
                 if (win.openWidget === widgetName) win.openWidget = Model.placed(bar)[0] ?? ""
                 win.refresh()
             }
         )
+    }
+
+    function duplicateWidget(widgetName, slotName, idx) {
+        if (!Model.isRepeatable(widgetName)) return
+        const nextKey = Model.nextWidgetKey(bar, widgetName)
+        if (bar.settings?.[widgetName]) bar.settings[nextKey] = Model.copy(bar.settings[widgetName])
+        if (bar.paint?.[widgetName]) {
+            if (!bar.paint) bar.paint = {}
+            bar.paint[nextKey] = Model.copy(bar.paint[widgetName])
+        }
+        const targetSlot = slotName || "center"
+        const insertAt = idx >= 0 ? idx + 1 : bar[targetSlot].length
+        bar[targetSlot].splice(insertAt, 0, nextKey)
+        win.openWidget = nextKey
+        catalogOpen = false
+        win.refresh()
     }
 
     function neighborToGroup(widgetName, slotName, idx) {
@@ -921,9 +945,12 @@ Column {
                 delegate: Rectangle {
                     id: catItem
                     required property string modelData
-                    readonly property string placedIn: Model.slots.find(s => page.bar[s].includes(modelData)) ?? ""
-                    readonly property int placedIdx: placedIn ? page.bar[placedIn].indexOf(modelData) : -1
-                    readonly property bool alreadyOnBar: placedIn !== ""
+                    readonly property bool repeatable: Model.isRepeatable(modelData)
+                    readonly property int placedCount: Model.countWidget(page.bar, modelData)
+                    readonly property string placedKey: Model.firstWidgetKey(page.bar, modelData)
+                    readonly property string placedIn: Model.slots.find(s => page.bar[s].includes(placedKey)) ?? ""
+                    readonly property int placedIdx: placedIn ? page.bar[placedIn].indexOf(placedKey) : -1
+                    readonly property bool alreadyOnBar: placedCount > 0
                     readonly property var info: Model.meta(modelData)
 
                     width: Math.floor((parent.width - 12) / 2)
@@ -968,7 +995,9 @@ Column {
                                 Text {
                                     id: placedLbl
                                     anchors.centerIn: parent
-                                    text: "In " + (page.slotLabels[Model.slots.indexOf(catItem.placedIn)] ?? "")
+                                    text: catItem.placedCount > 1
+                                        ? (catItem.placedCount + " on bar")
+                                        : ("In " + (page.slotLabels[Model.slots.indexOf(catItem.placedIn)] ?? ""))
                                     font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black
                                     color: Skin.readable(parent.color, page.kit.onFill)
                                 }
@@ -1003,37 +1032,42 @@ Column {
                             Raised {
                                 objectName: "catalog-add-" + catItem.modelData
                                 look: page.kit
-                                width: catItem.alreadyOnBar ? parent.width - 38 : parent.width
+                                width: catItem.alreadyOnBar && !catItem.repeatable ? parent.width - 38 : parent.width
                                 height: 30
-                                glyph: catItem.alreadyOnBar ? "\ue713" : "\ue710"
+                                glyph: catItem.alreadyOnBar && !catItem.repeatable ? "\ue713" : "\ue710"
                                 glyphSize: 11
-                                label: catItem.alreadyOnBar
+                                label: catItem.alreadyOnBar && !catItem.repeatable
                                     ? "Customize options"
-                                    : ("Add to " + (page.slotLabels[Model.slots.indexOf(page.catalogSlot)] ?? "Center"))
-                                fill: catItem.alreadyOnBar ? page.kit.yellow : page.kit.green
+                                    : catItem.alreadyOnBar && catItem.repeatable
+                                        ? ("Add another to " + (page.slotLabels[Model.slots.indexOf(page.catalogSlot)] ?? "Center"))
+                                        : ("Add to " + (page.slotLabels[Model.slots.indexOf(page.catalogSlot)] ?? "Center"))
+                                fill: catItem.alreadyOnBar && !catItem.repeatable ? page.kit.yellow : page.kit.green
                                 onClicked: {
-                                    if (catItem.alreadyOnBar) {
-                                        page.selectWidget(catItem.modelData)
+                                    if (catItem.alreadyOnBar && !catItem.repeatable) {
+                                        page.selectWidget(catItem.placedKey)
                                         page.catalogOpen = false
                                         return
                                     }
-                                    page.bar[page.catalogSlot].push(catItem.modelData)
-                                    win.openWidget = catItem.modelData
+                                    const nextKey = catItem.repeatable
+                                        ? Model.nextWidgetKey(page.bar, catItem.modelData)
+                                        : catItem.modelData
+                                    page.bar[page.catalogSlot].push(nextKey)
+                                    win.openWidget = nextKey
                                     win.refresh()
                                     page.catalogOpen = false
                                 }
                             }
 
                             Raised {
-                                visible: catItem.alreadyOnBar
+                                visible: catItem.alreadyOnBar && !catItem.repeatable
                                 objectName: "catalog-remove-" + catItem.modelData
                                 look: page.kit
                                 anchors.right: parent.right
                                 width: 32; height: 30
                                 label: "×"
                                 fill: page.kit.coral
-                                Accessible.name: "Remove " + Model.label(catItem.modelData)
-                                onClicked: page.requestRemove(catItem.modelData, catItem.placedIn, catItem.placedIdx)
+                                Accessible.name: "Remove " + Model.label(catItem.placedKey)
+                                onClicked: page.requestRemove(catItem.placedKey, catItem.placedIn, catItem.placedIdx)
                             }
                         }
                     }
@@ -1142,6 +1176,21 @@ Column {
                                 Model.setWidgetDisabled(page.bar, page.activeWidget, checked)
                                 win.refresh()
                             }
+                        }
+
+                        Raised {
+                            visible: Model.isRepeatable(page.activeWidget)
+                            objectName: "duplicate-active-widget"
+                            look: page.kit
+                            height: 34
+                            glyph: "\ue8c8"
+                            glyphSize: 12
+                            label: "Add copy"
+                            fill: page.kit.green
+                            ToolTip.visible: hovered
+                            ToolTip.text: "Add another " + Model.label(Model.widgetType(page.activeWidget)) + " right after this one"
+                            ToolTip.delay: 200
+                            onClicked: page.duplicateWidget(page.activeWidget, page.activeSlot, page.activeIndex)
                         }
 
                         Raised {
@@ -1497,13 +1546,14 @@ Column {
             width: parent.width
             spacing: 14
 
+            readonly property string activeType: Model.widgetType(page.activeWidget)
             readonly property var wsColorKeys: ["focusedTone", "activeTone", "populatedTone", "emptyTone", "borderTone"]
-            readonly property var allKeys: page.activeWidget === "Visualizer" ? [] : Object.keys(Model.options[page.activeWidget] ?? {}).filter(k =>
-                !(page.activeWidget === "GitHub" && k === "heatmapDays" && (page.bar.settings.GitHub?.viewMode ?? "sparkline") !== "sparkline") &&
-                !(page.activeWidget === "ActiveWindow" && (k === "emptyText" || k === "emptyIcon"))
+            readonly property var allKeys: activeType === "Visualizer" ? [] : Object.keys(Model.options[activeType] ?? {}).filter(k =>
+                !(activeType === "GitHub" && k === "heatmapDays" && (page.bar.settings.GitHub?.viewMode ?? "sparkline") !== "sparkline") &&
+                !(activeType === "ActiveWindow" && (k === "emptyText" || k === "emptyIcon"))
                 && !wsColorKeys.includes(k))
-            readonly property var boolKeys: allKeys.filter(k => typeof Model.options[page.activeWidget][k][0] === "boolean")
-            readonly property var choiceKeys: allKeys.filter(k => typeof Model.options[page.activeWidget][k][0] !== "boolean")
+            readonly property var boolKeys: allKeys.filter(k => typeof Model.options[activeType][k][0] === "boolean")
+            readonly property var choiceKeys: allKeys.filter(k => typeof Model.options[activeType][k][0] !== "boolean")
 
             Text {
                 visible: page.activeWidget === "Media" || page.activeWidget === "Lyrics"
@@ -1549,7 +1599,7 @@ Column {
                         id: swRow
                         required property string modelData
                         readonly property bool current: page.bar.settings[page.activeWidget]?.[modelData]
-                            ?? Model.options[page.activeWidget][modelData][0]
+                            ?? Model.options[Model.widgetType(page.activeWidget)][modelData][0]
                         width: Math.floor((parent.width - 12) / 2)
                         height: 46
                         radius: 9
@@ -1590,7 +1640,7 @@ Column {
                     delegate: Column {
                         id: optCol
                         required property string modelData
-                        readonly property var vals: Model.options[page.activeWidget]?.[modelData] ?? []
+                        readonly property var vals: Model.options[Model.widgetType(page.activeWidget)]?.[modelData] ?? []
                         readonly property var spec: Model.optionControlSpec(page.activeWidget, optCol.modelData, optCol.vals)
                         readonly property var cur: page.bar.settings[page.activeWidget]?.[modelData] ?? spec.fallback
                         width: spec.control === "text"
