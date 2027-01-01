@@ -3798,6 +3798,18 @@ mod_win.show()
 QTest.qWait(140)
 # Divider must NOT get a raised chip in bar.shapes.chips (4 chips for Volume, VolumeBrightness, Clipboard, BrutClock)
 assert evaluate(mod_bar, "shapes.chips.length").toInt() == 4, evaluate(mod_bar, "shapes.chips.length").toInt()
+# Divider neighbor-aware auto-hide: hiding Volume leaves no visible widget to Divider's left, so Divider hides automatically!
+assert evaluate(mod_bar, "centerSlot.content.children[1].visible").toBool(), "Divider should be visible between Volume and VolumeBrightness"
+evaluate(mod_bar, "centerSlot.content.children[0].visible = false")
+QTest.qWait(40)
+assert not evaluate(mod_bar, "centerSlot.content.children[1].visible").toBool(), "Divider must auto-hide when left neighbor is hidden"
+evaluate(mod_bar, "centerSlot.content.children[1].item.settings.autoHide = false")
+QTest.qWait(40)
+assert evaluate(mod_bar, "centerSlot.content.children[1].visible").toBool(), "Divider must stay visible when autoHide is off"
+evaluate(mod_bar, "centerSlot.content.children[1].item.settings.autoHide = true")
+evaluate(mod_bar, "centerSlot.content.children[0].visible = true")
+QTest.qWait(40)
+assert evaluate(mod_bar, "centerSlot.content.children[1].visible").toBool(), "Divider must reappear when left neighbor returns"
 vol_item = evaluate(mod_bar, "centerSlot.content.children[0].item").toQObject()
 vb_item = evaluate(mod_bar, "centerSlot.content.children[2].item").toQObject()
 clip_item = evaluate(mod_bar, "centerSlot.content.children[3].item").toQObject()
@@ -4469,6 +4481,15 @@ for panel in [bar, bar2]:
     assert lookup("glazewm-ws-1", surface) is not None
     if panel is bar:
         assert lookup("glazewm-bar-mode-pill", surface) is not None
+        # Verify per-monitor MotionWM filtering: bar on primary monitor must only show its 2 workspaces, not all 6
+        evaluate(gw, "rawDirectMonitors = [{id:'mon-a',deviceName:'DISPLAY_MATCH_A',x:Qt.application.screens[0].virtualX,y:Qt.application.screens[0].virtualY,width:Qt.application.screens[0].width,height:Qt.application.screens[0].height,children:[{id:'w1',type:'workspace',name:'1',hasFocus:true,isDisplayed:true},{id:'w2',type:'workspace',name:'2',hasFocus:false,isDisplayed:false}]},{id:'mon-b',deviceName:'DISPLAY_OTHER_B',x:Qt.application.screens[0].virtualX+Qt.application.screens[0].width+100,y:0,width:1920,height:1080,children:[{id:'w3',type:'workspace',name:'1'},{id:'w4',type:'workspace',name:'2'},{id:'w5',type:'workspace',name:'3'},{id:'w6',type:'workspace',name:'4'}]}]")
+        evaluate(gw, "rawDirectWorkspaces = [{id:'w1',parentId:'mon-a',name:'1',hasFocus:true,isDisplayed:true},{id:'w2',parentId:'mon-a',name:'2',hasFocus:false,isDisplayed:false},{id:'w3',parentId:'mon-b',name:'1',hasFocus:false,isDisplayed:false},{id:'w4',parentId:'mon-b',name:'2',hasFocus:false,isDisplayed:true},{id:'w5',parentId:'mon-b',name:'3',hasFocus:false,isDisplayed:false},{id:'w6',parentId:'mon-b',name:'4',hasFocus:false,isDisplayed:false}]")
+        QTest.qWait(40)
+        assert evaluate(gw, "directWorkspaces.length").toInt() == 2, f"Expected 2 workspaces for matched monitor, got {evaluate(gw, 'directWorkspaces.length').toInt()}"
+        evaluate(gw, "settings.monitorExclusive = false")
+        QTest.qWait(20)
+        assert evaluate(gw, "directWorkspaces.length").toInt() == 6
+        evaluate(gw, "settings.monitorExclusive = true")
         kw.switchTo(1)
         QTest.qWait(40)
         assert kw.property("activeIndex") == 1
@@ -4548,10 +4569,20 @@ for panel in [bar, bar2]:
         assert lookup("aiusage-card-codex", ai_pop) is not None
         assert lookup("aiusage-card-claude", ai_pop) is not None
         assert lookup("aiusage-card-antigravity", ai_pop) is not None
+        assert lookup("aiusage-expand-codex", ai_pop) is not None
         if os.environ.get("SHELL_PREVIEWS"):
             ai_pop.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "aiusage-popup.png"))
         ai_w.togglePopup()
         QTest.qWait(80)
+
+        # Verify custom bar text interpolation on GitHub widget
+        evaluate(gh_w, "svc.profile = ({login:'octocat',totalStars:42,publicRepos:9,followers:12})")
+        evaluate(gh_w, "svc.currentStreak = 11")
+        evaluate(gh_w, "svc.todayCount = 8")
+        evaluate(gh_w, "settings.barFormat = '@{user} · {streak}d +{today}'")
+        QTest.qWait(30)
+        assert evaluate(gh_w, "formatCustomText(subject.settings.barFormat)").toString() == "@octocat · 11d +8", evaluate(gh_w, "formatCustomText(subject.settings.barFormat)").toString()
+        evaluate(gh_w, "settings.barFormat = ''")
 
         gh_w.togglePopup()
         QTest.qWait(220)
@@ -4567,6 +4598,23 @@ host2.reopen()
 QTest.qWait(120)
 ed2 = host2.property("editor")
 assert ed2 is not None and ed2.isVisible()
+ed2.setProperty("page", 20)
+QTest.qWait(100)
+# Screen Time reminder dialog toggle (off by default) + live dialog preview window
+assert not lookup("screen-time-reminder-dialog", ed2).property("checked")
+evaluate(lookup("screen-time-reminder-dialog", ed2), "clicked()")
+QTest.qWait(60)
+assert lookup("screen-time-reminder-dialog", ed2).property("checked")
+assert lookup("screen-time-dialog-preview", ed2).isVisible()
+evaluate(lookup("screen-time-test-reminder", ed2), "clicked()")
+QTest.qWait(100)
+rem_dlg = next((w for w in app.topLevelWindows() if w.objectName() == "screen-time-reminder-dialog-window" and w.isVisible()), None)
+assert rem_dlg is not None, "Screen Time reminder dialog window should open when tested"
+evaluate(lookup("screen-time-dialog-ok", rem_dlg), "clicked()")
+QTest.qWait(50)
+assert not rem_dlg.isVisible()
+evaluate(lookup("screen-time-reminder-dialog", ed2), "clicked()")
+QTest.qWait(40)
 ed2.setProperty("page", 24)
 QTest.qWait(100)
 assert lookup("aiusage-settings-card", ed2).isVisible()
