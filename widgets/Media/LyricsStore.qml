@@ -688,5 +688,19 @@ QtObject {
         onFailed: store.finishSearch(null, "Search timed out")
     }
 
+    readonly property Connections quitWatcher: Connections {
+        target: Qt.application
+        function onAboutToQuit() {
+            for (const p of [store.fetchProc, store.searchProc]) {
+                if (p && p.running) {
+                    try {
+                        if (typeof p.kill === "function") p.kill()
+                        else if (typeof p.stop === "function") p.stop()
+                    } catch (_) {}
+                }
+            }
+        }
+    }
+
     Component.onCompleted: loadCache()
 }

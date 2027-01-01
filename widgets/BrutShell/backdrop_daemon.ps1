@@ -261,6 +261,7 @@ public static class YbBackdropDaemon {
     // fullscreen game underneath Clipboard+ still counts when the overlay has focus.
     public static bool IsShellOverlay(string title) {
         return title == "YasbBar" || title.StartsWith("Yasbrutalist") ||
+            title == "Quick Control" || title == "Screen time reminder" ||
             title == "Clipboard+ Workspace" || title.StartsWith("Desktop widget") ||
             title.StartsWith("Desktop controls") || title.StartsWith("Desktop grid") ||
             title == "Frame corner";

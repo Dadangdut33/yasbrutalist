@@ -119,6 +119,12 @@ WebSocket {
         }
     }
     Component.onCompleted: connectNow()
+    Component.onDestruction: {
+        retry.stop()
+        deadline.stop()
+        workspaceRefresh.stop()
+        active = false
+    }
     onTextMessageReceived: message => receive(message)
     onStatusChanged: {
         if (socket.status === WebSocket.Open) {

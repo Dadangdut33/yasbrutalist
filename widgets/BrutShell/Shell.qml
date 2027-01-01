@@ -62,6 +62,22 @@ QtObject {
     property bool hotkeysMounted: false
     property bool windowsTaskbarHidden: false
     property bool shuttingDown: false
+    property var externalWmStates: ({})
+    readonly property bool externalWmConnected: {
+        const map = externalWmStates || {}
+        for (const k of Object.keys(map)) if (map[k]) return true
+        return false
+    }
+    function reportExternalWm(key, connected) {
+        const k = String(key || "")
+        if (!k) return
+        const nextVal = !!connected
+        if (!!externalWmStates[k] === nextVal) return
+        const next = Object.assign({}, externalWmStates)
+        if (nextVal) next[k] = true
+        else delete next[k]
+        externalWmStates = next
+    }
     property var hostBar: null
     property var desktopTheme: null
     // Declarative persistent Theme owned by the Shell singleton so bar reloads never destroy
@@ -170,14 +186,24 @@ QtObject {
         shuttingDown = true
         networkLog.flush()
         screenTime.flush()
-        startupStage1.stop()
-        startupStage2.stop()
-        startupStage3.stop()
-        hotzoneRaiseTimer.stop()
-        gridHideTimer.stop()
-        hotkeyRestartTimer.stop()
-        suppressRestartTimer.stop()
-        for (const proc of [privacyWatcher, hotkeyDaemon, nativeSuppressor, lockKeysDaemon, backdropDaemon, taskbarKeeper, customCmdRunner, autoUpdateProc, aiUsage.proc, github.fetchProc, github.authProc, themeSync.detectProc, themeSync.exportProc]) {
+        for (const t of [
+            startupStage1, startupStage2, startupStage3,
+            hotzoneRaiseTimer, gridHideTimer, hotkeyRestartTimer, suppressRestartTimer,
+            privacyRetry, clipboardCheck, autoUpdateTimer,
+            aiUsage?.warmTimer, aiUsage?.pollTimer, aiUsage?.clockTick,
+            github?.warmTimer, github?.pollTimer,
+            fileShelf?.warmTimer,
+            networkLog?.checkpoint, screenTime?.checkpoint
+        ]) {
+            if (t) try { t.stop() } catch (_) {}
+        }
+        for (const proc of [
+            privacyWatcher, hotkeyDaemon, nativeSuppressor, lockKeysDaemon, backdropDaemon,
+            taskbarKeeper, taskbarRunner, clipboardHelper, dwmRunner, customCmdRunner, autoUpdateProc,
+            aiUsage?.proc, fileShelf?.scanner, github?.fetchProc, github?.authProc,
+            matugen?.checker, matugen?.runner, themeSync?.detectProc, themeSync?.exportProc,
+            ClipboardStore?.pollRunner, ClipboardStore?.copyRunner, ClipboardStore?.openRunner
+        ]) {
             if (proc && proc.running) {
                 try {
                     if (typeof proc.kill === "function") proc.kill()
@@ -185,19 +211,28 @@ QtObject {
                 } catch (_) {}
             }
         }
-        if (windowsTaskbarHidden) restoreWindowsTaskbar()
+        // Never spawn a new powershell Process during aboutToQuit; it can stall YASB's 10s screen-update reload.
+        windowsTaskbarHidden = false
+        suppressedBars = []
+        externalWmStates = ({})
         for (const inst of [grids, gridHuds, hotzones, tiles]) {
             if (!inst) continue
             for (let i = 0; i < inst.count; ++i) {
                 const o = inst.objectAt(i)
-                if (o) try { o.hide() } catch (_) {}
+                if (o) try {
+                    if (typeof o.close === "function") o.close()
+                    if (typeof o.hide === "function") o.hide()
+                } catch (_) {}
             }
         }
         for (const w of [editor, desktopEditor, quickDrawer, dashboardDrawer, launcherOverlay, quickDeckOverlay, wallpaperPicker, clipboardPlus, screenTimeReminderWin, adminWindow, onboarding, osdOverlay, toastStack, center]) {
             if (!w) continue
             try {
                 if (typeof w.hideAll === "function") w.hideAll()
-                else if (typeof w.hide === "function") w.hide()
+                else {
+                    if (typeof w.close === "function") w.close()
+                    if (typeof w.hide === "function") w.hide()
+                }
             } catch (_) {}
         }
     }
