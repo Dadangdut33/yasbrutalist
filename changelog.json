@@ -1,6 +1,30 @@
 {
-  "current": "0.5.1",
+  "current": "0.5.2",
   "releases": [
+    {
+      "version": "0.5.2",
+      "tag": "v0.5.2",
+      "date": "2027-01-02",
+      "title": "What’s new in v0.5.2",
+      "highlights": [
+        {
+          "category": "Updates & recovery",
+          "items": [
+            "Settings now shows release notes before you install a stable update.",
+            "If an update loads the starter layout, the changelog offers to restore your saved settings after 30 seconds. You can restore immediately or cancel.",
+            "The Windows Manager now backs up your files before an addon update and restores them if installation fails."
+          ]
+        },
+        {
+          "category": "Fixes",
+          "items": [
+            "Fixed Nightly and stable updates failing to unpack on Windows PowerShell 5.1.",
+            "Fixed addon updates stalling at a hidden confirmation prompt in the shell and Windows Manager.",
+            "Reduced background CPU use in Clipboard and Privacy and fixed Privacy watchers staying active after reloads."
+          ]
+        }
+      ]
+    },
     {
       "version": "0.5.1",
       "tag": "v0.5.1",
