@@ -1393,4 +1393,20 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
     assert.equal(parsed.bars[0].settings.NetworkTraffic.downloadColor, "green")
     assert.equal(parsed.bars[0].settings.NetworkTraffic.uploadColor, "#ff6688")
 }
+// MotionWM style mode (Niri / Hyprland) config.toml parser and writer preserve comments and other sections.
+{
+    const prof = vm.createContext({ qsTr: s => s })
+    vm.runInContext(fs.readFileSync("widgets/GlazeWmControl/Profiles.js", "utf8").replace(/^\.pragma library\s*/m, ""), prof)
+    const sample = '# top comment\r\n[layout]\r\n# style comment\r\nstyle = "niri"\r\ndefault_mode = "equal_columns"\r\n\r\n[bar_compat]\r\nenabled = true\r\n'
+    assert.equal(prof.style(sample), "niri")
+    const hypr = prof.setStyle(sample, "hyprland")
+    assert.equal(prof.style(hypr), "hyprland")
+    assert.ok(hypr.includes("# style comment\r\nstyle = \"hyprland\"\r\n"))
+    assert.ok(hypr.includes("[bar_compat]\r\nenabled = true"))
+    const backToNiri = prof.setStyle(hypr, "niri")
+    assert.equal(prof.style(backToNiri), "niri")
+    const added = prof.setStyle("[other]\nfoo = 1\n", "niri")
+    assert.equal(prof.style(added), "niri")
+    assert.equal(prof.setStyle(sample, "invalid"), "")
+}
 console.log("Shell model tests passed")

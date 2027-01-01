@@ -1877,7 +1877,7 @@ assert not updates.property("canInstall")
 updates.setProperty("version", "1.0.0")
 evaluate(updates, 'checked({ok:true,revision:"v1.1"})')
 assert updates.property("canInstall")
-hit("updates-channel-main")
+hit("updates-channel-nightly")
 assert not updates.property("canInstall")
 evaluate(updates, 'checked({ok:true,revision:"1234567890abcdef"})')
 assert "1234567" in lookup("updates-install-btn").property("label")
@@ -4831,6 +4831,18 @@ for panel in [bar, bar2]:
         evaluate(mc, 'ipc.receive(\'{"clientMessage":"query workspaces","data":{"workspaces":[{"name":"1","layout":"scrolling","isDisplayed":true,"hasFocus":true}]}}\')')
         QTest.qWait(40)
         assert mc.property("layoutName") == "Scrolling"
+        # Exercise Niri / Hyprland style switcher button in MotionWM control popup
+        mc.setProperty("configOverride", "motionwm-test-config.toml")
+        mc.setProperty("motionStyle", "niri")
+        QTest.qWait(30)
+        assert not lookup("motionwm-toggle-monocle", m_pop).isEnabled()
+        evaluate(lookup("motionwm-style-hyprland", m_pop), "clicked()")
+        QTest.qWait(40)
+        assert mc.property("motionStyle") == "hyprland"
+        assert wm_socket.property("sent") == "command wm-reload-config"
+        wm_service.receive(json.dumps({"clientMessage":"command wm-reload-config","success":True}))
+        QTest.qWait(30)
+        assert lookup("motionwm-toggle-monocle", m_pop).isEnabled()
         if os.environ.get("SHELL_PREVIEWS"):
             m_pop.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "motionwm-control.png"))
         evaluate(lookup("motionwm-toggle-overview", m_pop), "clicked()")

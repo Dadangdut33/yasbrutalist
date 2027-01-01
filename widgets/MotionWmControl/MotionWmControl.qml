@@ -38,13 +38,29 @@ Item {
     readonly property var profile: Profiles.profile(ipc.layoutKey)
     readonly property string layoutName: profile?.label ?? ipc.layoutKey.replace(/_/g, " ")
     property string motionStyle: ""
+    property string configOverride: ""
+
+    function motionConfigPath() {
+        if (configOverride) return FileStore.resolve(configOverride)
+        const dir = Environment.value("APPDATA")
+        return dir ? FileStore.resolve(dir + "/MotionWM/config.toml") : ""
+    }
 
     function readStyle() {
         motionStyle = ""
-        const dir = Environment.value("APPDATA")
-        if (!dir) return
-        const path = FileStore.resolve(dir + "/MotionWM/config.toml")
-        if (FileStore.exists(path)) motionStyle = Profiles.style(String(FileStore.read(path) || ""))
+        const path = motionConfigPath()
+        if (path && FileStore.exists(path)) motionStyle = Profiles.style(String(FileStore.read(path) || ""))
+    }
+
+    function switchStyle(nextStyle: string) {
+        if (nextStyle !== "niri" && nextStyle !== "hyprland") return
+        const path = motionConfigPath()
+        if (!path) return
+        const current = FileStore.exists(path) ? String(FileStore.read(path) || "") : ""
+        const updated = Profiles.setStyle(current, nextStyle)
+        if (!updated || !FileStore.write(path, updated)) return
+        motionStyle = nextStyle
+        runIpcCommand("wm-reload-config")
     }
 
     readonly property bool vertical: bar.vertical
@@ -311,6 +327,7 @@ Item {
                 workspace: ipc.workspaceName
                 onRequested: cmd => control.runIpcCommand(cmd)
                 onOverviewRequested: popup.requestOverview()
+                onStyleRequested: nextStyle => control.switchStyle(nextStyle)
             }
 
             // Tiling direction picker
