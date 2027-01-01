@@ -46,11 +46,29 @@ QtObject {
         if (!id) return
         const next = Object.assign({}, timers || {})
         const mins = Math.round(Number(minutes) || 0)
-        if (mins >= 5 && mins <= 1440) next[id] = mins
+        if (mins >= 1 && mins <= 1440) next[id] = mins
         else delete next[id]
         timers = next
+        // Clear today's notified flag so changing a limit re-arms the reminder
+        const dayKey = String(Activity.startDay(Date.now(), 0))
+        const notifyKey = dayKey + ":" + id
+        if (notifiedLimits[notifyKey]) {
+            const nextNotif = Object.assign({}, notifiedLimits)
+            delete nextNotif[notifyKey]
+            notifiedLimits = nextNotif
+        }
         dirty = true
         flush()
+        // If today's recorded usage already meets/exceeds the new limit, remind right away!
+        if (mins >= 1) {
+            const entry = apps?.[dayKey]?.[id]
+            if (entry && (entry.ms ?? 0) >= mins * 60000) {
+                const nextNotif = Object.assign({}, notifiedLimits)
+                nextNotif[notifyKey] = true
+                notifiedLimits = nextNotif
+                appLimitReached(id, String(entry.name || id), mins)
+            }
+        }
     }
 
     function start() {
@@ -98,7 +116,7 @@ QtObject {
             const curMs = apps?.[dayKey]?.[id]?.ms ?? 0
             const limitMin = Number(timers?.[id] || 0)
             const notifyKey = dayKey + ":" + id
-            if (limitMin > 0 && prevMs < limitMin * 60000 && curMs >= limitMin * 60000 && !notifiedLimits[notifyKey]) {
+            if (limitMin > 0 && curMs >= limitMin * 60000 && !notifiedLimits[notifyKey]) {
                 const nextNotif = Object.assign({}, notifiedLimits)
                 nextNotif[notifyKey] = true
                 notifiedLimits = nextNotif

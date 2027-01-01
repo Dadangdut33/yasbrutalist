@@ -53,8 +53,8 @@ QtObject {
     property var searches: []
     property int activeCacheLimit: 30
     function searchFor(key) { return searches.find(s => s.key === key) }
-    function rememberSearch(entry, limit) {
-        const cap = limit !== undefined ? Number(limit) : activeCacheLimit
+    function rememberSearch(entry) {
+        const cap = Number(activeCacheLimit)
         const next = [entry].concat(searches.filter(s => s.key !== entry.key))
         searches = (cap > 0) ? next.slice(0, cap) : next
     }
@@ -631,7 +631,7 @@ QtObject {
         searchTargetKey = targetBaseKey
         searching = true
         rememberSearch({key: targetBaseKey, title: qt, artist: qa, provider: providerOverride || "auto",
-                        results: [], error: "", selected: -1}, cap)
+                        results: [], error: "", selected: -1})
         searchProc.command = buildSearchArgs(qt, qa, duration, cfg, providerOverride)
         if (typeof searchProc.run === "function") searchProc.run()
         else if (typeof searchProc.start === "function") searchProc.start()

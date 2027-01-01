@@ -37,7 +37,7 @@ QtObject {
         onAppLimitReached: (appId, appName, limitMin) => {
             if (!shell.shuttingDown)
                 shell.showToast("Screen time", appName + " daily timer reached",
-                    "You've reached your " + (limitMin >= 60 ? (Math.floor(limitMin / 60) + "h" + (limitMin % 60 ? (" " + (limitMin % 60) + "m") : "")) : (limitMin + "m")) + " limit for " + appName + " today.", "normal", "\ue916")
+                    "You've reached your " + (limitMin >= 60 ? (Math.floor(limitMin / 60) + "h" + (limitMin % 60 ? (" " + (limitMin % 60) + "m") : "")) : (limitMin + "m")) + " limit for " + appName + " today.", "warning", "\ue916")
         }
         function syncScreenTimeDaemon() {
             if (!shell.shuttingDown && shell.backdropDaemonReady)

@@ -5,14 +5,49 @@ param(
     [string]$Targets = "",
     [switch]$SetTerminalDefault,
     [string]$ObsidianVault = "",
+    [string]$CustomPathsBase64 = "",
     [string]$ExportDir = ""
 )
 
 $ErrorActionPreference = "SilentlyContinue"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
+$customPaths = @{}
+if ($CustomPathsBase64) {
+    try {
+        $rawMap = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($CustomPathsBase64))
+        $parsedMap = $rawMap | ConvertFrom-Json
+        if ($parsedMap) {
+            foreach ($prop in $parsedMap.PSObject.Properties) {
+                $val = [string]$prop.Value
+                if ($val -and $val.Trim()) { $customPaths[$prop.Name] = $val.Trim() }
+            }
+        }
+    } catch {}
+}
+if ($ObsidianVault -and -not $customPaths.ContainsKey("obsidian")) {
+    $customPaths["obsidian"] = $ObsidianVault.Trim()
+}
+
 if (-not $ExportDir) {
-    $ExportDir = Join-Path $env:LOCALAPPDATA "Yasbrutalist\exports"
+    $ExportDir = if ($customPaths.ContainsKey("universal")) { $customPaths["universal"] } else { Join-Path $env:LOCALAPPDATA "Yasbrutalist\exports" }
+}
+
+function Resolve-AppExportPath {
+    param([string]$AppId, [string]$DefaultPath, [string]$DefaultFileName, [bool]$IsFolderTarget = $false)
+    if ($customPaths.ContainsKey($AppId) -and $customPaths[$AppId]) {
+        $cp = $customPaths[$AppId]
+        if ($IsFolderTarget) { return $cp }
+        if ($AppId -eq "obsidian") {
+            if ($cp.ToLower().EndsWith(".css")) { return $cp }
+            return (Join-Path $cp ".obsidian\snippets\yasbrutalist.css")
+        }
+        if ($DefaultFileName -and -not [System.IO.Path]::HasExtension($cp)) {
+            return (Join-Path $cp $DefaultFileName)
+        }
+        return $cp
+    }
+    return $DefaultPath
 }
 
 function Find-TerminalSettings {
@@ -28,33 +63,42 @@ function Find-TerminalSettings {
 }
 
 function Get-TargetsInfo {
-    $wt = Find-TerminalSettings
+    $wtAuto = Find-TerminalSettings
+    $wt = Resolve-AppExportPath "windowsTerminal" $wtAuto "settings.json"
     $vencordDir = Join-Path $env:APPDATA "Vencord"
+    $vencordPath = Resolve-AppExportPath "vencord" (Join-Path $vencordDir "themes\Yasbrutalist.theme.css") "Yasbrutalist.theme.css"
     $equicordDir = Join-Path $env:APPDATA "Equicord"
+    $equicordPath = Resolve-AppExportPath "equicord" (Join-Path $equicordDir "themes\Yasbrutalist.theme.css") "Yasbrutalist.theme.css"
     $vesktopDir = Join-Path $env:APPDATA "vesktop"
+    $vesktopPath = Resolve-AppExportPath "vesktop" (Join-Path $vesktopDir "themes\Yasbrutalist.theme.css") "Yasbrutalist.theme.css"
     $bdDir = Join-Path $env:APPDATA "BetterDiscord"
-    $vscodeSettings = Join-Path $env:APPDATA "Code\User\settings.json"
-    $cursorSettings = Join-Path $env:APPDATA "Cursor\User\settings.json"
+    $bdPath = Resolve-AppExportPath "betterDiscord" (Join-Path $bdDir "themes\Yasbrutalist.theme.css") "Yasbrutalist.theme.css"
+    $vscodeSettings = Resolve-AppExportPath "vscode" (Join-Path $env:APPDATA "Code\User\settings.json") "settings.json"
+    $cursorSettings = Resolve-AppExportPath "cursor" (Join-Path $env:APPDATA "Cursor\User\settings.json") "settings.json"
     $spicetifyDir = Join-Path $env:APPDATA "spicetify"
+    $spicetifyPath = Resolve-AppExportPath "spicetify" (Join-Path $spicetifyDir "Themes\Yasbrutalist\color.ini") "color.ini"
     $wezDir = Join-Path $env:USERPROFILE ".config\wezterm"
-    $wezInstalled = (Test-Path -LiteralPath $wezDir) -or (Test-Path -LiteralPath (Join-Path $env:USERPROFILE ".wezterm.lua")) -or [bool](Get-Command wezterm.exe -ErrorAction SilentlyContinue)
+    $wezPath = Resolve-AppExportPath "wezterm" (Join-Path $wezDir "colors\yasbrutalist.toml") "yasbrutalist.toml"
+    $wezInstalled = $customPaths.ContainsKey("wezterm") -or (Test-Path -LiteralPath $wezDir) -or (Test-Path -LiteralPath (Join-Path $env:USERPROFILE ".wezterm.lua")) -or [bool](Get-Command wezterm.exe -ErrorAction SilentlyContinue)
     $alacDir = Join-Path $env:APPDATA "alacritty"
-    $alacInstalled = (Test-Path -LiteralPath $alacDir) -or [bool](Get-Command alacritty.exe -ErrorAction SilentlyContinue)
-    $obsInstalled = ($ObsidianVault -and (Test-Path -LiteralPath (Join-Path $ObsidianVault ".obsidian")))
+    $alacPath = Resolve-AppExportPath "alacritty" (Join-Path $alacDir "yasbrutalist.toml") "yasbrutalist.toml"
+    $alacInstalled = $customPaths.ContainsKey("alacritty") -or (Test-Path -LiteralPath $alacDir) -or [bool](Get-Command alacritty.exe -ErrorAction SilentlyContinue)
+    $obsPath = Resolve-AppExportPath "obsidian" "" "yasbrutalist.css"
+    $obsInstalled = ($obsPath -ne "" -and (Test-Path -LiteralPath (Split-Path -Parent (Split-Path -Parent $obsPath))))
 
     return @(
-        [ordered]@{ id = "windowsTerminal"; name = "Windows Terminal"; category = "Terminal"; detected = ($wt -ne ""); path = $wt; desc = "Adds 'Yasbrutalist' color scheme to settings.json" },
-        [ordered]@{ id = "vencord"; name = "Vencord (Discord)"; category = "Discord"; detected = (Test-Path -LiteralPath $vencordDir); path = (Join-Path $vencordDir "themes\Yasbrutalist.theme.css"); desc = "Writes Yasbrutalist.theme.css into Vencord themes" },
-        [ordered]@{ id = "equicord"; name = "Equicord (Discord)"; category = "Discord"; detected = (Test-Path -LiteralPath $equicordDir); path = (Join-Path $equicordDir "themes\Yasbrutalist.theme.css"); desc = "Writes Yasbrutalist.theme.css into Equicord themes" },
-        [ordered]@{ id = "vesktop"; name = "Vesktop (Discord)"; category = "Discord"; detected = (Test-Path -LiteralPath $vesktopDir); path = (Join-Path $vesktopDir "themes\Yasbrutalist.theme.css"); desc = "Writes Yasbrutalist.theme.css into Vesktop themes" },
-        [ordered]@{ id = "betterDiscord"; name = "BetterDiscord"; category = "Discord"; detected = (Test-Path -LiteralPath $bdDir); path = (Join-Path $bdDir "themes\Yasbrutalist.theme.css"); desc = "Writes Yasbrutalist.theme.css into BetterDiscord themes" },
-        [ordered]@{ id = "vscode"; name = "VS Code"; category = "Editor"; detected = (Test-Path -LiteralPath (Split-Path -Parent $vscodeSettings)); path = $vscodeSettings; desc = "Updates workbench.colorCustomizations in settings.json" },
-        [ordered]@{ id = "cursor"; name = "Cursor"; category = "Editor"; detected = (Test-Path -LiteralPath (Split-Path -Parent $cursorSettings)); path = $cursorSettings; desc = "Updates workbench.colorCustomizations in Cursor settings.json" },
-        [ordered]@{ id = "spicetify"; name = "Spicetify (Spotify)"; category = "Music"; detected = (Test-Path -LiteralPath $spicetifyDir); path = (Join-Path $spicetifyDir "Themes\Yasbrutalist\color.ini"); desc = "Generates Spicetify Themes/Yasbrutalist/color.ini" },
-        [ordered]@{ id = "wezterm"; name = "WezTerm"; category = "Terminal"; detected = $wezInstalled; path = (Join-Path $wezDir "colors\yasbrutalist.toml"); desc = "Writes wezterm colors/yasbrutalist.toml" },
-        [ordered]@{ id = "alacritty"; name = "Alacritty"; category = "Terminal"; detected = $alacInstalled; path = (Join-Path $alacDir "yasbrutalist.toml"); desc = "Writes alacritty/yasbrutalist.toml import file" },
-        [ordered]@{ id = "obsidian"; name = "Obsidian Snippet"; category = "Notes"; detected = $obsInstalled; path = if ($ObsidianVault) { Join-Path $ObsidianVault ".obsidian\snippets\yasbrutalist.css" } else { "" }; desc = "Writes a CSS snippet inside your Obsidian vault" },
-        [ordered]@{ id = "universal"; name = "Universal CSS & JSON"; category = "Files"; detected = $true; path = $ExportDir; desc = "Exports yasbrutalist-theme.css & .json for any app" }
+        [ordered]@{ id = "windowsTerminal"; name = "Windows Terminal"; category = "Terminal"; detected = ($wt -ne "" -and (Test-Path -LiteralPath $wt)); customPath = $customPaths.ContainsKey("windowsTerminal"); path = $wt; desc = "Adds 'Yasbrutalist' color scheme to settings.json" },
+        [ordered]@{ id = "vencord"; name = "Vencord (Discord)"; category = "Discord"; detected = ($customPaths.ContainsKey("vencord") -or (Test-Path -LiteralPath $vencordDir)); customPath = $customPaths.ContainsKey("vencord"); path = $vencordPath; desc = "Writes Yasbrutalist.theme.css into Vencord themes" },
+        [ordered]@{ id = "equicord"; name = "Equicord (Discord)"; category = "Discord"; detected = ($customPaths.ContainsKey("equicord") -or (Test-Path -LiteralPath $equicordDir)); customPath = $customPaths.ContainsKey("equicord"); path = $equicordPath; desc = "Writes Yasbrutalist.theme.css into Equicord themes" },
+        [ordered]@{ id = "vesktop"; name = "Vesktop (Discord)"; category = "Discord"; detected = ($customPaths.ContainsKey("vesktop") -or (Test-Path -LiteralPath $vesktopDir)); customPath = $customPaths.ContainsKey("vesktop"); path = $vesktopPath; desc = "Writes Yasbrutalist.theme.css into Vesktop themes" },
+        [ordered]@{ id = "betterDiscord"; name = "BetterDiscord"; category = "Discord"; detected = ($customPaths.ContainsKey("betterDiscord") -or (Test-Path -LiteralPath $bdDir)); customPath = $customPaths.ContainsKey("betterDiscord"); path = $bdPath; desc = "Writes Yasbrutalist.theme.css into BetterDiscord themes" },
+        [ordered]@{ id = "vscode"; name = "VS Code"; category = "Editor"; detected = ($customPaths.ContainsKey("vscode") -or (Test-Path -LiteralPath (Split-Path -Parent $vscodeSettings))); customPath = $customPaths.ContainsKey("vscode"); path = $vscodeSettings; desc = "Updates workbench.colorCustomizations in settings.json" },
+        [ordered]@{ id = "cursor"; name = "Cursor"; category = "Editor"; detected = ($customPaths.ContainsKey("cursor") -or (Test-Path -LiteralPath (Split-Path -Parent $cursorSettings))); customPath = $customPaths.ContainsKey("cursor"); path = $cursorSettings; desc = "Updates workbench.colorCustomizations in Cursor settings.json" },
+        [ordered]@{ id = "spicetify"; name = "Spicetify (Spotify)"; category = "Music"; detected = ($customPaths.ContainsKey("spicetify") -or (Test-Path -LiteralPath $spicetifyDir)); customPath = $customPaths.ContainsKey("spicetify"); path = $spicetifyPath; desc = "Generates Spicetify Themes/Yasbrutalist/color.ini" },
+        [ordered]@{ id = "wezterm"; name = "WezTerm"; category = "Terminal"; detected = $wezInstalled; customPath = $customPaths.ContainsKey("wezterm"); path = $wezPath; desc = "Writes wezterm colors/yasbrutalist.toml" },
+        [ordered]@{ id = "alacritty"; name = "Alacritty"; category = "Terminal"; detected = $alacInstalled; customPath = $customPaths.ContainsKey("alacritty"); path = $alacPath; desc = "Writes alacritty/yasbrutalist.toml import file" },
+        [ordered]@{ id = "obsidian"; name = "Obsidian Snippet"; category = "Notes"; detected = $obsInstalled; customPath = $customPaths.ContainsKey("obsidian"); path = $obsPath; desc = "Writes a CSS snippet inside your Obsidian vault" },
+        [ordered]@{ id = "universal"; name = "Universal CSS & JSON"; category = "Files"; detected = $true; customPath = $customPaths.ContainsKey("universal"); path = $ExportDir; desc = "Exports yasbrutalist-theme.css & .json for any app" }
     )
 }
 
@@ -406,8 +450,8 @@ white = "$face"
                 $ok = $true; $msg = "Wrote alacritty/yasbrutalist.toml"
             }
             "obsidian" {
-                if (-not $ObsidianVault -or -not (Test-Path -LiteralPath $ObsidianVault)) {
-                    throw "Set your Obsidian vault folder first"
+                if (-not $p) {
+                    throw "Set your Obsidian vault folder in Obsidian's settings first"
                 }
                 $obsCss = @"
 /* Yasbrutalist ($name) Obsidian Snippet */

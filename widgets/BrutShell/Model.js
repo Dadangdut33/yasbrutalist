@@ -1885,11 +1885,21 @@ function themeSyncSettings(state) {
     const targets = Array.isArray(cfg.targets)
         ? cfg.targets.filter((id, i, arr) => themeSyncAppIds.includes(id) && arr.indexOf(id) === i)
         : ["universal"]
+    const paths = {}
+    if (cfg.paths && typeof cfg.paths === "object") {
+        for (const k of Object.keys(cfg.paths)) {
+            if (themeSyncAppIds.includes(k) && typeof cfg.paths[k] === "string" && cfg.paths[k].trim())
+                paths[k] = cfg.paths[k].trim()
+        }
+    }
+    const obsVault = typeof cfg.obsidianVault === "string" ? cfg.obsidianVault.trim() : ""
+    if (obsVault && !paths.obsidian) paths.obsidian = obsVault
     return {
         autoSync: !!cfg.autoSync,
         targets: targets,
         setTerminalDefault: cfg.setTerminalDefault !== false,
-        obsidianVault: typeof cfg.obsidianVault === "string" ? cfg.obsidianVault.trim() : ""
+        obsidianVault: paths.obsidian || "",
+        paths: paths
     }
 }
 function dashboardTabs(state) {

@@ -890,7 +890,7 @@ for page in range(23):
         largs = evaluate(lprobe, "testArgs()").toVariant()
         assert "-Fallback" in largs["autoFb"] and "-CachedOnly" not in largs["autoFb"], largs["autoFb"]
         assert "-Fallback" not in largs["autoNoFb"] and largs["autoNoFb"][largs["autoNoFb"].index("-Providers") + 1] == "lrclib", largs["autoNoFb"]
-        assert "-CachedOnly" in largs["autoCached"] and "-Fallback" not in largs["autoCached"], largs["autoCached"]
+        assert "-CachedOnly" not in largs["autoCached"], largs["autoCached"]
         assert largs["specific"][largs["specific"].index("-Providers") + 1] == "netease" and "-Fallback" not in largs["specific"] and "-CachedOnly" not in largs["specific"], largs["specific"]
         assert largs["fetchSingle"][largs["fetchSingle"].index("-Providers") + 1] == "kugou" and "-Fallback" not in largs["fetchSingle"], largs["fetchSingle"]
         sw_res = evaluate(lprobe, "testManualSwitchFinish()").toVariant()

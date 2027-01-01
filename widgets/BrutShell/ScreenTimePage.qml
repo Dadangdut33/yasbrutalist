@@ -189,6 +189,81 @@ Column {
             text: "Screen time counts active use while YASB runs and pauses when Windows locks or after inactivity. No window titles or keystrokes are stored."
         }
 
+        // App timer reminder preview + live test trigger
+        Rectangle {
+            width: parent.width
+            height: remPrevCol.implicitHeight + 22
+            radius: 10
+            color: page.kit.inset
+            border.width: 2; border.color: page.kit.ink
+
+            Column {
+                id: remPrevCol
+                x: 12; y: 11; width: parent.width - 24
+                spacing: 10
+
+                Item {
+                    width: parent.width; height: 30
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - testRemBtn.width - 12
+                        Text { text: "App timer reminder preview"; font: page.kit.strongFont; color: page.kit.text }
+                        Text { text: "Shown as a warning toast when an app hits its daily limit (your app stays open)."; font: page.kit.smallFont; color: page.kit.secondary; elide: Text.ElideRight; width: parent.width }
+                    }
+                    Raised {
+                        id: testRemBtn
+                        objectName: "screen-time-test-reminder"
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        look: page.kit; height: 30
+                        glyph: "\ue916"; label: "Test reminder"
+                        fill: page.kit.yellow
+                        onClicked: Shell.showToast("Screen time", "Discord daily timer reached",
+                            "You've reached your 1h limit for Discord today.", "warning", "\ue916")
+                    }
+                }
+
+                // Visual mockup of the neo-brutalist reminder toast
+                Item {
+                    width: Math.min(parent.width, 360)
+                    height: mockToast.height + 4
+                    Rectangle { x: 4; y: 4; width: parent.width - 4; height: mockToast.height; radius: 10; color: page.kit.ink }
+                    Rectangle {
+                        id: mockToast
+                        width: parent.width - 4
+                        height: mockToastCol.implicitHeight + 18
+                        radius: 10
+                        color: page.kit.face
+                        border.width: 2; border.color: page.kit.ink
+                        Rectangle { x: 0; y: 0; width: 6; height: parent.height; radius: 3; color: page.kit.yellow }
+                        Row {
+                            id: mockToastCol
+                            x: 14; y: 9; width: parent.width - 24; spacing: 10
+                            Rectangle {
+                                width: 32; height: 32; radius: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: page.kit.yellow; border.width: 2; border.color: page.kit.ink
+                                Text { anchors.centerIn: parent; text: "\ue916"; font.family: page.kit.iconFont.family; font.pixelSize: 15; color: page.kit.onFill }
+                            }
+                            Column {
+                                width: parent.width - 44; spacing: 2
+                                Row {
+                                    spacing: 6
+                                    Text { text: "SCREEN TIME"; font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black; color: page.kit.secondary }
+                                    Text { text: "· now"; font.family: "Segoe UI"; font.pixelSize: 9; color: page.kit.secondary }
+                                }
+                                Text { text: "Discord daily timer reached"; font: page.kit.strongFont; color: page.kit.text }
+                                Text {
+                                    width: parent.width; wrapMode: Text.WordWrap
+                                    text: "You've reached your 1h limit for Discord today."
+                                    font: page.kit.smallFont; color: page.kit.secondary
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // File path + Copy path + Open folder (matches Network / Lyrics / Diagnostics)
         Row {
             width: parent.width; spacing: 8

@@ -76,14 +76,26 @@ Column {
         }
     }
     Component.onCompleted: consumePendingSubTab()
-    onSubTabChanged: if (subTab === 4 && !Shell.themeSync.detectedOnce) Shell.themeSync.detect(tsCfg.obsidianVault)
+    onSubTabChanged: if (subTab === 4 && !Shell.themeSync.detectedOnce) Shell.themeSync.detect(tsCfg.paths)
     Connections { target: page.win; function onPendingSubTabChanged() { if (page.win.page === 4) page.consumePendingSubTab() } }
 
     readonly property var mCfg: Model.matugenSettings(win.draft)
     readonly property var bCfg: Model.backdropSettings(win.draft)
     readonly property var tsCfg: Model.themeSyncSettings(win.draft)
+    property string expandedSyncApp: ""
+    property string syncPathPickerTarget: ""
     function setThemeSync(patch) {
         win.setValue(win.draft, "themeSync", Object.assign({}, tsCfg, patch))
+    }
+    function setAppSyncPath(appId, customPath) {
+        const nextPaths = Object.assign({}, tsCfg.paths || {})
+        const clean = String(customPath || "").trim()
+        if (clean) nextPaths[appId] = clean
+        else delete nextPaths[appId]
+        const patch = { paths: nextPaths }
+        if (appId === "obsidian") patch.obsidianVault = clean
+        setThemeSync(patch)
+        Shell.themeSync.detect(nextPaths)
     }
     function toggleSyncTarget(id) {
         const cur = tsCfg.targets.slice()
@@ -251,9 +263,10 @@ Column {
             }
         }
 
-        Row {
-            width: parent.width; spacing: 8
+        Item {
+            width: parent.width; height: 30
             Row {
+                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                 spacing: 8
                 Repeater {
                     model: [
@@ -273,9 +286,9 @@ Column {
                     }
                 }
             }
-            Item { width: Math.max(8, parent.width - 560); height: 1 }
             Raised {
                 objectName: "create-custom-theme-btn"
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 look: page.kit; height: 28
                 label: page.customEditorOpen ? "Close builder" : "+ Create custom theme"
                 fill: page.customEditorOpen ? page.kit.coral : page.kit.green
@@ -301,26 +314,32 @@ Column {
                 x: 14; y: 14; width: parent.width - 28
                 spacing: 12
 
-                // Title + starter bases
-                Row {
-                    width: parent.width; spacing: 8
+                // Title + starter bases (properly right-anchored so buttons never overflow card)
+                Item {
+                    width: parent.width; height: 30
                     Text {
+                        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                        width: Math.max(120, parent.width - studioQuickBtns.width - 12)
+                        elide: Text.ElideRight
                         text: page.editingThemeId ? "Edit custom theme" : "Custom Theme Builder"
                         font: page.kit.titleFont; color: page.kit.text
-                        anchors.verticalCenter: parent.verticalCenter
                     }
-                    Item { width: Math.max(8, parent.width - 470); height: 1 }
-                    Raised {
-                        look: page.kit; height: 26; label: "Light base"; fill: page.kit.paper
-                        onClicked: page.openCustomEditor(Skin.staticThemes[0], false)
-                    }
-                    Raised {
-                        look: page.kit; height: 26; label: "Dark base"; fill: page.kit.paper
-                        onClicked: page.openCustomEditor(Skin.staticThemes[1], false)
-                    }
-                    Raised {
-                        look: page.kit; height: 26; label: "Auto-fix contrast"; fill: page.kit.sky
-                        onClicked: page.autoFixDraftContrast()
+                    Row {
+                        id: studioQuickBtns
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        spacing: 8
+                        Raised {
+                            look: page.kit; height: 26; label: "Light base"; fill: page.kit.paper
+                            onClicked: page.openCustomEditor(Skin.staticThemes[0], false)
+                        }
+                        Raised {
+                            look: page.kit; height: 26; label: "Dark base"; fill: page.kit.paper
+                            onClicked: page.openCustomEditor(Skin.staticThemes[1], false)
+                        }
+                        Raised {
+                            look: page.kit; height: 26; label: "Auto-fix contrast"; fill: page.kit.sky
+                            onClicked: page.autoFixDraftContrast()
+                        }
                     }
                 }
 
@@ -1326,18 +1345,19 @@ Column {
         spacing: 16
 
         FolderDialog {
-            id: obsidianVaultPicker
-            title: "Choose your Obsidian vault folder"
+            id: appSyncFolderPicker
+            title: "Choose export folder"
             onAccepted: {
+                if (!page.syncPathPickerTarget) return
                 const p = Model.photoPath(selectedFolder).replace(/\//g, "\\")
-                page.setThemeSync({ obsidianVault: p })
-                Shell.themeSync.detect(p)
+                page.setAppSyncPath(page.syncPathPickerTarget, p)
+                page.syncPathPickerTarget = ""
             }
         }
 
         CardBox {
             heading: "Export theme to Windows apps"
-            subtitle: "Syncs your active Yasbrutalist theme (built-in, Custom, or Matugen wallpaper palette) to Windows Terminal, Discord mods, VS Code, Cursor, Spicetify, WezTerm, Alacritty, Obsidian & universal CSS/JSON."
+            subtitle: "Syncs your active Yasbrutalist theme (built-in, Custom, or Matugen wallpaper palette) to your selected Windows apps."
 
             Row {
                 width: parent.width; spacing: 12
@@ -1346,7 +1366,7 @@ Column {
                     Text { text: "Auto-sync whenever theme changes"; font: page.kit.strongFont; color: page.kit.text }
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
-                        text: "Automatically re-exports selected apps whenever you switch palettes or Matugen extracts new wallpaper colors."
+                        text: "Automatically re-exports enabled apps whenever you switch palettes or Matugen extracts new wallpaper colors."
                         font: page.kit.smallFont; color: page.kit.secondary
                     }
                 }
@@ -1356,25 +1376,6 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     checked: page.tsCfg.autoSync
                     onClicked: page.setThemeSync({ autoSync: !checked })
-                }
-            }
-
-            Row {
-                width: parent.width; spacing: 12
-                Column {
-                    width: parent.width - 66; spacing: 2
-                    Text { text: "Set 'Yasbrutalist' as default Windows Terminal scheme"; font: page.kit.strongFont; color: page.kit.text }
-                    Text {
-                        width: parent.width; wrapMode: Text.WordWrap
-                        text: "Updates profiles.defaults.colorScheme in addition to adding the scheme. A .yasbrutalist.bak backup is saved first."
-                        font: page.kit.smallFont; color: page.kit.secondary
-                    }
-                }
-                BrutSwitch {
-                    look: page.kit
-                    anchors.verticalCenter: parent.verticalCenter
-                    checked: page.tsCfg.setTerminalDefault
-                    onClicked: page.setThemeSync({ setTerminalDefault: !checked })
                 }
             }
 
@@ -1404,7 +1405,7 @@ Column {
                     label: Shell.themeSync.busy ? "Working…" : ("Export '" + Skin.current.name + "' now (" + page.tsCfg.targets.length + ")")
                     fill: page.kit.green
                     enabled: !Shell.themeSync.busy && page.tsCfg.targets.length > 0
-                    onClicked: Shell.themeSync.exportTheme(Skin.current, page.tsCfg.targets, page.tsCfg.setTerminalDefault, page.tsCfg.obsidianVault)
+                    onClicked: Shell.themeSync.exportTheme(Skin.current, page.tsCfg.targets, page.tsCfg.setTerminalDefault, page.tsCfg.paths)
                 }
                 Raised {
                     objectName: "appsync-revert-btn"
@@ -1416,7 +1417,7 @@ Column {
                         "Revert exported app themes?",
                         "Remove Yasbrutalist theme files and customizations from the " + page.tsCfg.targets.length + " selected target(s)?",
                         "Revert",
-                        () => Shell.themeSync.revertTargets(page.tsCfg.targets, page.tsCfg.obsidianVault)
+                        () => Shell.themeSync.revertTargets(page.tsCfg.targets, page.tsCfg.paths)
                     )
                 }
                 Raised {
@@ -1424,7 +1425,7 @@ Column {
                     label: "Re-scan apps"
                     fill: page.kit.paper
                     enabled: !Shell.themeSync.busy
-                    onClicked: Shell.themeSync.detect(page.tsCfg.obsidianVault)
+                    onClicked: Shell.themeSync.detect(page.tsCfg.paths)
                 }
                 Raised {
                     visible: Shell.themeSync.exportDir !== ""
@@ -1438,24 +1439,7 @@ Column {
 
         CardBox {
             heading: "Supported Windows apps"
-            subtitle: "Detected apps are listed first. For Discord mods (Vencord/Equicord/Vesktop/BetterDiscord), enable 'Yasbrutalist' once in Discord Settings → Themes — future syncs update live!"
-
-            // Optional Obsidian vault folder row
-            Row {
-                width: parent.width; spacing: 8
-                BrutField {
-                    look: page.kit
-                    width: parent.width - 140
-                    placeholderText: "Optional: Obsidian vault path (for Obsidian CSS snippet)"
-                    text: page.tsCfg.obsidianVault
-                    onTextEdited: page.setThemeSync({ obsidianVault: text.trim() })
-                }
-                Raised {
-                    look: page.kit; height: 36; label: "Pick vault…"
-                    fill: page.kit.paper
-                    onClicked: obsidianVaultPicker.open()
-                }
-            }
+            subtitle: "Detected apps appear first. Click Settings on any app to view or customize its export path, detection folder, and app-specific options."
 
             Column {
                 width: parent.width; spacing: 8
@@ -1468,48 +1452,190 @@ Column {
                     delegate: Rectangle {
                         id: appRow
                         required property var modelData
-                        readonly property bool selected: page.tsCfg.targets.includes(modelData.id)
-                        readonly property var resEntry: (Shell.themeSync.lastResults || []).find(r => r && r.id === modelData.id) ?? null
+                        readonly property string appId: modelData.id
+                        readonly property bool selected: page.tsCfg.targets.includes(appId)
+                        readonly property bool expanded: page.expandedSyncApp === appId
+                        readonly property string customPathVal: page.tsCfg.paths?.[appId] ?? ""
+                        readonly property string effectivePath: String(modelData.path || customPathVal || "")
+                        readonly property var resEntry: (Shell.themeSync.lastResults || []).find(r => r && r.id === appId) ?? null
                         width: parent.width
-                        height: appRowCol.implicitHeight + 20
+                        height: appCardInner.implicitHeight + 20
                         radius: 10
                         color: selected ? page.kit.highlight : page.kit.inset
-                        border.width: selected ? 2 : 1.5; border.color: page.kit.ink
+                        border.width: selected || expanded ? 2 : 1.5; border.color: page.kit.ink
 
-                        Row {
-                            x: 12; anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - 80
+                        Column {
+                            id: appCardInner
+                            x: 12; y: 10
+                            width: parent.width - 24
                             spacing: 10
 
-                            Column {
-                                id: appRowCol
+                            // Main summary row
+                            Item {
                                 width: parent.width
-                                spacing: 2
-                                Row {
-                                    spacing: 6
-                                    Text { text: appRow.modelData.name; font: page.kit.strongFont; color: page.kit.text }
-                                    Tag { look: page.kit; fill: page.kit.paper; label: appRow.modelData.category || "App" }
-                                    Tag {
-                                        look: page.kit
-                                        fill: appRow.modelData.detected ? page.kit.green : page.kit.inset
-                                        label: appRow.modelData.detected ? "Detected" : "Not found"
+                                height: Math.max(40, appRowCol.implicitHeight)
+
+                                Column {
+                                    id: appRowCol
+                                    width: parent.width - rowControls.width - 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 2
+                                    Row {
+                                        spacing: 6
+                                        Text { text: appRow.modelData.name; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                                        Tag { look: page.kit; fill: page.kit.paper; label: appRow.modelData.category || "App"; anchors.verticalCenter: parent.verticalCenter }
+                                        Tag {
+                                            look: page.kit
+                                            fill: appRow.modelData.detected ? page.kit.green : page.kit.inset
+                                            label: appRow.customPathVal ? "Custom path" : (appRow.modelData.detected ? "Detected" : "Not found")
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
+                                    }
+                                    Text {
+                                        width: parent.width; wrapMode: Text.WordWrap
+                                        text: appRow.resEntry ? ((appRow.resEntry.ok ? "✓ " : "✕ ") + appRow.resEntry.message) : (appRow.modelData.desc || "")
+                                        font: page.kit.smallFont
+                                        color: appRow.resEntry && !appRow.resEntry.ok ? page.kit.coral : page.kit.secondary
+                                    }
+                                    Text {
+                                        visible: appRow.effectivePath !== ""
+                                        width: parent.width; elide: Text.ElideMiddle
+                                        text: "Export: " + appRow.effectivePath
+                                        font.family: "Cascadia Mono"; font.pixelSize: 10; color: page.kit.secondary
                                     }
                                 }
-                                Text {
-                                    width: parent.width; wrapMode: Text.WordWrap
-                                    text: appRow.resEntry ? ((appRow.resEntry.ok ? "✓ " : "✕ ") + appRow.resEntry.message) : (appRow.modelData.desc || "")
-                                    font: page.kit.smallFont
-                                    color: appRow.resEntry && !appRow.resEntry.ok ? page.kit.coral : page.kit.secondary
+
+                                Row {
+                                    id: rowControls
+                                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                    spacing: 8
+
+                                    Raised {
+                                        objectName: "appsync-config-" + appRow.appId
+                                        look: page.kit; height: 28
+                                        glyph: "\ue713"
+                                        label: appRow.expanded ? "Done" : "Settings"
+                                        fill: appRow.expanded ? page.kit.yellow : page.kit.paper
+                                        onClicked: page.expandedSyncApp = appRow.expanded ? "" : appRow.appId
+                                    }
+
+                                    BrutSwitch {
+                                        objectName: "appsync-target-" + appRow.appId
+                                        look: page.kit
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        checked: appRow.selected
+                                        onClicked: page.toggleSyncTarget(appRow.appId)
+                                    }
                                 }
                             }
-                        }
 
-                        BrutSwitch {
-                            objectName: "appsync-target-" + appRow.modelData.id
-                            look: page.kit
-                            anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                            checked: appRow.selected
-                            onClicked: page.toggleSyncTarget(appRow.modelData.id)
+                            // Per-app expandable settings drawer
+                            Rectangle {
+                                visible: appRow.expanded
+                                width: parent.width
+                                height: appDrawerCol.implicitHeight + 20
+                                radius: 9
+                                color: page.kit.face
+                                border.width: 2; border.color: page.kit.ink
+
+                                Column {
+                                    id: appDrawerCol
+                                    x: 12; y: 10
+                                    width: parent.width - 24
+                                    spacing: 10
+
+                                    // Custom export path / detection folder override
+                                    Column {
+                                        width: parent.width; spacing: 5
+                                        Text {
+                                            text: appRow.appId === "obsidian"
+                                                ? "Obsidian vault folder (or CSS snippet path)"
+                                                : "Custom export path / folder (overrides auto-detection)"
+                                            font: page.kit.strongFont; color: page.kit.text
+                                        }
+                                        Row {
+                                            width: parent.width; spacing: 8
+                                            BrutField {
+                                                id: customPathField
+                                                objectName: "appsync-path-" + appRow.appId
+                                                look: page.kit
+                                                width: parent.width - browseAppBtn.width - (resetAppPathBtn.visible ? resetAppPathBtn.width + 16 : 8)
+                                                placeholderText: appRow.modelData.path || "Auto-detect or enter custom path…"
+                                                text: appRow.customPathVal
+                                                onEditingFinished: page.setAppSyncPath(appRow.appId, text)
+                                            }
+                                            Raised {
+                                                id: browseAppBtn
+                                                look: page.kit; height: 34; width: 88
+                                                label: "Browse…"; fill: page.kit.accent
+                                                onClicked: {
+                                                    page.syncPathPickerTarget = appRow.appId
+                                                    appSyncFolderPicker.title = "Choose folder for " + appRow.modelData.name
+                                                    appSyncFolderPicker.open()
+                                                }
+                                            }
+                                            Raised {
+                                                id: resetAppPathBtn
+                                                visible: appRow.customPathVal !== ""
+                                                look: page.kit; height: 34; width: 64
+                                                label: "Auto"; fill: page.kit.paper
+                                                onClicked: page.setAppSyncPath(appRow.appId, "")
+                                            }
+                                        }
+                                    }
+
+                                    // Windows Terminal specific per-app option
+                                    Row {
+                                        visible: appRow.appId === "windowsTerminal"
+                                        width: parent.width; spacing: 10
+                                        Column {
+                                            width: parent.width - 64; spacing: 1
+                                            Text { text: "Set 'Yasbrutalist' as default color scheme"; font: page.kit.strongFont; color: page.kit.text }
+                                            Text {
+                                                width: parent.width; wrapMode: Text.WordWrap
+                                                text: "Updates profiles.defaults.colorScheme automatically (saves a .yasbrutalist.bak backup first)."
+                                                font: page.kit.smallFont; color: page.kit.secondary
+                                            }
+                                        }
+                                        BrutSwitch {
+                                            look: page.kit
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            checked: page.tsCfg.setTerminalDefault
+                                            onClicked: page.setThemeSync({ setTerminalDefault: !checked })
+                                        }
+                                    }
+
+                                    // Per-app quick actions
+                                    Row {
+                                        spacing: 8
+                                        Raised {
+                                            look: page.kit; height: 30
+                                            label: "Export to " + appRow.modelData.name
+                                            fill: page.kit.green
+                                            enabled: !Shell.themeSync.busy
+                                            onClicked: Shell.themeSync.exportTheme(Skin.current, [appRow.appId], page.tsCfg.setTerminalDefault, page.tsCfg.paths)
+                                        }
+                                        Raised {
+                                            look: page.kit; height: 30
+                                            label: "Revert"
+                                            fill: page.kit.coral
+                                            enabled: !Shell.themeSync.busy
+                                            onClicked: Shell.themeSync.revertTargets([appRow.appId], page.tsCfg.paths)
+                                        }
+                                        Raised {
+                                            visible: appRow.effectivePath !== ""
+                                            look: page.kit; height: 30
+                                            label: "Open folder"
+                                            fill: page.kit.paper
+                                            onClicked: {
+                                                const p = appRow.effectivePath
+                                                const dir = /\.[a-zA-Z0-9]+$/.test(p) ? p.replace(/[\\/][^\\/]+$/, "") : p
+                                                Shell.openLocalPath(dir)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -32,20 +32,20 @@ QtObject {
         catch (_) { return Qt.btoa(str) }
     }
 
-    function detect(obsidianVault) {
+    function detect(customPaths) {
         if (Shell.shuttingDown || detectProc.running) return
         const args = [
             "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", script, "-Action", "detect"
         ]
-        const vault = String(obsidianVault !== undefined ? obsidianVault : config.obsidianVault || "").trim()
-        if (vault) args.push("-ObsidianVault", vault)
+        const map = (customPaths && typeof customPaths === "object") ? customPaths : (config.paths || {})
+        if (Object.keys(map).length > 0) args.push("-CustomPathsBase64", toBase64Utf8(JSON.stringify(map)))
         detectProc.command = args
         if (typeof detectProc.run === "function") detectProc.run()
         else if (typeof detectProc.start === "function") detectProc.start()
     }
 
-    function exportTheme(themeObj, targets, setTerminalDefault, obsidianVault) {
+    function exportTheme(themeObj, targets, setTerminalDefault, customPaths) {
         if (Shell.shuttingDown) return
         const list = toList(targets !== undefined ? targets : config.targets)
         if (!list.length) {
@@ -65,14 +65,14 @@ QtObject {
         ]
         const setDef = setTerminalDefault !== undefined ? !!setTerminalDefault : !!config.setTerminalDefault
         if (setDef) args.push("-SetTerminalDefault")
-        const vault = String(obsidianVault !== undefined ? obsidianVault : config.obsidianVault || "").trim()
-        if (vault) args.push("-ObsidianVault", vault)
+        const map = (customPaths && typeof customPaths === "object") ? customPaths : (config.paths || {})
+        if (Object.keys(map).length > 0) args.push("-CustomPathsBase64", toBase64Utf8(JSON.stringify(map)))
         exportProc.command = args
         if (typeof exportProc.run === "function") exportProc.run()
         else if (typeof exportProc.start === "function") exportProc.start()
     }
 
-    function revertTargets(targets, obsidianVault) {
+    function revertTargets(targets, customPaths) {
         if (Shell.shuttingDown || exportProc.running) return
         const list = toList(targets !== undefined ? targets : config.targets)
         if (!list.length) {
@@ -87,8 +87,8 @@ QtObject {
             "-File", script, "-Action", "revert",
             "-Targets", list.join(",")
         ]
-        const vault = String(obsidianVault !== undefined ? obsidianVault : config.obsidianVault || "").trim()
-        if (vault) args.push("-ObsidianVault", vault)
+        const map = (customPaths && typeof customPaths === "object") ? customPaths : (config.paths || {})
+        if (Object.keys(map).length > 0) args.push("-CustomPathsBase64", toBase64Utf8(JSON.stringify(map)))
         exportProc.command = args
         if (typeof exportProc.run === "function") exportProc.run()
         else if (typeof exportProc.start === "function") exportProc.start()
@@ -100,7 +100,7 @@ QtObject {
         repeat: false
         onTriggered: {
             if (!Shell.shuttingDown && service.config.autoSync && service.config.targets.length > 0)
-                service.exportTheme(Skin.current, service.config.targets, service.config.setTerminalDefault, service.config.obsidianVault)
+                service.exportTheme(Skin.current, service.config.targets, service.config.setTerminalDefault, service.config.paths)
         }
     }
 
