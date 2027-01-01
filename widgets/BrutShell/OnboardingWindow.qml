@@ -401,42 +401,213 @@ Window {
                     }
                 }
 
-                // Step 2: Bar & Popup Style
+                // Step 2: Bar & Popup Style (Upfront 4-style visual gallery + Frame reload notice)
                 Rectangle {
+                    id: styleBox
                     visible: guide.step === 1
                     width: parent.width
-                    height: Math.max(styleCol.implicitHeight + 28, 164)
+                    height: styleCol.implicitHeight + 28
                     radius: 12
                     color: guide.kit.face
                     border.width: 2; border.color: guide.kit.ink
-                    AppearanceIllustration {
-                        objectName: "welcome-bar-preview"
-                        anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-                        width: parent.width - 382; height: parent.height - 28
-                        state: guide.currentState
-                        spec: guide.currentState.bars[0]
+
+                    property string pendingStyleSwitch: ""
+                    readonly property string currentBarStyle: guide.currentState.bars[0]?.style ?? "island"
+                    readonly property var styleCards: [
+                        { id: "island", title: "Island", desc: "Floating pill islands with gaps & shadows" },
+                        { id: "separated", title: "Separated", desc: "Full-width split groups along the edge" },
+                        { id: "connected", title: "Connected", desc: "Single continuous neo-brutalist bar strip" },
+                        { id: "frame", title: "Frame", desc: "Wraps the whole screen in a bold border frame", reloads: true }
+                    ]
+
+                    function previewStateFor(styleId) {
+                        const copy = Model.copy(guide.currentState)
+                        if (copy.bars && copy.bars.length) Model.setBarStyle(copy, copy.bars[0], styleId)
+                        return copy
                     }
+
+                    function requestStyle(styleId) {
+                        if (styleId === currentBarStyle) {
+                            pendingStyleSwitch = ""
+                            return
+                        }
+                        if (styleId === "frame" || currentBarStyle === "frame") {
+                            pendingStyleSwitch = styleId
+                            return
+                        }
+                        pendingStyleSwitch = ""
+                        guide.applyQuickPatch(s => Model.setBarStyle(s, s.bars[0], styleId), "Set bar style to " + styleId + ".")
+                    }
+
                     Column {
                         id: styleCol
-                        x: 16; anchors.verticalCenter: parent.verticalCenter
-                        width: 342; spacing: 12
-                        Text { text: "First bar and popup style"; font: guide.kit.titleFont; color: guide.kit.text }
-                        Row {
-                            spacing: 8
+                        x: 16; y: 14
+                        width: parent.width - 32
+                        spacing: 12
+
+                        Item {
+                            width: parent.width; height: 26
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Bar & popup style"
+                                font: guide.kit.titleFont; color: guide.kit.text
+                            }
+                            Text {
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                text: "Compare all 4 layouts before picking"
+                                font: guide.kit.smallFont; color: guide.kit.secondary
+                            }
+                        }
+
+                        // 2x2 visual preview cards for all 4 bar styles upfront
+                        Grid {
+                            width: parent.width
+                            columns: 2
+                            columnSpacing: 12
+                            rowSpacing: 12
+
                             Repeater {
-                                model: Model.styles
-                                delegate: Raised {
-                                    required property string modelData
-                                    look: guide.kit; height: 32
-                                    objectName: "welcome-style-" + modelData
-                                    label: modelData.charAt(0).toUpperCase() + modelData.slice(1)
-                                    fill: (guide.currentState.bars[0]?.style ?? "island") === modelData ? guide.kit.accent : guide.kit.paper
-                                    onClicked: guide.applyQuickPatch(s => Model.setBarStyle(s, s.bars[0], modelData), "Set bar style to " + modelData + ".")
+                                model: styleBox.styleCards
+                                delegate: Rectangle {
+                                    id: sCard
+                                    required property var modelData
+                                    required property int index
+                                    readonly property bool selected: styleBox.currentBarStyle === modelData.id
+                                    readonly property bool pending: styleBox.pendingStyleSwitch === modelData.id
+                                    readonly property var sampleState: styleBox.previewStateFor(modelData.id)
+                                    width: Math.floor((parent.width - 12) / 2)
+                                    height: 158
+                                    radius: 10
+                                    color: selected ? guide.kit.highlight : pending ? guide.kit.yellow : guide.kit.inset
+                                    border.width: selected || pending ? 3 : 2
+                                    border.color: guide.kit.ink
+
+                                    MouseArea {
+                                        objectName: "welcome-style-" + sCard.modelData.id
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: styleBox.requestStyle(sCard.modelData.id)
+                                    }
+
+                                    Column {
+                                        anchors { fill: parent; margins: 10 }
+                                        spacing: 6
+
+                                        AppearanceIllustration {
+                                            objectName: sCard.index === 0 ? "welcome-bar-preview" : ("welcome-bar-preview-" + sCard.modelData.id)
+                                            width: parent.width
+                                            height: 92
+                                            state: sCard.sampleState
+                                            spec: sCard.sampleState.bars[0]
+                                        }
+
+                                        Item {
+                                            width: parent.width; height: 20
+                                            Row {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                spacing: 6
+                                                Text {
+                                                    text: (sCard.selected ? "✓ " : "") + sCard.modelData.title
+                                                    font: guide.kit.strongFont
+                                                    color: sCard.pending ? guide.kit.onFill : guide.kit.text
+                                                }
+                                                Tag {
+                                                    visible: !!sCard.modelData.reloads
+                                                    look: guide.kit
+                                                    fill: guide.kit.coral
+                                                    label: "Reloads YASB"
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                }
+                                            }
+                                            Tag {
+                                                visible: sCard.selected
+                                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                                look: guide.kit
+                                                fill: guide.kit.accent
+                                                label: "Active"
+                                            }
+                                        }
+
+                                        Text {
+                                            width: parent.width; elide: Text.ElideRight
+                                            text: sCard.modelData.desc
+                                            font: guide.kit.smallFont
+                                            color: sCard.pending ? guide.kit.onFill : guide.kit.secondary
+                                        }
+                                    }
                                 }
                             }
                         }
+
+                        // Notice / Confirmation banner for switching to or from Frame mode
+                        Rectangle {
+                            id: frameNotice
+                            objectName: "welcome-frame-notice"
+                            width: parent.width
+                            height: frameNoticeCol.implicitHeight + 18
+                            radius: 9
+                            color: styleBox.pendingStyleSwitch !== "" ? guide.kit.yellow : guide.kit.inset
+                            border.width: 2; border.color: guide.kit.ink
+
+                            Column {
+                                id: frameNoticeCol
+                                x: 12; y: 9; width: parent.width - 24
+                                spacing: 8
+
+                                Row {
+                                    width: parent.width; spacing: 8
+                                    Text {
+                                        text: "\ue7ba"
+                                        font.family: guide.kit.iconFont.family; font.pixelSize: 15
+                                        color: styleBox.pendingStyleSwitch !== "" ? guide.kit.onFill : guide.kit.coral
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                    Text {
+                                        width: parent.width - 24
+                                        wrapMode: Text.WordWrap
+                                        text: styleBox.pendingStyleSwitch === "frame"
+                                            ? "Switching to Frame mode creates edge borders across your displays and triggers a full YASB reload, which may briefly lag for a few seconds."
+                                            : styleBox.pendingStyleSwitch !== ""
+                                                ? ("Leaving Frame mode for " + styleBox.pendingStyleSwitch.charAt(0).toUpperCase() + styleBox.pendingStyleSwitch.slice(1) + " removes edge borders and triggers a full YASB reload, which may briefly lag for a few seconds.")
+                                                : "Heads up: switching to or from Frame mode triggers a full YASB reload across displays and may briefly lag for a few seconds."
+                                        font: styleBox.pendingStyleSwitch !== "" ? guide.kit.strongFont : guide.kit.smallFont
+                                        color: styleBox.pendingStyleSwitch !== "" ? guide.kit.onFill : guide.kit.secondary
+                                    }
+                                }
+
+                                Row {
+                                    visible: styleBox.pendingStyleSwitch !== ""
+                                    spacing: 8
+                                    Raised {
+                                        objectName: "welcome-frame-confirm"
+                                        look: guide.kit; height: 28
+                                        label: "Switch to " + (styleBox.pendingStyleSwitch ? (styleBox.pendingStyleSwitch.charAt(0).toUpperCase() + styleBox.pendingStyleSwitch.slice(1)) : "") + " & reload"
+                                        fill: guide.kit.green
+                                        onClicked: {
+                                            const target = styleBox.pendingStyleSwitch
+                                            styleBox.pendingStyleSwitch = ""
+                                            guide.applyQuickPatch(s => Model.setBarStyle(s, s.bars[0], target), "Set bar style to " + target + " (reloading YASB).")
+                                        }
+                                    }
+                                    Raised {
+                                        objectName: "welcome-frame-cancel"
+                                        look: guide.kit; height: 28
+                                        label: "Cancel"
+                                        fill: guide.kit.paper
+                                        onClicked: styleBox.pendingStyleSwitch = ""
+                                    }
+                                }
+                            }
+                        }
+
+                        // Popup style row
                         Row {
-                            spacing: 8
+                            width: parent.width; spacing: 10
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Popup style"
+                                font: guide.kit.strongFont; color: guide.kit.text
+                            }
                             Repeater {
                                 model: Model.popupStyles
                                 delegate: Raised {
