@@ -655,7 +655,7 @@ class Manager(QMainWindow):
 class Instance:
     """Hold the lock while serving local activation requests from a second launch."""
     def __init__(self):
-        root = cli.default_backup_root().parent
+        root = cli.default_state_root()
         root.mkdir(parents=True, exist_ok=True)
         self.lock = QLockFile(str(root / "window.lock"))
         self.server = QLocalServer()

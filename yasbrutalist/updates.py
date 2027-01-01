@@ -122,7 +122,7 @@ def prepare_manager(tag: str, folder: Path | None = None) -> Path:
         raise ValueError("This manager is already current or uses a prerelease build.")
     mode = distribution()
     if mode == "setup":
-        cache = cli.default_backup_root().parent / "updates"
+        cache = cli.default_state_root() / "updates"
         cache.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=cache) as temp:
             installer = download(tag, f"yasbrutalist-{tag}-setup.exe", Path(temp))

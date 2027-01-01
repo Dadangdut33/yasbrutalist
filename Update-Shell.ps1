@@ -101,7 +101,8 @@ if (!$changes.Count) { return }
 foreach ($change in $changes) { Write-Output "  [$($change.Status)] $($change.Relative)" }
 if (!$PSCmdlet.ShouldProcess($target, "Sync $($changes.Count) files for v$version")) { return }
 
-$backup = Join-Path $env:LOCALAPPDATA ("Yasbrutalist\backups\" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+$backupRoot = Join-Path (Split-Path -Parent $target) 'yasb-backups'
+$backup = Join-Path $backupRoot ((Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-sync')
 if ($changes.Exists -contains $true) {
     Write-Output "Backup at $backup"
     foreach ($change in $changes) {

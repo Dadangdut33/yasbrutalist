@@ -11,11 +11,7 @@ $ProgressPreference = "SilentlyContinue"
 if (-not $InstallDir) {
     $InstallDir = Join-Path $env:USERPROFILE ".config\yasb"
 }
-$BackupRoot = if ($env:LOCALAPPDATA) {
-    Join-Path $env:LOCALAPPDATA "Yasbrutalist\backups"
-} else {
-    Join-Path $env:USERPROFILE ".local\share\yasbrutalist\backups"
-}
+$BackupRoot = Join-Path (Split-Path -Parent $InstallDir) "yasb-backups"
 
 if ($Action -eq "open" -and $OpenPath) {
     if (Test-Path $OpenPath) {

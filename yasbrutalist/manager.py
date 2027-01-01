@@ -24,7 +24,7 @@ def operation_lock():
         yield
         return
     import msvcrt
-    root = cli.default_backup_root().parent
+    root = cli.default_state_root()
     root.mkdir(parents=True, exist_ok=True)
     with (root / "manager.lock").open("a+b") as lock:
         lock.seek(0)

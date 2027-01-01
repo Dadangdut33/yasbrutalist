@@ -89,13 +89,17 @@ def detect_yasb_config(explicit: str | None = None) -> Path:
     return (Path.home() / ".config" / "yasb").resolve()
 
 
+def default_state_root() -> Path:
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data:
+        return (Path(local_app_data) / "Yasbrutalist").resolve()
+    return (Path.home() / ".local" / "share" / "yasbrutalist").resolve()
+
+
 def default_backup_root(explicit: str | None = None) -> Path:
     if explicit:
         return Path(explicit).expanduser().resolve()
-    local_app_data = os.environ.get("LOCALAPPDATA")
-    if local_app_data:
-        return Path(local_app_data) / "Yasbrutalist" / "backups"
-    return Path.home() / ".local" / "share" / "yasbrutalist" / "backups"
+    return (Path.home() / ".config" / "yasb-backups").resolve()
 
 
 def ensure_disjoint(source: Path, target: Path) -> None:
@@ -459,13 +463,14 @@ def list_backups(backup_root: Path) -> list[dict[str, Any]]:
                 meta = {}
             files_root = entry / "files"
         else:
-            # Backwards-compatible with backups created by Update-Shell.ps1
+            # Recognize YASB native `yasbc addons` backups (backup_<id>_YYYY-MM-DD_HHMMSS) and legacy folders
             files_root = entry
             raw_files = [p.relative_to(entry).as_posix() for p in entry.rglob("*") if p.is_file()]
+            is_yasb_native = entry.name.startswith("backup_")
             meta = {
-                "kind": "legacy",
+                "kind": "yasb-addon" if is_yasb_native else "legacy",
                 "timestamp": entry.name,
-                "previousShell": "Yasbrutalist",
+                "previousShell": "YASB Addon Backup" if is_yasb_native else "Yasbrutalist",
                 "fileCount": len(raw_files),
                 "files": raw_files,
             }
@@ -760,7 +765,7 @@ def cmd_restore(args: argparse.Namespace) -> int:
             raise ValueError(f"Unsafe restore path: {rel}")
         if "hashes" in meta and sha256_file(files_root / rel) != meta["hashes"].get(rel.as_posix()):
             raise ValueError(f"Backup checksum mismatch for {rel}. Restore cancelled.")
-    full_restore = meta.get("kind") in ("replace", "manual", "pre-restore")
+    full_restore = meta.get("kind") in ("replace", "manual", "pre-restore", "yasb-addon")
     print(f"Restore backup {chosen['name']} ({meta.get('kind')}, {len(rel_files)} files) -> {target}")
     if args.dry_run:
         print("[dry-run] No files modified.")
@@ -819,7 +824,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("-t", "--target", help="YASB config directory (defaults to `yasbc -c` or ~/.config/yasb)")
-    common.add_argument("--backup-dir", help="Backup root directory (defaults to %%LOCALAPPDATA%%\\Yasbrutalist\\backups)")
+    common.add_argument("--backup-dir", help="Backup root directory (defaults to ~/.config/yasb-backups)")
 
     upgrade = sub.add_parser("self-update", help="Get the latest Windows manager installer or portable copy")
     upgrade.add_argument("--destination", help="Parent directory for the portable manager")
