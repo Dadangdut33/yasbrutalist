@@ -1,6 +1,28 @@
 {
-  "current": "0.5.0",
+  "current": "0.5.1",
   "releases": [
+    {
+      "version": "0.5.1",
+      "tag": "v0.5.1",
+      "date": "2027-01-01",
+      "title": "What’s new in v0.5.1",
+      "highlights": [
+        {
+          "category": "Updates & recovery",
+          "items": [
+            "New release notes in Settings let you review a stable update before installing it.",
+            "Saved settings now return automatically after 30 seconds if an update loads the starter layout. You can restore immediately or cancel to keep the starter layout."
+          ]
+        },
+        {
+          "category": "Fixes",
+          "items": [
+            "Fixed in-app addon updates getting stuck at a hidden yasbc confirmation prompt.",
+            "Fixed the changelog being skipped when saved settings were available to restore."
+          ]
+        }
+      ]
+    },
     {
       "version": "0.5.0",
       "tag": "v0.5.0",
