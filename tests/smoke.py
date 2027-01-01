@@ -4209,6 +4209,19 @@ if os.environ.get("SHELL_PREVIEWS"):
     wmenu.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "widget-context-menu.png"))
 wmenu.close()
 QTest.qWait(40)
+# Regression: right-clicking a widget whose popup is open must dismiss the popup
+# instead of stranding it unfocused after the context menu closes.
+ctx_widget = create("widgets/Weather/Weather.qml", bar=bar)
+items.append(ctx_widget)
+ctx_widget.togglePopup()
+QTest.qWait(240)
+assert ctx_widget.property("popupOpen")
+ctx_menu = create("widgets/BrutMenu/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56),
+                  area=QRect(0, 0, 1280, 720), selfManaged=False, targetWidget="Weather")
+QTest.qWait(240)
+assert not ctx_widget.property("popupOpen"), "Right-clicking an open widget must dismiss its popup"
+ctx_menu.close()
+QTest.qWait(60)
 assert host2.property("toastStack").property("toastCount") == 1
 assert evaluate(host2, 'toastStack.toastModel.get(0).screenshotUrl').toString() == "file:///test.png"
 

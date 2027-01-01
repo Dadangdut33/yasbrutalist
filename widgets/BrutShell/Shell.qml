@@ -1460,9 +1460,20 @@ QtObject {
         else editor.page = 0
     }
 
+    signal dismissBarPopups()
+    function closeOpenPopups() {
+        dismissBarPopups()
+        if (center?.visible) { try { center.close() } catch (_) {} }
+        if (dashboardDrawer?.visible) { try { dashboardDrawer.closeDashboard() } catch (_) {} }
+        if (quickDrawer?.visible) { try { quickDrawer.closeDrawer() } catch (_) {} }
+        if (quickDeckOverlay?.visible) { try { quickDeckOverlay.closeDeck() } catch (_) {} }
+        if (wallpaperPicker?.visible) { try { wallpaperPicker.closePicker() } catch (_) {} }
+    }
+
     property var activeBarContextMenu: null
     function openWidgetContextMenu(barObj, widgetName, globalPos, forceBar) {
         if (!barObj) return
+        closeOpenPopups()
         if (activeBarContextMenu) {
             try { activeBarContextMenu.close() } catch (_) {}
             activeBarContextMenu = null

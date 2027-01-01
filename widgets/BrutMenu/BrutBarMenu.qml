@@ -274,6 +274,7 @@ Window {
     }
 
     Component.onCompleted: {
+        Shell.closeOpenPopups()
         rebuildMenu()
         show()
         requestActivate()
