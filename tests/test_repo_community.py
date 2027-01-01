@@ -24,6 +24,7 @@ def run_script(*args: str) -> dict:
 
 class _MockGitHubHandler(http.server.BaseHTTPRequestHandler):
     require_auth_for_stars = False
+    contributions = 55
     seen_auth: list[str] = []
 
     def log_message(self, format, *args):
@@ -36,8 +37,11 @@ class _MockGitHubHandler(http.server.BaseHTTPRequestHandler):
             payload = {"full_name": "owner/repo", "stargazers_count": 42, "forks_count": 7}
             self._send_json(200, payload)
         elif self.path.startswith("/repos/owner/repo/contributors"):
+            if self.contributions is None:
+                self._send_json(503, {"message": "Try again"})
+                return
             payload = [
-                {"login": "alice", "avatar_url": "https://example.test/a.png", "contributions": 55, "html_url": "https://github.com/alice"},
+                {"login": "alice", "avatar_url": "https://example.test/a.png", "contributions": self.contributions, "html_url": "https://github.com/alice"},
                 {"login": "dependabot[bot]", "avatar_url": "https://example.test/b.png", "contributions": 10, "html_url": "https://github.com/apps/dependabot"},
                 {"login": "bob", "avatar_url": "https://example.test/bob.png", "contributions": 12, "html_url": "https://github.com/bob"},
             ]
@@ -95,6 +99,21 @@ class RepoCommunityTests(unittest.TestCase):
                 self.assertFalse(cached["offline"])
                 self.assertEqual(cached["starCount"], 42)
                 self.assertEqual(len(cached["contributors"]), 2)
+
+                args = ["-Repo", "owner/repo", "-CachePath", str(cache), "-ApiBase", f"http://127.0.0.1:{port}"]
+                try:
+                    _MockGitHubHandler.contributions = 56
+                    refreshed = run_script(*args, "-Force")
+                    self.assertFalse(refreshed["cached"])
+                    self.assertEqual(refreshed["contributors"][0]["contributions"], 56)
+                    saved = cache.read_bytes()
+                    _MockGitHubHandler.contributions = None
+                    partial = run_script(*args, "-Force")
+                    self.assertTrue(partial["cached"])
+                    self.assertEqual(partial["contributors"], refreshed["contributors"])
+                    self.assertEqual(cache.read_bytes(), saved)
+                finally:
+                    _MockGitHubHandler.contributions = 55
 
                 # 3. Stale/forced fetch while offline falls back cleanly to stale cache
                 stale = run_script("-Repo", "owner/repo", "-CachePath", str(cache), "-Force", "-ApiBase", "http://127.0.0.1:1")

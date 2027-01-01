@@ -167,6 +167,13 @@ QtObject {
     signal failed(string error)
     function start() { run() }
     function run() {
+        if (Array.isArray(command) && command[0] === "powershell.exe"
+                && String(command).includes("repo_community.ps1") && format === "json") {
+            const forced = command.includes("-Force")
+            data = {ok: true, cached: !forced, fetchedAt: Date.now(), starCount: forced ? 42 : 35,
+                    contributors: [{login: "test", contributions: forced ? 12 : 10}], stargazers: []}
+            finished(0)
+        }
         if (String(command).includes("check_screenshot.ps1")) {
             data = {name: "test.png", url: "file:///test.png"}
             finished(0)
@@ -1063,6 +1070,11 @@ for page in range(page_count):
         assert lookup("about-contributor-0") is not None
         assert lookup("about-contributor-1") is not None
         assert lookup("about-stargazer-0") is not None
+        # Drive the actual button and the one-argument Yasb.Process.finished contract.
+        evaluate(lookup("about-community-refresh"), "clicked()")
+        assert about_view.property("starCount") == 42
+        assert evaluate(about_view, "contributors[0].contributions").toInt() == 12
+        assert not about_view.property("communityCached")
         # Auth-required stargazers note
         evaluate(about_view, """applyCommunity({
             ok: true, cached: false, offline: false, error: '',

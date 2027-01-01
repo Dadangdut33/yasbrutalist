@@ -58,38 +58,24 @@ Column {
 
     Process {
         id: communityProc
-        onFinished: (exitCode, stdout, stderr) => {
+        format: "json"
+        timeout: 30000
+        onFinished: code => {
             if (page._destroyed || Shell.shuttingDown) return
-            const text = String(stdout || "").trim()
-            if (!text) {
-                page.communityOffline = true
-                if (page.contributors.length === 0 && page.starCount === 0)
-                    page.communityError = "Offline — connect to the internet to load contributors and stars."
-                else
-                    page.communityError = "Offline — showing cached contributors and stars."
-                return
-            }
-            const lines = text.split(/\r?\n/)
-            for (let i = lines.length - 1; i >= 0; i--) {
-                const line = lines[i].trim()
-                if (!line.startsWith("{")) continue
-                try {
-                    page.applyCommunity(JSON.parse(line))
-                    return
-                } catch (_) {}
-            }
-            page.communityOffline = true
-            page.communityError = page.contributors.length > 0
-                ? "Offline — showing cached contributors and stars."
-                : "Could not load repository stats right now."
+            if (code === 0 && data && typeof data.ok === "boolean")
+                page.applyCommunity(data)
+            else
+                page.communityFailed()
         }
-        onFailed: {
-            if (page._destroyed || Shell.shuttingDown) return
-            page.communityOffline = true
-            page.communityError = page.contributors.length > 0
-                ? "Offline — showing cached contributors and stars."
-                : "Offline — connect to the internet to load contributors and stars."
-        }
+        onFailed: page.communityFailed()
+    }
+
+    function communityFailed() {
+        if (_destroyed || Shell.shuttingDown) return
+        communityOffline = true
+        communityError = contributors.length || starCount
+            ? "Refresh failed. Showing cached contributors and stars."
+            : "Could not load contributors and stars. Try again."
     }
 
     Component.onCompleted: {
@@ -148,14 +134,15 @@ Column {
         if (_destroyed || Shell.shuttingDown || communityProc.running) return
         communityError = ""
         const args = [
-            "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", communityScript,
             "-Repo", repoSlug,
             "-CachePath", communityCachePath,
             "-TokenPath", githubTokenPath
         ]
         if (force) args.push("-Force")
-        communityProc.start("powershell.exe", args)
+        communityProc.command = args
+        communityProc.run()
     }
 
     function initialsFor(login) {

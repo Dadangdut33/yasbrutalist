@@ -29,7 +29,7 @@ $token = ''
 if ($TokenPath -and (Test-Path -LiteralPath $TokenPath -PathType Leaf)) {
     try { $token = ([System.IO.File]::ReadAllText($TokenPath, [System.Text.Encoding]::UTF8)).Trim() } catch {}
 }
-if (-not $token) {
+if (-not $token -and $ApiBase -eq 'https://api.github.com') {
     try {
         $gh = Get-Command gh -ErrorAction SilentlyContinue
         if ($gh) {
@@ -92,7 +92,11 @@ function Invoke-RepoJson([string]$Url) {
 $api = $ApiBase.TrimEnd('/')
 $repoRes = Invoke-RepoJson "$api/repos/$Repo"
 $repoInfo = $repoRes.data
-if (-not $repoRes.ok -or -not $repoInfo -or -not $repoInfo.full_name) {
+# Never replace a useful snapshot with an empty list after a partial failure.
+if ($repoRes.ok -and $repoInfo.full_name) {
+    $contribRes = Invoke-RepoJson "$api/repos/$Repo/contributors?per_page=30"
+}
+if (-not $repoInfo.full_name -or -not $contribRes.ok -or $contribRes.status -eq 202) {
     if ($cachedObj) {
         $fallback = [ordered]@{
             ok                     = $true
@@ -131,8 +135,7 @@ $starCount = [int]$repoInfo.stargazers_count
 $forkCount = [int]$repoInfo.forks_count
 
 $contributors = New-Object System.Collections.Generic.List[object]
-$contribRes = Invoke-RepoJson "$api/repos/$Repo/contributors?per_page=30"
-if ($contribRes.ok -and $contribRes.data) {
+if ($contribRes.data) {
     foreach ($c in @($contribRes.data)) {
         if (-not $c -or -not $c.login) { continue }
         $login = [string]$c.login
