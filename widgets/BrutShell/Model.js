@@ -1912,7 +1912,7 @@ function dashboardTabs(state) {
 function screenTimeSettings(state) {
     const cfg = state?.screenTime ?? {}
     const days = cfg.days === 0 ? 0 : (Number.isInteger(cfg.days) ? Math.max(1, Math.min(730, cfg.days)) : 30)
-    return {enabled:cfg.enabled !== false, trackApps:cfg.trackApps !== false, idle:cfg.idle ?? 5, goal:cfg.goal ?? 8, days}
+    return {enabled:cfg.enabled !== false, trackApps:cfg.trackApps !== false, reminderDialog:!!cfg.reminderDialog, idle:cfg.idle ?? 5, goal:cfg.goal ?? 8, days}
 }
 function networkSettings(state) {
     const cfg = state?.networkHistory ?? {}

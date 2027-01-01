@@ -36,8 +36,7 @@ QtObject {
         onPolicyChanged: syncScreenTimeDaemon()
         onAppLimitReached: (appId, appName, limitMin) => {
             if (!shell.shuttingDown)
-                shell.showToast("Screen time", appName + " daily timer reached",
-                    "You've reached your " + (limitMin >= 60 ? (Math.floor(limitMin / 60) + "h" + (limitMin % 60 ? (" " + (limitMin % 60) + "m") : "")) : (limitMin + "m")) + " limit for " + appName + " today.", "warning", "\ue916")
+                shell.showScreenTimeReminder(appId, appName, limitMin, false, false)
         }
         function syncScreenTimeDaemon() {
             if (!shell.shuttingDown && shell.backdropDaemonReady)
@@ -54,6 +53,7 @@ QtObject {
     property Window quickDeckOverlay: null
     property Window wallpaperPicker: null
     property Window clipboardPlus: null
+    property Window screenTimeReminderWin: null
     // Read the foreground HWND before creating a tool window changes focus.
     readonly property ActiveWindowTracker pasteTarget: ActiveWindowTracker { monitorExclusive: false }
     property Window onboarding: null
@@ -193,7 +193,7 @@ QtObject {
                 if (o) try { o.hide() } catch (_) {}
             }
         }
-        for (const w of [editor, desktopEditor, quickDrawer, dashboardDrawer, launcherOverlay, quickDeckOverlay, wallpaperPicker, clipboardPlus, adminWindow, onboarding, osdOverlay, toastStack, center]) {
+        for (const w of [editor, desktopEditor, quickDrawer, dashboardDrawer, launcherOverlay, quickDeckOverlay, wallpaperPicker, clipboardPlus, screenTimeReminderWin, adminWindow, onboarding, osdOverlay, toastStack, center]) {
             if (!w) continue
             try {
                 if (typeof w.hideAll === "function") w.hideAll()
@@ -1308,6 +1308,26 @@ QtObject {
             return
         }
         quickDeckOverlay.openDeck(screenName || Qt.application.screens[0]?.name || "")
+    }
+
+    function showScreenTimeReminder(appId, appName, limitMin, forceDialog, isPreview) {
+        if (shuttingDown) return
+        const mins = Math.max(1, Number(limitMin) || 60)
+        const dur = mins >= 60 ? (Math.floor(mins / 60) + "h" + (mins % 60 ? (" " + (mins % 60) + "m") : "")) : (mins + "m")
+        const useDialog = forceDialog === true || (forceDialog !== false && Model.screenTimeSettings(shell.state).reminderDialog)
+        if (useDialog) {
+            if (!screenTimeReminderWin) {
+                const comp = Qt.createComponent(Qt.resolvedUrl("ScreenTimeReminderDialog.qml"))
+                if (comp.status === Component.Ready)
+                    screenTimeReminderWin = comp.createObject(null, { theme: shell.shellTheme })
+            }
+            if (screenTimeReminderWin) {
+                screenTimeReminderWin.showReminder(appId || "", appName || "App", mins, !!isPreview)
+                return
+            }
+        }
+        shell.showToast("Screen time", (appName || "App") + " daily timer reached",
+            "You've reached your " + dur + " limit for " + (appName || "App") + " today.", "warning", "\ue916")
     }
 
     function openClipboardPlus(screenName, target) {
