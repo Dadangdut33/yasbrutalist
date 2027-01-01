@@ -1,4 +1,4 @@
-# Yasbrutalist v1 {"bars":[{"id":"yasb-bar","edge":"top","screen":"**","style":"island","thickness":48,"gap":6,"reserve":true,"left":["PowerMenu","WindowsDesktops","ActiveWindow"],"center":["Media","Cpu","Memory"],"right":["Systray","Volume","Network","BrutTheme","BrutClock","Notifications"],"settings":{}}],"desktop":[],"dock":{"enabled":false,"edge":"bottom","screen":"**","thickness":56,"autoHide":"never","settings":{"Taskbar":{"iconSize":24,"onlyThisScreen":true}}}}
+# Yasbrutalist v1 {"bars":[{"id":"yasb-bar","edge":"top","screen":"**","style":"island","thickness":48,"gap":6,"reserve":true,"left":["PowerMenu","WindowsDesktops","Media"],"center":["BrutClock","Weather"],"right":["Performance","ScreenTime","NetworkTraffic","FileShelf","Volume","ControlCenter"],"settings":{}}],"desktop":[],"dock":{"enabled":false,"edge":"bottom","screen":"**","thickness":56,"autoHide":"never","settings":{"Taskbar":{"iconSize":24,"onlyThisScreen":true}}}}
 update_check: true
 theme: neobrutal
 bars:
@@ -16,6 +16,6 @@ bars:
       right: 6
       left: 6
     widgets:
-      left: ["BrutHotkeys","PowerMenu","WindowsDesktops","ActiveWindow"]
-      center: ["Media","Cpu","Memory"]
-      right: ["Systray","Volume","Network","BrutTheme","BrutClock","Notifications"]
+      left: ["BrutHotkeys","PowerMenu","WindowsDesktops","Media"]
+      center: ["BrutClock","Weather"]
+      right: ["Performance","ScreenTime","NetworkTraffic","FileShelf","Volume","ControlCenter"]

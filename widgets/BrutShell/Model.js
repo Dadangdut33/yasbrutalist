@@ -14,7 +14,7 @@ var minGridSize = 1
 var maxGridSize = 160
 var defaultGridSize = 32
 var gridPresets = [1, 4, 8, 16, 24, 32, 48, 64, 96, 128, 160]
-var popupEffects = ["slide", "fade", "zoom", "none"]
+var popupEffects = ["slide", "slideOnly", "fade", "zoom", "none"]
 var popupStyles = [
     { id: "floating", name: "Floating" },
     { id: "connected", name: "Connected to bar / frame" }
@@ -1956,9 +1956,9 @@ function fileShelfSettings(state) {
 
 function defaults() {
     const bar = newBar("yasb-bar", "top")
-    bar.left = ["PowerMenu", "WindowsDesktops", "ActiveWindow"]
-    bar.center = ["Media", "Cpu", "Memory"]
-    bar.right = ["Systray", "Volume", "Network", "BrutTheme", "BrutClock", "Notifications"]
+    bar.left = ["PowerMenu", "WindowsDesktops", "Media"]
+    bar.center = ["BrutClock", "Weather"]
+    bar.right = ["Performance", "ScreenTime", "NetworkTraffic", "FileShelf", "Volume", "ControlCenter"]
     return {bars: [bar], desktop: [], dock: {enabled: false, edge: "bottom", screen: "**",
         thickness: 56, autoHide: "never", settings: {Taskbar: {iconSize: 24, onlyThisScreen: true}}}}
 }

@@ -279,8 +279,23 @@ Column {
                 ? "The latest commit on the default branch. Choose this to try changes before release."
                 : "Published versions only. Recommended for everyday use."
         }
+        LoadingBanner {
+            objectName: "updates-loading-banner"
+            visible: updates.busy
+            look: updates.look
+            tone: updates.look.yellow
+            title: checker.running ? "Checking GitHub for updates…"
+                : inspector.running ? "Inspecting local installation & backups…"
+                : updates.operation === "update" ? ("Installing " + updates.build + "…")
+                : updates.operation === "backup" ? "Creating backup snapshot…"
+                : (updates.operation === "restore" || updates.operation === "rollback") ? "Restoring backup snapshot…"
+                : "Working…"
+            detail: checker.running ? ("Querying " + updates.repo + " (" + (updates.development ? "development branch" : "latest stable release") + ")")
+                : inspector.running ? "Reading installed version, manifest, and ~/.config/yasb-backups"
+                : updates.message
+        }
         Rectangle {
-            visible: updates.message !== ""
+            visible: updates.message !== "" && !updates.busy
             width: parent.width
             height: resultText.implicitHeight + 24
             color: updates.failed ? updates.look.coral : updates.look.inset

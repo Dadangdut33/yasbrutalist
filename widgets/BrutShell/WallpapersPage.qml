@@ -452,17 +452,7 @@ Column {
             heading: "Wallpaper Source & Timer"
             subtitle: "Shared defaults applied to every monitor set to Follow shared."
 
-            SettingRow {
-                switchObjectName: "wp-enable-shared"
-                title: "Auto-change wallpaper"
-                detail: page.wpConfig.shared.enabled
-                    ? ("Automatically picks a new wallpaper every " + page.formatInterval(page.wpConfig.shared.interval) + ".")
-                    : "Manual only — switch wallpapers from the Chooser, bar menu, or hotkey."
-                checked: !!page.wpConfig.shared.enabled
-                onToggled: page.updateShared({ enabled: !page.wpConfig.shared.enabled })
-            }
-
-            // Source Folder
+            // Source Folder (always shown first — used by Wallpaper Chooser, Next Wallpaper & auto-rotation)
             Column {
                 width: parent.width
                 spacing: 6
@@ -498,8 +488,20 @@ Column {
                 }
             }
 
-            // Rotation Interval
+            SettingRow {
+                switchObjectName: "wp-enable-shared"
+                title: "Auto-change wallpaper"
+                detail: page.wpConfig.shared.enabled
+                    ? ("Automatically picks a new wallpaper every " + page.formatInterval(page.wpConfig.shared.interval) + ".")
+                    : "Manual only — switch wallpapers from the Chooser, bar menu, or hotkey."
+                checked: !!page.wpConfig.shared.enabled
+                onToggled: page.updateShared({ enabled: !page.wpConfig.shared.enabled })
+            }
+
+            // Rotation Interval (shown only when Auto-change wallpaper is enabled)
             Column {
+                objectName: "wp-interval-section-shared"
+                visible: !!page.wpConfig.shared.enabled
                 width: parent.width
                 spacing: 8
                 RowLayout {

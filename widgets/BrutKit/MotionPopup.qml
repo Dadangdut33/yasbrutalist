@@ -26,7 +26,7 @@ BackdropPopup {
     Item {
         id: layer
         width: pop.width; height: pop.height
-        opacity: pop.reveal
+        opacity: Motion.fade(pop.reveal)
         scale: Motion.zoom(pop.reveal)
         x: pop.side === "left" ? pop.offset : pop.side === "right" ? -pop.offset : 0
         y: pop.side === "above" ? pop.offset : pop.side === "below" ? -pop.offset : 0

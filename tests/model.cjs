@@ -81,7 +81,7 @@ assert.equal(card.size, 150)
 assert.equal(card.x, 1506)
 assert.equal(card.y, 0)
 const custom = m.defaults()
-custom.bars[0].center.push("SpeakerWave","ControlCenter")
+custom.bars[0].center.push("SpeakerWave")
 custom.bars[0].paint = {SpeakerWave:{foreground:"#123456",background:"pink"}}
 custom.quickTiles = ["Wi-Fi", "Screenshot"]
 const modern = m.parse(m.render(custom))
@@ -103,13 +103,13 @@ assert.equal(m.tileSpan(modern, "Screenshot"), 1)
 const main = modern.bars[0]
 m.combine(main, "Media", "Visualizer")
 m.combine(main, "Media", "Volume")
-assert.equal(main.center.slice(0,3).join(","), "Media,Visualizer,Volume")
+assert.equal(main.left.slice(2,5).join(","), "Media,Visualizer,Volume")
 assert.equal(m.validate(modern), "")
 assert.equal(m.render(m.parse(m.render(modern))), m.render(modern))
-m.move(main,"center",1,"center",0)
+m.move(main,"left",3,"left",2)
 assert.equal(m.groupOf(main,"Visualizer")[0], "Visualizer")
 assert.equal(m.validate(modern), "")
-m.move(main,"center",0,"right",0)
+m.move(main,"left",2,"right",0)
 assert.equal(m.groupOf(main, "Visualizer"), undefined)
 assert.equal(m.validate(modern), "")
 assert.equal(m.parse(m.render(state,"inset")).bars[1].style,"frame")
@@ -267,8 +267,9 @@ assert.ok(m.colors.includes("teal") && m.colors.includes("sky") && m.colors.incl
 const rich = m.defaults()
 rich.bars[0].borderColor = "#ff00aa"
 rich.bars[0].frameColor = "teal"
-rich.bars[0].right.push("Clipboard", "Notes", "Tasks", "Weather")
-rich.bars[0].center.push("Performance")
+rich.bars[0].right.push("Clipboard", "Notes", "Tasks")
+if (!m.placed(rich.bars[0]).includes("Weather")) rich.bars[0].right.push("Weather")
+if (!m.placed(rich.bars[0]).includes("Performance")) rich.bars[0].center.push("Performance")
 rich.bars[0].settings.Performance = { cpu: true, memory: true, gpu: true, vram: true, gpus: [0, 1] }
 rich.bars[0].settings.Weather = { units: "imperial", showCondition: true, hours: 6 }
 assert.equal(m.selectedGpus(rich.bars[0].settings.Performance).join(","), "0,1")
@@ -1021,7 +1022,7 @@ assert.ok(cal.parseIcs("invalid").error)
     const state = m.defaults()
     assert.equal(m.networkSettings(state).enabled,true)
     assert.equal(m.screenTimeSettings(state).enabled,true)
-    state.bars[0].right.push("ScreenTime")
+    if (!m.placed(state.bars[0]).includes("ScreenTime")) state.bars[0].right.push("ScreenTime")
     state.screenTime = {enabled:false,idle:2,goal:5}
     state.dashboardTabs = ["network","wellbeing","media"]
     state.desktop.push({...m.newTile("Gallery"),interval:10,random:true,randomInterval:true,minInterval:3})
@@ -1070,7 +1071,7 @@ assert.ok(cal.parseIcs("invalid").error)
     const unlim = m.defaults()
     unlim.networkHistory = {mode:"always", days:0, kib:0}
     unlim.screenTime = {enabled:true, idle:5, goal:8, days:0}
-    unlim.bars[0].right.push("FileShelf")
+    if (!m.placed(unlim.bars[0]).includes("FileShelf")) unlim.bars[0].right.push("FileShelf")
     unlim.dashboardTabs = ["overview", "files", "wellbeing", "network"]
     unlim.fileShelf = {
         categories: [
@@ -1156,7 +1157,7 @@ assert.ok(cal.parseIcs("invalid").error)
 
     // System monitor custom icons & per-GPU customization (gpuStyles)
     const perfCfg = m.defaults()
-    perfCfg.bars[0].right.push("Performance")
+    if (!m.placed(perfCfg.bars[0]).includes("Performance")) perfCfg.bars[0].right.push("Performance")
     perfCfg.bars[0].settings.Performance = {
         cpu: true, memory: true, gpu: true, vram: true, gpus: [0, 1], gpuIndex: 0,
         cpuIcon: "\ue950", memoryIcon: "\ue964",
@@ -1236,5 +1237,21 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
     keys.bars[0].settings.ActiveKeys = {openPopupOnClick:false}
     assert.equal(m.options.ActiveKeys.openPopupOnClick[0],true)
     assert.equal(m.parse(m.render(keys)).bars[0].settings.ActiveKeys.openPopupOnClick,false)
+}
+{
+    // Bar & widget enable/disable toggles + slideOnly popup effect
+    const toggled = m.defaults()
+    toggled.popupEffect = "slideOnly"
+    m.addBar(toggled)
+    toggled.bars[1].enabled = false
+    m.setWidgetDisabled(toggled.bars[0], "Weather", true)
+    assert.equal(m.validate(toggled), "")
+    const renderedToggled = m.render(toggled)
+    assert.ok(!renderedToggled.includes("  bar-1:\n"))
+    assert.ok(!renderedToggled.split("widgets:")[1].includes('"Weather"'))
+    const parsedToggled = m.parse(renderedToggled)
+    assert.equal(parsedToggled.bars[1].enabled, false)
+    assert.equal(m.isWidgetDisabled(parsedToggled.bars[0], "Weather"), true)
+    assert.equal(parsedToggled.popupEffect, "slideOnly")
 }
 console.log("Shell model tests passed")

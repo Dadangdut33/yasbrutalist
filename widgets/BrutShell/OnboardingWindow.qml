@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 import Yasb
 import "../BrutKit"
 import "../BrutSkin"
@@ -681,18 +682,150 @@ Window {
                     heading: "Quiet fullscreen apps"
                     explanation: "Hide notification popups on a display while a game or video fills it."
                 }
+                // Wallpaper source folder & optional auto-rotation (rearranged cleanly)
+                Rectangle {
+                    id: wpOnbCard
+                    visible: guide.step === 3
+                    width: parent.width
+                    height: wpOnbCol.implicitHeight + 28
+                    radius: 12
+                    color: guide.kit.face
+                    border.width: 2; border.color: guide.kit.ink
+
+                    readonly property var wpShared: Model.wallpaperSettings(guide.currentState).shared
+
+                    FolderDialog {
+                        id: onbWpPicker
+                        title: "Choose wallpaper folder"
+                        onAccepted: {
+                            const folder = decodeURIComponent(selectedFolder.toString().replace("file:///", "")).replace(/\//g, "\\")
+                            guide.applyQuickPatch(s => {
+                                const w = Model.wallpaperSettings(s)
+                                w.shared = Object.assign({}, w.shared, { folder: folder })
+                                s.wallpaper = w
+                            }, "Wallpaper folder updated.")
+                        }
+                    }
+
+                    Column {
+                        id: wpOnbCol
+                        x: 16; y: 14; width: parent.width - 32; spacing: 10
+
+                        Text { text: "Wallpapers"; font: guide.kit.titleFont; color: guide.kit.text }
+
+                        // 1. Source Folder
+                        Column {
+                            width: parent.width; spacing: 6
+                            Text { text: "Wallpaper source folder"; font: guide.kit.strongFont; color: guide.kit.text }
+                            Row {
+                                width: parent.width; spacing: 8
+                                BrutField {
+                                    objectName: "welcome-wp-folder"
+                                    width: parent.width - onbBrowseBtn.width - (onbClearBtn.visible ? onbClearBtn.width + 16 : 8)
+                                    look: guide.kit
+                                    placeholderText: "Default: Pictures folder"
+                                    text: wpOnbCard.wpShared.folder ?? ""
+                                    onEditingFinished: {
+                                        const val = text.trim()
+                                        guide.applyQuickPatch(s => {
+                                            const w = Model.wallpaperSettings(s)
+                                            w.shared = Object.assign({}, w.shared, { folder: val })
+                                            s.wallpaper = w
+                                        }, "Wallpaper folder updated.")
+                                    }
+                                }
+                                Raised {
+                                    id: onbBrowseBtn
+                                    objectName: "welcome-wp-browse"
+                                    look: guide.kit; height: 34; width: 92
+                                    label: "Browse…"; fill: guide.kit.accent
+                                    onClicked: onbWpPicker.open()
+                                }
+                                Raised {
+                                    id: onbClearBtn
+                                    visible: !!(wpOnbCard.wpShared.folder)
+                                    look: guide.kit; height: 34; width: 64
+                                    label: "Clear"; fill: guide.kit.paper
+                                    onClicked: guide.applyQuickPatch(s => {
+                                        const w = Model.wallpaperSettings(s)
+                                        w.shared = Object.assign({}, w.shared, { folder: "" })
+                                        s.wallpaper = w
+                                    }, "Using default Pictures folder.")
+                                }
+                            }
+                        }
+
+                        // 2. Auto-change toggle
+                        Row {
+                            width: parent.width; spacing: 12
+                            BrutSwitch {
+                                objectName: "welcome-wp-auto"
+                                look: guide.kit
+                                anchors.verticalCenter: parent.verticalCenter
+                                checked: !!wpOnbCard.wpShared.enabled
+                                Accessible.name: "Auto-change wallpaper"
+                                onClicked: {
+                                    const nextOn = !checked
+                                    guide.applyQuickPatch(s => {
+                                        const w = Model.wallpaperSettings(s)
+                                        w.shared = Object.assign({}, w.shared, { enabled: nextOn })
+                                        s.wallpaper = w
+                                    }, nextOn ? "Auto-change wallpaper enabled." : "Auto-change wallpaper disabled.")
+                                }
+                            }
+                            Column {
+                                width: parent.width - 70; spacing: 1
+                                Text { text: "Auto-change wallpaper"; font: guide.kit.strongFont; color: guide.kit.text }
+                                Text {
+                                    width: parent.width; wrapMode: Text.WordWrap
+                                    text: wpOnbCard.wpShared.enabled
+                                        ? ("Rotates automatically every " + (wpOnbCard.wpShared.interval >= 60 && wpOnbCard.wpShared.interval % 60 === 0 ? ((wpOnbCard.wpShared.interval / 60) + " h") : (wpOnbCard.wpShared.interval + " min")) + ".")
+                                        : "Manual only — switch wallpapers from the Chooser or hotkey."
+                                    font: guide.kit.smallFont; color: guide.kit.secondary
+                                }
+                            }
+                        }
+
+                        // 3. Rotation interval (only visible when auto-change is enabled)
+                        Column {
+                            objectName: "welcome-wp-interval-box"
+                            visible: !!wpOnbCard.wpShared.enabled
+                            width: parent.width; spacing: 6
+                            Text { text: "Rotation interval"; font: guide.kit.strongFont; color: guide.kit.text }
+                            Flow {
+                                width: parent.width; spacing: 8
+                                Repeater {
+                                    model: Model.intervalPresets
+                                    delegate: Raised {
+                                        required property int modelData
+                                        objectName: "welcome-wp-int-" + modelData
+                                        look: guide.kit; height: 30
+                                        label: modelData >= 60 ? (modelData / 60) + " h" : modelData + " min"
+                                        fill: (wpOnbCard.wpShared.interval ?? 15) === modelData ? guide.kit.yellow : guide.kit.paper
+                                        onClicked: guide.applyQuickPatch(s => {
+                                            const w = Model.wallpaperSettings(s)
+                                            w.shared = Object.assign({}, w.shared, { interval: modelData })
+                                            s.wallpaper = w
+                                        }, "Rotation interval updated.")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Column {
                     visible: guide.step === 3
                     spacing: 10
                     Text { text: "Popup animation"; font: guide.kit.strongFont; color: guide.kit.text }
-                    Row {
-                        spacing: 8
+                    Flow {
+                        width: parent.width; spacing: 8
                         Repeater {
                             model: Model.popupEffects
                             Raised {
                                 required property string modelData
                                 look: guide.kit; height: 32
-                                label: modelData.charAt(0).toUpperCase() + modelData.slice(1)
+                                label: ({ slide: "Slide + fade", slideOnly: "Slide only", fade: "Fade", zoom: "Zoom + fade", none: "Instant" })[modelData] ?? modelData
                                 fill: (guide.currentState.popupEffect ?? "slide") === modelData ? guide.kit.yellow : guide.kit.face
                                 objectName: "welcome-animation-" + modelData
                                 onClicked: {

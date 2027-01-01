@@ -186,6 +186,15 @@ Column {
             }
         }
 
+        LoadingBanner {
+            objectName: "diag-loading-banner"
+            visible: diag.loading
+            look: diag.kit
+            tone: diag.kit.sky
+            title: "Running system diagnostics…"
+            detail: "Checking installed tools (yasbc, Matugen, uvx, Git, fonts), YASB process health, logs, and storage paths."
+        }
+
         Text {
             visible: diag.errorText !== ""
             width: parent.width; wrapMode: Text.WordWrap
@@ -238,6 +247,25 @@ Column {
             width: parent.width; wrapMode: Text.WordWrap
             text: "Required items power Yasbrutalist core features. Optional tools unlock wallpaper color generation (Matugen) and one-command CLI updates (uvx / pipx)."
             font: diag.kit.smallFont; color: diag.kit.secondary
+        }
+
+        // Animated skeleton placeholders during initial scan
+        Column {
+            visible: diag.loading && diag.deps.length === 0
+            width: parent.width; spacing: 8
+            Repeater {
+                model: 3
+                delegate: Rectangle {
+                    width: parent.width; height: 52; radius: 10
+                    color: diag.kit.inset; border.width: 2; border.color: diag.kit.ink
+                    opacity: 0.65
+                    Row {
+                        x: 14; anchors.verticalCenter: parent.verticalCenter; spacing: 10
+                        Rectangle { width: 64; height: 14; radius: 4; color: diag.kit.face; border.width: 1; border.color: diag.kit.ink }
+                        Rectangle { width: 180; height: 12; radius: 4; color: diag.kit.paper; opacity: 0.7 }
+                    }
+                }
+            }
         }
 
         Repeater {
