@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 from queue import Queue
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,7 +20,9 @@ class PrivacyWatch(unittest.TestCase):
         root = "Software\\YasbrutalistTest-" + uuid.uuid4().hex
         path = root + r"\microphone\NonPackaged\C:#Tools#[test].exe"
         with tempfile.TemporaryDirectory() as folder:
-            # Omit the native modules here to exercise the registry fallback alone.
+            # The registry fallback still needs its notification helper.
+            # Leave AudioActivity and PrivacyMonitor out of this fixture.
+            shutil.copyfile(source.with_name("ConsentWatch.cs"), Path(folder) / "ConsentWatch.cs")
             script = Path(folder) / source.name
             script.write_text(source.read_text(encoding="utf-8").replace(
                 r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore",
