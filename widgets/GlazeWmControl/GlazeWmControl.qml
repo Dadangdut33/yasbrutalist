@@ -404,6 +404,10 @@ Item {
                     style: control.motionStyle
                     workspace: ipc.workspaceName
                     onRequested: cmd => control.runIpcCommand(cmd)
+                    onOverviewRequested: {
+                        popup.close()
+                        control.runIpcCommand("toggle-overview")
+                    }
                 }
             }
 

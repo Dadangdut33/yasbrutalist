@@ -22,6 +22,10 @@ Column {
     readonly property var hzConfig: Model.hotzoneSettings(win.draft)
     readonly property var zones: hzConfig.zones
     readonly property var currentZone: zones[selectedIndex] ?? null
+    readonly property var selectedTarget: Model.hotzoneTarget(currentZone)
+    readonly property string motionCommand: currentZone?.motionCommand || ""
+    readonly property bool switcher: motionCommand.startsWith("switcher ")
+    readonly property string scope: motionCommand.split(" --scope ")[1] || ""
     readonly property var screenChoices: ["**", "primary"].concat(Qt.application.screens.map(s => s.name).filter(Boolean))
 
     readonly property var directSlots: [
@@ -102,8 +106,9 @@ Column {
         if (!h.zones[index]) return
         const prev = h.zones[index]
         const next = Object.assign({}, prev, patch)
-        // Auto-enable when user assigns a popup to a previously unassigned hotzone
-        if (patch.popup !== undefined && patch.popup !== "" && !prev.popup && patch.enabled === undefined) {
+        if (patch.popup) delete next.motionCommand
+        if (patch.motionCommand) next.popup = ""
+        if (Model.hotzoneTarget(next) && !Model.hotzoneTarget(prev) && patch.enabled === undefined) {
             next.enabled = true
         }
         if (patch.edge !== undefined && patch.edge !== prev.edge) {
@@ -129,7 +134,7 @@ Column {
         const h = ensureHotzones()
         const target = h.zones[index]
         if (!target) return
-        const pName = Model.hotzonePopups.find(p => p.id === target.popup)?.name ?? "Unassigned"
+        const pName = Model.hotzoneTarget(target)?.name ?? "Unassigned"
         win.askConfirm(
             "Remove hotzone?",
             "Remove the " + pName + " hotzone at " + locationLabel(target.edge) + "?",
@@ -212,7 +217,7 @@ Column {
                     Text { text: "Enable mouse-hover hotzones"; font: page.kit.strongFont; color: page.kit.text }
                     Text {
                         width: parent.width; elide: Text.ElideRight
-                        text: "Starts empty by default. Click any edge/corner pad or add a draggable Free zone, then pick its popup."
+                        text: "Pick an edge, corner or free zone, then choose a popup or MotionWM command."
                         font: page.kit.smallFont; color: page.kit.secondary
                     }
                 }
@@ -289,7 +294,7 @@ Column {
                         text: page.zones.length === 0
                             ? "No hotzones yet"
                             : page.hzConfig.enabled
-                                ? (page.zones.filter(z => z.enabled && z.popup).length + " active · " + page.zones.length + " total")
+                                ? (page.zones.filter(z => z.enabled && Model.hotzoneTarget(z)).length + " active · " + page.zones.length + " total")
                                 : "Hotzones paused"
                         font: page.kit.strongFont; color: page.kit.text
                     }
@@ -308,7 +313,7 @@ Column {
                     readonly property var zone: page.zoneForEdge(edgeId)
                     readonly property int zIdx: page.zones.findIndex(z => z.edge === edgeId)
                     readonly property bool isSel: zIdx >= 0 && zIdx === page.selectedIndex
-                    readonly property var pMeta: zone && zone.popup ? Model.hotzonePopups.find(p => p.id === zone.popup) : null
+                    readonly property var pMeta: Model.hotzoneTarget(zone)
                     readonly property bool assigned: !!pMeta
                     readonly property bool live: !!zone && zone.enabled && assigned && page.hzConfig.enabled
 
@@ -316,7 +321,7 @@ Column {
                     onClicked: page.selectOrCreateAt(edgeId)
                     Accessible.name: fallbackLabel + (pMeta ? (" · " + pMeta.name) : zone ? " · Unassigned" : " · Empty")
                     ToolTip.visible: hovered
-                    ToolTip.text: fallbackLabel + (pMeta ? (" → " + pMeta.name) : zone ? " (choose popup below)" : " (click to select slot)")
+                    ToolTip.text: fallbackLabel + (pMeta ? (" → " + pMeta.name) : zone ? " (choose action below)" : " (click to select slot)")
                     ToolTip.delay: 200
 
                     background: Rectangle {
@@ -344,7 +349,7 @@ Column {
                             Text {
                                 visible: pad.width >= 76
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: pad.pMeta ? pad.pMeta.name : (pad.zone ? "Pick popup" : pad.fallbackLabel)
+                                text: pad.pMeta ? pad.pMeta.name : (pad.zone ? "Pick action" : pad.fallbackLabel)
                                 font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black
                                 color: (pad.live || (pad.zone && !pad.assigned)) ? page.kit.onFill : page.kit.text
                                 elide: Text.ElideRight
@@ -443,7 +448,7 @@ Column {
                         required property int index
                         readonly property bool isFree: Model.isFree(modelData.edge)
                         readonly property bool isSel: index === page.selectedIndex
-                        readonly property var pMeta: modelData.popup ? Model.hotzonePopups.find(p => p.id === modelData.popup) : null
+                        readonly property var pMeta: Model.hotzoneTarget(modelData)
                         readonly property bool live: modelData.enabled && !!pMeta && page.hzConfig.enabled
 
                         property bool interacting: false
@@ -660,7 +665,7 @@ Column {
                 delegate: Raised {
                     required property var modelData
                     required property int index
-                    readonly property var meta: modelData.popup ? Model.hotzonePopups.find(p => p.id === modelData.popup) : null
+                    readonly property var meta: Model.hotzoneTarget(modelData)
                     objectName: "hz-select-" + index
                     look: page.kit; height: 30
                     glyph: meta?.icon ?? (Model.isFree(modelData.edge) ? "\ue7c2" : "\ue710")
@@ -680,19 +685,19 @@ Column {
         readonly property int zIndex: page.selectedIndex
         readonly property bool isFree: page.currentZone ? Model.isFree(page.currentZone.edge) : false
         readonly property bool isCorner: page.currentZone ? Model.isCorner(page.currentZone.edge) : false
-        readonly property bool assigned: !!(page.currentZone && page.currentZone.popup)
+        readonly property bool assigned: !!page.selectedTarget
 
         // Prompt banner when user clicked a pad / added a zone and hasn't picked a popup yet
         Rectangle {
             objectName: "hz-unassigned-banner"
-            visible: !!page.currentZone && !page.currentZone.popup
+            visible: !!page.currentZone && !page.selectedTarget
             width: parent.width; height: 40; radius: 9
             color: page.kit.yellow
             border.width: 2; border.color: page.kit.ink
             Text {
                 x: 12; width: parent.width - 24; anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
-                text: "Not assigned yet — pick a popup below to activate this " + page.locationLabel(page.currentZone?.edge ?? "top") + "."
+                text: "Choose a popup or MotionWM command for this " + page.locationLabel(page.currentZone?.edge ?? "top") + "."
                 font: page.kit.strongFont; color: page.kit.onFill
             }
         }
@@ -705,20 +710,19 @@ Column {
                 BrutSwitch {
                     objectName: "hz-enable-" + page.selectedIndex
                     look: page.kit; anchors.verticalCenter: parent.verticalCenter
-                    enabled: !!(page.currentZone?.popup)
-                    checked: !!(page.currentZone?.enabled && page.currentZone?.popup)
+                    enabled: !!page.selectedTarget
+                    checked: !!(page.currentZone?.enabled && page.selectedTarget)
                     onClicked: page.patchZone(page.selectedIndex, { enabled: !checked })
                 }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
                     Text {
-                        text: (Model.hotzonePopups.find(p => p.id === page.currentZone?.popup)?.name ?? "Unassigned") + "  ·  " + page.locationLabel(page.currentZone?.edge ?? "top")
+                        text: (page.selectedTarget?.name ?? "Unassigned") + "  ·  " + page.locationLabel(page.currentZone?.edge ?? "top")
                         font: page.kit.titleFont; color: page.kit.text
                     }
                     Text {
-                        text: page.currentZone?.popup
-                            ? "Hover opens smoothly; moving outside closes automatically."
-                            : "Select a popup below first."
+                        text: page.motionCommand ? "Runs once when you hover or click."
+                            : page.currentZone?.popup ? "Move away to close the popup." : "Choose an action below."
                         font: page.kit.smallFont; color: page.kit.secondary
                     }
                 }
@@ -729,8 +733,12 @@ Column {
                 Raised {
                     objectName: "hz-test-selected"
                     look: page.kit; height: 30; label: "Test live"; fill: page.kit.sky
-                    enabled: !!(page.currentZone?.popup)
+                    enabled: !!page.selectedTarget && (!page.motionCommand || Shell.motionWm.online)
                     onClicked: {
+                        if (page.motionCommand) {
+                            Shell.motionWm.command(page.motionCommand)
+                            return
+                        }
                         const cz = page.currentZone
                         if (!cz || !cz.popup) return
                         const scrs = Qt.application.screens
@@ -747,37 +755,52 @@ Column {
             }
         }
 
-        // Popup target visual grid (Dashboard, Volume, Brightness, Control Center, Notes, Tasks, Clipboard+, Launcher)
-        Column {
-            width: parent.width; spacing: 8
-            Text { text: "Popup to open"; font: page.kit.strongFont; color: page.kit.text }
-            Grid {
-                width: parent.width; columns: 4; columnSpacing: 8; rowSpacing: 8
-                Repeater {
-                    model: Model.hotzonePopups
-                    delegate: AbstractButton {
-                        id: pTile
-                        required property var modelData
-                        readonly property bool active: page.currentZone?.popup === modelData.id
-                        objectName: "hz-popup-" + modelData.id
-                        width: Math.floor((parent.width - 24) / 4); height: 42
-                        onClicked: page.patchZone(page.selectedIndex, { popup: modelData.id })
-                        background: Rectangle {
-                            radius: 9
-                            color: pTile.active ? Model.resolvedColor(Skin.current, pTile.modelData.tone, "accent")
-                                : pTile.hovered ? page.kit.highlight : page.kit.paper
-                            border.width: pTile.active ? 3 : 2; border.color: page.kit.ink
-                        }
-                        contentItem: Item {
-                            anchors.fill: parent
-                            Row {
-                                anchors.centerIn: parent; spacing: 6
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: pTile.modelData.icon; font.family: page.kit.iconFont.family; font.pixelSize: 13; color: pTile.active ? page.kit.onFill : page.kit.text }
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: pTile.modelData.name; font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Black; color: pTile.active ? page.kit.onFill : page.kit.text }
-                            }
-                        }
-                    }
+        ActionGrid { motion: false }
+        ActionGrid { motion: true }
+        Text {
+            objectName: "hz-navigation-requirement"
+            visible: page.switcher || page.motionCommand === "jump-window"
+            width: parent.width
+            wrapMode: Text.WordWrap
+            font: page.kit.strongFont
+            color: page.kit.text
+            text: "Jump to window and app switching require a MotionWM build newer than the 0.2.7 release."
+        }
+        Flow {
+            visible: page.switcher
+            width: parent.width
+            spacing: 8
+            Text { text: "Switch within"; height: 30; verticalAlignment: Text.AlignVCenter; font: page.kit.strongFont; color: page.kit.text }
+            Repeater {
+                model: [""].concat(Model.motionScopes)
+                Raised {
+                    required property string modelData
+                    required property int index
+                    objectName: "hz-scope-" + (modelData || "default")
+                    height: 30
+                    look: page.kit
+                    label: ["Default", "All windows", "Monitor", "Workspace", "Grouped"][index]
+                    fill: page.scope === modelData ? page.kit.yellow : page.kit.paper
+                    onClicked: page.patchZone(page.selectedIndex, {
+                        motionCommand: page.selectedTarget.id + (modelData ? " --scope " + modelData : "")
+                    })
                 }
+            }
+        }
+        Loader {
+            width: parent.width
+            active: !!page.motionCommand
+            visible: active
+            sourceComponent: Text {
+                Component.onCompleted: Shell.motionWm.retain("")
+                Component.onDestruction: Shell.motionWm.release()
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                font: page.kit.smallFont
+                color: page.kit.secondary
+                text: Shell.motionWm.issue || (!Shell.motionWm.online ? "Waiting for MotionWM. This zone stays inactive until connected."
+                    : page.motionCommand === "toggle-overview" ? "Overview requires animations and the hybrid renderer in MotionWM."
+                    : "MotionWM connected · " + page.motionCommand)
             }
         }
 
@@ -986,7 +1009,7 @@ Column {
             width: parent.width; height: 32; spacing: 12
             Text {
                 width: 176; anchors.verticalCenter: parent.verticalCenter
-                text: "Hover open delay · " + (page.currentZone?.delay ?? 120) + " ms"
+                text: "Hover delay · " + (page.currentZone?.delay ?? 120) + " ms"
                 font: page.kit.strongFont; color: page.kit.text
             }
             BrutSlider {
@@ -998,6 +1021,7 @@ Column {
         }
 
         Row {
+            visible: !page.motionCommand
             width: parent.width; height: 32; spacing: 12
             Text {
                 width: 176; anchors.verticalCenter: parent.verticalCenter
@@ -1009,6 +1033,54 @@ Column {
                 look: page.kit; from: 100; to: 1000; stepSize: 20
                 value: page.currentZone?.closeDelay ?? 280
                 onMoved: page.patchZone(page.selectedIndex, { closeDelay: Math.round(value) })
+            }
+        }
+    }
+
+    component ActionGrid: Column {
+        id: choices
+        required property bool motion
+        width: parent.width
+        spacing: 8
+        Text {
+            text: choices.motion ? "MotionWM command" : "Popup to open"
+            font: page.kit.strongFont
+            color: page.kit.text
+        }
+        Grid {
+            width: parent.width; columns: 4; columnSpacing: 8; rowSpacing: 8
+            Repeater {
+                model: choices.motion ? Model.motionHotzoneActions : Model.hotzonePopups
+                delegate: AbstractButton {
+                    id: pTile
+                    required property var modelData
+                    readonly property bool active: page.selectedTarget?.id === modelData.id
+                    objectName: choices.motion ? "hz-motion-" + modelData.id.replace(" --", "-").replace(" ", "-") : "hz-popup-" + modelData.id
+                    Accessible.name: modelData.name
+                    padding: 0
+                    width: Math.floor((parent.width - 24) / 4); height: 42
+                    onClicked: {
+                        if (!choices.motion) page.patchZone(page.selectedIndex, { popup: modelData.id })
+                        else {
+                            const scope = modelData.id.startsWith("switcher ") && page.scope ? " --scope " + page.scope : ""
+                            page.patchZone(page.selectedIndex, { motionCommand: modelData.id + scope })
+                        }
+                    }
+                    background: Rectangle {
+                        radius: 9
+                        color: pTile.active ? Model.resolvedColor(Skin.current, pTile.modelData.tone, "accent")
+                            : pTile.hovered ? page.kit.highlight : page.kit.paper
+                        border.width: pTile.active ? 3 : 2; border.color: page.kit.ink
+                    }
+                    contentItem: Item {
+                        anchors.fill: parent
+                        Row {
+                            anchors.centerIn: parent; spacing: 6
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: pTile.modelData.icon; font.family: page.kit.iconFont.family; font.pixelSize: 13; color: pTile.active ? Skin.readable(pTile.background.color, page.kit.onFill) : page.kit.text }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: pTile.modelData.name; font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Black; color: pTile.active ? Skin.readable(pTile.background.color, page.kit.onFill) : page.kit.text }
+                        }
+                    }
+                }
             }
         }
     }

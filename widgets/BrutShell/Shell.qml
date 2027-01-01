@@ -1925,7 +1925,7 @@ QtObject {
             const screens = Qt.application.screens
             const instances = []
             for (const zone of cfg.zones) {
-                if (!zone.enabled || !zone.popup) continue
+                if (!zone.enabled || !Model.hotzoneTarget(zone)) continue
                 for (let i = 0; i < screens.length; ++i) {
                     const display = screens[i]
                     if (zone.screen === "**" || zone.screen === display.name

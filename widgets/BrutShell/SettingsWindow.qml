@@ -88,7 +88,7 @@ Window {
         { title: "Wallpapers", desc: "Folders, effects & timers", icon: "\ue91b", tone: "teal", view: wallpapersPage,
           terms: "wallpaper auto change folder monitor interval transition random circle diamond split zoom hyperspeed sweep drops dive transform" },
         { title: "Hotzones", desc: "Edge, corner & free zones", icon: "\ue740", tone: "orange", view: hotzonesPage,
-          terms: "hotzone mouse hover edge corner dashboard volume brightness control center notes tasks clipboard plus launcher" },
+          terms: "hotzone mouse hover edge corner motionwm overview switcher commands dashboard volume brightness control center notes tasks clipboard plus launcher" },
         { title: "Hotkeys", desc: "Global shortcuts", icon: "\ue765", tone: "sky", view: hotkeysPage,
           terms: "hotkey shortcut keybind global keyboard clipboard plus dashboard launcher wallpaper chooser record" },
         { title: "Clipboard", desc: "Limits, blur & Clip+", icon: "\ue77f", tone: "teal", view: clipboardPage,

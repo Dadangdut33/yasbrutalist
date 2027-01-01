@@ -13,13 +13,14 @@ Column {
     required property string style
     required property string workspace
     signal requested(string command)
+    signal overviewRequested()
     spacing: 7
 
     Row {
         width: parent.width
         spacing: 6
         Text {
-            width: parent.width - active.width - parent.spacing
+            width: parent.width - active.width - overview.width - 2 * parent.spacing
             anchors.verticalCenter: parent.verticalCenter
             text: picker.workspace ? qsTr("Workspace %1").arg(picker.workspace) : qsTr("Focused layout")
             textFormat: Text.PlainText
@@ -32,6 +33,17 @@ Column {
             look: picker.look
             fill: picker.look.yellow
             label: picker.currentName || qsTr("Layout unavailable")
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        Raised {
+            id: overview
+            objectName: "motionwm-toggle-overview"
+            look: picker.look
+            label: qsTr("Overview")
+            glyph: "\ue7f4"
+            height: 29
+            fill: picker.look.sky
+            onClicked: picker.overviewRequested()
         }
     }
 

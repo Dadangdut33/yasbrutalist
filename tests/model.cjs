@@ -1305,4 +1305,28 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
     assert.equal(restored.bars[1].settings.GitHub.heatmapDays, 7)
     assert.equal(restored.bars[1].settings.GitHub.showLabel, true)
 }
+{
+    const state = m.defaults()
+    const zone = m.newFreeHotzone([], "")
+    state.hotzones = {enabled: true, zones: [zone]}
+    zone.enabled = true
+    for (const action of m.motionHotzoneActions) {
+        const scopes = action.id.startsWith("switcher ") ? ["", ...m.motionScopes] : [""]
+        for (const scope of scopes) {
+            zone.motionCommand = action.id + (scope ? " --scope " + scope : "")
+            const saved = m.hotzoneSettings(m.parse(m.render(state))).zones[0]
+            assert.equal(saved.motionCommand, zone.motionCommand)
+            assert.equal(saved.popup, "")
+            assert.ok(saved.enabled)
+            assert.equal(m.hotzoneTarget(saved).id, action.id)
+        }
+    }
+    zone.motionCommand = "switcher --next --scope invalid"
+    assert.equal(m.hotzoneSettings(state).zones[0].enabled, false)
+    assert.match(m.validate(state), /MotionWM/)
+    zone.motionCommand = "toggle-overview"
+    zone.popup = "dashboard"
+    assert.match(m.validate(state), /MotionWM/)
+    assert.equal(m.hotzoneSettings(state).zones[0].motionCommand, undefined)
+}
 console.log("Shell model tests passed")

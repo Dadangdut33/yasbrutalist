@@ -115,6 +115,28 @@ var hotzonePopups = [
     { id: "wallpapers", name: "Wallpaper chooser", icon: "\ue91b", tone: "pink" },
     { id: "clipboardPlus", name: "Clipboard+", icon: "\uf0e3", tone: "sky" }
 ]
+// Keep command hotzones separate from the popup catalogue used by quick menus.
+var motionHotzoneActions = [
+    {id:"toggle-overview", name:"Overview", icon:"\ue7f4", tone:"sky"},
+    {id:"jump-window", name:"Jump to window", icon:"\ue8a7", tone:"teal"},
+    {id:"switcher --previous", name:"Previous app", icon:"\ue72b", tone:"yellow"},
+    {id:"switcher --next", name:"Next app", icon:"\ue72a", tone:"yellow"},
+    {id:"layout previous", name:"Previous layout", icon:"\ue8a9", tone:"purple"},
+    {id:"layout next", name:"Next layout", icon:"\ue8a9", tone:"purple"},
+    {id:"toggle-floating", name:"Toggle floating", icon:"\ue8a7", tone:"pink"},
+    {id:"toggle-fullscreen", name:"Fullscreen", icon:"\ue740", tone:"green"}
+]
+var motionScopes = ["all", "monitor", "workspace", "grouped"]
+function motionHotzoneAction(command) {
+    if (!command || typeof command !== "string") return null
+    const parts = command.split(" --scope ")
+    if (parts.length > 1 && (parts.length !== 2 || !parts[0].startsWith("switcher ") || !motionScopes.includes(parts[1]))) return null
+    return motionHotzoneActions.find(action => action.id === parts[0]) ?? null
+}
+function hotzoneTarget(zone) {
+    return zone?.popup ? hotzonePopups.find(p => p.id === zone.popup) : motionHotzoneAction(zone?.motionCommand)
+}
+
 var quickMenuDefaults = {
     dashboard: ["wallpapers", "notes", "tasks"],
     launcher: ["dashboard", "clipboardPlus", "wallpapers", "settings"]
@@ -1674,9 +1696,10 @@ function normalizeHotzone(raw, fallbackId) {
     const minLen = corner ? 16 : 40
     const maxLen = corner ? 96 : 640
     const popup = hotzonePopupIds.includes(z.popup) ? z.popup : ""
+    const motion = !popup && motionHotzoneAction(z.motionCommand)
     const base = {
         id: typeof z.id === "string" && z.id.trim() !== "" ? z.id.trim() : fallbackId,
-        enabled: popup !== "" && z.enabled !== false,
+        enabled: !!(popup || motion) && z.enabled !== false,
         popup: popup,
         edge: edge,
         align: (corner || free) ? "center" : (hotzoneAligns.includes(z.align) ? z.align : "center"),
@@ -1686,6 +1709,7 @@ function normalizeHotzone(raw, fallbackId) {
         delay: Number.isInteger(z.delay) ? Math.max(0, Math.min(1500, z.delay)) : 120,
         closeDelay: Number.isInteger(z.closeDelay) ? Math.max(80, Math.min(1500, z.closeDelay)) : 280
     }
+    if (motion) base.motionCommand = z.motionCommand
     if (free) {
         const fw = typeof z.fw === "number" ? Math.max(0.01, Math.min(1.0, z.fw)) : 0.30
         const fh = typeof z.fh === "number" ? Math.max(0.01, Math.min(1.0, z.fh)) : 0.05
@@ -2436,6 +2460,7 @@ function validate(state, screens) {
     }
     if (state.hotzones !== undefined && Array.isArray(state.hotzones.zones)) {
         for (const z of state.hotzones.zones) {
+            if (z.motionCommand && (z.popup || !motionHotzoneAction(z.motionCommand))) return "Choose one valid MotionWM command or popup per hotzone."
             if (z.popup && !hotzonePopupIds.includes(z.popup)) return "Choose a valid hotzone popup."
             if (!hotzoneLocations.includes(z.edge)) return "Choose a valid hotzone screen edge, corner or free area."
             if (!isCorner(z.edge) && !isFree(z.edge) && !hotzoneAligns.includes(z.align)) return "Choose a valid hotzone alignment."

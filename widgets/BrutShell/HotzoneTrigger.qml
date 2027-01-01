@@ -13,6 +13,22 @@ Window {
     required property var modelData
     readonly property var zone: modelData?.zone ?? ({})
     readonly property var display: modelData?.display ?? Qt.application.screens[0]
+    readonly property string motionCommand: zone.motionCommand || ""
+    property bool fired: false
+    property bool retained: false
+
+    function activate(clicked) {
+        if (!visible || !display || Shell.shuttingDown) return
+        if (motionCommand) {
+            // A tap can follow the hover timer during the same visit.
+            if (fired || !Shell.motionWm.online) return
+            fired = true
+            Shell.motionWm.command(motionCommand)
+        } else if (zone.popup) {
+            Shell.openQuickOverlay(zone.popup, display, effectiveEdge, zone.align, clicked, globalRect, zone.closeDelay ?? 280)
+        }
+    }
+
     readonly property bool isFree: Model.isFree(zone.edge)
     readonly property bool corner: Model.isCorner(zone.edge)
     readonly property bool vertical: zone.edge === "left" || zone.edge === "right"
@@ -87,10 +103,16 @@ Window {
         ? freeY
         : (corner ? cornerY()
             : (zone.edge === "bottom" ? (display?.height ?? 720) - height : zone.edge === "top" ? 0 : alongStart())))
-    visible: !!display && !Shell.shuttingDown && !Shell.screenCovered(display) && !!zone.popup
+    visible: !!display && !Shell.shuttingDown && !Shell.screenCovered(display) && (motionCommand ? Shell.motionWm.online : !!zone.popup)
 
     property bool _alive: true
-    Component.onCompleted: Qt.callLater(() => { if (trigger._alive && !Shell.shuttingDown && trigger.visible) trigger.raise() })
+    Component.onCompleted: {
+        if (motionCommand) {
+            Shell.motionWm.retain("")
+            retained = true
+        }
+        Qt.callLater(() => { if (trigger._alive && !Shell.shuttingDown && trigger.visible) trigger.raise() })
+    }
     onVisibleChanged: {
         if (!_alive || Shell.shuttingDown) return
         if (visible) Qt.callLater(() => { if (trigger.visible) trigger.raise() })
@@ -104,6 +126,7 @@ Window {
     onYChanged: if (visible && _alive && !Shell.shuttingDown) Qt.callLater(() => trigger.raise())
     Component.onDestruction: {
         _alive = false
+        if (retained) Shell.motionWm.release()
         if (!Shell.shuttingDown) Shell.setHotzoneHover(hoverKey, false)
     }
 
@@ -120,8 +143,7 @@ Window {
         interval: Math.max(25, trigger.zone.delay ?? 120)
         repeat: false
         onTriggered: {
-            if (trigger.visible && edgeHover.hovered && trigger.zone.popup && trigger.display && !Shell.shuttingDown)
-                Shell.openQuickOverlay(trigger.zone.popup, trigger.display, trigger.effectiveEdge, trigger.zone.align, false, trigger.globalRect, trigger.zone.closeDelay ?? 280)
+            if (edgeHover.hovered) trigger.activate(false)
         }
     }
 
@@ -149,12 +171,13 @@ Window {
             id: edgeHover
             cursorShape: Qt.PointingHandCursor
             onHoveredChanged: {
-                if (Shell.shuttingDown || !trigger.zone.popup) return
+                if (Shell.shuttingDown) return
                 Shell.setHotzoneHover(trigger.hoverKey, hovered)
                 if (hovered) {
+                    trigger.fired = false
                     hoverWatchdog.restart()
                     if ((trigger.zone.delay ?? 120) <= 0)
-                        Shell.openQuickOverlay(trigger.zone.popup, trigger.display, trigger.effectiveEdge, trigger.zone.align, false, trigger.globalRect, trigger.zone.closeDelay ?? 280)
+                        trigger.activate(false)
                     else
                         delayTimer.restart()
                 } else {
@@ -167,9 +190,9 @@ Window {
         TapHandler {
             acceptedButtons: Qt.LeftButton
             onTapped: {
-                if (Shell.shuttingDown || !trigger.zone.popup) return
+                if (Shell.shuttingDown) return
                 delayTimer.stop()
-                Shell.openQuickOverlay(trigger.zone.popup, trigger.display, trigger.effectiveEdge, trigger.zone.align, true, trigger.globalRect, trigger.zone.closeDelay ?? 280)
+                trigger.activate(true)
             }
         }
     }

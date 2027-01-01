@@ -1836,8 +1836,19 @@ assert evaluate(editor, "draft.hotzones.zones.length").toInt() == 1
 assert evaluate(editor, "draft.hotzones.zones[0].edge").toString() == "top"
 assert evaluate(editor, "draft.hotzones.zones[0].popup").toString() == ""
 assert not evaluate(editor, "draft.hotzones.zones[0].enabled").toBool()
+scroll_to("hz-motion-toggle-overview")
+hit("hz-motion-toggle-overview")
+assert evaluate(editor, "draft.hotzones.zones[0].motionCommand").toString() == "toggle-overview"
+assert evaluate(editor, "draft.hotzones.zones[0].enabled").toBool()
+hit("hz-motion-switcher-next")
+assert lookup("hz-navigation-requirement").isVisible()
+hit("hz-scope-workspace")
+assert evaluate(editor, "draft.hotzones.zones[0].motionCommand").toString() == "switcher --next --scope workspace"
+hit("hz-motion-switcher-previous")
+assert evaluate(editor, "draft.hotzones.zones[0].motionCommand").toString() == "switcher --previous --scope workspace"
 scroll_to("hz-popup-dashboard")
 hit("hz-popup-dashboard")
+assert evaluate(editor, "draft.hotzones.zones[0].motionCommand").isUndefined()
 QTest.qWait(50)
 assert evaluate(editor, "draft.hotzones.zones[0].popup").toString() == "dashboard"
 assert evaluate(editor, "draft.hotzones.zones[0].enabled").toBool()
@@ -4647,6 +4658,7 @@ for panel in [bar, bar2]:
             evaluate(button, "clicked()")
             assert socket.property("sent") == "command layout " + key
             socket.receive(json.dumps({"clientMessage":"command layout " + key,"success":True}))
+        assert lookup("motionwm-toggle-overview", g_pop).isEnabled()
         assert lookup("motionwm-layout-next", g_pop).isEnabled()
         assert lookup("motionwm-toggle-monocle", g_pop).isVisible()
         evaluate(lookup("motionwm-layout-next", g_pop), "clicked()")
@@ -4672,14 +4684,36 @@ for panel in [bar, bar2]:
         evaluate(mw, "rawWorkspaces = [{id:'m1',parentId:'mon-a',name:'1',hasFocus:true,isDisplayed:true},{id:'m2',parentId:'mon-a',name:'2'},{id:'m3',parentId:'mon-b',name:'1'},{id:'m4',parentId:'mon-b',name:'2'},{id:'m5',parentId:'mon-b',name:'3'}]")
         QTest.qWait(30)
         assert evaluate(mw, "workspacesList.length").toInt() == 2
+        wm_service = evaluate(mc, "ipc").toQObject()
+        wm_socket = wm_service.findChild(QObject, "motionwm-shared-socket")
+        wm_service.setProperty("online", True)
         mc.togglePopup()
         QTest.qWait(220)
         m_pop = next(w for w in app.topLevelWindows() if w.title() == "MotionWM control" and w.isVisible())
         evaluate(mc, 'ipc.receive(\'{"clientMessage":"query workspaces","data":{"workspaces":[{"name":"1","layout":"scrolling","isDisplayed":true,"hasFocus":true}]}}\')')
         QTest.qWait(40)
         assert mc.property("layoutName") == "Scrolling"
-        mc.togglePopup()
-        QTest.qWait(60)
+        evaluate(lookup("motionwm-toggle-overview", m_pop), "clicked()")
+        assert wm_socket.property("sent") == "command toggle-overview"
+        wm_service.receive(json.dumps({"clientMessage":"command toggle-overview","success":True}))
+        QTest.qWait(240)
+        assert not m_pop.isVisible()
+        clients = wm_service.property("consumers")
+        command_zone = create("widgets/BrutShell/HotzoneTrigger.qml", modelData={"zone": {
+            "id": "hz-wm", "edge": "top-left", "motionCommand": "switcher --next --scope monitor"
+        }})
+        assert wm_service.property("consumers") == clients + 1
+        command_zone.activate(False)
+        assert wm_socket.property("sent") == "command switcher --next --scope monitor"
+        wm_socket.setProperty("sent", "")
+        command_zone.activate(True)
+        assert not wm_socket.property("sent")
+        wm_service.receive(json.dumps({"clientMessage":"command switcher --next --scope monitor","success":True}))
+        wm_service.setProperty("online", False)
+        assert not command_zone.isVisible()
+        command_zone.deleteLater()
+        QTest.qWait(30)
+        assert wm_service.property("consumers") == clients
 
     # Check that the shared strip keeps its host's settings and routes activation to that host.
     evaluate(mw, "svc.online = true; subject.rawMonitors = []; subject.rawWorkspaces = [{name:'9',hasFocus:true,isDisplayed:true}]")
