@@ -28,6 +28,7 @@ Item {
         property int updateInterval: 1500
         property bool unitBits: false
         property bool hideWhenIdle: false
+        property bool showIcon: true
         property bool showUpload: true
         property bool consistentWidth: false
         property int minWidth: 148
@@ -114,7 +115,7 @@ Item {
 
     readonly property int vertInnerWidth: Math.max(10, Math.min(34, (bar.chipCrossSize ?? bar.width) - 2 * (bar.chipOutline ?? 2) - 4))
     readonly property int horizSlotWidth: settings.consistentWidth
-        ? Math.max(54, Math.floor((Math.max(80, settings.minWidth) - settings.iconSize - 16) / (settings.showUpload ? 2 : 1)))
+        ? Math.max(54, Math.floor((Math.max(80, settings.minWidth) - (settings.showIcon ? settings.iconSize + 8 : 0) - 8) / (settings.showUpload ? 2 : 1)))
         : 0
     implicitWidth: shown
         ? (root.bar.vertical ? vertInnerWidth
@@ -136,6 +137,8 @@ Item {
         spacing: 6
 
         Text {
+            objectName: "net-horiz-icon"
+            visible: root.settings.showIcon
             anchors.verticalCenter: parent.verticalCenter
             text: "\ueda3"
             font.family: root.theme.bar.iconFont.family
@@ -168,7 +171,7 @@ Item {
         }
     }
 
-    // Give the direction its own line so the rate stays inside the painted chip.
+    // Give the direction its own line when icons are on; hide arrows in No-Icon mode for a crisp stacked readout.
     component Rate: Column {
         id: rate
         required property string arrow
@@ -176,6 +179,7 @@ Item {
         required property string direction
         width: vertContent.width
         Text {
+            visible: root.settings.showIcon
             width: rate.width
             horizontalAlignment: Text.AlignHCenter
             text: rate.arrow
@@ -189,13 +193,14 @@ Item {
             width: rate.width
             horizontalAlignment: Text.AlignHCenter
             text: root.formatSpeed(rate.speed, true)
-            font.family: "Segoe UI"
-            font.pixelSize: 11
+            font.family: root.settings.showIcon ? "Segoe UI" : "Cascadia Mono"
+            font.pixelSize: root.settings.showIcon ? 11 : 10
             font.weight: Font.Bold
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 7
             scale: Math.min(1, width / Math.max(1, contentWidth))
             color: root.settings.textColor
+            opacity: !root.settings.showIcon && rate.direction === "up" ? 0.78 : 1
         }
     }
 
@@ -205,11 +210,11 @@ Item {
         visible: root.bar.vertical
         anchors.centerIn: parent
         width: root.vertInnerWidth
-        spacing: 2
+        spacing: root.settings.showIcon ? 2 : 1
 
         Rate { direction: "down"; arrow: "↓"; speed: root.downRate }
         Rectangle {
-            visible: root.settings.showUpload
+            visible: root.settings.showUpload && root.settings.showIcon
             anchors.horizontalCenter: parent.horizontalCenter
             width: parent.width - 4
             height: 1

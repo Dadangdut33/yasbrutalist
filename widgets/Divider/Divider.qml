@@ -16,6 +16,7 @@ Item {
 
     readonly property QtObject settings: QtObject {
         property string dividerStyle: "line" // "line", "dots", "dash", "pill", "spacer"
+        property bool autoHide: true
         property int length: 16
         property int thickness: 2
         property int opacity: 70
@@ -32,17 +33,62 @@ Item {
     readonly property real surfaceLuma: 0.2126 * barSurfaceColor.r + 0.7152 * barSurfaceColor.g + 0.0722 * barSurfaceColor.b
     readonly property color autoColor: surfaceLuma > 0.45 ? Skin.current.ink : Skin.current.text
 
+    readonly property Item hostLoader: divider.parent
+    readonly property Item slotContainer: hostLoader ? hostLoader.parent : null
+    readonly property bool hasVisibleNeighbors: {
+        if (!slotContainer) return true
+        const kids = slotContainer.children
+        if (!kids || !kids.length) return true
+        let myIdx = -1
+        const items = []
+        for (let i = 0; i < kids.length; ++i) {
+            const ch = kids[i]
+            if (!ch || ch.modelData === undefined) continue
+            if (ch === hostLoader) myIdx = items.length
+            items.push(ch)
+        }
+        if (myIdx < 0) return true
+        const isRealVisible = ch => {
+            if (!ch || !ch.visible) return false
+            const wName = Model.widgetId(ch.modelData?.name ?? "")
+            if (wName === "BrutHotkeys" || wName === "Divider") return false
+            if (ch.item && ch.item.shown !== undefined && !ch.item.shown) return false
+            const sz = divider.vertical ? ch.height : ch.width
+            const imp = ch.item ? (divider.vertical ? ch.item.implicitHeight : ch.item.implicitWidth) : sz
+            return sz > 0 || imp > 0
+        }
+        let hasAfter = false
+        for (let i = myIdx + 1; i < items.length; ++i) {
+            if (isRealVisible(items[i])) { hasAfter = true; break }
+        }
+        if (!hasAfter) return false
+        for (let i = myIdx - 1; i >= 0; --i) {
+            const ch = items[i]
+            const wName = Model.widgetId(ch.modelData?.name ?? "")
+            if (wName === "Divider") {
+                if (ch.visible) return false
+                continue
+            }
+            if (isRealVisible(ch)) return true
+        }
+        return false
+    }
+    readonly property bool shown: !settings.autoHide || hasVisibleNeighbors
+
     readonly property bool vertical: bar.vertical
     readonly property int cleanLen: Math.max(8, Math.min(36, settings.length))
     readonly property int cleanThick: Math.max(1, Math.min(6, settings.thickness))
     readonly property real paintAlpha: Math.max(0.15, Math.min(1, settings.opacity / 100.0))
 
-    implicitWidth: settings.dividerStyle === "spacer"
-        ? (vertical ? 4 : cleanLen)
-        : (vertical ? cleanLen : Math.max(6, cleanThick + 4))
-    implicitHeight: settings.dividerStyle === "spacer"
-        ? (vertical ? cleanLen : 4)
-        : (vertical ? Math.max(6, cleanThick + 4) : cleanLen)
+    visible: shown
+    implicitWidth: !shown ? 0
+        : settings.dividerStyle === "spacer"
+            ? (vertical ? 4 : cleanLen)
+            : (vertical ? cleanLen : Math.max(6, cleanThick + 4))
+    implicitHeight: !shown ? 0
+        : settings.dividerStyle === "spacer"
+            ? (vertical ? cleanLen : 4)
+            : (vertical ? Math.max(6, cleanThick + 4) : cleanLen)
 
     // Solid line or rounded pill
     Rectangle {

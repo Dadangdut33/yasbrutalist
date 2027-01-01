@@ -724,21 +724,64 @@ Item {
     Component {
         id: netTrafficComp
         GridLayout {
-            columns: root.vertical ? 1 : 2
-            rowSpacing: 1; columnSpacing: 6
+            id: ntGrid
+            columns: root.vertical ? 1 : 3
+            rowSpacing: showIcon ? 2 : 1
+            columnSpacing: 6
             readonly property bool bits: !!root.opt("unitBits", false)
+            readonly property bool showIcon: !!root.opt("showIcon", true)
+            readonly property bool showUp: !!root.opt("showUpload", true)
+
             Text {
+                visible: !root.vertical && ntGrid.showIcon
                 Layout.alignment: Qt.AlignCenter
-                text: root.vertical ? (bits ? "12M" : "1.6M") : (bits ? "↓ 12.4 Mbps" : "↓ 1.6 MB/s")
-                font.family: "Cascadia Mono"; font.pixelSize: root.vertical ? 9 : 11; font.weight: Font.Bold
+                text: "\ueda3"
+                font.family: root.kit.iconFont.family
+                font.pixelSize: root.iconPx
                 color: root.chipFg
             }
-            Text {
-                visible: !!root.opt("showUpload", true)
+            Column {
                 Layout.alignment: Qt.AlignCenter
-                text: root.vertical ? (bits ? "3.4M" : "420K") : (bits ? "↑ 3.4 Mbps" : "↑ 420 KB/s")
-                font.family: "Cascadia Mono"; font.pixelSize: root.vertical ? 9 : 11; font.weight: Font.Bold
-                color: root.chipFg; opacity: 0.78
+                spacing: 0
+                Text {
+                    visible: root.vertical && ntGrid.showIcon
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "↓"
+                    font.family: "Segoe UI Symbol"; font.pixelSize: 10; font.bold: true
+                    color: root.chipFg
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: root.vertical ? (ntGrid.bits ? "12M" : "1.6M") : (ntGrid.bits ? "↓12.4 Mbps" : "↓1.6 MB/s")
+                    font.family: ntGrid.showIcon && root.vertical ? "Segoe UI" : "Cascadia Mono"
+                    font.pixelSize: root.vertical ? 9 : 11; font.weight: Font.Bold
+                    color: root.chipFg
+                }
+            }
+            Rectangle {
+                visible: root.vertical && ntGrid.showUp && ntGrid.showIcon
+                Layout.alignment: Qt.AlignCenter
+                Layout.preferredWidth: 20; Layout.preferredHeight: 1
+                color: root.chipFg; opacity: 0.35
+            }
+            Column {
+                visible: ntGrid.showUp
+                Layout.alignment: Qt.AlignCenter
+                spacing: 0
+                Text {
+                    visible: root.vertical && ntGrid.showIcon
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "↑"
+                    font.family: "Segoe UI Symbol"; font.pixelSize: 10; font.bold: true
+                    color: root.chipFg
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: root.vertical ? (ntGrid.bits ? "3.4M" : "420K") : (ntGrid.bits ? "↑3.4 Mbps" : "↑420 KB/s")
+                    font.family: ntGrid.showIcon && root.vertical ? "Segoe UI" : "Cascadia Mono"
+                    font.pixelSize: root.vertical ? 9 : 11; font.weight: Font.Bold
+                    color: root.chipFg; opacity: ntGrid.showIcon && root.vertical ? 1 : 0.78
+                }
             }
         }
     }
