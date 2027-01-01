@@ -15,6 +15,9 @@ try {
     $loader = Join-Path $target 'shell\BrutShell\model\load.cjs'
     & node -e "const m=require(process.argv[1]); if(!m.parse(require('fs').readFileSync(process.argv[2],'utf8'))) process.exit(1)" $loader $config
     if ($LASTEXITCODE -ne 0) { throw 'Staged model could not parse the starter layout' }
+    if (!(Test-Path -LiteralPath (Join-Path $target 'shell\BrutShell\scripts\discord.css'))) {
+        throw 'Missing Discord theme rules in staged shell'
+    }
     $original = (Get-FileHash -LiteralPath $config).Hash
     Add-Content -LiteralPath $config -Value '# local change'
     $custom = (Get-FileHash -LiteralPath $config).Hash

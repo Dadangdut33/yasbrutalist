@@ -1,0 +1,49 @@
+import base64
+import json
+import re
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[1] / "shell/BrutShell/scripts/theme_export.ps1"
+
+
+def encode(value):
+    return base64.b64encode(json.dumps(value, ensure_ascii=False).encode()).decode()
+
+
+def luminance(color):
+    rgb = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in rgb]
+    return sum(v * weight for v, weight in zip(linear, (.2126, .7152, .0722)))
+
+
+class DiscordExportTests(unittest.TestCase):
+    def test_contrast_and_unread_markers(self):
+        palettes = [
+            {},
+            {"paper": "#131D23", "yellow": "#B5C9D7", "text": "#DAE4EC", "onFill": "#121016"},
+            {"yellow": "#171C22", "accent": "#554499", "green": "#004422", "coral": "#FFB4AB"},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = {app: str(Path(tmp) / "東京" / f"{app}.css")
+                     for app in ("vencord", "equicord", "vesktop", "betterDiscord")}
+            for palette in palettes:
+                result = subprocess.run([
+                    "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                    "-File", str(SCRIPT), "-Action", "export", "-Targets", ",".join(paths),
+                    "-CustomPathsBase64", encode(paths), "-ThemeBase64", encode(palette),
+                ], check=True, capture_output=True, timeout=20)
+                self.assertTrue(all(entry["ok"] for entry in json.loads(result.stdout)["results"]))
+                styles = {Path(path).read_text(encoding="utf8") for path in paths.values()}
+                self.assertEqual(len(styles), 1)
+                css = styles.pop()
+                colors = dict(re.findall(r"--yb-([a-z-]+): (#[0-9A-F]{6});", css))
+                for fill in ("yellow", "accent", "green", "coral", "paper"):
+                    fg = "link" if fill == "paper" else "on-" + fill
+                    low, high = sorted(map(luminance, (colors[fill], colors[fg])))
+                    self.assertGreaterEqual((high + .05) / (low + .05), 4.5, fill)
+                self.assertNotRegex(css, r'(?m)^\[class\*="unread_"\]\s*\{')
+                self.assertIn('[class*="containerDefault_"] [class*="unread_"]', css)
+                self.assertRegex(css, r'\[role="tooltip"\].* :is\(div, span,[^{]+\{\s*color: var\(--yb-on-yellow\)')

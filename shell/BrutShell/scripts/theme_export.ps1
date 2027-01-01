@@ -259,11 +259,31 @@ $sky = Hex-Clean $t.sky "#7DD3FC"
 $teal = Hex-Clean $t.teal "#5EEAD4"
 $orange = Hex-Clean $t.orange "#FFA94D"
 
-$discordCss = @"
+# Apply the same 4.5:1 threshold as Skin.readable to each individual fill.
+function Get-RelativeLuminance([string]$Hex) {
+    $rgb = foreach ($offset in 1,3,5) {
+        $v = [Convert]::ToInt32($Hex.Substring($offset, 2), 16) / 255.0
+        if ($v -le 0.04045) { $v / 12.92 } else { [Math]::Pow(($v + 0.055) / 1.055, 2.4) }
+    }
+    return 0.2126 * $rgb[0] + 0.7152 * $rgb[1] + 0.0722 * $rgb[2]
+}
+
+function Get-DiscordForeground([string]$Fill, [string]$Preferred = $onFill, [string]$Fallback = '') {
+    $bg = Get-RelativeLuminance $Fill
+    foreach ($color in $Preferred, $Fallback) {
+        if (-not $color) { continue }
+        $fg = Get-RelativeLuminance $color
+        if (([Math]::Max($bg, $fg) + 0.05) / ([Math]::Min($bg, $fg) + 0.05) -ge 4.5) { return $color }
+    }
+    if ($bg -gt 0.179) { return '#000000' }
+    return '#FFFFFF'
+}
+
+$discordPalette = @"
 /**
  * @name Yasbrutalist ($name)
  * @author Yasbrutalist Theme Sync
- * @version 2.0.0
+ * @version 2.1.0
  * @description Full Neo-Brutalist Discord theme synced from Yasbrutalist ($name) — thick ink outlines, hard offset shadows, bold accents & tactile controls.
  */
 
@@ -287,313 +307,11 @@ $discordCss = @"
   --yb-teal: $teal;
   --yb-orange: $orange;
 
-  /* Neo-Brutalist Geometry */
-  --yb-border: 2px solid var(--yb-ink);
-  --yb-border-thick: 2.5px solid var(--yb-ink);
-  --yb-shadow-sm: 2px 2px 0 var(--yb-ink);
-  --yb-shadow: 3px 3px 0 var(--yb-ink);
-  --yb-shadow-lg: 5px 5px 0 var(--yb-ink);
-  --yb-radius-sm: 8px;
-  --yb-radius: 10px;
-  --yb-radius-lg: 14px;
-
-  /* Discord Core & Visual Refresh Surface Tokens */
-  --bg-overlay-app-frame: var(--yb-inset);
-  --bg-base-primary: var(--yb-paper);
-  --bg-base-secondary: var(--yb-face);
-  --bg-base-tertiary: var(--yb-inset);
-  --bg-surface-raised: var(--yb-face);
-  --bg-surface-overlay: var(--yb-paper);
-  --background-base-lowest: var(--yb-inset);
-  --background-base-lower: var(--yb-paper);
-  --background-base-low: var(--yb-paper);
-  --background-surface-high: var(--yb-face);
-  --background-surface-higher: var(--yb-face);
-  --background-surface-highest: var(--yb-face);
-  --background-primary: var(--yb-paper);
-  --background-secondary: var(--yb-face);
-  --background-secondary-alt: var(--yb-inset);
-  --background-tertiary: var(--yb-inset);
-  --background-floating: var(--yb-face);
-  --chat-background-default: var(--yb-paper);
-  --home-background: var(--yb-paper);
-  --channeltextarea-background: var(--yb-face);
-  --input-background: var(--yb-face);
-  --background-modifier-hover: color-mix(in srgb, var(--yb-accent) 18%, transparent);
-  --background-modifier-active: color-mix(in srgb, var(--yb-accent) 30%, transparent);
-  --background-modifier-selected: color-mix(in srgb, var(--yb-accent) 26%, transparent);
-  --background-modifier-accent: var(--yb-ink);
-  --border-subtle: var(--yb-ink);
-  --border-normal: var(--yb-ink);
-  --border-strong: var(--yb-ink);
-  --text-default: var(--yb-text);
-  --text-normal: var(--yb-text);
-  --text-muted: var(--yb-secondary);
-  --text-link: var(--yb-accent);
-  --header-primary: var(--yb-text);
-  --header-secondary: var(--yb-secondary);
-  --channels-default: var(--yb-secondary);
-  --channel-icon: var(--yb-secondary);
-  --interactive-normal: var(--yb-text);
-  --interactive-hover: var(--yb-text);
-  --interactive-active: var(--yb-text);
-  --brand-500: var(--yb-accent);
-  --brand-560: var(--yb-slab);
-  --brand-experiment: var(--yb-accent);
-  --brand-experiment-560: var(--yb-slab);
-  --status-positive-background: var(--yb-green);
-  --status-warning-background: var(--yb-yellow);
-  --status-danger-background: var(--yb-coral);
-  --mention-background: color-mix(in srgb, var(--yb-yellow) 28%, transparent);
-  --mention-foreground: var(--yb-text);
-}
-
-/* ==================== LAYOUT SHELL: FLOATING NEO-BRUTALIST PANELS ==================== */
-[class*="appMount_"], body {
-  background: var(--yb-inset) !important;
-}
-
-/* Server Rail */
-nav[class*="guilds_"] {
-  background: var(--yb-inset) !important;
-  border-right: var(--yb-border) !important;
-}
-
-/* Server Icons: bold square-rounded tiles with hard offset shadow */
-[class*="wrapper_"] > [class*="childWrapper_"],
-[class*="circleIconButton_"],
-[class*="listItem_"] [class*="blobContainer_"] {
-  border-radius: var(--yb-radius) !important;
-  border: var(--yb-border) !important;
-  box-shadow: var(--yb-shadow-sm) !important;
-  transition: transform 90ms ease, box-shadow 90ms ease !important;
-}
-[class*="listItem_"] [class*="blobContainer_"]:hover,
-[class*="circleIconButton_"]:hover {
-  transform: translate(-1px, -1px) !important;
-  box-shadow: var(--yb-shadow) !important;
-}
-[class*="pill_"] span {
-  background: var(--yb-slab) !important;
-  border: 1.5px solid var(--yb-ink) !important;
-  border-radius: 0 6px 6px 0 !important;
-}
-
-/* Channel Sidebar & User Control Card */
-[class*="sidebar_"], [class*="sidebarList_"] {
-  background: var(--yb-face) !important;
-  border-right: var(--yb-border) !important;
-}
-section[class*="panels_"] {
-  background: var(--yb-face) !important;
-  border: var(--yb-border) !important;
-  border-radius: var(--yb-radius) !important;
-  box-shadow: var(--yb-shadow) !important;
-  margin: 8px !important;
-  overflow: hidden !important;
-}
-
-/* Top Channel Header & Search Bar */
-section[class*="title_"][class*="themed_"],
-header[class*="header_"] {
-  background: var(--yb-face) !important;
-  border-bottom: var(--yb-border) !important;
-  box-shadow: none !important;
-}
-[class*="searchBar_"] {
-  background: var(--yb-paper) !important;
-  border: var(--yb-border) !important;
-  border-radius: var(--yb-radius-sm) !important;
-  box-shadow: var(--yb-shadow-sm) !important;
-}
-
-/* Active & Hovered Channels / DMs */
-[class*="modeSelected_"] [class*="link_"],
-[class*="interactiveSelected_"] {
-  background: var(--yb-accent) !important;
-  color: var(--yb-on-fill) !important;
-  border: var(--yb-border) !important;
-  border-radius: var(--yb-radius-sm) !important;
-  box-shadow: var(--yb-shadow-sm) !important;
-  font-weight: 700 !important;
-}
-[class*="modeSelected_"] [class*="link_"] *,
-[class*="interactiveSelected_"] * {
-  color: var(--yb-on-fill) !important;
-}
-[class*="link_"]:hover,
-[class*="channel_"] a:hover {
-  border-radius: var(--yb-radius-sm) !important;
-}
-
-/* Unread Badge Pills */
-[class*="numberBadge_"], [class*="textBadge_"] {
-  background: var(--yb-coral) !important;
-  color: var(--yb-on-fill) !important;
-  border: 1.5px solid var(--yb-ink) !important;
-  font-weight: 800 !important;
-}
-[class*="unread_"] {
-  background: var(--yb-slab) !important;
-  border: 1.5px solid var(--yb-ink) !important;
-}
-
-/* ==================== CHAT COMPOSER, EMBEDS, REACTIONS & CODE ==================== */
-[class*="chat_"], [class*="chatContent_"] {
-  background: var(--yb-paper) !important;
-}
-[class*="membersWrap_"], [class*="members_"] {
-  background: var(--yb-face) !important;
-  border-left: var(--yb-border) !important;
-}
-
-/* Floating Raised Message Composer */
-[class*="channelTextArea_"] [class*="scrollableContainer_"] {
-  background: var(--yb-face) !important;
-  border: var(--yb-border) !important;
-  border-radius: var(--yb-radius) !important;
-  box-shadow: var(--yb-shadow) !important;
-}
-[class*="channelTextArea_"] [class*="scrollableContainer_"]:focus-within {
-  box-shadow: 4px 4px 0 var(--yb-slab) !important;
-}
-
-/* Message Hover Action Toolbar */
-[class*="message_"] [class*="wrapper_"][class*="isHeader_"],
-[class*="buttonsInner_"] {
-  background: var(--yb-face) !important;
-  border: var(--yb-border) !important;
-  border-radius: var(--yb-radius-sm) !important;
-  box-shadow: var(--yb-shadow-sm) !important;
-}
-
-/* Message Embeds & Attachments */
-[class*="embedFull_"] {
-  background: var(--yb-face) !important;
-  border: var(--yb-border) !important;
-  border-left-width: 6px !important;
-  border-radius: var(--yb-radius) !important;
-  box-shadow: var(--yb-shadow) !important;
-}
-[class*="attachment_"], [class*="fileWrapper_"] {
-  background: var(--yb-face) !important;
-  border: var(--yb-border) !important;
-  border-radius: var(--yb-radius) !important;
-  box-shadow: var(--yb-shadow-sm) !important;
-}
-
-/* Code Blocks & Inline Code */
-[class*="markup_"] pre {
-  border-radius: var(--yb-radius-sm) !important;
-}
-[class*="markup_"] code {
-  background: var(--yb-inset) !important;
-  border: 1.5px solid var(--yb-ink) !important;
-  border-radius: 6px !important;
-}
-[class*="markup_"] pre > code {
-  border: var(--yb-border) !important;
-  box-shadow: var(--yb-shadow-sm) !important;
-  padding: 10px 12px !important;
-}
-
-/* Reactions */
-[class*="reaction_"] {
-  background: var(--yb-face) !important;
-  border: 1.5px solid var(--yb-ink) !important;
-  border-radius: var(--yb-radius-sm) !important;
-  box-shadow: 1.5px 1.5px 0 var(--yb-ink) !important;
-}
-[class*="reaction_"][class*="reactionMe_"] {
-  background: var(--yb-yellow) !important;
-  border-color: var(--yb-ink) !important;
-}
-[class*="reaction_"][class*="reactionMe_"] [class*="reactionCount_"] {
-  color: var(--yb-on-fill) !important;
-  font-weight: 800 !important;
-}
-
-/* New Messages / Date Dividers */
-[class*="divider_"][class*="isUnread_"] {
-  border-color: var(--yb-coral) !important;
-}
-[class*="unreadPill_"] {
-  background: var(--yb-coral) !important;
-  color: var(--yb-on-fill) !important;
-  border: 1.5px solid var(--yb-ink) !important;
-  font-weight: 800 !important;
-}
-
-/* ==================== BUTTONS, INPUTS, MODALS & POPOUTS ==================== */
-button[class*="lookFilled_"],
-[class*="button_"][class*="filled_"] {
-  border: var(--yb-border) !important;
-  border-radius: var(--yb-radius-sm) !important;
-  box-shadow: var(--yb-shadow-sm) !important;
-  font-weight: 700 !important;
-  transition: transform 80ms ease, box-shadow 80ms ease !important;
-}
-button[class*="lookFilled_"]:active,
-[class*="button_"][class*="filled_"]:active {
-  transform: translate(2px, 2px) !important;
-  box-shadow: 0 0 0 var(--yb-ink) !important;
-}
-button[class*="lookFilled_"][class*="colorBrand_"] {
-  background: var(--yb-accent) !important;
-  color: var(--yb-on-fill) !important;
-}
-button[class*="lookFilled_"][class*="colorGreen_"] {
-  background: var(--yb-green) !important;
-  color: var(--yb-on-fill) !important;
-}
-button[class*="lookFilled_"][class*="colorRed_"] {
-  background: var(--yb-coral) !important;
-  color: var(--yb-on-fill) !important;
-}
-button[class*="lookFilled_"][class*="colorPrimary_"] {
-  background: var(--yb-face) !important;
-  color: var(--yb-text) !important;
-}
-
-input[class*="inputDefault_"], textarea[class*="inputDefault_"] {
-  background: var(--yb-face) !important;
-  border: var(--yb-border) !important;
-  border-radius: var(--yb-radius-sm) !important;
-  box-shadow: var(--yb-shadow-sm) !important;
-}
-
-/* Modals, Popouts, Context Menus & Tooltips */
-[class*="root_"][class*="modal_"],
-[class*="userPopoutOuter_"],
-[class*="userProfileOuter_"],
-[class*="menu_"],
-[class*="popout_"][class*="container_"],
-[class*="contentWrapper_"] {
-  background: var(--yb-paper) !important;
-  border: var(--yb-border-thick) !important;
-  border-radius: var(--yb-radius-lg) !important;
-  box-shadow: var(--yb-shadow-lg) !important;
-}
-[class*="tooltip_"] {
-  background: var(--yb-yellow) !important;
-  color: var(--yb-on-fill) !important;
-  border: var(--yb-border) !important;
-  border-radius: var(--yb-radius-sm) !important;
-  box-shadow: var(--yb-shadow-sm) !important;
-  font-weight: 700 !important;
-}
-[class*="tooltipPointer_"] {
-  border-top-color: var(--yb-ink) !important;
-}
-
-/* Custom Neo-Brutalist Scrollbars */
-::-webkit-scrollbar-thumb {
-  background-color: var(--yb-face) !important;
-  border: 2px solid var(--yb-ink) !important;
-  border-radius: 6px !important;
-}
-::-webkit-scrollbar-thumb:hover {
-  background-color: var(--yb-accent) !important;
+  --yb-on-accent: $(Get-DiscordForeground $accent);
+  --yb-on-yellow: $(Get-DiscordForeground $yellow);
+  --yb-on-coral: $(Get-DiscordForeground $coral);
+  --yb-on-green: $(Get-DiscordForeground $green);
+  --yb-link: $(Get-DiscordForeground $paper $accent $text);
 }
 "@
 
@@ -645,7 +363,8 @@ foreach ($tid in $targetList) {
                 $ok = $true; $msg = if ($SetTerminalDefault) { "Applied 'Yasbrutalist' scheme as default" } else { "Exported 'Yasbrutalist' color scheme" }
             }
             { $_ -in @("vencord", "equicord", "vesktop", "betterDiscord") } {
-                Write-Utf8 -Path $p -Text $discordCss
+                $rules = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'discord.css'))
+                Write-Utf8 -Path $p -Text ($discordPalette + "`n`n" + $rules)
                 $ok = $true; $msg = "Wrote Yasbrutalist.theme.css"
             }
             { $_ -in @("vscode", "cursor") } {
