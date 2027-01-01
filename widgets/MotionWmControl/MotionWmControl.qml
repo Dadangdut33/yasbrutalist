@@ -187,7 +187,7 @@ Item {
     Accessible.name: qsTr("MotionWM control: %1 (%2)").arg(control.stateText).arg(control.layoutName || control.activeDirection)
     Accessible.onPressAction: control.togglePopup()
 
-    MotionPopup {
+    WmControlPopup {
         id: popup
         objectName: "motionwm-control-popup"
 
@@ -198,6 +198,10 @@ Item {
         theme: control.theme
         font: control.theme.popup.font
         backdropItem: card.backdropTarget
+        onOverviewReady: {
+            if (control.connected && !Shell.shuttingDown)
+                control.runIpcCommand("toggle-overview")
+        }
         onHeightChanged: if (visible) control.placePopup()
         onVisibleChanged: {
             if (!visible) reveal = 0
@@ -306,10 +310,7 @@ Item {
                 style: control.motionStyle
                 workspace: ipc.workspaceName
                 onRequested: cmd => control.runIpcCommand(cmd)
-                onOverviewRequested: {
-                    popup.close()
-                    control.runIpcCommand("toggle-overview")
-                }
+                onOverviewRequested: popup.requestOverview()
             }
 
             // Tiling direction picker
