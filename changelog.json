@@ -1,6 +1,54 @@
 {
-  "current": "0.3.0",
+  "current": "0.4.0",
   "releases": [
+    {
+      "version": "0.4.0",
+      "tag": "v0.4.0",
+      "date": "2027-01-01",
+      "title": "What’s new in v0.4.0",
+      "highlights": [
+        {
+          "category": "Custom Themes & App Theme Sync",
+          "items": [
+            "New Custom Theme Builder lets you design and save your own palettes with live previews, interactive color pickers, and one-click contrast fixing.",
+            "New Windows App Theme Sync exports authentic neo-brutalist themes—complete with bold borders, hard shadows, and your active palette—to Discord mods (Vencord, Equicord, Vesktop, BetterDiscord), Obsidian, Spicetify, VS Code, Cursor, Windows Terminal, WezTerm, Alacritty, and universal CSS/JSON, with per-app export paths and automatic syncing."
+          ]
+        },
+        {
+          "category": "AI Usage & GitHub Integration",
+          "items": [
+            "New AI Usage widget, Dashboard tab, and settings page track Codex, Claude Code, and Antigravity quotas, tokens, and activity—click any provider card to expand detailed token breakdowns and recent sessions. All data is read strictly from local logs on your PC and can be turned off anytime in Settings.",
+            "New GitHub bar widget (with customizable bar text), interactive 16-week desktop contribution board, and optional GitHub Dashboard tab keep your streak, commits, repositories, pull requests, and inbox close at hand."
+          ]
+        },
+        {
+          "category": "Modular Shell, Lyrics & Widgets",
+          "items": [
+            "Added enable and disable toggles for individual bars, bar widgets, and desktop widgets so you can hide items temporarily without losing their settings.",
+            "Improved Lyrics with local LRC folders integrated right into provider priority, automatic NetEase romanization and fallback enabled by default, bar romanization display, configurable search caching, and animated collapse transitions.",
+            "Added neighbor-aware auto-hide for the Divider widget, a no-icon compact mode for Network Traffic, an optional centered dialog box reminder for Screen Time app timers, and a live Motion preview with a slide-only popup effect.",
+            "Improved first-run onboarding with upfront previews of all four bar styles, a Frame reload notice, and wallpaper folder selection, alongside refreshed default bar widgets."
+          ]
+        },
+        {
+          "category": "Install, Updates & Backups",
+          "items": [
+            "Prioritized installing and updating Yasbrutalist through `yasbc addons` with automatic fallback when `yasbc` is not available.",
+            "Unified all shell backups under `~/.config/yasb-backups` and added a built-in Backup & Restore manager inside Settings."
+          ]
+        },
+        {
+          "category": "Fixes",
+          "items": [
+            "Fixed GlazeWM and MotionWM workspaces not appearing or mixing workspaces across displays instead of filtering per monitor.",
+            "Fixed Clipboard+ backdrop blur rendering solid black and scrim opacity not responding across blur, Acrylic, and Mica modes.",
+            "Fixed Discord desktop screen sharing detection and rendered privacy alerts as icons across horizontal and vertical bars.",
+            "Fixed Screen Time daily app timer reminders not firing and added a live reminder preview in Settings.",
+            "Fixed live bar widget previews for Lock keys, Privacy, Network Traffic, and System Monitor."
+          ]
+        }
+      ]
+    },
     {
       "version": "0.3.0",
       "tag": "v0.3.0",
