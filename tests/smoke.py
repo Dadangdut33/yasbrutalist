@@ -4200,6 +4200,21 @@ QTest.qWait(240)
 idle_grids = [w for w in app.topLevelWindows() if w.title() == "Desktop grid"]
 assert all(w.width() <= 1 and w.height() <= 1 for w in idle_grids), [(w.width(), w.height()) for w in idle_grids]
 
+# Reuse the editor's tile instance across kinds. Hidden views must release timers and services.
+switching_tile = create("widgets/BrutShell/TileFace.qml", width=344, height=256,
+                        spec={"kind": "Clock", "size": 100, "format": "HH:mm"})
+tile_objects = {"Clock": "desktop-text-clock", "Weather": "desktop-weather-graph",
+                "GitHub": "desktop-github", "Gallery": "desktop-gallery",
+                "Collage": "desktop-collage", "Pomodoro": "desktop-pomo-time"}
+for kind, active_object in tile_objects.items():
+    switching_tile.setProperty("spec", dict(kind=kind, size=100, weatherStyle="graph", interval=0))
+    QTest.qWait(35)
+    loaded = [name for name in tile_objects.values() if switching_tile.findChild(QObject, name) is not None]
+    assert loaded == [active_object], (kind, loaded)
+    assert bool(switching_tile.findChild(QObject, "photo-timer")) == (kind in ("Gallery", "Collage"))
+switching_tile.deleteLater()
+QTest.qWait(30)
+
 # Real temporary files, with an initially empty WallpaperLibrary until refresh().
 photo_windows = []
 for kind in ("Gallery", "Collage"):
