@@ -1,7 +1,7 @@
 .pragma library
 
 var meterOptions = {
-    display: ["icon + text", "ring", "ring + text", "graph", "graph + text", "text", "icon"],
+    display: ["icon + text", "ring", "ring + text", "graph", "graph + text", "text", "icon", "value only"],
     updateInterval: [2000, 1000, 5000, 10000]
 }
 var drives = "CDEFGHIJKLMNOPQRSTUVWXYZAB".split("")

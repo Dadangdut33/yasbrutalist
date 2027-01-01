@@ -29,7 +29,7 @@ GridLayout {
         Layout.alignment: Qt.AlignCenter
         implicitWidth: meter.ring ? 24 : icon.implicitWidth
         implicitHeight: meter.ring ? 24 : icon.implicitHeight
-        visible: meter.mode !== "text"
+        visible: meter.mode !== "text" && meter.mode !== "value only"
         Canvas {
             id: circle
             anchors.fill: parent
@@ -86,8 +86,8 @@ GridLayout {
     }
     Text {
         Layout.alignment: Qt.AlignCenter
-        Layout.maximumWidth: meter.vertical ? 30 : 194
-        visible: meter.mode.includes("text")
+        Layout.maximumWidth: meter.vertical ? 36 : 194
+        visible: meter.mode.includes("text") || meter.mode === "value only"
         text: (meter.mode === "text" ? meter.name + (meter.vertical ? "\n" : " ") : "") + meter.label
         textFormat: Text.PlainText
         horizontalAlignment: Text.AlignHCenter
