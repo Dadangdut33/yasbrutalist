@@ -869,17 +869,22 @@ Item {
         }
     }
 
-    // Faithful match to Recording.qml (StatusChip with \ue7c8 + duration or REC/LIVE)
+    // Faithful match to Recording.qml (pulsing REC tally light + bold duration or REC/LIVE)
     Component {
         id: recComp
         GridLayout {
             columns: root.vertical ? 1 : 2
-            rowSpacing: 2; columnSpacing: 5
-            Text {
+            rowSpacing: 3; columnSpacing: 6
+            Rectangle {
                 Layout.alignment: Qt.AlignCenter
-                text: "\ue7c8"
-                font.family: root.kit.iconFont.family; font.pixelSize: 14
-                color: root.chipFg
+                width: 12; height: 12; radius: 6
+                color: root.kit.paper
+                border.width: 1.5; border.color: root.kit.ink
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 6; height: 6; radius: 3
+                    color: root.kit.coral
+                }
             }
             Text {
                 Layout.alignment: Qt.AlignCenter

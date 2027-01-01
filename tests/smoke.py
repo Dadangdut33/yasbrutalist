@@ -260,10 +260,27 @@ services = {
         property var data: ({percent: 15, charging: false, pluggedIn: false, timeNatural: "44 minutes"})
     """,
     "ObsStudio": """
-        property string host; property int port; property string password; property string scene: "Desktop"
-        property bool connected: true
+        property string host; property int port; property string password
+        property string scene: "Desktop"; property var scenes: ["Desktop", "Gaming", "BRB"]
+        property bool connected: true; property string error: ""
         property var recording: ({active:true,paused:false,duration:83000})
-        property var streaming: ({active:false,duration:0})
+        property var streaming: ({active:false,reconnecting:false,duration:0,skippedFrames:0})
+        property var replayBuffer: ({available:true,active:false})
+        property bool virtualCam: false; property bool studioMode: false
+        property var microphone: ({name:"Mic/Aux",muted:false})
+        property var desktopAudio: ({name:"Desktop Audio",muted:false})
+        signal replaySaved(string path)
+        function refresh() {}
+        function toggleRecord() { recording = Object.assign({}, recording, {active: !recording.active, paused: false}) }
+        function toggleRecordPause() { if (recording.active) recording = Object.assign({}, recording, {paused: !recording.paused}) }
+        function toggleStream() { streaming = Object.assign({}, streaming, {active: !streaming.active}) }
+        function toggleReplayBuffer() { replayBuffer = Object.assign({}, replayBuffer, {active: !replayBuffer.active}) }
+        function saveReplay() { replaySaved("replay.mp4") }
+        function showScene(s) { scene = s }
+        function toggleVirtualCam() { virtualCam = !virtualCam }
+        function toggleStudioMode() { studioMode = !studioMode }
+        function toggleMicrophone() { microphone = Object.assign({}, microphone, {muted: !microphone.muted}) }
+        function toggleDesktopAudio() { desktopAudio = Object.assign({}, desktopAudio, {muted: !desktopAudio.muted}) }
     """,
     "LaunchpadApps": """
         property var apps: [{id:"pad",name:"Notepad",icon:""}, {id:"code",name:"Visual Studio Code",icon:""}]
@@ -3829,6 +3846,20 @@ for panel in [bar, bar2]:
         chip.togglePopup()
         QTest.qWait(245)
         window = next(w for w in app.topLevelWindows() if w.title() == chip.property("heading") and w.isVisible())
+        if panel is bar and name == "Recording":
+            assert lookup("obs-record-pause", window) is not None
+            assert lookup("obs-record-toggle", window) is not None
+            assert lookup("obs-stream-toggle", window) is not None
+            assert lookup("obs-scene-combo", window) is not None
+            assert lookup("obs-mic-toggle", window) is not None
+            assert lookup("obs-vcam-toggle", window) is not None
+            assert lookup("obs-studio-toggle", window) is not None
+            evaluate(lookup("obs-record-pause", window), "clicked()")
+            QTest.qWait(40)
+            assert chip.property("paused")
+            evaluate(lookup("obs-record-pause", window), "clicked()")
+            QTest.qWait(40)
+            assert not chip.property("paused")
         if panel is bar and name == "ScreenTime":
             assert lookup("wellbeing-app-chrome", window) is not None
         if panel is bar and name == "ActiveKeys":
@@ -5259,6 +5290,32 @@ if os.environ.get("SHELL_PREVIEWS"):
     assert button.mapToItem(scroll, QPoint(0, 0)).y() + button.height() <= scroll.height()
     QTest.qWait(60)
     ed2.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "appearance-appsync.png"))
+# Verify Recording (OBS) setup guide and masked password field in Widgets settings
+ed2.setProperty("page", 1)
+QTest.qWait(100)
+evaluate(lookup("open-catalog", ed2), "clicked()")
+QTest.qWait(80)
+evaluate(lookup("catalog-add-Recording", ed2), "clicked()")
+QTest.qWait(100)
+assert lookup("obs-setup-guide", ed2).isVisible()
+pw_field = lookup("password-Recording-password", ed2)
+assert pw_field.isVisible() and evaluate(pw_field, "echoMode").toInt() == 2
+evaluate(lookup("password-reveal-Recording-password", ed2), "clicked()")
+QTest.qWait(40)
+assert evaluate(pw_field, "echoMode").toInt() == 0
+pw_field.setProperty("text", "obs-secret-123")
+evaluate(pw_field, "textEdited()")
+QTest.qWait(40)
+assert evaluate(ed2, "bar.settings.Recording.password").toString() == "obs-secret-123"
+if os.environ.get("SHELL_PREVIEWS"):
+    scroll = lookup("settings-scroll", ed2)
+    guide = lookup("obs-setup-guide", ed2)
+    scroll.setProperty("contentY", max(0, guide.mapToItem(scroll.property("contentItem"), QPoint(0, 0)).y() - 24))
+    QTest.qWait(80)
+    ed2.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "obs-settings.png"))
+evaluate(lookup("password-clear-Recording-password", ed2), "clicked()")
+QTest.qWait(40)
+assert evaluate(ed2, "bar.settings.Recording.password").toString() == ""
 ed2.setProperty("forceClose", True)
 ed2.close()
 QTest.qWait(60)

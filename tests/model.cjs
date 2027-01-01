@@ -1452,4 +1452,15 @@ assert.match(m.validate(sensorState),/sensor/)
     assert.equal(processes.visibleRows(rows,"8",false,"cpu",true)[0].pid,8)
     assert.equal(processes.visibleRows(rows,"",false,"ticks",true)[0].pid,8)
 }
+{
+    const obsState = m.defaults()
+    obsState.bars[0].right.push("Recording")
+    obsState.bars[0].settings.Recording = {hideWhenIdle:false, showStreaming:true, showDuration:true, host:"127.0.0.1", port:4456, password:"secret-obs-password"}
+    assert.equal(m.validate(obsState), "")
+    const obsRoundTrip = m.parse(m.render(obsState))
+    assert.deepEqual(obsRoundTrip.bars[0].settings.Recording, obsState.bars[0].settings.Recording)
+    assert.equal(m.optionControlSpec("Recording", "password", m.options.Recording.password).control, "password")
+    assert.equal(m.optionControlSpec("Recording", "host", m.options.Recording.host).control, "text")
+    assert.equal(m.optionControlSpec("Recording", "port", m.options.Recording.port).control, "number")
+}
 console.log("Shell model tests passed")

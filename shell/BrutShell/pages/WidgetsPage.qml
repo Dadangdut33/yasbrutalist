@@ -1599,6 +1599,66 @@ Column {
                 text: "Set your account and heatmap colors in Shell Settings → GitHub. The heatmap shows the latest days on this bar. Enable the label to show their total, or enter custom text."
             }
 
+            // OBS WebSocket setup guide card for Recording · OBS
+            Rectangle {
+                id: obsGuideCard
+                objectName: "obs-setup-guide"
+                visible: page.activeWidget === "Recording"
+                width: parent.width
+                implicitHeight: obsGuideCol.implicitHeight + 24
+                radius: 10
+                color: page.kit.inset
+                border.width: 2
+                border.color: page.kit.ink
+
+                Column {
+                    id: obsGuideCol
+                    x: 14; y: 12
+                    width: parent.width - 28
+                    spacing: 8
+
+                    Row {
+                        spacing: 8
+                        Tag {
+                            look: page.kit
+                            fill: page.kit.coral
+                            label: "OBS 28+"
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "How to enable OBS WebSocket"
+                            font: page.kit.strongFont
+                            color: page.kit.text
+                        }
+                    }
+
+                    Repeater {
+                        model: [
+                            "1. Open OBS Studio and go to Tools → WebSocket Server Settings.",
+                            "2. Check Enable WebSocket server and verify Server Port (default 4455) matches below.",
+                            "3. If Enable Authentication is on, click Show Connect Info, copy Server Password, and paste it into OBS WebSocket password below (or leave it blank to use the OBS_PASSWORD environment variable).",
+                            "4. Click Apply / OK in OBS, then click Apply in Shell Settings."
+                        ]
+                        delegate: Text {
+                            required property string modelData
+                            width: obsGuideCol.width
+                            wrapMode: Text.WordWrap
+                            text: modelData
+                            font: page.kit.smallFont
+                            color: page.kit.text
+                        }
+                    }
+
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        text: "Note: A password entered here is stored in your local config.yaml. If you share your config, leave this blank and set OBS_PASSWORD in Windows Environment Variables instead."
+                        font: page.kit.smallFont
+                        color: page.kit.secondary
+                    }
+                }
+            }
+
             // Boolean options as a clean 2-column switch grid
             Grid {
                 visible: parent.boolKeys.length > 0
@@ -1656,7 +1716,8 @@ Column {
                         readonly property var vals: Model.options[Model.widgetType(page.activeWidget)]?.[modelData] ?? []
                         readonly property var spec: Model.optionControlSpec(page.activeWidget, optCol.modelData, optCol.vals)
                         readonly property var cur: page.bar.settings[page.activeWidget]?.[modelData] ?? spec.fallback
-                        width: spec.control === "text"
+                        property bool secretShown: false
+                        width: spec.control === "text" || spec.control === "password"
                             ? parent.width
                             : spec.control === "slider"
                             ? Math.min(parent.width, Math.max(260, Math.floor((parent.width - 16) / 2)))
@@ -1664,6 +1725,10 @@ Column {
                                 ? Math.max(220, Math.min(parent.width, spec.values.length * 102))
                                 : 220
                         spacing: 6
+                        Connections {
+                            target: page
+                            function onActiveWidgetChanged() { optCol.secretShown = false }
+                        }
 
                         Item {
                             width: parent.width
@@ -1713,6 +1778,52 @@ Column {
                             Accessible.name: Model.optionLabel(optCol.modelData)
                             onTextEdited: page.setWidgetOption(page.activeWidget, optCol.modelData, text.trim())
                             onEditingFinished: if (!text.trim() && optCol.spec.fallback) page.setWidgetOption(page.activeWidget, optCol.modelData, optCol.spec.fallback)
+                        }
+
+                        Row {
+                            visible: optCol.spec.control === "password"
+                            width: parent.width
+                            spacing: 8
+
+                            BrutField {
+                                id: optPassword
+                                objectName: "password-" + page.activeWidget + "-" + optCol.modelData
+                                look: page.kit
+                                width: Math.min(Math.max(200, parent.width - revealBtn.width - (clearSecretBtn.visible ? clearSecretBtn.width + 16 : 8)), 380)
+                                echoMode: optCol.secretShown ? TextInput.Normal : TextInput.Password
+                                passwordCharacter: "•"
+                                placeholderText: optCol.spec.placeholder || "Enter password"
+                                text: String(optCol.cur ?? "")
+                                Accessible.name: Model.optionLabel(optCol.modelData)
+                                onTextEdited: page.setWidgetOption(page.activeWidget, optCol.modelData, text)
+                            }
+
+                            Raised {
+                                id: revealBtn
+                                objectName: "password-reveal-" + page.activeWidget + "-" + optCol.modelData
+                                look: page.kit
+                                height: optPassword.implicitHeight
+                                glyph: optCol.secretShown ? "\ued1a" : "\ue7b3"
+                                label: optCol.secretShown ? "Hide" : "Show"
+                                fill: optCol.secretShown ? page.kit.yellow : page.kit.paper
+                                Accessible.name: (optCol.secretShown ? "Hide " : "Show ") + Model.optionLabel(optCol.modelData)
+                                onClicked: optCol.secretShown = !optCol.secretShown
+                            }
+
+                            Raised {
+                                id: clearSecretBtn
+                                objectName: "password-clear-" + page.activeWidget + "-" + optCol.modelData
+                                visible: String(optCol.cur ?? "") !== ""
+                                look: page.kit
+                                height: optPassword.implicitHeight
+                                label: "Clear"
+                                fill: page.kit.face
+                                Accessible.name: "Clear " + Model.optionLabel(optCol.modelData)
+                                onClicked: {
+                                    optCol.secretShown = false
+                                    page.setWidgetOption(page.activeWidget, optCol.modelData, "")
+                                }
+                            }
                         }
 
                         Flow {
