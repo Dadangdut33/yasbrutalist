@@ -39,7 +39,7 @@ Item {
     property string manualStatus: ""
     property bool usingLocalOverride: false
 
-    readonly property var providerOptions: ["auto", "lrclib", "netease", "petitlyrics", "kugou"]
+    readonly property var providerOptions: ["auto", "lrclib", "netease", "petitlyrics", "kugou", "local"]
 
     function searchProviderLabel(id) {
         return ({
@@ -47,7 +47,8 @@ Item {
             lrclib: "LRCLIB",
             netease: "NetEase",
             petitlyrics: "PetitLyrics (JP)",
-            kugou: "Kugou"
+            kugou: "Kugou",
+            local: "Local LRC"
         })[id] ?? String(id || "")
     }
 
@@ -57,7 +58,8 @@ Item {
             lrclib: "LRCLIB",
             netease: "NetEase",
             petitlyrics: "PetitLyrics (JP)",
-            kugou: "Kugou"
+            kugou: "Kugou",
+            local: "Local LRC"
         })[id] ?? String(id || "")
     }
 
@@ -316,6 +318,10 @@ Item {
     }
 
     implicitHeight: preferredHeight
+    Behavior on implicitHeight {
+        enabled: lyrics.visible && Motion.speed > 0
+        NumberAnimation { duration: Motion.ms(200); easing.type: Easing.OutCubic }
+    }
     clip: true
 
     component Pulse: Row {
@@ -385,10 +391,15 @@ Item {
                     color: collapseBtn.hovered ? Qt.alpha(lyrics.ink, 0.14) : "transparent"
                 }
                 contentItem: Text {
-                    text: lyrics.collapsed ? "\ue70d" : "\ue70e"
+                    text: "\ue70e"
                     font.family: kit.iconFont.family; font.pixelSize: 11
                     color: lyrics.ink
                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    rotation: lyrics.collapsed ? 180 : 0
+                    Behavior on rotation {
+                        enabled: lyrics.visible && Motion.speed > 0
+                        NumberAnimation { duration: Motion.ms(180); easing.type: Easing.OutCubic }
+                    }
                 }
             }
 

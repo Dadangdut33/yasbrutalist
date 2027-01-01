@@ -101,45 +101,9 @@ Column {
         }
     }
     Section {
-        Heading { text: "Lyrics source" }
-        Flow {
-            width: parent.width; spacing: 8
-            Repeater {
-                model: Model.lyricsSources
-                delegate: Raised {
-                    required property string modelData
-                    objectName: "lyrics-source-" + modelData
-                    look: page.kit
-                    label: ({lrclib:"Online priority list", cached:"LRCLIB database only", local:"Local LRC files"})[modelData]
-                    fill: page.config.source === modelData ? page.kit.yellow : page.kit.paper
-                    onClicked: page.change("source", modelData)
-                }
-            }
-        }
-        Hint {
-            text: page.config.source === "local"
-                ? "Offline. Save UTF-8 files as Artist - Title.lrc or Title.lrc. Replace invalid Windows filename characters with underscores."
-                : page.config.source === "cached"
-                    ? "Checks only songs already in the LRCLIB database. No API key required."
-                    : "Sends track details to enabled providers in priority order when lyrics are open. No API keys required. Failed lookups are cached until the song changes."
-        }
-        Row {
-            visible: page.config.source === "local"
-            width: parent.width; spacing: 8
-            BrutField {
-                width: parent.width - browse.width - 8; look: page.kit
-                text: page.config.folder; placeholderText: "Lyrics folder"
-                Accessible.name: "Lyrics folder"
-                onEditingFinished: page.change("folder", text)
-            }
-            Raised { id: browse; look: page.kit; label: "Browse"; onClicked: directory.open() }
-        }
-    }
-    Section {
-        visible: page.config.source === "lrclib"
         Heading { text: "Provider priority & fallback" }
         Option { field: "romanization"; title: "NetEase · Show romanization below the current line" }
-        Hint { text: "Available when NetEase supplies timed readings. Refresh older matches from the provider menu." }
+        Hint { text: "Enabled by default when NetEase supplies timed readings. Refresh older matches from the provider menu." }
         Option { field: "fallback"; title: "Enable automatic fallback across providers" }
         Column {
             width: parent.width; spacing: 8
@@ -211,8 +175,24 @@ Column {
         }
         Hint {
             text: page.config.fallback
-                ? "Tries enabled providers top-to-bottom. Turn off fallback to query only the #1 enabled provider."
+                ? "Tries enabled providers top-to-bottom (including Local LRC files). Turn off fallback to query only the #1 enabled provider."
                 : "Fallback is off: only the highest-ranked enabled provider is queried automatically."
+        }
+    }
+    Section {
+        objectName: "lyrics-local-section"
+        Heading { text: "Local LRC files" }
+        Hint { text: "Offline folder checked whenever Local LRC files is enabled in Provider priority above. Save UTF-8 files as Artist - Title.lrc or Title.lrc (replace invalid Windows filename characters with underscores)." }
+        Row {
+            width: parent.width; spacing: 8
+            BrutField {
+                objectName: "lyrics-local-folder"
+                width: parent.width - browse.width - 8; look: page.kit
+                text: page.config.folder; placeholderText: "Lyrics folder"
+                Accessible.name: "Lyrics folder"
+                onEditingFinished: page.change("folder", text)
+            }
+            Raised { id: browse; look: page.kit; label: "Browse"; onClicked: directory.open() }
         }
     }
     Section {
@@ -306,6 +286,49 @@ Column {
     }
     Section {
         Heading { text: "Cache" }
+        Row {
+            id: cacheLimitRow
+            width: parent.width; spacing: 10
+            readonly property bool unlimited: page.config.searchCacheLimit === 0
+            Text {
+                width: 132; text: "Cache limit"
+                font: page.kit.strongFont; color: page.kit.text
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            BrutSlider {
+                objectName: "lyrics-cache-limit"
+                width: Math.max(80, parent.width - 376)
+                anchors.verticalCenter: parent.verticalCenter
+                look: page.kit; from: 10; to: 1000; stepSize: 5
+                enabled: !cacheLimitRow.unlimited
+                value: cacheLimitRow.unlimited ? 30 : page.config.searchCacheLimit
+                Accessible.name: "Maximum cached lyrics and searches"
+                onMoved: page.change("searchCacheLimit", Math.round(value))
+            }
+            BrutField {
+                width: 68; look: page.kit; enabled: !cacheLimitRow.unlimited
+                text: cacheLimitRow.unlimited ? "∞" : String(page.config.searchCacheLimit)
+                Accessible.name: "Cache limit count"
+                validator: IntValidator { bottom: 10; top: 1000 }
+                onEditingFinished: {
+                    if (!cacheLimitRow.unlimited && acceptableInput) page.change("searchCacheLimit", Number(text))
+                    else text = Qt.binding(() => cacheLimitRow.unlimited ? "∞" : String(page.config.searchCacheLimit))
+                }
+            }
+            Text { width: 42; text: "items"; font: page.kit.smallFont; color: page.kit.secondary; anchors.verticalCenter: parent.verticalCenter }
+            Raised {
+                objectName: "lyrics-cache-unlimited"
+                look: page.kit; height: 30; width: 88
+                label: cacheLimitRow.unlimited ? "Unlimited" : "No limit"
+                fill: cacheLimitRow.unlimited ? page.kit.yellow : page.kit.face
+                onClicked: page.change("searchCacheLimit", cacheLimitRow.unlimited ? 30 : 0)
+            }
+        }
+        Hint {
+            text: page.config.searchCacheLimit === 0
+                ? "Unlimited: all fetched lyrics and recent searches stay cached until you clear them."
+                : ("Keeps up to " + page.config.searchCacheLimit + " entries. When full, the oldest entry is automatically replaced.")
+        }
         Rectangle {
             width: parent.width; height: 48; radius: 10
             color: page.kit.inset; border.width: 2; border.color: page.kit.ink

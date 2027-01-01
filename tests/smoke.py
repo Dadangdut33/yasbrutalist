@@ -834,9 +834,8 @@ for page in range(23):
         evaluate(lookup("calendar-event-save"), "clicked()")
         QTest.qWait(80)
     if page == 17:
-        evaluate(lookup("lyrics-source-local"), "clicked()")
-        assert evaluate(editor, "draft.lyrics.source").toString() == "local"
-        evaluate(lookup("lyrics-source-lrclib"), "clicked()")
+        assert lookup("lyrics-local-section").isVisible()
+        assert lookup("lyrics-cache-limit").isVisible()
         evaluate(lookup("lyrics-prov-up-netease"), "clicked()")
         assert evaluate(editor, "draft.lyrics.providers[0]").toString() == "netease"
         evaluate(lookup("lyrics-prov-down-netease"), "clicked()")

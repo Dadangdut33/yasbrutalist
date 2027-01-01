@@ -33,6 +33,7 @@ Item {
         property bool showIcon: true
         property bool showProgress: true
         property bool scrollLong: true
+        property bool showRomanization: false
         property string missingText: "track"
         property string idleText: "icon"
         property bool hideEmpty: false
@@ -73,7 +74,13 @@ Item {
         if (!hasTrack) return ""
         if (needsPrompt || loading) return ""
         if (lines.length > 0) {
-            return lines[Math.max(0, currentIndex)]?.value ?? ""
+            const idx = Math.max(0, currentIndex)
+            const cur = lines[idx]
+            if (settings.showRomanization && cur) {
+                const roma = LyricsStore.romanized(storeEntry, cur.at)
+                if (roma) return roma
+            }
+            return cur?.value ?? ""
         }
         if (storeEntry?.status === "instrumental") return "Instrumental"
         if (storeEntry?.plainLyrics && cfg.allowPlain) return String(storeEntry.plainLyrics).split(/\r?\n/)[0] ?? ""

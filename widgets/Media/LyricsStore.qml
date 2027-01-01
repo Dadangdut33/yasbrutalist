@@ -19,7 +19,7 @@ QtObject {
         try { return JSON.parse(FileStore.read(Qt.resolvedUrl("../../manifest.json"))).shellVersion || "1.0" }
         catch (_) { return "1.0" }
     }
-    readonly property var validProviders: ["lrclib", "netease", "petitlyrics", "kugou"]
+    readonly property var validProviders: ["lrclib", "netease", "petitlyrics", "kugou", "local"]
 
     // null follows the saved preference. Empty strings explicitly select Auto / Follow.
     property var runtimeMedia: null
@@ -51,9 +51,12 @@ QtObject {
     // Session only. A result can be retried from another player surface without
     // mixing providers, queries or candidates between tracks.
     property var searches: []
+    property int activeCacheLimit: 30
     function searchFor(key) { return searches.find(s => s.key === key) }
-    function rememberSearch(entry) {
-        searches = [entry].concat(searches.filter(s => s.key !== entry.key)).slice(0, 8)
+    function rememberSearch(entry, limit) {
+        const cap = limit !== undefined ? Number(limit) : activeCacheLimit
+        const next = [entry].concat(searches.filter(s => s.key !== entry.key))
+        searches = (cap > 0) ? next.slice(0, cap) : next
     }
     function finishSearch(data, error) {
         const entry = searchFor(searchTargetKey)
@@ -210,7 +213,7 @@ QtObject {
     function enabledProviders(cfg) {
         const order = cfg?.providers && cfg.providers.length
             ? cfg.providers
-            : ["lrclib", "netease", "petitlyrics", "kugou"]
+            : ["lrclib", "netease", "petitlyrics", "kugou", "local"]
         const disabled = cfg?.disabledProviders && cfg.disabledProviders.length ? cfg.disabledProviders : []
         const active = []
         for (let i = 0; i < order.length; ++i) {
@@ -222,16 +225,39 @@ QtObject {
     }
 
     function cacheKey(title, artist, album, duration, cfg) {
-        const src = cfg?.source || "lrclib"
-        const list = src === "cached" ? ["lrclib"] : enabledProviders(cfg)
+        const list = enabledProviders(cfg)
+        const usesLocal = list.indexOf("local") >= 0
         return JSON.stringify([
             baseKey(title, artist, duration),
             String(album || "").trim(),
-            src,
-            src === "local" ? String(cfg?.folder || "") : "",
+            "priority",
+            usesLocal ? String(cfg?.folder || "") : "",
             !!(cfg?.allowPlain !== false),
             list.join(",")
         ])
+    }
+
+    function tryLocalFile(title, artist, folder) {
+        const cleanDir = String(folder || "").trim().replace(/[\\/]+$/, "")
+        if (!cleanDir) return null
+        for (const name of localFileNames(title, artist)) {
+            const path = cleanDir + "/" + name
+            if (!FileStore.exists(path)) continue
+            const raw = FileStore.read(path)
+            if (raw) {
+                const hasTiming = /\[\d+:\d+(?:\.\d+)?\]/.test(raw)
+                return {
+                    status: "found",
+                    provider: "local",
+                    providerLabel: "Local",
+                    syncedLyrics: hasTiming ? raw : "",
+                    plainLyrics: hasTiming ? "" : raw,
+                    instrumental: false,
+                    manual: false
+                }
+            }
+        }
+        return null
     }
 
     function localFileNames(title, artist) {
@@ -351,11 +377,24 @@ QtObject {
         return !!inFlightKeys[cacheKey(title, artist, album, duration, cfg)]
     }
 
-    function _putCache(cKey, entry) {
+    function _putCache(cKey, entry, limit) {
+        const cap = limit !== undefined ? Number(limit) : activeCacheLimit
+        const stamped = Object.assign({ _ts: Date.now() }, entry)
         const next = Object.assign({}, cache)
-        next[cKey] = entry
+        next[cKey] = stamped
+        if (cap > 0) {
+            // Evict oldest cached entries when exceeding user's configured limit
+            const keys = Object.keys(next)
+            if (keys.length > cap) {
+                keys.sort((a, b) => (Number(next[a]?._ts) || 0) - (Number(next[b]?._ts) || 0))
+                const dropCount = keys.length - cap
+                for (let i = 0; i < dropCount; ++i) {
+                    if (keys[i] !== cKey) delete next[keys[i]]
+                }
+            }
+        }
         cache = next
-        if (_isPersistentEntry(entry)) saveCache()
+        if (_isPersistentEntry(stamped)) saveCache()
         version += 1
     }
 
@@ -396,9 +435,9 @@ QtObject {
     function buildSearchArgs(queryTitle, queryArtist, duration, cfg, providerOverride) {
         const qt = String(queryTitle || "").trim()
         const qa = String(queryArtist || "").trim()
-        const specific = _isValidProvider(providerOverride) ? String(providerOverride) : ""
-        const src = cfg?.source || "lrclib"
-        const list = specific ? [specific] : (src === "cached" ? ["lrclib"] : enabledProviders(cfg))
+        const specific = _isValidProvider(providerOverride) && providerOverride !== "local" ? String(providerOverride) : ""
+        const onlineList = enabledProviders(cfg).filter(p => p !== "local")
+        const list = specific ? [specific] : (onlineList.length ? onlineList : ["lrclib"])
         const args = [
             "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", fetchScript,
@@ -410,17 +449,15 @@ QtObject {
             "-AllowPlain",
             "-Version", clientVersion
         ]
-        if (!specific) {
-            if (src !== "cached" && cfg?.fallback !== false) args.push("-Fallback")
-            if (src === "cached") args.push("-CachedOnly")
-        }
+        if (!specific && cfg?.fallback !== false) args.push("-Fallback")
         return args
     }
 
     function request(title, artist, album, duration, cfg, force) {
         const cleanTitle = String(title || "").trim()
         if (!cleanTitle) return
-        const src = cfg?.source || "lrclib"
+        const cap = cfg?.searchCacheLimit !== undefined ? Number(cfg.searchCacheLimit) : 30
+        activeCacheLimit = cap
         const bKey = baseKey(title, artist, duration)
         if (!force && manualOverrides[bKey]) return
         const cKey = cacheKey(title, artist, album, duration, cfg)
@@ -430,36 +467,23 @@ QtObject {
             delete next[cKey]
             cache = next
         }
-        if (src === "local") {
-            const folder = String(cfg?.folder || "").trim()
-            if (!folder) {
-                _putCache(cKey, { status: "empty", message: "Choose a lyrics folder in Settings", provider: "local", syncedLyrics: "", plainLyrics: "", manual: false })
+        const list = enabledProviders(cfg)
+        const localIdx = list.indexOf("local")
+        const onlineList = list.filter(p => p !== "local")
+        // If Local LRC is #1 in priority (or the only enabled provider), check disk immediately
+        if (localIdx === 0) {
+            const hit = tryLocalFile(title, artist, cfg?.folder)
+            if (hit) {
+                _putCache(cKey, hit, cap)
                 return
             }
-            const dir = folder.replace(/[\\/]+$/, "")
-            for (const name of localFileNames(title, artist)) {
-                const path = dir + "/" + name
-                if (!FileStore.exists(path)) continue
-                const raw = FileStore.read(path)
-                if (raw) {
-                    const hasTiming = /\[\d+:\d+(?:\.\d+)?\]/.test(raw)
-                    _putCache(cKey, {
-                        status: "found",
-                        provider: "local",
-                        providerLabel: "Local",
-                        syncedLyrics: hasTiming ? raw : "",
-                        plainLyrics: hasTiming ? "" : raw,
-                        instrumental: false,
-                        manual: false
-                    })
-                    return
-                }
+            if (onlineList.length === 0 || cfg?.fallback === false) {
+                const msg = String(cfg?.folder || "").trim() ? "No local lyrics found" : "Choose a lyrics folder in Settings"
+                _putCache(cKey, { status: "empty", message: msg, provider: "local", syncedLyrics: "", plainLyrics: "", manual: false }, cap)
+                return
             }
-            _putCache(cKey, { status: "empty", message: "No local lyrics found", provider: "local", syncedLyrics: "", plainLyrics: "", manual: false })
-            return
         }
-        if (!String(artist || "").trim()) return
-        const list = src === "cached" ? ["lrclib"] : enabledProviders(cfg)
+        if (onlineList.length === 0 || !String(artist || "").trim()) return
         _setInFlight(cKey, true)
         queue = queue.filter(j => j.inFlightKey !== cKey).concat([{
             inFlightKey: cKey,
@@ -469,10 +493,13 @@ QtObject {
             artist: String(artist || "").trim(),
             album: String(album || "").trim(),
             duration: Math.round(duration || 0),
-            providers: list.join(","),
-            fallback: src !== "cached" && cfg?.fallback !== false,
+            providers: onlineList.join(","),
+            fallback: cfg?.fallback !== false,
             allowPlain: cfg?.allowPlain !== false,
-            cachedOnly: src === "cached",
+            cachedOnly: false,
+            localFallback: localIdx > 0 && cfg?.fallback !== false,
+            folder: String(cfg?.folder || ""),
+            cacheLimit: cap,
             isManualSwitch: false,
             providerId: ""
         }])
@@ -484,6 +511,16 @@ QtObject {
         const pid = String(providerId || "")
         if (!cleanTitle || !_isValidProvider(pid)) return
         const bKey = targetBaseKey || baseKey(title, artist, duration)
+        if (pid === "local") {
+            const hit = tryLocalFile(title, artist, cfg?.folder)
+            if (hit) {
+                _putManual(bKey, Object.assign({}, hit, { manual: true, switchedProvider: "local" }))
+            } else {
+                const msg = String(cfg?.folder || "").trim() ? "No local lyrics found" : "Choose a lyrics folder in Settings"
+                _putManual(bKey, { status: "empty", message: msg, provider: "local", providerLabel: "Local", syncedLyrics: "", plainLyrics: "", manual: true, switchedProvider: "local" })
+            }
+            return
+        }
         const inFlightKey = "prov:" + bKey
         _setInFlight(inFlightKey, true)
         const job = {
@@ -498,6 +535,9 @@ QtObject {
             fallback: false,
             allowPlain: cfg?.allowPlain !== false,
             cachedOnly: false,
+            localFallback: false,
+            folder: String(cfg?.folder || ""),
+            cacheLimit: cfg?.searchCacheLimit !== undefined ? Number(cfg.searchCacheLimit) : activeCacheLimit,
             isManualSwitch: true,
             providerId: pid
         }
@@ -543,7 +583,7 @@ QtObject {
                     switchedProvider: job.isManualSwitch ? job.providerId : ""
                 }, data.entry)
                 if (job.isManualSwitch) _putManual(job.bKey, foundEntry)
-                else _putCache(job.cKey, foundEntry)
+                else _putCache(job.cKey, foundEntry, job.cacheLimit)
             } else if (data.status === "instrumental" && data.entry) {
                 const instEntry = Object.assign({
                     status: "instrumental",
@@ -552,8 +592,17 @@ QtObject {
                     switchedProvider: job.isManualSwitch ? job.providerId : ""
                 }, data.entry)
                 if (job.isManualSwitch) _putManual(job.bKey, instEntry)
-                else _putCache(job.cKey, instEntry)
+                else _putCache(job.cKey, instEntry, job.cacheLimit)
             } else {
+                // If Local LRC is ranked after online providers, check it before recording a miss.
+                if (!job.isManualSwitch && job.localFallback) {
+                    const localHit = tryLocalFile(job.title, job.artist, job.folder)
+                    if (localHit) {
+                        _putCache(job.cKey, localHit, job.cacheLimit)
+                        _pump()
+                        return
+                    }
+                }
                 // Negative cache: keep misses in memory for the current session only.
                 const emptyEntry = {
                     status: "empty",
@@ -566,7 +615,7 @@ QtObject {
                     switchedProvider: job.isManualSwitch ? job.providerId : ""
                 }
                 if (job.isManualSwitch) _putManual(job.bKey, emptyEntry)
-                else _putCache(job.cKey, emptyEntry)
+                else _putCache(job.cKey, emptyEntry, job.cacheLimit)
             }
         }
         _pump()
@@ -577,10 +626,12 @@ QtObject {
         const qa = String(queryArtist || "").trim()
         if (!qt && !qa) return
         if (searching || !targetBaseKey) return
+        const cap = cfg?.searchCacheLimit !== undefined ? Number(cfg.searchCacheLimit) : activeCacheLimit
+        activeCacheLimit = cap
         searchTargetKey = targetBaseKey
         searching = true
         rememberSearch({key: targetBaseKey, title: qt, artist: qa, provider: providerOverride || "auto",
-                        results: [], error: "", selected: -1})
+                        results: [], error: "", selected: -1}, cap)
         searchProc.command = buildSearchArgs(qt, qa, duration, cfg, providerOverride)
         if (typeof searchProc.run === "function") searchProc.run()
         else if (typeof searchProc.start === "function") searchProc.start()

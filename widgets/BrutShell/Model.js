@@ -362,7 +362,8 @@ var options = {
         showTitle: toggles, showArtist: toggles, showProgress: [false, true],
         controls: ["play", "all", "none"], verticalTitle: [false, true], maxLabelWidth: [220, 100, 160, 280]},
     Lyrics: {maxWidth: [240, 140, 200, 320, 420], fixedWidth: [false, true], align: ["center", "left", "right"],
-        showIcon: toggles, showProgress: toggles, scrollLong: toggles, hideEmpty: [false, true],
+        showIcon: toggles, showProgress: toggles, scrollLong: toggles, showRomanization: [false, true],
+        hideEmpty: [false, true],
         missingText: ["track", "icon", "message", "hide"], idleText: ["icon", "track", "message", "hide"],
         hidePaused: [false, true], verticalMode: ["icon", "hide"], iconSize: [15, 18, 20, 22]},
     Visualizer: {style: spectrumStyles, length: [84], barCount: [21], autoStretch: [false, true],
@@ -500,6 +501,7 @@ var optionMeta = {
     fixedWidth: {label: "Keep fixed width"},
     align: {label: "Text alignment", choices: {left: "Left", center: "Center", right: "Right"}, order: ["left", "center", "right"]},
     scrollLong: {label: "Scroll long lyric lines"},
+    showRomanization: {label: "Show romanization on bar when available"},
     missingText: {label:"No lyrics", choices:{track:"Track title", icon:"Icon only", message:"No lyrics", hide:"Hide"}},
     idleText: {label:"Paused or idle", choices:{track:"Track title", icon:"Icon only", message:"Nothing playing", hide:"Hide"}},
     verticalMode: {label: "On vertical bar", choices: {icon: "Icon only", hide: "Hide"}},
@@ -903,9 +905,10 @@ var lyricsSources = ["lrclib", "cached", "local"]
 var lyricsUnderlineModes = ["word", "line"]
 var lyricsProviders = [
     { id: "lrclib", name: "LRCLIB", desc: "Open-source (MIT) primary catalog with exact match & normalized search" },
-    { id: "netease", name: "NetEase Cloud Music (163)", desc: "Japanese, anime & global synced catalog with credit cleanup" },
+    { id: "netease", name: "NetEase Cloud Music (163)", desc: "Japanese, anime & global synced catalog with timed romanization" },
     { id: "petitlyrics", name: "PetitLyrics (JP)", desc: "Japanese/Asian fallback (WSY XML when available, plain text fallback)" },
-    { id: "kugou", name: "Kugou Music", desc: "Asian/Japanese & global synced .lrc fallback with duration tolerance" }
+    { id: "kugou", name: "Kugou Music", desc: "Asian/Japanese & global synced .lrc fallback with duration tolerance" },
+    { id: "local", name: "Local LRC files", desc: "Offline .lrc files from your configured lyrics folder" }
 ]
 var lyricsProviderIds = lyricsProviders.map(p => p.id)
 var lyricsEmptyModes = ["compact", "hide", "full"]
@@ -926,6 +929,8 @@ function lyricsSettings(state) {
     const disabled = Array.isArray(l.disabledProviders)
         ? l.disabledProviders.filter((id, i, arr) => lyricsProviderIds.includes(id) && arr.indexOf(id) === i)
         : []
+    const cacheLimit = l.searchCacheLimit === 0 ? 0
+        : Number.isInteger(l.searchCacheLimit) ? Math.max(10, Math.min(1000, l.searchCacheLimit)) : 30
     return {
         source: lyricsSources.includes(l.source) ? l.source : "lrclib",
         folder: typeof l.folder === "string" ? l.folder.trim() : "",
@@ -941,8 +946,9 @@ function lyricsSettings(state) {
         collapsible: l.collapsible !== false,
         mediaApp: typeof l.mediaApp === "string" ? l.mediaApp.trim() : "",
         lyricsApp: typeof l.lyricsApp === "string" ? l.lyricsApp.trim() : "",
-        romanization: !!l.romanization,
-        manualOnly: l.manualOnly === true
+        romanization: l.romanization !== false,
+        manualOnly: l.manualOnly === true,
+        searchCacheLimit: cacheLimit
     }
 }
 
