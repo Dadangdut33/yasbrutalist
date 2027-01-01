@@ -14,7 +14,9 @@ YASB 3 reads `config.yaml` and creates a Qt Quick window for each bar on each ma
 
 The first line of `config.yaml` stores the editor’s JSON state in a comment. The YAML below it describes the windows YASB creates. A frame shows why the two differ. One top bar in the editor can produce four windows per monitor because `Model.surfaces()` fills the three unused edges with borders.
 
-[SettingsWindow](widgets/BrutShell/SettingsWindow.qml) edits a draft. On Apply, `Shell.save()` checks for changes on disk, validates the draft, backs up the previous file and writes `Model.render(draft)`. Editing only the generated YAML can leave the header out of sync. If `Model.parse()` rejects a file, compare both parts with `config.yaml.bak`.
+[SettingsWindow](widgets/BrutShell/SettingsWindow.qml) keeps the title, icon, accent, search terms and view for each page together in `pages`. Shortcuts address pages by index. [SettingsCatalog](widgets/BrutShell/settings/SettingsCatalog.qml) controls the sidebar order separately and builds the search index from those pages and the widget catalog.
+
+The settings window edits a draft. On Apply, `Shell.save()` checks for changes on disk, validates the draft, backs up the previous file and writes `Model.render(draft)`. Editing only the generated YAML can leave the header out of sync. If `Model.parse()` rejects a file, compare both parts with `config.yaml.bak`.
 
 A widget’s settings belong to its bar. For example, `settings.Media.popupWidth` on the top bar has no effect on the left bar. The layout’s `applyOptions()` finds the bar by ID and writes its overrides to the loaded widgets.
 
@@ -22,7 +24,7 @@ Popup placement starts at the triggering widget. `Shell.placePopup()` maps its p
 
 [DashboardPanel](widgets/BrutShell/DashboardPanel.qml) renders the same tabs and controls inside [DashboardDrawer](widgets/BrutShell/DashboardDrawer.qml) and the desktop widget. The drawer handles popup placement, backdrop and dismissal. A desktop dashboard keeps its size when switching tabs and scrolls long pages. Each instance tracks its own selected tab. Tab order and shortcuts are shared.
 
-For desktop widgets, [DesktopTile](widgets/BrutShell/DesktopTile.qml) owns the window. [TileFace](widgets/BrutShell/TileFace.qml) draws the same content in that window and in the editor. `Model.mergeWidget()` preserves independent changes, such as a drag that happens while the caption editor is open.
+For desktop widgets, [DesktopTile](widgets/BrutShell/DesktopTile.qml) owns the window. [TileFace](widgets/BrutShell/TileFace.qml) draws the same frame in that window and in the editor. It loads the [selected view](widgets/BrutShell/desktop) on demand. For example, [PhotoTile](widgets/BrutShell/desktop/PhotoTile.qml) owns the folder scan and timers for a gallery or collage. Changing the photo keeps that view alive. Switching to a clock releases it. `Model.mergeWidget()` preserves independent changes, such as a drag that happens while the caption editor is open.
 
 ## How Clipboard+ works
 
@@ -63,6 +65,8 @@ When screen time is enabled, the [Windows helper](widgets/BrutShell/backdrop_dae
 [KomorebiWorkspaces](widgets/KomorebiWorkspaces/KomorebiWorkspaces.qml) and [KomorebiControl](widgets/KomorebiControl/KomorebiControl.qml) bind YASB’s native `KomorebiWorkspacesModel` per display and invoke `komorebic` for layout changes, monocle/tiling toggles and daemon lifecycle actions.
 
 [GlazewmWorkspaces](widgets/GlazewmWorkspaces/GlazewmWorkspaces.qml) and [GlazeWmControl](widgets/GlazeWmControl/GlazeWmControl.qml) bind YASB’s native `GlazewmWorkspaceList`, `GlazewmTiling` and `GlazewmBindingModes` services to a configurable WebSocket URI (`ws://localhost:6123` by default), supporting GlazeWM v3 and GlazeWM v3-compatible IPC servers. The [control connection](widgets/GlazeWmControl/WmConnection.qml) runs inside YASB so MotionWM can verify the executable against its trusted clients. It reads the server version to select the controls and sends commands over the same socket.
+
+[MotionWM workspaces](widgets/MotionWmWorkspaces/MotionWmWorkspaces.qml) and [MotionWM control](widgets/MotionWmControl/MotionWmControl.qml) share [one connection](widgets/BrutShell/MotionWmService.qml) across bars. Each bar matches the monitor snapshot to its own screen. [WorkspaceMap](widgets/BrutKit/workspaces/WorkspaceMap.js) also handles this for the GlazeWM fallback connection. [WorkspaceStrip](widgets/BrutKit/workspaces/WorkspaceStrip.qml) draws the tiles and emits activation and scrolling requests. Each widget sends those requests to its own window manager.
 
 ## Adding a widget
 
