@@ -181,7 +181,7 @@ var hotkeyActions = [
     { id: "tasks", name: "Tasks drawer", icon: "\ue73a", desc: "Toggle the quick tasks checklist overlay", suggested: "Alt+Shift+T" },
     { id: "settings", name: "Shell Settings", icon: "\ue713", desc: "Open Yasbrutalist Shell Settings", suggested: "Alt+Shift+S" }
 ]
-var desktopKinds = ["Clock", "Date", "Note", "Weather", "Pomodoro", "Gallery", "Collage", "Visualizer", "Music", "Dashboard"]
+var desktopKinds = ["Clock", "Date", "Note", "Weather", "Pomodoro", "Gallery", "Collage", "Visualizer", "Music", "Dashboard", "GitHub"]
 var collagePresets = [
     { id: "grid-2x2", name: "2×2 Grid", slots: 4, desc: "Four balanced square tiles" },
     { id: "hero-left", name: "Hero + 2 Stack", slots: 3, desc: "One large portrait beside two stacked shots" },
@@ -339,6 +339,8 @@ var options = {
     FileShelf: {showLabel: toggles, showCount: toggles, iconSize: [15, 18, 20, 22]},
     AiUsage: {viewMode: ["bars", "summary", "compact", "icon"], showCodex: toggles, showClaude: toggles,
         showAntigravity: toggles, showResetTime: toggles, iconSize: [15, 18, 20, 22]},
+    GitHub: {viewMode: ["streak", "today", "sparkline", "notifications", "icon"], showLabel: toggles,
+        iconSize: [15, 18, 20, 22]},
     PowerMenu: {iconSize: [15, 18, 20, 22]},
     WindowsDesktops: {squareSize: [20, 16, 18, 22], scrollSwitching: toggles},
     KomorebiWorkspaces: {squareSize: [22, 18, 20, 24, 28], showLabels: toggles, showAppIcons: [false, true],
@@ -417,7 +419,7 @@ var options = {
 }
 
 var labels = {
-    Recording: "Recording · OBS", KeyboardInput: "Keyboard input", ActiveKeys: "Lock keys", Battery: "Battery", Reminder: "Reminders", Agenda: "Calendar", ScreenTime: "Screen time", FileShelf: "File shelf", AiUsage: "AI Usage",
+    Recording: "Recording · OBS", KeyboardInput: "Keyboard input", ActiveKeys: "Lock keys", Battery: "Battery", Reminder: "Reminders", Agenda: "Calendar", ScreenTime: "Screen time", FileShelf: "File shelf", AiUsage: "AI Usage", GitHub: "GitHub",
     PowerMenu: "Power menu", WindowsDesktops: "Workspaces", KomorebiWorkspaces: "Komorebi workspaces",
     KomorebiControl: "Komorebi control", GlazewmWorkspaces: "GlazeWM workspaces", GlazeWmControl: "GlazeWM control", ActiveWindow: "Active window",
     Media: "Media player", Lyrics: "Lyrics", Visualizer: "Audio visualizer", ControlCenter: "Control center",
@@ -437,6 +439,7 @@ var widgetMeta = {
     ScreenTime: {icon: "\ue916", tone: "teal", desc: "Active computer time, daily limit, per-app usage and trend"},
     FileShelf: {icon: "\ue8b7", tone: "sky", desc: "Recent downloads, screenshots & subfolder-tagged files"},
     AiUsage: {icon: "\ue99a", tone: "purple", desc: "Local Codex, Claude Code & Antigravity quota, tokens and turns"},
+    GitHub: {icon: "\ue943", tone: "green", desc: "Contribution heatmap, streak, repos, PRs & notifications"},
     Agenda: {icon: "\ue787", tone: "sky", desc: "Your schedule, recurring events and iCalendar feeds"},
     PowerMenu: {icon: "\ue7e8", tone: "yellow", desc: "Shutdown, restart, sleep and lock actions"},
     WindowsDesktops: {icon: "\ue7f4", tone: "face", desc: "Switch and rename virtual desktops"},
@@ -606,7 +609,7 @@ var optionMeta = {
     showUpload: {label: "Show upload speed on bar"},
     showSize: {label: "Show total size on bar"},
     hideWhenEmpty: {label: "Hide when Recycle Bin is empty"},
-    viewMode: {label: "Display style", choices: {bars: "Quota bars", summary: "Summary", compact: "Compact", icon: "Icon only"}},
+    viewMode: {label: "Display style", choices: {bars: "Quota bars", summary: "Summary", compact: "Compact", icon: "Icon only", streak: "Streak", today: "Today", sparkline: "7-day sparkline", notifications: "Notifications"}},
     showCodex: {label: "Show Codex"},
     showClaude: {label: "Show Claude Code"},
     showAntigravity: {label: "Show Antigravity"},
@@ -616,7 +619,7 @@ function label(name) { return labels[name] ?? name }
 // Shared by the bar and its editor. Leave the tray and app icons on their original surfaces.
 var extraTones = { ActiveWindow:"purple", Gpu:"orange", Disk:"teal", Volume:"yellow",
     Network:"green", NetworkTraffic:"teal", Weather:"sky", Lyrics:"purple", ClipboardPlus:"pink",
-    KomorebiControl:"purple", GlazeWmControl:"teal", AiUsage:"purple" }
+    KomorebiControl:"purple", GlazeWmControl:"teal", AiUsage:"purple", GitHub:"green" }
 function colorfulTone(name) {
     const tone = extraTones[name] ?? meta(name).tone
     return ["face","tray","inset","slab"].includes(tone) ? "" : tone
@@ -1861,6 +1864,15 @@ function aiUsageSettings(state) {
         refreshMinutes: Number.isFinite(rawMin) ? Math.max(1, Math.min(60, Math.round(rawMin))) : 5
     }
 }
+function githubSettings(state) {
+    const cfg = state?.github ?? {}
+    const rawMin = Number(cfg.refreshMinutes)
+    return {
+        username: typeof cfg.username === "string" ? cfg.username.trim().replace(/^@+/, "") : "",
+        refreshMinutes: Number.isFinite(rawMin) ? Math.max(5, Math.min(180, Math.round(rawMin))) : 15,
+        useGhCli: cfg.useGhCli !== false
+    }
+}
 function dashboardTabs(state) {
     const ids = state?.dashboardTabs
     if (!Array.isArray(ids)) return dashboardChoices
@@ -2050,6 +2062,7 @@ function rotatedPhoto(w, h, aspect, degrees, fit) {
 }
 function tileBaseWidth(kind, spec) {
     if (kind === "Dashboard") return 770
+    if (kind === "GitHub") return spec?.githubStyle === "compact" ? 268 : 372
     if (kind === "Gallery" && spec?.galleryLayout === "canvas") return spec.canvasWidth ?? 480
     if (kind === "Music") return 398
     if (kind === "Visualizer") return Math.max(128, Math.min(900, spec?.length ?? 356))
@@ -2064,6 +2077,7 @@ function tileBaseWidth(kind, spec) {
 }
 function tileBaseHeight(kind, spec) {
     if (kind === "Dashboard") return 496
+    if (kind === "GitHub") return spec?.githubStyle === "compact" ? 140 : 196
     if (kind === "Gallery" && spec?.galleryLayout === "canvas") return spec.canvasHeight ?? 320
     if (kind === "Music") return spec?.showLyrics ? 300 : 158
     if (kind === "Visualizer") return Math.max(64, Math.min(480, spec?.graphHeight ?? 152))
@@ -2160,6 +2174,8 @@ function move(bar, source, index, target, position) {
 function newTile(kind) {
     if (kind === "Dashboard") return {kind, screen:"primary", x:80, y:100, size:85, fill:"paper",
         startTab:"overview", compactTabs:true}
+    if (kind === "GitHub") return {kind, screen:"primary", x:80, y:100, size:100, fill:"paper", foreground:"text",
+        githubStyle:"heatmap"}
     if (kind === "Music") return {kind, screen: "primary", x: 80, y: 100, size: 100,
         fill: "paper", foreground: "text", showLyrics: false}
     if (kind === "Visualizer") return {kind, screen: "primary", x: 80, y: 100, size: 100,

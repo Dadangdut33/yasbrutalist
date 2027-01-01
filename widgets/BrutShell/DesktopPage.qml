@@ -55,7 +55,8 @@ Column {
         { kind: "Weather", icon: "\ue753", tone: "sky", desc: "Live conditions, temperature, highs/lows and humidity." },
         { kind: "Pomodoro", icon: "\ue916", tone: "coral", desc: "Click-to-start focus timer synced with your bar Pomodoro." },
         { kind: "Gallery", icon: "\ue91b", tone: "teal", desc: "Single photo frame or timed image slideshow in Cover or Fit mode." },
-        { kind: "Collage", icon: "\ue8a9", tone: "pink", desc: "Arrange photos with six presets or design your own rows and columns." }
+        { kind: "Collage", icon: "\ue8a9", tone: "pink", desc: "Arrange photos with six presets or design your own rows and columns." },
+        { kind: "GitHub", icon: "\ue943", tone: "green", desc: "Live 16-week contribution heatmap, streak pill and yearly total." }
     ]
 
     spacing: 16
@@ -63,7 +64,7 @@ Column {
     function kindIcon(kind) {
         return ({
             Dashboard: "\ue8a9", Music: "\ue8d6", Visualizer: "\ue995", Clock: "\ue823", Date: "\ue787", Note: "\ue70b", Weather: "\ue753",
-            Pomodoro: "\ue916", Gallery: "\ue91b", Collage: "\ue8a9"
+            Pomodoro: "\ue916", Gallery: "\ue91b", Collage: "\ue8a9", GitHub: "\ue943"
         })[kind] ?? "\ue823"
     }
 
@@ -83,6 +84,7 @@ Column {
         if (tile.kind === "Note") return tile.text ? ("\"" + tile.text.slice(0, 32) + "\"") : "Empty note"
         if (tile.kind === "Weather") return tile.units === "imperial" ? "Imperial (°F)" : "Metric (°C)"
         if (tile.kind === "Pomodoro") return "Interactive focus timer"
+        if (tile.kind === "GitHub") return (tile.githubStyle === "compact" ? "Compact streak" : "16-week heatmap") + (Shell.github.username ? (" · @" + Shell.github.username) : "")
         return Model.desktopFormat(tile)
     }
 

@@ -344,6 +344,36 @@ Window {
                     text: "Drag the grip at the top to move the dashboard. Right-click to edit. Tabs and shortcuts follow Dashboard settings."
                 }
             }
+            Column {
+                visible: edit.draft.kind === "GitHub"
+                width: parent.width; spacing: 10
+                Caption { text: "Board layout" }
+                Row {
+                    spacing: 8
+                    Repeater {
+                        model: [{ id: "heatmap", label: "16-Week Heatmap" }, { id: "compact", label: "Compact Streak" }]
+                        delegate: Tool {
+                            required property var modelData
+                            objectName: "desktop-github-style-" + modelData.id
+                            height: 32; label: modelData.label
+                            fill: (edit.draft.githubStyle || "heatmap") === modelData.id ? edit.kit.yellow : edit.kit.face
+                            onClicked: edit.update("githubStyle", modelData.id)
+                        }
+                    }
+                }
+                Row {
+                    spacing: 10
+                    Tool {
+                        height: 32; label: "Open GitHub Settings"; fill: edit.kit.green
+                        onClicked: { edit.close(); Shell.openSettingsPage(25) }
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Shell.github.username ? ("@" + Shell.github.username) : "No username set"
+                        font: edit.kit.smallFont; color: edit.kit.secondary
+                    }
+                }
+            }
             BrutField {
                 visible: edit.draft.kind === "Note"
                 look: edit.kit; width: parent.width

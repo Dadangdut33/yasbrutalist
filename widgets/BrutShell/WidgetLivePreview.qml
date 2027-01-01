@@ -240,6 +240,7 @@ Item {
                 case "ControlCenter": return ccComp
                 case "Notifications": return notifComp
                 case "AiUsage": return aiUsageComp
+                case "GitHub": return githubComp
                 case "Clipboard":
                 case "ClipboardPlus":
                 case "Notes":
@@ -930,6 +931,48 @@ Item {
                 visible: parent.mode !== "icon"
                 Layout.alignment: Qt.AlignCenter
                 text: root.vertical ? "64%" : (parent.mode === "summary" ? "CDX 64% · AGY 42" : "64%")
+                font.family: "Segoe UI"; font.pixelSize: root.vertical ? 9 : 11; font.weight: Font.Black
+                color: root.chipFg
+            }
+        }
+    }
+
+    Component {
+        id: githubComp
+        GridLayout {
+            columns: root.vertical ? 1 : 3
+            rowSpacing: 2; columnSpacing: 5
+            readonly property string mode: String(root.opt("viewMode", "streak"))
+            readonly property bool showLbl: !!root.opt("showLabel", true)
+            Text {
+                Layout.alignment: Qt.AlignCenter
+                text: "\ue943"
+                font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx
+                color: root.chipFg
+            }
+            Row {
+                visible: parent.mode === "sparkline"
+                Layout.alignment: Qt.AlignCenter
+                spacing: root.vertical ? 1 : 2
+                Repeater {
+                    model: root.vertical ? [1, 3, 2, 4] : [0, 1, 3, 2, 4, 3, 2]
+                    delegate: Rectangle {
+                        required property int modelData
+                        width: root.vertical ? 5 : 7; height: root.vertical ? 5 : 7; radius: 1.5
+                        color: modelData === 0 ? root.kit.inset
+                            : modelData === 4 ? root.kit.yellow
+                            : Qt.alpha(root.kit.green, 0.35 + modelData * 0.2)
+                        border.width: 1; border.color: root.kit.ink
+                    }
+                }
+            }
+            Text {
+                visible: parent.mode !== "icon" && (parent.mode !== "sparkline" || (!root.vertical && parent.showLbl))
+                Layout.alignment: Qt.AlignCenter
+                text: parent.mode === "today" ? "+8"
+                    : parent.mode === "notifications" ? "3"
+                    : parent.mode === "sparkline" ? "+42"
+                    : (!root.vertical && parent.showLbl ? "11d · +8" : "11d")
                 font.family: "Segoe UI"; font.pixelSize: root.vertical ? 9 : 11; font.weight: Font.Black
                 color: root.chipFg
             }

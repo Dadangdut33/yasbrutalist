@@ -18,6 +18,7 @@ Item {
     readonly property alias dashboard: dashboardLoader.item
     readonly property bool isWeather: spec.kind === "Weather"
     readonly property bool isPomodoro: spec.kind === "Pomodoro"
+    readonly property bool isGitHub: spec.kind === "GitHub"
     readonly property bool isGallery: spec.kind === "Gallery"
     readonly property bool isCollage: spec.kind === "Collage"
     Loader {
@@ -36,7 +37,7 @@ Item {
     readonly property bool isFrameless: (isGallery || isCollage || isVisualizer) && !!spec.frameless
     readonly property string weatherStyle: isWeather && Model.desktopWeatherStyleIds.includes(spec.weatherStyle) ? spec.weatherStyle : "classic"
     readonly property color fgColor: {
-        const chosen = Qt.color(Model.resolvedColor(paletteSet, spec.foreground, isGallery || spec.kind === "Music" ? "text" : "onFill"))
+        const chosen = Qt.color(Model.resolvedColor(paletteSet, spec.foreground, isGallery || spec.kind === "Music" || isGitHub ? "text" : "onFill"))
         if (!isWeather) return chosen
         return Skin.readable(Model.resolvedColor(paletteSet, spec.fill, "sky"), chosen)
     }
@@ -310,7 +311,7 @@ Item {
         width: tile.isFrameless ? tile.width : (tile.width - 6)
         height: tile.isFrameless ? tile.height : (tile.height - 6)
         radius: 12
-        color: tile.isFrameless ? "transparent" : Model.resolvedColor(tile.paletteSet, tile.spec.fill, tile.isWeather ? "sky" : tile.isPomodoro ? "coral" : tile.isGallery ? "paper" : tile.isCollage ? "yellow" : "accent")
+        color: tile.isFrameless ? "transparent" : Model.resolvedColor(tile.paletteSet, tile.spec.fill, tile.isWeather ? "sky" : tile.isPomodoro ? "coral" : tile.isGallery || tile.isGitHub ? "paper" : tile.isCollage ? "yellow" : "accent")
         border.color: tile.paletteSet.ink
         border.width: tile.isFrameless ? 0 : 3
 
@@ -337,10 +338,178 @@ Item {
             }
         }
 
+        // GitHub Desktop Contribution Board
+        Item {
+            id: githubRoot
+            objectName: "desktop-github"
+            anchors.fill: parent
+            anchors.margins: Math.max(10, Math.round(13 * tile.factor))
+            visible: tile.isGitHub
+            readonly property var svc: Shell.github
+            readonly property bool compactLook: tile.spec.githubStyle === "compact"
+            readonly property bool hasData: !!svc.username && svc.days.length > 0
+            readonly property var sampleLevels: [
+                0,1,2,0,3,2,1, 1,2,3,1,0,2,1, 0,0,1,2,3,4,2, 1,2,2,3,1,0,1,
+                2,3,1,0,2,3,4, 1,1,2,2,3,1,0, 0,2,3,4,2,1,1, 1,0,1,2,2,3,2,
+                2,3,4,2,1,0,1, 0,1,2,3,2,1,2, 1,2,3,4,3,2,1, 2,1,0,2,3,2,1,
+                1,2,2,3,4,2,1, 0,1,2,3,2,3,4, 2,1,2,3,3,2,1, 1,2,3,4,2,3,4
+            ]
+            function cellFill(lv) {
+                if (lv <= 0) return tile.paletteSet.inset
+                if (lv === 1) return Qt.alpha(tile.paletteSet.green, Skin.isDark ? 0.42 : 0.36)
+                if (lv === 2) return Qt.alpha(tile.paletteSet.green, Skin.isDark ? 0.72 : 0.68)
+                if (lv === 3) return tile.paletteSet.green
+                return tile.paletteSet.yellow
+            }
+
+            // Header row: GitHub mark + @handle + Streak pill
+            Item {
+                id: ghHead
+                width: parent.width
+                height: Math.max(22, Math.round(26 * tile.factor))
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Math.round(6 * tile.factor)
+                    Rectangle {
+                        width: Math.max(18, Math.round(22 * tile.factor))
+                        height: width; radius: Math.round(5 * tile.factor)
+                        color: tile.paletteSet.green
+                        border.width: Math.max(1, Math.round(1.5 * tile.factor)); border.color: tile.paletteSet.ink
+                        Text {
+                            anchors.centerIn: parent
+                            text: "\ue943"
+                            font.family: "Segoe Fluent Icons"
+                            font.pixelSize: Math.max(10, Math.round(12 * tile.factor))
+                            color: Skin.chipText(tile.paletteSet.green)
+                        }
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: githubRoot.svc.username ? ("@" + (githubRoot.svc.profile.login || githubRoot.svc.username)) : "GitHub"
+                        font.family: "Segoe UI"
+                        font.pixelSize: Math.max(11, Math.round(13 * tile.factor))
+                        font.weight: Font.Black
+                        color: tile.fgColor
+                    }
+                }
+                Rectangle {
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    height: Math.max(18, Math.round(22 * tile.factor))
+                    width: streakTxt.implicitWidth + Math.round(14 * tile.factor)
+                    radius: Math.round(6 * tile.factor)
+                    color: tile.paletteSet.yellow
+                    border.width: Math.max(1, Math.round(1.5 * tile.factor)); border.color: tile.paletteSet.ink
+                    Text {
+                        id: streakTxt
+                        anchors.centerIn: parent
+                        text: githubRoot.svc.username
+                            ? (githubRoot.svc.currentStreak + "d streak · +" + githubRoot.svc.todayCount)
+                            : "Set username"
+                        font.family: "Segoe UI"
+                        font.pixelSize: Math.max(9, Math.round(10 * tile.factor))
+                        font.weight: Font.Black
+                        color: Skin.chipText(tile.paletteSet.yellow)
+                    }
+                }
+            }
+
+            // Full 16-week contribution heatmap grid
+            Grid {
+                visible: !githubRoot.compactLook
+                anchors { top: ghHead.bottom; topMargin: Math.round(8 * tile.factor); left: parent.left; right: parent.right }
+                rows: 7
+                flow: Grid.TopToBottom
+                readonly property int gap: Math.max(2, Math.round(3 * tile.factor))
+                columnSpacing: gap
+                rowSpacing: gap
+                readonly property int cell: Math.max(7, Math.floor((width - 15 * gap) / 16))
+                Repeater {
+                    model: githubRoot.hasData ? githubRoot.svc.days : githubRoot.sampleLevels
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property int lv: typeof modelData === "object" ? (Number(modelData.level) || 0) : Number(modelData)
+                        width: parent.cell; height: parent.cell
+                        radius: Math.max(2, Math.round(2.5 * tile.factor))
+                        color: githubRoot.cellFill(lv)
+                        border.width: 1; border.color: tile.paletteSet.ink
+                    }
+                }
+            }
+
+            // Compact look: oversized streak + 7-day pixel strip
+            Row {
+                visible: githubRoot.compactLook
+                anchors { top: ghHead.bottom; topMargin: Math.round(10 * tile.factor); left: parent.left; right: parent.right }
+                spacing: Math.round(12 * tile.factor)
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: githubRoot.svc.username ? (githubRoot.svc.currentStreak + "d") : "14d"
+                    font.family: "Segoe UI"
+                    font.pixelSize: Math.max(22, Math.round(34 * tile.factor))
+                    font.weight: Font.Black
+                    color: tile.fgColor
+                }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Math.round(5 * tile.factor)
+                    Row {
+                        spacing: Math.max(2, Math.round(3 * tile.factor))
+                        Repeater {
+                            model: githubRoot.hasData ? githubRoot.svc.recent7 : [1, 2, 0, 3, 2, 4, 3]
+                            delegate: Rectangle {
+                                required property var modelData
+                                readonly property int lv: typeof modelData === "object" ? (Number(modelData.level) || 0) : Number(modelData)
+                                width: Math.max(10, Math.round(14 * tile.factor))
+                                height: width; radius: Math.round(3 * tile.factor)
+                                color: githubRoot.cellFill(lv)
+                                border.width: 1; border.color: tile.paletteSet.ink
+                            }
+                        }
+                    }
+                    Text {
+                        text: githubRoot.svc.username
+                            ? (githubRoot.svc.weekCount + " this week · " + githubRoot.svc.totalYear + " / yr")
+                            : "Configure in Settings → GitHub"
+                        font.family: "Segoe UI"
+                        font.pixelSize: Math.max(9, Math.round(11 * tile.factor))
+                        font.weight: Font.Bold
+                        color: tile.fgColor; opacity: 0.78
+                    }
+                }
+            }
+
+            // Footer totals (heatmap look)
+            Item {
+                visible: !githubRoot.compactLook
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: Math.max(16, Math.round(18 * tile.factor))
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: githubRoot.svc.username
+                        ? (githubRoot.svc.totalYear + " contributions this year  ·  Best " + githubRoot.svc.longestStreak + "d")
+                        : "Sample preview · Configure username in Settings → GitHub"
+                    font.family: "Segoe UI"
+                    font.pixelSize: Math.max(9, Math.round(10 * tile.factor))
+                    font.weight: Font.Bold
+                    color: tile.fgColor; opacity: 0.75
+                    elide: Text.ElideRight; width: parent.width - Math.round(52 * tile.factor)
+                }
+                Text {
+                    visible: githubRoot.svc.username !== ""
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    text: "★ " + (githubRoot.svc.profile.totalStars || 0)
+                    font.family: "Segoe UI"
+                    font.pixelSize: Math.max(9, Math.round(10 * tile.factor))
+                    font.weight: Font.Black
+                    color: tile.fgColor
+                }
+            }
+        }
+
         // Clock / Date / Note layout
         Item {
             anchors.fill: parent
-            visible: tile.spec.kind !== "Music" && !tile.isVisualizer && !tile.isWeather && !tile.isPomodoro && !tile.isGallery && !tile.isCollage
+            visible: tile.spec.kind !== "Music" && !tile.isVisualizer && !tile.isWeather && !tile.isPomodoro && !tile.isGitHub && !tile.isGallery && !tile.isCollage
 
             Text {
                 id: caption
