@@ -28,6 +28,14 @@ Window {
 
     // Dedicated Settings pages owned by specific widgets (shown as a 1-click shortcut in Widget Settings menu)
     readonly property var dedicatedPages: ({
+        GitHub: { page: 25, label: "GitHub Settings", glyph: "github" },
+        AiUsage: { page: 24, label: "AI Usage Settings", glyph: "\ue99a" },
+        BrutTheme: { page: 4, label: "Appearance Settings", glyph: "\ue790" },
+        BrutClock: { page: 18, label: "Calendar Settings", glyph: "\ue787" },
+        Network: { page: 19, label: "Network Settings", glyph: "\ueda3" },
+        Volume: { page: 11, label: "OSD Settings", glyph: "\ue767" },
+        VolumeBrightness: { page: 11, label: "OSD Settings", glyph: "\ue767" },
+        ActiveKeys: { page: 11, label: "OSD Settings", glyph: "\ue767" },
         Notifications: { page: 22, label: "Notification Settings", glyph: "\uea8f" },
         ScreenTime: { page: 20, label: "Screen Time Settings", glyph: "\ue916" },
         FileShelf: { page: 21, label: "File Shelf Settings", glyph: "\ue8b7" },

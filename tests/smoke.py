@@ -1049,6 +1049,33 @@ for page in range(page_count):
 evaluate(editor, "draft.desktop = []; delete subject.draft.launcher; delete subject.draft.quickMenus; delete subject.draft.dashboardShortcuts; delete subject.draft.lyrics; delete subject.draft.colorfulWidgets; delete subject.draft.networkHistory; delete subject.draft.screenTime; delete subject.draft.dashboardTabs; delete subject.draft.dashboardCompactTabs; delete subject.draft.fileShelf")
 editor.refresh()
 QTest.qWait(60)
+# Keep the entire sidebar reachable when moving pages between groups.
+nav_groups = evaluate(editor, "catalog.navGroups").toVariant()
+assert sorted(i for group in nav_groups for i in group["items"]) == list(range(page_count))
+assert lookup("nav-group-integrations").isVisible()
+assert lookup("nav-group-features").isVisible()
+evaluate(lookup("settings-search"), "text = 'external integrations'; subject.textEdited()")
+QTest.qWait(50)
+assert set(evaluate(editor, "catalog.matches").toVariant()) == {17, 24, 25}
+assert set(evaluate(editor, "searchResults.map(r => r.page)").toVariant()) == {17, 24, 25}
+# A dedicated right-click action must work even with another page's search open.
+for widget_id, page_id in (("GitHub", 25), ("AiUsage", 24), ("Lyrics", 17), ("BrutTheme", 4), ("BrutClock", 18),
+                           ("Network", 19), ("Volume", 11), ("VolumeBrightness", 11), ("ActiveKeys", 11)):
+    link_menu = create("widgets/BrutMenu/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56),
+                       area=QRect(0, 0, 1280, 720), selfManaged=False, targetWidget=widget_id)
+    link_item = link_menu.findChild(QObject, "widget-ctx-dedicated")
+    assert link_item is not None and evaluate(link_item, "entryData.page").toInt() == page_id
+    if widget_id in ("GitHub", "AiUsage", "BrutTheme"):
+        evaluate(link_item, "triggered()")
+        QTest.qWait(60)
+        assert editor.property("page") == page_id and not editor.property("showingSearch")
+        if widget_id == "GitHub":
+            group = lookup("nav-group-integrations")
+            sidebar = lookup("settings-sidebar")
+            top = group.mapToItem(sidebar, QPointF(0, 0)).y()
+            assert top >= 0 and top + group.height() <= sidebar.height()
+    link_menu.close()
+    link_menu.deleteLater()
 # Exercise Settings right-pane search results and jump to Matugen sub-tab
 search_box = lookup("settings-search")
 search_box.setProperty("text", "matugen")

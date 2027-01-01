@@ -38,10 +38,10 @@ T.MenuItem {
     }
 
     contentItem: Item {
-        Text {
+        IconGlyph {
             x: 10
             anchors.verticalCenter: parent.verticalCenter
-            text: item.checkable ? (item.checked ? "\ue73e" : "") : item.glyph
+            glyph: item.checkable ? (item.checked ? "\ue73e" : "") : item.glyph
             font.family: item.look.iconFont.family
             font.pixelSize: item.glyphSize
             color: item.textColor

@@ -38,6 +38,22 @@ Window {
         openWidget = ""
         scroll.contentY = 0
     }
+    function showSettingsPage(index) {
+        searchDismissed = true
+        if (!catalog.matches.includes(index)) search.text = ""
+        page = index
+        Qt.callLater(revealCurrentPage)
+    }
+
+    function revealCurrentPage() {
+        if (!visible) return
+        const index = catalog.filteredGroups.findIndex(group => group.items.includes(page))
+        const section = index >= 0 ? navSections.itemAt(index) : null
+        if (!section) return
+        if (section.y < nav.contentY || section.y + section.height > nav.contentY + nav.height)
+            nav.contentY = Math.max(0, Math.min(nav.contentHeight - nav.height, section.y))
+    }
+
     function focusBarWidget(barId, widgetName) {
         searchDismissed = true
         const idx = draft.bars.findIndex(b => b.id === barId)
@@ -251,7 +267,10 @@ Window {
         }
         destroy()
     }
-    onPageChanged: scroll.contentY = 0
+    onPageChanged: {
+        scroll.contentY = 0
+        Qt.callLater(revealCurrentPage)
+    }
     function showCalendarDay(day) {
         if (page === 18 && body.item && !body.item.editingEvent) body.item.day = day
     }
@@ -809,6 +828,7 @@ Window {
         Shortcut { sequence: "Ctrl+F"; onActivated: search.forceActiveFocus() }
         Flickable {
             id: nav
+            objectName: "settings-sidebar"
             x: 14; y: 66; width: parent.width - 20; height: parent.height - y - 10
             contentHeight: links.height + 12
             boundsBehavior: Flickable.StopAtBounds
@@ -821,6 +841,7 @@ Window {
                 spacing: 12
                 Hint { text: "No matching settings"; visible: !win.catalog.matches.length }
                 Repeater {
+                    id: navSections
                     model: win.catalog.filteredGroups
                     delegate: Column {
                         id: groupCol

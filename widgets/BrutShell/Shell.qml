@@ -1398,7 +1398,7 @@ QtObject {
                 editor?.requestActivate()
             }
         }
-        if (editor && typeof pageIndex === "number") editor.page = pageIndex
+        if (editor && typeof pageIndex === "number") editor.showSettingsPage(pageIndex)
     }
 
     function openWidgetSettings(barObj, widgetName) {

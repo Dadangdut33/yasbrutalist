@@ -13,7 +13,9 @@ QtObject {
 
     readonly property var navGroups: [
         { id: "layout", title: "BARS & LAYOUT", items: [0, 1, 14, 3, 2] },
-        { id: "panels", title: "PANELS & HUBS", items: [16, 23, 6, 15, 24, 25, 18, 19, 20, 21, 17] },
+        { id: "panels", title: "PANELS & HUBS", items: [16, 23, 6, 15] },
+        { id: "features", title: "FEATURES", items: [18, 21, 19, 20] },
+        { id: "integrations", title: "EXTERNAL INTEGRATIONS", items: [24, 25, 17] },
         { id: "input", title: "INPUT & SHORTCUTS", items: [9, 8, 10] },
         { id: "alerts", title: "ALERTS & LOOKS", items: [11, 22, 4, 7] },
         { id: "system", title: "SYSTEM", items: [5, 12, 13] }
@@ -83,7 +85,7 @@ QtObject {
                 title: pages[i].title,
                 desc: pages[i].desc,
                 page: i, subTab: -1, icon: pages[i].icon, tag: "Settings page", tone: "yellow",
-                keywords: pageKeywords(pages[i])
+                keywords: pageKeywords(pages[i]) + " " + (navGroups.find(group => group.items.includes(i))?.title ?? "")
             })
         }
         // Normalize once when the catalog changes. Only the query changes on each keystroke.
