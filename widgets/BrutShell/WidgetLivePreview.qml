@@ -3,6 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import "../BrutKit"
+import "../GitHub"
+import "../GitHub/Heatmap.js" as Heatmap
 import "../BrutSkin"
 import "Model.js" as Model
 
@@ -1057,8 +1059,8 @@ Item {
             id: ghGrid
             columns: root.vertical ? 1 : 3
             rowSpacing: 2; columnSpacing: 5
-            readonly property string mode: String(root.opt("viewMode", "streak"))
-            readonly property bool showLbl: !!root.opt("showLabel", true)
+            readonly property string mode: String(root.opt("viewMode", "sparkline"))
+            readonly property bool showLbl: !!root.opt("showLabel", false)
             readonly property string customFmt: String(root.opt("barFormat", "")).trim()
             readonly property string sampleCustom: customFmt
                 .replace(/\{streak\}/gi, "11")
@@ -1071,31 +1073,21 @@ Item {
                 .replace(/\{repos\}/gi, "24")
                 .replace(/\{followers\}/gi, "64")
                 .replace(/\{user\}/gi, "octocat")
-            Text {
+            GitHubMark {
                 Layout.alignment: Qt.AlignCenter
-                text: "\ue943"
-                font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx
+                size: root.vertical ? Math.min(16, root.iconPx) : root.iconPx
                 color: root.chipFg
             }
-            Row {
-                visible: ghGrid.mode === "sparkline"
+            ContributionStrip {
                 Layout.alignment: Qt.AlignCenter
-                spacing: root.vertical ? 1 : 2
-                Repeater {
-                    model: root.vertical ? [1, 3, 2, 4] : [0, 1, 3, 2, 4, 3, 2]
-                    delegate: Rectangle {
-                        required property int modelData
-                        width: root.vertical ? 5 : 7; height: root.vertical ? 5 : 7; radius: 1.5
-                        color: modelData === 0 ? root.kit.inset
-                            : modelData === 4 ? root.kit.yellow
-                            : Qt.alpha(root.kit.green, 0.35 + modelData * 0.2)
-                        border.width: 1; border.color: root.kit.ink
-                    }
-                }
+                visible: ghGrid.mode === "sparkline"
+                vertical: root.vertical
+                days: visible ? Heatmap.sample(Model.githubHeatmapDays(root.opt("heatmapDays", 14))) : []
+                colors: Heatmap.colors(Model.githubSettings(root.draft), root.kit, Skin.isDark)
             }
             Text {
                 visible: ghGrid.customFmt !== ""
-                    || (ghGrid.mode !== "icon" && (ghGrid.mode !== "sparkline" || (!root.vertical && ghGrid.showLbl)))
+                    || (ghGrid.mode !== "icon" && (ghGrid.mode !== "sparkline" || ghGrid.showLbl))
                 Layout.alignment: Qt.AlignCenter
                 text: ghGrid.customFmt !== "" ? ghGrid.sampleCustom
                     : ghGrid.mode === "today" ? "+8"

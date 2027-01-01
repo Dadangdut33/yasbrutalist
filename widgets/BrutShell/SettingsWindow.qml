@@ -121,7 +121,7 @@ Window {
           terms: "quick control deck app volume mixer per app audio mic brightness media toggles backdrop scrim click outside" },
         { title: "AI Usage", desc: "Codex, Claude & Antigravity", icon: "\ue99a", tone: "purple", view: aiUsagePage,
           terms: "ai usage codex claude antigravity tokens quota rate limit sessions turns local logs" },
-        { title: "GitHub", desc: "Heatmap, streak, repos & inbox", icon: "\ue943", tone: "green", view: githubPage,
+        { title: "GitHub", desc: "Heatmap, streak, repos & inbox", icon: "github", tone: "green", view: githubPage,
           terms: "github contributions heatmap streak commits repos pull requests notifications gh cli pat token" }
     ]
     readonly property SettingsCatalog catalog: SettingsCatalog {
@@ -882,10 +882,10 @@ Window {
                                         width: 32; height: 32; radius: 8
                                         color: link.current ? win.kit.face : link.accent
                                         border.width: 1; border.color: win.kit.ink
-                                        Text {
+                                        IconGlyph {
                                             anchors.centerIn: parent
                                             font.family: win.kit.iconFont.family
-                                            font.pixelSize: 16; text: link.entry.icon
+                                            font.pixelSize: 16; glyph: link.entry.icon
                                             color: link.current ? win.kit.text : Skin.readable(parent.color, win.kit.onFill)
                                         }
                                     }
@@ -1038,9 +1038,9 @@ Window {
                             width: 40; height: 40; radius: 10
                             color: Model.resolvedColor(Skin.current, resBtn.modelData.tone, "accent")
                             border.width: 2; border.color: win.kit.ink
-                            Text {
+                            IconGlyph {
                                 anchors.centerIn: parent
-                                text: resBtn.modelData.icon || "\ue713"
+                                glyph: resBtn.modelData.icon || "\ue713"
                                 font.family: win.kit.iconFont.family; font.pixelSize: 18
                                 color: Skin.readable(parent.color, win.kit.onFill)
                             }

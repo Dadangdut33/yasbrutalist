@@ -5,6 +5,7 @@ import QtQuick.Controls.Basic
 import "../BrutKit"
 import "../BrutSkin"
 import "Model.js" as Model
+import "../GitHub/Heatmap.js" as Heatmap
 
 Column {
     id: page
@@ -126,6 +127,130 @@ Column {
                     font: page.kit.smallFont; color: page.kit.secondary
                 }
             }
+        }
+    }
+
+    CardBox {
+        id: paletteCard
+        objectName: "github-palette-card"
+        heading: "Heatmap colors"
+        subtitle: "Use the same scale on the bar, dashboard and desktop. Choose the number of days for each bar under Bar widgets → GitHub."
+        readonly property var ramp: Heatmap.colors(page.cfg, page.kit, Skin.isDark)
+        readonly property bool custom: page.cfg.heatmapPalette === "custom"
+
+        function chooseColor(index, value) {
+            const next = page.cfg.heatmapColors.slice()
+            next[index] = value
+            page.updateCfg({heatmapColors: next})
+        }
+
+        Flow {
+            width: parent.width
+            spacing: 10
+            Repeater {
+                model: Model.githubPresets
+                Raised {
+                    required property string modelData
+                    objectName: "github-palette-" + modelData
+                    look: page.kit
+                    label: modelData === "auto" ? "Auto · theme" : modelData === "github" ? "GitHub" : "Custom"
+                    fill: page.cfg.heatmapPalette === modelData ? page.kit.yellow : page.kit.paper
+                    onClicked: page.updateCfg({heatmapPalette: modelData})
+                }
+            }
+        }
+
+        Rectangle {
+            width: parent.width
+            height: 82
+            color: page.kit.paper
+            border.color: page.kit.ink
+            border.width: 2
+            radius: 10
+            Row {
+                anchors.centerIn: parent
+                spacing: 5
+                Repeater {
+                    model: 28
+                    delegate: Column {
+                        id: sampleColumn
+                        required property int index
+                        spacing: 4
+                        Repeater {
+                            model: 4
+                            Rectangle {
+                                required property int index
+                                width: Math.min(12, Math.max(5, Math.floor((paletteCard.width - 210) / 28)))
+                                height: 12
+                                radius: 3
+                                color: paletteCard.ramp[paletteCard.pattern[(sampleColumn.index * 4 + index) % paletteCard.pattern.length]]
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        readonly property var pattern: Heatmap.sample(21)
+
+        Row {
+            width: parent.width
+            spacing: 8
+            Repeater {
+                model: ["None", "Low", "Medium", "High", "Peak"]
+                Column {
+                    id: level
+                    required property int index
+                    required property string modelData
+                    width: Math.floor((parent.width - 32) / 5)
+                    spacing: 5
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: level.modelData
+                        font: page.kit.smallFont
+                        color: page.kit.text
+                    }
+                    Rectangle {
+                        visible: !paletteCard.custom
+                        width: parent.width
+                        height: 24
+                        radius: 6
+                        color: paletteCard.ramp[level.index]
+                        border.width: 1
+                        border.color: page.kit.ink
+                    }
+                    ColorPickButton {
+                        visible: paletteCard.custom
+                        objectName: "github-swatch-" + level.index
+                        width: parent.width
+                        look: page.kit
+                        currentColor: paletteCard.ramp[level.index]
+                        dialogTitle: "GitHub contributions · " + level.modelData
+                        onPicked: hex => paletteCard.chooseColor(level.index, hex)
+                    }
+                    BrutField {
+                        visible: paletteCard.custom
+                        objectName: "github-hex-" + level.index
+                        width: parent.width
+                        look: page.kit
+                        leftPadding: 4
+                        rightPadding: 4
+                        horizontalAlignment: TextInput.AlignHCenter
+                        font: page.kit.smallFont
+                        Accessible.name: level.modelData + " contributions, hex color"
+                        text: page.cfg.heatmapColors[level.index]
+                        validator: RegularExpressionValidator { regularExpression: /#[a-fA-F0-9]{6}/ }
+                        onTextEdited: if (acceptableInput) paletteCard.chooseColor(level.index, text)
+                        onActiveFocusChanged: if (!activeFocus && !acceptableInput)
+                            text = Qt.binding(() => page.cfg.heatmapColors[level.index])
+                    }
+                }
+            }
+        }
+        Raised {
+            visible: paletteCard.custom
+            look: page.kit
+            label: "Reset custom colors"
+            onClicked: page.updateCfg({heatmapColors: Model.githubGreens.slice()})
         }
     }
 

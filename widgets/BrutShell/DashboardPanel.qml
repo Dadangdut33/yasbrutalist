@@ -400,9 +400,9 @@ Item {
                                                         onClicked: dash.moveDashboardTab(tWrap.index, -1)
                                                     }
                                                 }
-                                                Text {
+                                                IconGlyph {
                                                     anchors.verticalCenter: parent.verticalCenter
-                                                    text: tWrap.modelData.icon
+                                                    glyph: tWrap.modelData.icon
                                                     font.family: dash.kit.iconFont.family; font.pixelSize: 13
                                                     color: tWrap.active ? Skin.readable(dash.kit.yellow) : dash.kit.text
                                                 }

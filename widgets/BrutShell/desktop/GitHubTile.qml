@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../../BrutSkin"
+import "../../BrutKit"
 
 TileContent {
     id: githubRoot
@@ -14,14 +15,6 @@ TileContent {
         2,3,4,2,1,0,1, 0,1,2,3,2,1,2, 1,2,3,4,3,2,1, 2,1,0,2,3,2,1,
         1,2,2,3,4,2,1, 0,1,2,3,2,3,4, 2,1,2,3,3,2,1, 1,2,3,4,2,3,4
     ]
-    function cellFill(lv) {
-        if (lv <= 0) return githubRoot.paletteSet.inset
-        if (lv === 1) return Qt.alpha(githubRoot.paletteSet.green, Skin.isDark ? 0.42 : 0.36)
-        if (lv === 2) return Qt.alpha(githubRoot.paletteSet.green, Skin.isDark ? 0.72 : 0.68)
-        if (lv === 3) return githubRoot.paletteSet.green
-        return githubRoot.paletteSet.yellow
-    }
-
     // Header row: GitHub mark + @handle + Streak pill
     Item {
         id: ghHead
@@ -35,11 +28,9 @@ TileContent {
                 height: width; radius: Math.round(5 * githubRoot.factor)
                 color: githubRoot.paletteSet.green
                 border.width: Math.max(1, Math.round(1.5 * githubRoot.factor)); border.color: githubRoot.paletteSet.ink
-                Text {
+                GitHubMark {
                     anchors.centerIn: parent
-                    text: "\ue943"
-                    font.family: "Segoe Fluent Icons"
-                    font.pixelSize: Math.max(10, Math.round(12 * githubRoot.factor))
+                    size: Math.max(12, Math.round(15 * githubRoot.factor))
                     color: Skin.chipText(githubRoot.paletteSet.green)
                 }
             }
@@ -91,7 +82,7 @@ TileContent {
                 readonly property int lv: typeof modelData === "object" ? (Number(modelData.level) || 0) : Number(modelData)
                 width: ghGrid.cell; height: ghGrid.cell
                 radius: Math.max(2, Math.round(2.5 * githubRoot.factor))
-                color: githubRoot.cellFill(lv)
+                color: githubRoot.svc.heatmapColors[lv]
                 border.width: 1; border.color: githubRoot.paletteSet.ink
             }
         }
@@ -122,7 +113,7 @@ TileContent {
                         readonly property int lv: typeof modelData === "object" ? (Number(modelData.level) || 0) : Number(modelData)
                         width: Math.max(10, Math.round(14 * githubRoot.factor))
                         height: width; radius: Math.round(3 * githubRoot.factor)
-                        color: githubRoot.cellFill(lv)
+                        color: githubRoot.svc.heatmapColors[lv]
                         border.width: 1; border.color: githubRoot.paletteSet.ink
                     }
                 }

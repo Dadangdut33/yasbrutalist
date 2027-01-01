@@ -56,7 +56,7 @@ Column {
         { kind: "Pomodoro", icon: "\ue916", tone: "coral", desc: "Click-to-start focus timer synced with your bar Pomodoro." },
         { kind: "Gallery", icon: "\ue91b", tone: "teal", desc: "Single photo frame or timed image slideshow in Cover or Fit mode." },
         { kind: "Collage", icon: "\ue8a9", tone: "pink", desc: "Arrange photos with six presets or design your own rows and columns." },
-        { kind: "GitHub", icon: "\ue943", tone: "green", desc: "Live 16-week contribution heatmap, streak pill and yearly total." }
+        { kind: "GitHub", icon: "github", tone: "green", desc: "Live 16-week contribution heatmap, streak pill and yearly total." }
     ]
 
     spacing: 16
@@ -64,7 +64,7 @@ Column {
     function kindIcon(kind) {
         return ({
             Dashboard: "\ue8a9", Music: "\ue8d6", Visualizer: "\ue995", Clock: "\ue823", Date: "\ue787", Note: "\ue70b", Weather: "\ue753",
-            Pomodoro: "\ue916", Gallery: "\ue91b", Collage: "\ue8a9", GitHub: "\ue943"
+            Pomodoro: "\ue916", Gallery: "\ue91b", Collage: "\ue8a9", GitHub: "github"
         })[kind] ?? "\ue823"
     }
 
@@ -321,9 +321,9 @@ Column {
                                     border.width: miniArea.containsMouse ? 2 : 1.5
                                     border.color: page.kit.ink
 
-                                    Text {
+                                    IconGlyph {
                                         anchors.centerIn: parent
-                                        text: page.kindIcon(miniTile.t.kind)
+                                        glyph: page.kindIcon(miniTile.t.kind)
                                         font.family: page.kit.iconFont.family
                                         font.pixelSize: Math.max(9, Math.min(14, Math.min(parent.width, parent.height) - 6))
                                         color: Model.resolvedColor(Skin.current, miniTile.t.foreground, "onFill")
@@ -393,9 +393,9 @@ Column {
                                     width: 46; height: 46; radius: 9
                                     color: Model.resolvedColor(Skin.current, wRow.t.fill, "accent")
                                     border.width: 2; border.color: page.kit.ink
-                                    Text {
+                                    IconGlyph {
                                         anchors.centerIn: parent
-                                        text: page.kindIcon(wRow.t.kind)
+                                        glyph: page.kindIcon(wRow.t.kind)
                                         font.family: page.kit.iconFont.family; font.pixelSize: 20
                                         color: Model.resolvedColor(Skin.current, wRow.t.foreground, "onFill")
                                     }
@@ -559,9 +559,9 @@ Column {
                             width: 58; height: 58; radius: 11
                             color: Model.resolvedColor(Skin.current, catCard.modelData.tone, "accent")
                             border.width: 2; border.color: page.kit.ink
-                            Text {
+                            IconGlyph {
                                 anchors.centerIn: parent
-                                text: catCard.modelData.icon
+                                glyph: catCard.modelData.icon
                                 font.family: page.kit.iconFont.family; font.pixelSize: 24
                                 color: page.kit.onFill
                             }

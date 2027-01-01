@@ -348,7 +348,7 @@ var options = {
     FileShelf: {showLabel: toggles, showCount: toggles, iconSize: [15, 18, 20, 22]},
     AiUsage: {viewMode: ["bars", "summary", "compact", "icon"], showCodex: toggles, showClaude: toggles,
         showAntigravity: toggles, showResetTime: toggles, iconSize: [15, 18, 20, 22]},
-    GitHub: {viewMode: ["streak", "today", "sparkline", "notifications", "icon"], barFormat: [""], showLabel: toggles,
+    GitHub: {viewMode: ["sparkline", "streak", "today", "notifications", "icon"], heatmapDays: [14], barFormat: [""], showLabel: [false, true],
         iconSize: [15, 18, 20, 22]},
     PowerMenu: {iconSize: [15, 18, 20, 22]},
     WindowsDesktops: Object.assign({tileStyle: workspaceTileStyles, squareSize: [20, 16, 18, 22], scrollSwitching: toggles,
@@ -459,7 +459,7 @@ var widgetMeta = {
     ScreenTime: {icon: "\ue916", tone: "teal", desc: "Active computer time, daily limit, per-app usage and trend"},
     FileShelf: {icon: "\ue8b7", tone: "sky", desc: "Recent downloads, screenshots & subfolder-tagged files"},
     AiUsage: {icon: "\ue99a", tone: "purple", desc: "Local Codex, Claude Code & Antigravity quota, tokens and turns"},
-    GitHub: {icon: "\ue943", tone: "green", desc: "Contribution heatmap, streak, repos, PRs & notifications"},
+    GitHub: {icon: "github", tone: "green", desc: "Contribution heatmap, streak, repos, PRs & notifications"},
     Agenda: {icon: "\ue787", tone: "sky", desc: "Your schedule, recurring events and iCalendar feeds"},
     PowerMenu: {icon: "\ue7e8", tone: "yellow", desc: "Shutdown, restart, sleep and lock actions"},
     WindowsDesktops: {icon: "\ue7f4", tone: "face", desc: "Switch and rename virtual desktops"},
@@ -638,7 +638,8 @@ var optionMeta = {
     showUpload: {label: "Show upload speed on bar"},
     showSize: {label: "Show total size on bar"},
     hideWhenEmpty: {label: "Hide when Recycle Bin is empty"},
-    viewMode: {label: "Display style", choices: {bars: "Quota bars", summary: "Summary", compact: "Compact", icon: "Icon only", streak: "Streak", today: "Today", sparkline: "7-day sparkline", notifications: "Notifications"}},
+    viewMode: {label: "Display style", choices: {bars: "Quota bars", summary: "Summary", compact: "Compact", icon: "Icon only", streak: "Streak", today: "Today", sparkline: "Contribution heatmap", notifications: "Notifications"}},
+    heatmapDays: {label: "Days in heatmap", control: "slider", min: 1, max: 112, step: 1},
     barFormat: {label: "Custom bar text", control: "text", placeholder: "e.g. {streak}d · +{today} (leave blank for default)"},
     showCodex: {label: "Show Codex"},
     showClaude: {label: "Show Claude Code"},
@@ -1886,7 +1887,7 @@ var dashboardChoices = [
     {id:"network", tab:6, icon:"\ueda3", label:"Network"},
     {id:"files", tab:7, icon:"\ue8b7", label:"Files"},
     {id:"aiUsage", tab:8, icon:"\ue99a", label:"AI"},
-    {id:"github", tab:9, icon:"\ue943", label:"GitHub"}
+    {id:"github", tab:9, icon:"github", label:"GitHub"}
 ]
 var defaultDashboardTabIds = ["overview", "media", "perf", "weather", "wellbeing", "network", "files", "aiUsage"]
 function aiUsageSettings(state) {
@@ -1900,13 +1901,25 @@ function aiUsageSettings(state) {
         refreshMinutes: Number.isFinite(rawMin) ? Math.max(1, Math.min(60, Math.round(rawMin))) : 5
     }
 }
+// Keep "sparkline" as the stored key for existing GitHub bar widgets.
+var githubPresets = ["auto", "github", "custom"]
+var githubGreens = ["#ebedf0", "#9be9a8", "#40c463", "#30a14e", "#216e39"]
+var githubNightGreens = ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"]
+function githubHeatmapDays(value) {
+    return Number.isFinite(value) ? Math.max(1, Math.min(112, Math.round(value))) : 14
+}
 function githubSettings(state) {
     const cfg = state?.github ?? {}
     const rawMin = Number(cfg.refreshMinutes)
     return {
         username: typeof cfg.username === "string" ? cfg.username.trim().replace(/^@+/, "") : "",
         refreshMinutes: Number.isFinite(rawMin) ? Math.max(5, Math.min(180, Math.round(rawMin))) : 15,
-        useGhCli: cfg.useGhCli !== false
+        useGhCli: cfg.useGhCli !== false,
+        heatmapPalette: githubPresets.includes(cfg.heatmapPalette) ? cfg.heatmapPalette : "auto",
+        heatmapColors: githubGreens.map((fallback, i) => {
+            const c = cfg.heatmapColors?.[i]
+            return typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : fallback
+        })
     }
 }
 var themeSyncAppIds = ["windowsTerminal", "vencord", "equicord", "vesktop", "betterDiscord", "vscode", "cursor", "spicetify", "wezterm", "alacritty", "obsidian", "universal"]

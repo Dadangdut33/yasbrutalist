@@ -4,6 +4,7 @@ import QtQuick
 import Yasb
 import "../BrutSkin"
 import "Model.js" as Model
+import "../GitHub/Heatmap.js" as Heatmap
 import "ProcessData.js" as ProcessData
 
 // Shared GitHub service powering the GitHub bar widget, GitHub desktop widget, and Settings -> GitHub.
@@ -183,14 +184,7 @@ QtObject {
         error = ""
     }
 
-    function levelColor(level, kit) {
-        const lv = Number(level) || 0
-        if (lv <= 0) return kit.inset
-        if (lv === 1) return Qt.alpha(kit.green, Skin.isDark ? 0.42 : 0.36)
-        if (lv === 2) return Qt.alpha(kit.green, Skin.isDark ? 0.72 : 0.68)
-        if (lv === 3) return kit.green
-        return kit.yellow
-    }
+    readonly property var heatmapColors: Heatmap.colors(config, Skin.current, Skin.isDark)
 
     function relativeAgo(isoOrMs) {
         let ms = 0

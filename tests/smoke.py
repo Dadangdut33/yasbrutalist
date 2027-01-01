@@ -4786,6 +4786,36 @@ for panel in [bar, bar2]:
         gh_w.togglePopup()
         QTest.qWait(80)
 
+# The most recent days fit both orientations, even for the entire cached period.
+raw_cfg = store.data[path]
+header, _, body = raw_cfg.partition("\n")
+hdr_obj = json.loads(header.removeprefix("# Yasbrutalist v1 "))
+hdr_obj["github"] = {"username": "octocat", "heatmapPalette": "github"}
+store.data[path] = "# Yasbrutalist v1 " + json.dumps(hdr_obj, separators=(",", ":"), ensure_ascii=False) + "\n" + body
+host2.refreshSource()
+for gh_panel in (bar, bar2):
+    gh = create("widgets/GitHub/GitHub.qml", bar=gh_panel)
+    items.append(gh)
+    gh.setParentItem(surface.contentItem())
+    evaluate(gh, "svc.days = Array.from({length:112},(_,i)=>({level:i%5,count:i}))")
+    strip = gh.findChild(QObject, "github-bar-heatmap")
+    label = gh.findChild(QObject, "github-bar-text" if gh_panel is bar else "github-vert-text")
+    assert gh.property("hasUser") and strip.isVisible() and not label.isVisible()
+    for n in (14, 1, 31, 112):
+        if n != 14:
+            evaluate(gh, f"settings.heatmapDays = {n}")
+        evaluate(strip, "forceLayout()")
+        cells = [c for c in strip.childItems() if c.objectName().startswith("github-day-")]
+        assert len(cells) == n and gh.property("recentCount") == sum(range(112 - n, 112))
+        assert cells[-1].property("color").name() in ("#9be9a8", "#0e4429")
+        assert all(c.x() + c.width() <= strip.width() and c.y() + c.height() <= strip.height() for c in cells)
+        assert (strip.height() if gh_panel is bar else strip.width()) <= 24
+    evaluate(gh, "settings.showLabel = true")
+    assert label.isVisible() and label.property("text") == "+" + str(sum(range(112)))
+    evaluate(gh, "svc.days = []")
+store.data[path] = raw_cfg
+host2.refreshSource()
+
 # Settings pages 24 (AI Usage), 25 (GitHub), Appearance Custom Theme Builder & App Sync
 host2.reopen()
 QTest.qWait(120)
@@ -4814,6 +4844,11 @@ assert lookup("aiusage-settings-card", ed2).isVisible()
 ed2.setProperty("page", 25)
 QTest.qWait(100)
 assert lookup("github-settings-card", ed2).isVisible()
+evaluate(lookup("github-palette-custom", ed2), "clicked()")
+evaluate(lookup("github-swatch-4", ed2), "picked('#bb1166')")
+assert evaluate(ed2, "draft.github.heatmapColors[4]").toString() == "#bb1166"
+evaluate(lookup("github-palette-auto", ed2), "clicked()")
+assert evaluate(ed2, "draft.github.heatmapPalette").toString() == "auto"
 ed2.setProperty("page", 4)
 QTest.qWait(100)
 evaluate(lookup("create-custom-theme-btn", ed2), "clicked()")

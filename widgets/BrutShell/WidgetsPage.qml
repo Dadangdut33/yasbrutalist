@@ -663,8 +663,8 @@ Column {
                                             opacity: 0.65
                                             anchors.verticalCenter: parent.verticalCenter
                                         }
-                                        Text {
-                                            text: Model.meta(chipWrap.modelData).icon
+                                        IconGlyph {
+                                            glyph: Model.meta(chipWrap.modelData).icon
                                             font.family: page.kit.iconFont.family
                                             font.pixelSize: 14
                                             color: page.resolvedChipFg(chipWrap.modelData)
@@ -1499,6 +1499,7 @@ Column {
 
             readonly property var wsColorKeys: ["focusedTone", "activeTone", "populatedTone", "emptyTone", "borderTone"]
             readonly property var allKeys: page.activeWidget === "Visualizer" ? [] : Object.keys(Model.options[page.activeWidget] ?? {}).filter(k =>
+                !(page.activeWidget === "GitHub" && k === "heatmapDays" && (page.bar.settings.GitHub?.viewMode ?? "sparkline") !== "sparkline") &&
                 !(page.activeWidget === "ActiveWindow" && (k === "emptyText" || k === "emptyIcon"))
                 && !wsColorKeys.includes(k))
             readonly property var boolKeys: allKeys.filter(k => typeof Model.options[page.activeWidget][k][0] === "boolean")
@@ -1522,6 +1523,15 @@ Column {
                 width: parent.width; wrapMode: Text.WordWrap
                 font: page.kit.smallFont; color: page.kit.secondary
                 text: "Connects to Komorebi via YASB's live state model and komorebic commands. Middle-click Komorebi control on the bar to toggle Monocle mode."
+            }
+
+            Text {
+                visible: page.activeWidget === "GitHub"
+                width: parent.width
+                wrapMode: Text.WordWrap
+                font: page.kit.smallFont
+                color: page.kit.secondary
+                text: "Set your account and heatmap colors in Shell Settings → GitHub. The heatmap shows the latest days on this bar. Enable the label to show their total, or enter custom text."
             }
 
             // Boolean options as a clean 2-column switch grid

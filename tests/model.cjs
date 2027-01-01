@@ -1278,4 +1278,31 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
     assert.equal(map.workspaceList(items, monitors, null).length, 2)
     assert.equal(map.workspaceList([], [], null).length, 0)
 }
+{
+    const cfg = m.defaults()
+    assert.equal(m.options.GitHub.viewMode[0], "sparkline")
+    assert.equal(m.options.GitHub.showLabel[0], false)
+    assert.equal(m.options.GitHub.heatmapDays[0], 14)
+    assert.equal(m.githubHeatmapDays(undefined), 14)
+    assert.equal(m.githubHeatmapDays(0), 1)
+    assert.equal(m.githubHeatmapDays(200), 112)
+    assert.equal(m.githubSettings(cfg).heatmapPalette, "auto")
+    cfg.github = {heatmapPalette: "unknown", heatmapColors: ["oops", "#abcdef"]}
+    assert.equal(m.githubSettings(cfg).heatmapPalette, "auto")
+    assert.equal(m.githubSettings(cfg).heatmapColors[0], m.githubGreens[0])
+    assert.equal(m.githubSettings(cfg).heatmapColors[1], "#abcdef")
+    m.addBar(cfg)
+    cfg.github = {username: "octocat", heatmapPalette: "custom",
+        heatmapColors: ["#123456", "#223456", "#323456", "#423456", "#523456"]}
+    cfg.bars[0].left.push("GitHub")
+    cfg.bars[1].right.push("GitHub")
+    cfg.bars[0].settings.GitHub = {viewMode: "sparkline", heatmapDays: 31, showLabel: false}
+    cfg.bars[1].settings.GitHub = {viewMode: "sparkline", heatmapDays: 7, showLabel: true}
+    const restored = m.parse(m.render(cfg))
+    assert.equal(m.githubSettings(restored).heatmapPalette, "custom")
+    assert.deepEqual(Array.from(m.githubSettings(restored).heatmapColors), cfg.github.heatmapColors)
+    assert.equal(restored.bars[0].settings.GitHub.heatmapDays, 31)
+    assert.equal(restored.bars[1].settings.GitHub.heatmapDays, 7)
+    assert.equal(restored.bars[1].settings.GitHub.showLabel, true)
+}
 console.log("Shell model tests passed")

@@ -69,11 +69,11 @@ Item {
                 source: raised.image
             }
 
-            Text {
+            IconGlyph {
                 id: icon
                 anchors.verticalCenter: parent.verticalCenter
-                visible: text !== ""
-                text: raised.glyph
+                visible: glyph !== ""
+                glyph: raised.glyph
                 font.family: raised.look.iconFont.family
                 font.pixelSize: raised.glyphSize
                 color: raised.labelColor

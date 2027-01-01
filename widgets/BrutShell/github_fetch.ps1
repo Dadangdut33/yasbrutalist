@@ -226,6 +226,10 @@ if (-not $usedGraphql) {
 
 # Compute streaks, today count, 7d count, and last 112 days (16 weeks)
 $todayStr = (Get-Date).ToString("yyyy-MM-dd")
+# Ignore trailing blank dates in an incomplete calendar week.
+while ($allDays.Count -gt 0 -and $allDays[$allDays.Count - 1].date -gt $todayStr) {
+    $allDays.RemoveAt($allDays.Count - 1)
+}
 $todayCount = 0
 $weekCount = 0
 $currentStreak = 0
@@ -247,7 +251,6 @@ if ($allDays.Count -gt 0) {
 
     # Current streak: walk backward from last day <= today (allow today=0 if yesterday>0)
     $endIdx = $allDays.Count - 1
-    while ($endIdx -ge 0 -and $allDays[$endIdx].date -gt $todayStr) { $endIdx-- }
     if ($endIdx -ge 0 -and $allDays[$endIdx].date -eq $todayStr -and $allDays[$endIdx].count -eq 0 -and $allDays[$endIdx].level -eq 0) {
         $endIdx--
     }

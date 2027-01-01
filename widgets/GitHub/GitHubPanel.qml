@@ -37,10 +37,9 @@ Item {
                 width: 34; height: 34; radius: 9
                 color: panel.kit.green
                 border.width: 2; border.color: panel.kit.ink
-                Text {
+                GitHubMark {
                     anchors.centerIn: parent
-                    text: "\ue943"
-                    font.family: panel.kit.iconFont.family; font.pixelSize: 16
+                    size: 21
                     color: Skin.chipText(panel.kit.green)
                 }
             }
@@ -224,7 +223,7 @@ Item {
                                 delegate: Rectangle {
                                     required property int modelData
                                     width: 9; height: 9; radius: 2
-                                    color: panel.svc.levelColor(modelData, panel.kit)
+                                    color: panel.svc.heatmapColors[modelData]
                                     border.width: 1; border.color: panel.kit.ink
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
@@ -254,7 +253,7 @@ Item {
                                 width: ghHeatGrid.cellSize
                                 height: ghHeatGrid.cellSize
                                 radius: 3
-                                color: panel.svc.levelColor(lv, panel.kit)
+                                color: panel.svc.heatmapColors[lv]
                                 border.width: cellHover.hovered ? 2 : 1
                                 border.color: panel.kit.ink
                                 HoverHandler {
