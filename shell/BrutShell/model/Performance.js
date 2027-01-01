@@ -97,3 +97,46 @@ function dashboardPerfSettings(state) {
         drives: drivesList
     }
 }
+
+// Sensor options are local to one bar widget. GPU keys follow YASB's adapter index.
+function sensorOptions(widget, settings) {
+    const all = widget === "Performance"
+    const devices = []
+    if (all || widget === "Cpu") devices.push(["cpu", "CPU"])
+    if (all || widget === "Gpu") {
+        for (const i of selectedGpus(settings)) devices.push(["gpu" + i, "GPU " + i])
+    }
+    if (all || widget === "Memory") devices.push(["memory", "RAM"])
+    if (all || widget === "Disk") devices.push(["disk", "Storage"])
+    const options = []
+    for (const [device, label] of devices) {
+        for (const power of [false, true]) {
+            const key = device + (power ? "Power" : "Temp")
+            const style = settings?.sensors?.[key] ?? {}
+            options.push({
+                key, device, label, power, unit: power ? "W" : "°C",
+                title: label + (power ? " power" : " temperature"),
+                enabled: style.enabled === true,
+                icon: style.icon || (power ? "\ue945" : "\ue9ca"),
+                color: style.color || "",
+                mode: meterModes.includes(style.mode) ? style.mode : "inherit",
+                scale: Number.isFinite(style.scale) && style.scale > 0 ? style.scale : (power ? 250 : 100)
+            })
+        }
+    }
+    return options
+}
+
+function validSensors(sensors) {
+    if (sensors === undefined) return true
+    if (!sensors || typeof sensors !== "object" || Array.isArray(sensors)) return false
+    return Object.keys(sensors).every(k => {
+        const s = sensors[k]
+        return /^(cpu|gpu[0-3]|memory|disk)(Temp|Power)$/.test(k) && s && typeof s === "object" && !Array.isArray(s)
+            && (s.mode === undefined || meterModes.includes(s.mode))
+            && (s.enabled === undefined || typeof s.enabled === "boolean")
+            && (s.icon === undefined || typeof s.icon === "string")
+            && (s.color === undefined || typeof s.color === "string")
+            && (s.scale === undefined || Number.isInteger(s.scale) && s.scale > 0 && s.scale <= 2000)
+    })
+}

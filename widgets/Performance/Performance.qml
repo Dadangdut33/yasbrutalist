@@ -52,6 +52,7 @@ Item {
         property string gpuIcon: ""
         property string vramIcon: ""
         property string diskIcon: ""
+        property var sensors: ({})
         property var gpuStyles: ({})
     }
 
@@ -100,6 +101,8 @@ Item {
         return only ? only === key : !!settings[key]
     }
 
+    readonly property string widgetType: only === "gpu" ? "Gpu" : only === "disk" ? "Disk" : "Performance"
+    readonly property bool gpuSensors: Model.sensorOptions(widgetType, settings).some(s => s.enabled && s.device.startsWith("gpu"))
     readonly property var activeGpus: {
         if (only === "gpu") return [Math.max(0, Math.min(3, settings.gpuIndex))]
         if (Array.isArray(settings.gpus) && settings.gpus.length > 0) {
@@ -142,6 +145,7 @@ Item {
     readonly property string procScript: decodeURIComponent(Qt.resolvedUrl("processes.ps1").toString().replace("file:///", ""))
 
     onMetricsChanged: Qt.callLater(refreshSources)
+    onGpuSensorsChanged: Qt.callLater(refreshSources)
 
     function barLabel(entry) {
         if (entry.kind === "cpu") return "CPU"
@@ -263,7 +267,7 @@ Item {
     }
     Instantiator {
         id: gpuSources
-        model: (root.enabledMetric("gpu") || root.enabledMetric("vram")) ? root.activeGpus : []
+        model: (root.enabledMetric("gpu") || root.enabledMetric("vram") || root.gpuSensors) ? root.activeGpus : []
         delegate: GpuMonitor {
             id: gm
             required property int modelData
@@ -272,15 +276,14 @@ Item {
             gpuIndex: modelData
             function collect() {
                 const d = data ?? {}
-                root.gpuMeta[modelData] = {
+                root.gpuMeta = Object.assign({}, root.gpuMeta, { [modelData]: {
                     available: available,
                     name: d.name ?? "",
                     temp: d.temp ?? 0,
                     power: d.power_draw ?? 0,
                     memUsed: d.mem_used ?? 0,
                     memTotal: d.mem_total ?? 0
-                }
-                root.gpuMetaChanged()
+                } })
                 if (root.enabledMetric("gpu"))
                     root.sample("gpu-" + modelData, available ? d.utilization : null, isPrimary ? "gpu" : "")
                 if (root.enabledMetric("vram"))
@@ -351,7 +354,7 @@ Item {
     GridLayout {
         id: meters
         anchors.centerIn: parent
-        columns: root.bar.vertical ? 1 : Math.max(1, root.metrics.length)
+        columns: root.bar.vertical ? 1 : root.metrics.length + 1
         rowSpacing: 9
         columnSpacing: 12
         Repeater {
@@ -369,6 +372,13 @@ Item {
                 percent: root.series[modelData.id]?.value ?? -1
                 samples: root.series[modelData.id]?.history ?? []
             }
+        }
+        SensorStrip {
+            bar: root.bar
+            widget: root.widgetType
+            settings: root.settings
+            gpuMeta: root.gpuMeta
+            Layout.alignment: Qt.AlignCenter
         }
     }
 

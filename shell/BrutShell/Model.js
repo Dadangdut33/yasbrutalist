@@ -199,6 +199,7 @@ var notificationSettings = Notifications.notificationSettings
 
 var meterOptions = Performance.meterOptions
 var drives = Performance.drives
+var sensorOptions = Performance.sensorOptions
 var meterModes = Performance.meterModes
 var performanceIcons = Performance.performanceIcons
 var selectedGpus = Performance.selectedGpus

@@ -1422,4 +1422,14 @@ assert.equal(m.osdPosition(positioned,"volume"), "top-right")
 assert.equal(m.osdPosition(positioned,"lock-off"), "top-center")
 assert.equal(m.osdPosition(positioned,"brightness"), "bottom-left")
 assert.equal(m.osdPosition(positioned,"media"), "bottom-left")
+const sensorState = m.defaults()
+const meters = sensorState.bars[0].settings.Performance = {cpu:false,memory:false,gpus:[0,1],sensors:{
+    gpu1Power:{enabled:true, mode:"graph + text",color:"#DD3344",scale:350},cpuTemp:{enabled:true}
+}}
+assert.equal(m.validate(sensorState),"")
+assert.deepEqual(m.parse(m.render(sensorState)).bars[0].settings.Performance,meters)
+assert.deepEqual(m.sensorOptions("Performance",meters).filter(s=>s.enabled).map(s=>s.key),["cpuTemp","gpu1Power"])
+assert.equal(m.sensorOptions("Cpu",meters).length,2)
+meters.sensors.cpuTemp.scale = -42
+assert.match(m.validate(sensorState),/sensor/)
 console.log("Shell model tests passed")

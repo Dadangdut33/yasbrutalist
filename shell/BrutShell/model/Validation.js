@@ -50,6 +50,9 @@ function validateBars(state, screens) {
                     return "Keep grouped widgets together on " + Bars.title(bar) + "."
                 members.push(...group)
             }
+            for (const widget of ["Performance", "Cpu", "Gpu", "Memory", "Disk"]) {
+                if (!Performance.validSensors(bar.settings[widget]?.sensors)) return "Invalid hardware sensor settings on " + Bars.title(bar) + "."
+            }
             const perf = bar.settings.Performance ?? {}
             if (perf.gpus !== undefined && (!Array.isArray(perf.gpus) || !perf.gpus.length
                 || perf.gpus.some((g, i, a) => !Number.isInteger(g) || g < 0 || g > 3 || a.indexOf(g) !== i)))
@@ -65,7 +68,7 @@ function validateBars(state, screens) {
                 }
             }
             if (names.includes("Performance") && !(perf.cpu ?? true) && !(perf.memory ?? true)
-                && !perf.gpu && !perf.vram && !perf.disk)
+                && !perf.gpu && !perf.vram && !perf.disk && !Performance.sensorOptions("Performance", perf).some(s => s.enabled))
                 return "Select at least one system monitor meter on " + Bars.title(bar) + "."
             for (const gw of ["GlazewmWorkspaces", "GlazeWmControl", "MotionWmWorkspaces", "MotionWmControl"]) {
                 const uri = bar.settings?.[gw]?.serverUri

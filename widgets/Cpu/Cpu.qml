@@ -10,6 +10,7 @@ import Yasb
 import Yasb.Bar
 import Yasb.Common
 import Yasb.Themes
+import "../Performance" as Perf
 import "../../shell/BrutKit"
 import "../../shell/BrutSkin"
 import "../../shell/BrutShell"
@@ -30,6 +31,7 @@ Item {
         // :.2f after a name gives two decimals, as {info[freq][current]:.2f}. Right-click shows the alternate label.
         property string label: "{info[percent][total]:.0f}%"
         property string alternateLabel: "CPU: {info[percent][total]}% | freq: {info[freq][current]:.2f} MHz"
+        property var sensors: ({})
         property string display: "icon + text"
         property int updateInterval: 2000
         property color graphColor: theme.colors.accent
@@ -169,19 +171,31 @@ Item {
         function onYChanged() { if (popup.visible && !popup.pinned) cpu.placePopup() }
     }
 
-    Meter {
+    GridLayout {
         id: row
         anchors.centerIn: parent
-        vertical: cpu.bar.vertical
-        mode: cpu.settings.display
-        name: "CPU"
-        glyph: cpu.settings.icon
-        ink: cpu.settings.textColor
-        iconFont: cpu.settings.iconFont
-        labelFont: cpu.theme.bar.font
-        label: cpu.bar.vertical ? Math.round(percent) + "%" : cpu.text
-        percent: monitor.data.percent.total
-        samples: cpu.history
+        columns: cpu.bar.vertical ? 1 : 2
+        columnSpacing: 12
+        rowSpacing: 9
+        Meter {
+            Layout.alignment: Qt.AlignCenter
+            vertical: cpu.bar.vertical
+            mode: cpu.settings.display
+            name: "CPU"
+            glyph: cpu.settings.icon
+            ink: cpu.settings.textColor
+            iconFont: cpu.settings.iconFont
+            labelFont: cpu.theme.bar.font
+            label: cpu.bar.vertical ? Math.round(percent) + "%" : cpu.text
+            percent: monitor.data.percent.total
+            samples: cpu.history
+        }
+        Perf.SensorStrip {
+            bar: cpu.bar
+            settings: cpu.settings
+            widget: "Cpu"
+            Layout.alignment: Qt.AlignCenter
+        }
     }
 
     MouseArea {

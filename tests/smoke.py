@@ -698,6 +698,15 @@ QTest.keyClick(editor, Qt.Key_Escape)
 QTest.qWait(60)
 assert editor.isVisible(), "Pressing Escape in Shell Settings must not close Settings"
 
+def find_w(root_item, obj_name):
+    q = [root_item]
+    while q:
+        c = q.pop()
+        if c.objectName() == obj_name:
+            return c
+        q.extend(c.childItems())
+    return None
+
 def lookup(name, window=None):
     queue = [(window or editor).contentItem()]
     while queue:
@@ -1732,6 +1741,9 @@ scroll_to("catalog-add-Performance")
 hit("catalog-add-Performance")
 QTest.qWait(120)
 assert perf_loader.property("active")
+evaluate(lookup("toggle-cpuTemp"), "clicked()")
+assert evaluate(editor, "bar.settings.Performance.sensors.cpuTemp.enabled").toBool()
+evaluate(lookup("toggle-cpuTemp"), "clicked()")
 scroll_to("setting-Performance-gpu")
 hit("setting-Performance-gpu")
 QTest.qWait(50)
@@ -2921,6 +2933,13 @@ for panel in [bar, bar2]:
             assert evaluate(item, "series['disk-C'].value").toInt() == 72
             assert evaluate(item, "series['disk-G'].value").toInt() == 44
             assert evaluate(item, "metrics.length").toInt() == 8
+            evaluate(item, 'settings.sensors=({gpu1Temp:{enabled:true},gpu0Power:{enabled:true,mode:"graph + text",scale:50},cpuTemp:{enabled:true}})')
+            QTest.qWait(50)
+            assert find_w(item, "sensor-gpu1Temp").property("label") == "59°C"
+            assert find_w(item, "sensor-gpu0Power").property("label") == "75W"
+            assert find_w(item, "sensor-gpu0Power").property("percent") == 100
+            assert find_w(item, "sensor-cpuTemp").property("label") == "N/A"
+            evaluate(item, "settings.sensors=({})")
             if panel is bar:
                 # Verify extractProcesses handles wrapped JSON object, JSON string, and ignores blank {} objects
                 assert evaluate(item, "extractProcesses({}).length").toInt() == 0
@@ -2962,14 +2981,6 @@ for panel in [bar, bar2]:
             w_pop = item.findChild(QObject, "weather-popup")
             assert w_pop is not None
             # Verify interactive hourly temperature curve + scrubber
-            def find_w(root_item, obj_name):
-                q = [root_item]
-                while q:
-                    c = q.pop()
-                    if c.objectName() == obj_name:
-                        return c
-                    q.extend(c.childItems())
-                return None
             assert find_w(w_win.contentItem(), "weather-temp-canvas") is not None
             w_scrub = find_w(w_win.contentItem(), "weather-hour-scrub")
             w_flick = find_w(w_win.contentItem(), "weather-hour-flick")
