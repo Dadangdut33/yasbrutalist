@@ -138,7 +138,9 @@ Window {
         { title: "AI Usage", desc: "Codex, Claude & Antigravity", icon: "\ue99a", tone: "purple", view: aiUsagePage,
           terms: "ai usage codex claude antigravity tokens quota rate limit sessions turns local logs" },
         { title: "GitHub", desc: "Heatmap, streak, repos & inbox", icon: "github", tone: "green", view: githubPage,
-          terms: "github contributions heatmap streak commits repos pull requests notifications gh cli pat token" }
+          terms: "github contributions heatmap streak commits repos pull requests notifications gh cli pat token" },
+        { title: "Backups", desc: "Settings, restore & migration", icon: "\ue896", tone: "teal", view: backupsPage,
+          terms: "backup saved settings recovery snapshots config.yaml restore addon migration yasbc import export" }
     ]
     readonly property SettingsCatalog catalog: SettingsCatalog {
         pages: win.pages
@@ -243,7 +245,7 @@ Window {
                 if (!win.message) {
                     win.baseline = Shell.source
                     win.draft = Model.copy(win.saved ?? win.draft)
-                    win.savedNotice = "Saved! Your changes are applied and config.yaml.bak was updated."
+                    win.savedNotice = Shell.settingsWarning || "Saved! Your changes are applied and config.yaml.bak was updated."
                     savedNoticeTimer.restart()
                 }
             }
@@ -1367,6 +1369,7 @@ Window {
         }
     }
 
+    Component { id: backupsPage; BackupsPage { width: parent.width; look: win.kit; settingsWindow: win } }
     Component { id: updatesPage; Updates { width: parent.width; look: win.kit; settingsWindow: win } }
     Component {
         id: palettePage

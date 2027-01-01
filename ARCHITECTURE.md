@@ -12,6 +12,8 @@ YASB 3 reads `config.yaml` and creates a Qt Quick window for each bar on each ma
 
 ## Settings and windows
 
+[Shell.qml](widgets/BrutShell/Shell.qml) keeps a verified settings copy in YASB’s application data folder. A fresh starter config leaves that copy intact. [Backups](widgets/BrutShell/BackupsPage.qml) imports layouts through the same parser and save checks as the editor. File restores use [backup_store.ps1](widgets/BrutShell/backup_store.ps1) to check paths and available checksums before taking a safety snapshot. Native installs can replace the updater itself, so [addon_transfer.ps1](widgets/BrutShell/addon_transfer.ps1) runs from the snapshot directory.
+
 On a display change, YASB may time out waiting for the previous process. [The recovery helper](widgets/BrutShell/reload_guard.ps1) waits for that process to exit, then checks the latest log entries for this specific timeout. It tries one start if the session has no running bar. You can disable it under **Diagnostics → Recover after a display change**.
 
 The first line of `config.yaml` stores the editor’s JSON state in a comment. The YAML below it describes the windows YASB creates. A frame shows why the two differ. One top bar in the editor can produce four windows per monitor because `Model.surfaces()` fills the three unused edges with borders.

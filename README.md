@@ -228,7 +228,9 @@ Start with **Windows 11** and [YASB 3](https://github.com/amnweb/yasb/releases).
 
 ### Install with `yasbc addons` (Recommended)
 
-Install directly from this GitHub repository using YASB 3’s built-in addon manager (backs up automatically to `~/.config/yasb-backups`):
+**Already using Yasbrutalist?** Open **Shell Settings → Backups → Migrate to yasbc**. The migration backs up your installation, installs the published addon, restores your applied settings and restarts YASB. Local edits to the shell code stay in the backup.
+
+For a fresh install, use YASB 3’s [addon manager](https://docs.yasb.dev/preview/addons). It replaces the active config folder and saves a ZIP in `~/.config/yasb-backups`.
 
 ```powershell
 # First install (or replace current config)
@@ -311,7 +313,13 @@ We also provide a PowerShell helper script to update the shell and reload YASB. 
 
 ### Using yasbc addons
 
-Just run `yasbc addons update dadangdut33.yasbrutalist` to check for updates and install the latest stable release.
+**Shell Settings → Updates** keeps your settings through an addon update. Running `yasbc addons update dadangdut33.yasbrutalist` directly can leave the starter layout active.
+
+### Recover your settings
+
+Open **Shell Settings → Backups**. Applying changes saves a separate copy at `%LOCALAPPDATA%\YASB\data\dadangdut33.yasbrutalist\BrutShell\settings.yaml`. If the starter layout replaces yours, choose **Restore saved settings**.
+
+If you installed before this copy existed, find the ZIP or folder from before the change and choose **Settings only**. The newest snapshot may already contain the starter layout. **Files only** keeps your current settings. **Full restore** also restores the snapshot’s configuration. Both file restores take a safety backup first and leave extra files in place.
 
 ### In App / Shell Settings
 

@@ -21,11 +21,7 @@ Column {
     property string channel: "release"
     property string installSource: "Local / Manual"
     property string installDir: ""
-    property string backupDir: ""
     property string installedAt: ""
-    property string latestBackup: ""
-    property var backupsList: []
-    property bool hasYasbc: false
     property string revision: ""
     property string installedCommit: ""
     property string message: ""
@@ -66,36 +62,24 @@ Column {
     }
 
     function requestInstall() {
-        if (!canInstall || busy) return
+        if (!canInstall || busy || settingsWindow.hasChanges) return
         const label = "Install " + build
         settingsWindow.askConfirm(label + "?", "Download the " + (development ? "development build" : "stable release")
             + " from GitHub and replace changed shell files in " + (installDir || "your YASB folder")
-            + "? Replaced files will be backed up. Your config.yaml stays intact. You choose when to reload YASB.",
-            label, () => runWorker("update", ["-Channel", channel, "-Repo", repo, "-Revision", revision]))
+            + (development ? "? Changed files will be backed up. Reload when ready."
+                : "? The installer saves a backup and keeps your settings. YASB may close and restart."),
+            label, () => {
+                if (!Shell.protectSettings(Shell.source, false)) { failed = true; message = Shell.settingsWarning; return }
+                runWorker("update", ["-Channel", channel, "-Repo", repo, "-Revision", revision])
+            })
     }
 
     function runWorker(action, args) {
         operation = action
         failed = false
         message = action === "update" ? "Downloading and installing " + build + "…"
-            : action === "backup" ? "Creating full backup snapshot…"
-            : (action === "rollback" || action === "restore") ? "Restoring backup files…" : "Reloading YASB…"
+            : "Reloading YASB…"
         runScript(worker, ["-Action", action].concat(args))
-    }
-
-    function requestRestore(backupName, includeConfig) {
-        if (!backupName || busy) return
-        const scope = includeConfig ? "shell files AND config.yaml" : "shell files (keeping your current config.yaml)"
-        settingsWindow.askConfirm(
-            "Restore backup?",
-            "Restore " + scope + " from " + backupName + "? A safety backup of your current setup is saved first.",
-            includeConfig ? "Restore all" : "Restore shell",
-            () => {
-                const args = ["-Revision", backupName]
-                if (includeConfig) args.push("-IncludeConfig")
-                runWorker("restore", args)
-            }
-        )
     }
 
     function runScript(proc, args) {
@@ -108,7 +92,7 @@ Column {
         else if (typeof proc.start === "function") proc.start()
     }
 
-    Component.onCompleted: runScript(inspector, ["-Action", "inspect"])
+    Component.onCompleted: runScript(inspector, ["-Action", "inspect", "-SkipInventory"])
 
     Process {
         id: inspector
@@ -119,18 +103,7 @@ Column {
             updates.version = data.shellVersion || updates.version
             updates.installSource = data.source || "Manual install"
             updates.installDir = data.installDir || ""
-            updates.backupDir = data.backupDir || ""
             updates.installedAt = data.installedAt || ""
-            updates.latestBackup = data.latestBackup || ""
-            updates.hasYasbc = !!data.hasYasbc
-            const rawB = data.backups
-            if (rawB && typeof rawB.length === "number") {
-                const list = []
-                for (let i = 0; i < rawB.length; ++i) if (rawB[i]) list.push(rawB[i])
-                updates.backupsList = list
-            } else {
-                updates.backupsList = []
-            }
             updates.installedCommit = data.commit || ""
             if (data.channel === "main" && !updates.needsReload) updates.channel = "main"
         }
@@ -153,11 +126,9 @@ Column {
             updates.message = data?.message || data?.error || "The operation did not finish. Please try again."
             if (updates.failed) return
             updates.revision = ""
-            if (updates.operation !== "reload" && updates.operation !== "backup") {
-                updates.needsReload = (data.updatedFiles ?? data.restoredFiles ?? 0) > 0
-            }
-            if (updates.operation !== "reload") {
-                updates.runScript(inspector, ["-Action", "inspect"])
+            if (updates.operation !== "reload" && !data.pending) {
+                updates.needsReload = (data.updatedFiles ?? 0) > 0
+                updates.runScript(inspector, ["-Action", "inspect", "-SkipInventory"])
             }
         }
         onFailed: err => {
@@ -315,7 +286,7 @@ Column {
                 look: updates.look; height: 36
                 label: "Install " + updates.build + "…"
                 fill: updates.look.green
-                enabled: !updates.busy
+                enabled: !updates.busy && !updates.settingsWindow.hasChanges
                 onClicked: updates.requestInstall()
             }
             Raised {
@@ -386,112 +357,15 @@ Column {
 
     InfoCard {
         objectName: "updates-recovery"
-        heading: "Backups & restore"
-        badge: updates.backupsList.length + (updates.backupsList.length === 1 ? " snapshot" : " snapshots")
-        badgeFill: updates.backupsList.length > 0 ? updates.look.green : updates.look.inset
-
-        Detail {
-            text: "Shared with YASB’s native backup folder (" + (updates.backupDir || "~/.config/yasb-backups") + "). Restoring always saves a safety backup first."
-        }
-
-        Flow {
-            width: parent.width; spacing: 10
-            Raised {
-                objectName: "updates-backup-now"
-                look: updates.look; height: 34; fill: updates.look.green
-                glyph: "\ue74e"; label: "Create backup now"
-                enabled: !updates.busy
-                onClicked: updates.runWorker("backup", [])
-            }
-            Raised {
-                objectName: "updates-rollback-btn"
-                visible: updates.latestBackup !== ""
-                look: updates.look; height: 34; fill: updates.look.coral
-                label: "Quick undo latest…"
-                enabled: !updates.busy
-                onClicked: updates.settingsWindow.askConfirm("Restore previous shell files?",
-                    "Replace the affected files with backup " + updates.latestBackup + "? Current copies will be backed up first.",
-                    "Restore files", () => updates.runWorker("rollback", ["-Revision", updates.latestBackup]))
-            }
-            Raised {
-                visible: updates.backupDir !== ""
-                look: updates.look; height: 34; fill: updates.look.paper
-                glyph: "\ue8b7"; label: "Open backups folder"
-                onClicked: Shell.openLocalPath(updates.backupDir)
-            }
-        }
-
-        Detail {
-            visible: updates.backupsList.length === 0
-            text: "No backups in yasb-backups yet. Click Create backup now or update with yasbc addons to create your first snapshot."
-        }
-
-        Column {
-            visible: updates.backupsList.length > 0
-            width: parent.width; spacing: 8
-            Repeater {
-                model: updates.backupsList.slice(0, 8)
-                delegate: Rectangle {
-                    id: bRow
-                    required property var modelData
-                    required property int index
-                    objectName: "updates-backup-row-" + index
-                    width: parent.width
-                    height: 58; radius: 10
-                    color: updates.look.inset
-                    border.width: 2; border.color: updates.look.ink
-
-                    Column {
-                        x: 12; anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(100, parent.width - bBtns.width - 28)
-                        spacing: 2
-                        Row {
-                            spacing: 6; width: parent.width
-                            Text {
-                                width: Math.min(implicitWidth, parent.width - 90)
-                                elide: Text.ElideMiddle; textFormat: Text.PlainText
-                                text: bRow.modelData.name || ""
-                                font: updates.look.strongFont; color: updates.look.text
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                            Tag {
-                                look: updates.look
-                                fill: bRow.modelData.kind === "yasb-addon" ? updates.look.sky
-                                    : bRow.modelData.kind === "manual" ? updates.look.green : updates.look.yellow
-                                label: bRow.modelData.kind === "yasb-addon" ? "YASB" : (bRow.modelData.kind || "backup")
-                            }
-                        }
-                        Text {
-                            width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                            text: (bRow.modelData.date || "") + (bRow.modelData.isZip ? "  ·  ZIP archive" : ("  ·  " + (bRow.modelData.fileCount || 0) + " files"))
-                            font: updates.look.smallFont; color: updates.look.secondary
-                        }
-                    }
-
-                    Row {
-                        id: bBtns
-                        anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                        spacing: 6
-                        Raised {
-                            objectName: "updates-restore-shell-" + bRow.index
-                            look: updates.look; height: 30
-                            label: "Restore shell"
-                            fill: updates.look.yellow
-                            enabled: !updates.busy
-                            onClicked: updates.requestRestore(bRow.modelData.name, false)
-                        }
-                        Raised {
-                            visible: !!bRow.modelData.hasConfig
-                            objectName: "updates-restore-all-" + bRow.index
-                            look: updates.look; height: 30
-                            label: "All + config"
-                            fill: updates.look.coral
-                            enabled: !updates.busy
-                            onClicked: updates.requestRestore(bRow.modelData.name, true)
-                        }
-                    }
-                }
-            }
+        heading: "Backups & migration"
+        Detail { text: "Keep your settings when switching to yasbc, or recover a layout without changing the installed shell." }
+        Raised {
+            objectName: "open-backups"
+            look: updates.look
+            fill: updates.look.teal
+            label: "Manage backups"
+            enabled: !updates.busy
+            onClicked: updates.settingsWindow.showSettingsPage(26)
         }
     }
 }

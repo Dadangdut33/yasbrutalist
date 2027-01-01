@@ -254,6 +254,7 @@ QtObject {
 
     Component.onCompleted: {
         if (!desktopTheme) desktopTheme = shellTheme
+        protectSettings(source, false)
         startupStage1.start()
     }
     Component.onDestruction: teardown()
@@ -1113,6 +1114,30 @@ QtObject {
     property bool firstRunChecked: false
     readonly property DataFolder shellData: DataFolder {}
     readonly property string onboardingFile: shellData.file("onboarding.json")
+    readonly property string settingsFile: shellData.file("settings.yaml")
+    readonly property string transferFile: shellData.file("addon-transfer.json")
+    property string protectedSettings: FileStore.read(settingsFile) || ""
+    property string settingsWarning: ""
+    readonly property bool starterConfig: !!state && Model.normalize(source) === Model.normalize(Model.render(Model.defaults()))
+    readonly property bool recoveryAvailable: starterConfig && !!protectedSettings
+        && Model.normalize(source) !== Model.normalize(protectedSettings) && !!Model.parse(protectedSettings)
+
+    function protectSettings(raw, explicitSave) {
+        if (!raw || !Model.parse(raw)) return false
+        // A freshly installed config must never replace the user's separate copy.
+        if (!explicitSave && Model.normalize(raw) === Model.normalize(Model.render(Model.defaults()))) return true
+        if (raw === protectedSettings && FileStore.read(settingsFile) === raw) {
+            settingsWarning = ""
+            return true
+        }
+        if (!FileStore.write(settingsFile, raw) || Model.normalize(FileStore.read(settingsFile) || "") !== Model.normalize(raw)) {
+            settingsWarning = "Could not verify the external settings copy. Check the data folder permissions."
+            return false
+        }
+        protectedSettings = raw
+        settingsWarning = ""
+        return true
+    }
     readonly property string updateCheckFile: shellData.file("update_check.json")
     readonly property string updaterScript: decodeURIComponent(Qt.resolvedUrl("updater.ps1").toString().replace("file:///", ""))
 
@@ -1165,6 +1190,10 @@ QtObject {
         try {
             currentVersion = JSON.parse(FileStore.read(Qt.resolvedUrl("../../manifest.json"))).shellVersion ?? "1.0"
         } catch (_) {}
+        if (recoveryAvailable) {
+            Qt.callLater(() => openSettingsPage(26))
+            return
+        }
         if (!seen || !seen.completed) {
             Qt.callLater(() => openOnboarding(0))
         } else {
@@ -1909,6 +1938,7 @@ QtObject {
         if (Model.normalize(next) !== Model.normalize(disk)) {
             if (!FileStore.write(path + ".bak", disk)) return "Cannot back up config.yaml."
             if (!FileStore.write(path, next)) return "Cannot write config.yaml. Check folder permissions."
+            protectSettings(next, true)
         }
         source = next
         return ""

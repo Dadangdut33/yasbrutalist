@@ -1093,6 +1093,55 @@ QTest.qWait(40)
 editor.setProperty("page", 0)
 QTest.qWait(40)
 assert not evaluate(editor, "hasChanges").toBool()
+# All snapshots remain accessible, including records beyond both old cutoffs.
+editor.setProperty("page", 5)
+QTest.qWait(80)
+updates = lookup("updates-page")
+updates.setProperty("version", "1.0.0")
+evaluate(updates, 'checked({ok:true,revision:"v1.1"})')
+assert lookup("updates-install-btn").property("enabled")
+evaluate(lookup("updates-install-btn"), "clicked()")
+QTest.qWait(60)
+assert lookup("settings-confirm").isVisible()
+evaluate(lookup("confirm-cancel"), "clicked()")
+evaluate(lookup("open-backups"), "clicked()")
+QTest.qWait(80)
+assert editor.property("page") == 26
+backups = lookup("backups-page")
+snapshots = [{"name": f"snapshot-{i}", "date": "2027-01-01 16:01:30", "issue": "", "kind": "addon",
+              "hasShell": True, "hasSettings": True, "hasConfig": True, "isZip": True, "fileCount": 259}
+             for i in range(27)]
+backups.complete({"ok": True, "backups": snapshots, "hasYasbc": True, "nativeInstall": False})
+assert backups.property("pageCount") == 5
+for _ in range(4):
+    evaluate(lookup("backups-next"), "clicked()")
+assert not lookup("backups-next").property("enabled")
+assert evaluate(backups, "visibleRows[2].name").toString() == "snapshot-26"
+evaluate(lookup("restore-settings-2"), "clicked()")
+assert lookup("settings-confirm").isVisible()
+evaluate(lookup("confirm-accept"), "clicked()")
+assert backups.property("action") == "readSettings"
+assert evaluate(backups.findChild(QObject, "backup-worker"), "command[subject.command.length-1]").toString() == "snapshot-26"
+before_restore = store.data[path]
+backups.complete({"ok": True, "configText": "invalid"})
+assert backups.property("failed") and store.data[path] == before_restore
+# A valid settings-only restore uses the editor's save and backup checks. Emulate
+# a native addon replacing the config, then recover the separate copy.
+header, body = before_restore.split("\n", 1)
+restored_settings = header[:-1] + ',"screenRecovery":false}\n' + body
+backups.complete({"ok": True, "configText": restored_settings})
+assert store.data[path] == restored_settings == store.data["settings.yaml"]
+assert store.data[path + ".bak"] == before_restore
+store.data[path] = before_restore
+evaluate(editor, "reloadFile()")
+assert lookup("recover-settings").property("enabled")
+evaluate(lookup("recover-settings"), "clicked()")
+evaluate(lookup("confirm-accept"), "clicked()")
+assert store.data[path] == restored_settings
+backups.importSettings(before_restore)
+assert store.data[path] == before_restore and not editor.property("hasChanges")
+editor.setProperty("page", 0)
+QTest.qWait(60)
 assert not lookup("apply").property("enabled")
 assert not lookup("cancel-changes").property("enabled")
 assert lookup("custom-titlebar").isVisible()
@@ -1833,11 +1882,7 @@ assert not updates.property("canInstall")
 evaluate(updates, 'checked({ok:true,revision:"1234567890abcdef"})')
 assert "1234567" in lookup("updates-install-btn").property("label")
 QTest.qWait(70)
-hit("updates-install-btn")
-QTest.qWait(60)
-assert lookup("settings-confirm").isVisible()
-hit("confirm-cancel")
-updates.setProperty("latestBackup", "sample-inapp")
+assert editor.property("hasChanges") and not lookup("updates-install-btn").property("enabled")
 assert lookup("updates-recovery").isVisible()
 if os.environ.get("SHELL_PREVIEWS"):
     QTest.qWait(160)
@@ -2470,6 +2515,7 @@ assert saved["bars"]["dock"]["edge"] == "bottom"
 assert saved["bars"]["dock"]["length"] == "100%"
 assert saved["bars"]["bar-1"]["thickness"] == 64
 assert store.data[path + ".bak"] == desktop_config
+assert store.data["settings.yaml"] == store.data[path]
 editor.close()
 QTest.qWait(50)
 

@@ -1,10 +1,12 @@
 param(
-    [ValidateSet('inspect', 'check', 'update', 'backup', 'restore', 'rollback', 'reload')][string]$Action = 'inspect',
+    [ValidateSet('inspect', 'check', 'update', 'backup', 'restore', 'rollback', 'readSettings', 'migrate', 'reload')][string]$Action = 'inspect',
     [ValidateSet('release', 'main')][string]$Channel = 'release',
     [string]$Repo = 'Dadangdut33/yasbrutalist',
     [string]$Revision = '',
     [string]$TargetDir = '',
-    [switch]$IncludeConfig
+    [switch]$IncludeConfig,
+    [string]$StarterBase64 = '',
+    [switch]$SkipInventory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,76 +33,7 @@ function Get-BackupRoot([string]$DestRoot) {
     return (Join-Path $env:USERPROFILE '.config\yasb-backups')
 }
 
-function Get-BackupInventory([string]$DestRoot) {
-    $root = Get-BackupRoot $DestRoot
-    if (-not (Test-Path -LiteralPath $root)) { return @() }
-    $items = @()
-    $dirNames = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-
-    foreach ($d in @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue)) {
-        [void]$dirNames.Add($d.Name)
-        $metaFile = Join-Path $d.FullName 'backup-meta.json'
-        $kind = 'backup'
-        $shellLabel = 'Yasbrutalist'
-        $filesRoot = $d.FullName
-        $fileCount = 0
-        $hasConfig = $false
-
-        if (Test-Path -LiteralPath $metaFile) {
-            try {
-                $m = Get-Content -LiteralPath $metaFile -Raw | ConvertFrom-Json
-                if ($m.kind) { $kind = [string]$m.kind }
-                if ($m.previousShell) { $shellLabel = [string]$m.previousShell }
-                if (Test-Path -LiteralPath (Join-Path $d.FullName 'files')) { $filesRoot = Join-Path $d.FullName 'files' }
-            } catch {}
-        } elseif ($d.Name.StartsWith('backup_')) {
-            $kind = 'yasb-addon'
-            $shellLabel = 'YASB Addon Backup'
-        } elseif ($d.Name.EndsWith('-inapp')) {
-            $kind = 'inapp'
-        } elseif ($d.Name.EndsWith('-manual')) {
-            $kind = 'manual'
-        } elseif ($d.Name.EndsWith('-sync')) {
-            $kind = 'sync'
-        }
-
-        $allFiles = @(Get-ChildItem -LiteralPath $filesRoot -Recurse -File -ErrorAction SilentlyContinue)
-        $fileCount = $allFiles.Count
-        $hasConfig = Test-Path -LiteralPath (Join-Path $filesRoot 'config.yaml')
-        $items += [ordered]@{
-            name      = $d.Name
-            path      = $d.FullName
-            filesRoot = $filesRoot
-            kind      = $kind
-            shell     = $shellLabel
-            date      = $d.LastWriteTime.ToString('yyyy-MM-dd HH:mm')
-            sortTicks = $d.LastWriteTimeUtc.Ticks
-            fileCount = $fileCount
-            hasConfig = $hasConfig
-            isZip     = $false
-        }
-    }
-
-    # Include standalone YASB backup ZIPs when no unpacked directory with the same stem exists
-    foreach ($z in @(Get-ChildItem -LiteralPath $root -File -Filter '*.zip' -ErrorAction SilentlyContinue)) {
-        $stem = [IO.Path]::GetFileNameWithoutExtension($z.Name)
-        if ($dirNames.Contains($stem)) { continue }
-        $items += [ordered]@{
-            name      = $z.Name
-            path      = $z.FullName
-            filesRoot = ''
-            kind      = if ($z.Name.StartsWith('backup_')) { 'yasb-addon' } else { 'zip' }
-            shell     = if ($z.Name.StartsWith('backup_')) { 'YASB Addon ZIP' } else { 'ZIP Archive' }
-            date      = $z.LastWriteTime.ToString('yyyy-MM-dd HH:mm')
-            sortTicks = $z.LastWriteTimeUtc.Ticks
-            fileCount = 0
-            hasConfig = $true
-            isZip     = $true
-        }
-    }
-
-    return @($items | Sort-Object -Property sortTicks, name -Descending)
-}
+. (Join-Path $PSScriptRoot 'backup_store.ps1')
 
 function Copy-ShellPayload {
     param([string]$SourceRoot, [string]$DestRoot, [string]$BackupTag)
@@ -127,7 +60,7 @@ function Copy-ShellPayload {
                 if (Test-Path -LiteralPath $dst) {
                     $same = $false
                     try {
-                        $same = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash
+                        $same = (Get-SnapshotHash $_.FullName) -eq (Get-SnapshotHash $dst)
                     } catch {}
                     if ($same) { return }
                     $bDst = Join-Path $backupDir $rel
@@ -144,7 +77,7 @@ function Copy-ShellPayload {
             $same = $false
             if (Test-Path -LiteralPath $dst) {
                 try {
-                    $same = (Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash
+                    $same = (Get-SnapshotHash $src) -eq (Get-SnapshotHash $dst)
                 } catch {}
             }
             if (-not $same) {
@@ -161,37 +94,6 @@ function Copy-ShellPayload {
         }
     }
     return @{ copied = $copied; backedUp = $backedUp; backupDir = if ($backedUp -gt 0) { $backupDir } else { '' } }
-}
-
-function New-FullBackup([string]$DestRoot, [string]$Tag) {
-    $backupRoot = Get-BackupRoot $DestRoot
-    $folderName = (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-' + $Tag
-    $folder = Join-Path $backupRoot $folderName
-    $filesDir = Join-Path $folder 'files'
-    New-Item -ItemType Directory -Force -Path $filesDir | Out-Null
-    $skipNames = @('yasb.log', '__pycache__', '.git', '.DS_Store', 'Thumbs.db')
-    $copied = @()
-    foreach ($f in @(Get-ChildItem -LiteralPath $DestRoot -Recurse -File -ErrorAction SilentlyContinue)) {
-        $rel = $f.FullName.Substring($DestRoot.Length).TrimStart('\', '/')
-        $parts = $rel -split '[\\/]'
-        $skip = $false
-        foreach ($p in $parts) { if ($skipNames -contains $p) { $skip = $true; break } }
-        if ($skip -or $rel.EndsWith('.log') -or $rel.EndsWith('.lock') -or $rel.EndsWith('.tmp')) { continue }
-        $dst = Join-Path $filesDir $rel
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
-        Copy-Item -LiteralPath $f.FullName -Destination $dst -Force
-        $copied += ($rel.Replace('\', '/'))
-    }
-    $metaObj = [ordered]@{
-        kind          = $Tag
-        timestamp     = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss')
-        target        = $DestRoot
-        previousShell = 'Yasbrutalist'
-        fileCount     = $copied.Count
-        files         = $copied
-    }
-    Set-Content -LiteralPath (Join-Path $folder 'backup-meta.json') -Value (ConvertTo-Json -InputObject $metaObj -Depth 4) -Encoding UTF8
-    return @{ name = $folderName; path = $folder; fileCount = $copied.Count }
 }
 
 $dest = Resolve-TargetDir
@@ -212,6 +114,7 @@ $pkgVersion = if ($manifest -and $null -ne $manifest.version) { [int]$manifest.v
 
 if ($Action -eq 'inspect') {
     $source = 'Manual / Local'
+    if ($manifest.source) { $source = 'yasbc addons' }
     $installedAt = ''
     $commit = ''
     if ($meta -and $meta.source) {
@@ -221,9 +124,10 @@ if ($Action -eq 'inspect') {
     } elseif (Test-Path -LiteralPath (Join-Path $dest '.git')) {
         $source = 'Git checkout'
     }
-    $allBackups = @(Get-BackupInventory $dest)
-    $inappBackups = @($allBackups | Where-Object { $_.kind -eq 'inapp' })
-    $publicBackups = @($allBackups | Select-Object -First 20 | ForEach-Object {
+    $starter = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($StarterBase64))
+    $allBackups = @(if (!$SkipInventory) { Get-BackupInventory $dest $starter })
+    $available = @($allBackups | Where-Object { !$_.issue -and $_.fileCount -gt 0 })
+    $publicBackups = @($allBackups | ForEach-Object {
         [ordered]@{
             name      = $_.name
             kind      = $_.kind
@@ -232,6 +136,11 @@ if ($Action -eq 'inspect') {
             fileCount = $_.fileCount
             hasConfig = $_.hasConfig
             isZip     = $_.isZip
+            hasSettings = $_.hasSettings
+            starter = $_.starter
+            barCount = $_.barCount
+            hasShell = $_.hasShell
+            issue = $_.issue
         }
     })
     ConvertTo-Json -Compress -Depth 6 -InputObject ([ordered]@{
@@ -245,8 +154,9 @@ if ($Action -eq 'inspect') {
         commit         = $commit
         channel        = [string]$meta.channel
         backupCount    = $allBackups.Count
-        latestBackup   = if ($inappBackups.Count -gt 0) { $inappBackups[0].name } elseif ($allBackups.Count -gt 0) { $allBackups[0].name } else { '' }
+        latestBackup   = if ($available.Count) { $available[0].name } else { '' }
         backups        = @($publicBackups)
+        nativeInstall   = [bool]$manifest.source
         hasYasbc       = [bool](Get-Command yasbc -ErrorAction SilentlyContinue)
     })
     exit 0
@@ -302,102 +212,51 @@ if ($Action -eq 'check') {
     exit 0
 }
 
-if ($Action -eq 'rollback' -or $Action -eq 'restore') {
-    $backups = @(Get-BackupInventory $dest)
-    if ($backups.Count -eq 0) {
-        ConvertTo-Json -Compress -InputObject @{ ok = $false; error = "No backups found under $backupRootPath." }
-        exit 0
-    }
-    $chosen = if ($Revision) {
-        @($backups | Where-Object { $_.name -eq $Revision } | Select-Object -First 1)
-    } else {
-        @($backups | Select-Object -First 1)
-    }
-    if ($chosen.Count -eq 0) {
-        ConvertTo-Json -Compress -InputObject @{ ok = $false; error = "Backup '$Revision' was not found. Refresh and try again." }
-        exit 0
-    }
-    $entry = $chosen[0]
-    $tmpZip = ''
+if ($Action -in @('rollback','restore','readSettings')) {
     try {
-        $sourceRoot = $entry.filesRoot
-        if ($entry.isZip) {
-            $tmpZip = Join-Path ([System.IO.Path]::GetTempPath()) ('yb-restore-' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Force -Path $tmpZip | Out-Null
-            Expand-Archive -LiteralPath $entry.path -DestinationPath $tmpZip -Force
-            $sourceRoot = $tmpZip
+        $entry = Get-BackupInventory $dest | Where-Object { (!$Revision -and !$_.issue) -or $_.name -eq $Revision } | Select-Object -First 1
+        if (!$entry) { throw 'Backup not found. Refresh and try again.' }
+        if ($entry.issue) { throw $entry.issue }
+        if ($Action -eq 'readSettings') {
+            $raw = Read-BackupSettings $entry
+            if (!$raw.StartsWith('# Yasbrutalist v1 ')) { throw 'This backup has no Yasbrutalist settings.' }
+            $result = @{ok=$true; configText=$raw; backupName=$entry.name}
+        } else {
+            $result = Restore-Snapshot $entry $dest -WithConfig:$IncludeConfig
         }
-        $safety = New-FullBackup -DestRoot $dest -Tag 'pre-restore'
-        $restored = 0
-        $skipMeta = @('backup-meta.json', 'yasb.log')
-        Get-ChildItem -LiteralPath $sourceRoot -Recurse -File | ForEach-Object {
-            $rel = $_.FullName.Substring($sourceRoot.Length).TrimStart('\', '/')
-            if ($skipMeta -contains $rel) { return }
-            if (-not $IncludeConfig -and $rel -eq 'config.yaml') { return }
-            $dst = Join-Path $dest $rel
-            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
-            Copy-Item -LiteralPath $_.FullName -Destination $dst -Force
-            $restored++
-        }
-        $cfgNote = if ($IncludeConfig) { ' (including config.yaml)' } else { ' (config.yaml preserved)' }
-        ConvertTo-Json -Compress -InputObject @{
-            ok            = $true
-            restoredFiles = $restored
-            backupName    = $entry.name
-            safetyBackup  = $safety.name
-            message       = "Restored $restored file(s) from $($entry.name)$cfgNote. Safety backup: $($safety.name). Reload YASB to apply."
-        }
+        ConvertTo-Json -Compress -InputObject $result
     } catch {
-        ConvertTo-Json -Compress -InputObject @{ ok = $false; error = "Restore failed: $($_.Exception.Message)" }
-    } finally {
-        if ($tmpZip -and (Test-Path -LiteralPath $tmpZip)) {
-            Remove-Item -LiteralPath $tmpZip -Recurse -Force -ErrorAction SilentlyContinue
-        }
+        ConvertTo-Json -Compress -InputObject @{ok=$false; error="Restore failed. $($_.Exception.Message)"}
     }
+    exit 0
+}
+
+# Run outside the active config. The native addon installer can stop this QML host
+# and replace every script in it, including the updater itself.
+if ($Action -eq 'migrate' -or ($Action -eq 'update' -and $Channel -eq 'release' -and !$TargetDir -and $manifest.source)) {
+    try {
+        $cli = Get-Command yasbc.exe -CommandType Application -ErrorAction Stop
+        if ($TargetDir -or $manifest.id -ne 'dadangdut33.yasbrutalist' -or
+            (& $cli.Source -c | Out-String).Trim() -ne $dest) { throw 'Select the active Yasbrutalist installation.' }
+        if ($Action -eq 'migrate' -and $manifest.source) { throw 'This installation already uses yasbc.' }
+        if ($manifest.source -and $manifest.source.TrimEnd('/') -ne "https://github.com/$Repo") {
+            throw 'The installed addon source does not match this repository.'
+        }
+        $snapshot = New-FullBackup $dest "pre-$Action"
+        $worker = Join-Path $snapshot.path 'addon_transfer.ps1'
+        [IO.File]::Copy((Join-Path $PSScriptRoot 'addon_transfer.ps1'), $worker)
+        [IO.File]::Copy((Join-Path $PSScriptRoot 'snapshot_io.ps1'), (Join-Path $snapshot.path 'snapshot_io.ps1'))
+        Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -WorkingDirectory $snapshot.path -ArgumentList @(
+            '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',('"' + $worker + '"'),
+            '-Mode',$Action,'-LauncherPid',$PID)
+        $result = @{ok=$true; pending=$true; message="Backup saved as $($snapshot.name). YASB will restart. Check Backups for the result."}
+    } catch { $result = @{ok=$false; error=$_.Exception.Message} }
+    ConvertTo-Json -Compress -InputObject $result
     exit 0
 }
 
 if ($Action -eq 'update') {
     $headers = @{ 'User-Agent' = 'Yasbrutalist-Updater/1.0' }
-    # Prioritize YASB 3's native `yasbc addons` on stable release updates when targeting live config
-    $yasbcCmd = Get-Command yasbc -ErrorAction SilentlyContinue
-    if ($Channel -eq 'release' -and -not $TargetDir -and $yasbcCmd) {
-        $cfgPath = Join-Path $dest 'config.yaml'
-        $savedCfg = if (Test-Path -LiteralPath $cfgPath) { [IO.File]::ReadAllBytes($cfgPath) } else { $null }
-        try {
-            $out = & $yasbcCmd.Source addons update dadangdut33.yasbrutalist 2>&1 | Out-String
-            if ($LASTEXITCODE -ne 0) {
-                $out = & $yasbcCmd.Source addons install "https://github.com/$Repo" --force 2>&1 | Out-String
-            }
-            if ($LASTEXITCODE -eq 0) {
-                if ($null -ne $savedCfg) {
-                    [IO.File]::WriteAllBytes($cfgPath, $savedCfg)
-                }
-                $newManifest = if (Test-Path -LiteralPath $manifestPath) { Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json } else { $null }
-                $newVer = if ($newManifest -and $newManifest.shellVersion) { [string]$newManifest.shellVersion } else { $Revision.TrimStart('v') }
-                $metaObj = @{
-                    source      = "yasbc addons ($Revision)"
-                    channel     = $Channel
-                    version     = $newVer
-                    installedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
-                    repo        = $Repo
-                    commit      = ''
-                }
-                Set-Content -LiteralPath $metaPath -Value (ConvertTo-Json -InputObject $metaObj -Depth 4) -Encoding UTF8
-                ConvertTo-Json -Compress -InputObject @{
-                    ok           = $true
-                    updatedFiles = 1
-                    backedUp     = 1
-                    backupDir    = $backupRootPath
-                    version      = $newVer
-                    source       = "yasbc addons"
-                    message      = "Updated via yasbc addons to v$newVer. Your config.yaml was preserved. Click Reload YASB to load changes."
-                }
-                exit 0
-            }
-        } catch {}
-    }
-
     $downloadUrl = ''
     $sourceLabel = 'In-app updater'
     $commitRef = ''

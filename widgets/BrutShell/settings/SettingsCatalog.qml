@@ -18,7 +18,7 @@ QtObject {
         { id: "integrations", title: "EXTERNAL INTEGRATIONS", items: [24, 25, 17] },
         { id: "input", title: "INPUT & SHORTCUTS", items: [9, 8, 10] },
         { id: "alerts", title: "ALERTS & LOOKS", items: [11, 22, 4, 7] },
-        { id: "system", title: "SYSTEM", items: [5, 12, 13] }
+        { id: "system", title: "SYSTEM", items: [5, 26, 12, 13] }
     ]
     readonly property string queryNorm: query.toLowerCase().replace(/\s/g, "")
     readonly property var filteredGroups: {
