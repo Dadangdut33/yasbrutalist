@@ -232,7 +232,7 @@ Install directly from this GitHub repository using YASB 3’s built-in addon man
 
 ```powershell
 # First install (or replace current config)
-yasbc addons install https://github.com/Dadangdut33/yasbrutalist --force
+yasbc addons install https://github.com/Dadangdut33/yasbrutalist
 
 # Update an installed copy
 yasbc addons update dadangdut33.yasbrutalist
