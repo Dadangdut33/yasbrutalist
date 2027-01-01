@@ -292,7 +292,11 @@ def notes(log, tag, repo, assets_dir=None):
         "",
         "### Recommended — Install & Update with `yasbc addons`",
         "",
-        "YASB 3’s built-in addon manager installs directly from this repository and saves backups under `~/.config/yasb-backups`.",
+        "For an existing installation, use **Shell Settings → Updates** to preserve your layout. "
+        "When switching to yasbc, use **Shell Settings → Backups → Migrate to yasbc** if available.",
+        "",
+        "Direct addon commands replace the config folder. YASB saves a ZIP under `~/.config/yasb-backups`. "
+        "If you see the starter layout, use **Backups → Settings only** on your previous snapshot.",
         "",
         "```powershell",
         "# Install directly from GitHub via yasbc addons (recommended)",

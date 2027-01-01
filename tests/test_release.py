@@ -110,7 +110,10 @@ class ReleaseTests(unittest.TestCase):
 
         body = release.notes(log, tag, "example/shell", assets_dir=assets_dir)
         # Terminal install instructions (yasbc addons + uvx/pipx) must appear BEFORE the Downloads tables
-        yasbc_pos = body.index("yasbc addons install https://github.com/example/shell --force")
+        install = "yasbc addons install https://github.com/example/shell"
+        self.assertIn(install, body.splitlines())
+        self.assertNotIn(install + " --force", body)
+        yasbc_pos = body.index(install)
         term_pos = body.index("### Alternative — Terminal CLI")
         dl_pos = body.index(f"## Downloads — {tag}")
         table_pos = body.index("| File | Description | Size | SHA256 |")

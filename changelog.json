@@ -1,6 +1,34 @@
 {
-  "current": "0.4.0",
+  "current": "0.4.1",
   "releases": [
+    {
+      "version": "0.4.1",
+      "tag": "v0.4.1",
+      "date": "2027-01-01",
+      "title": "What’s new in v0.4.1",
+      "highlights": [
+        {
+          "category": "Bar widgets",
+          "items": [
+            "Added support for placing multiple Divider widgets on the same bar, each with its own style, size, color, and visibility settings.",
+            "Added independent Download and Upload speed colors to the Network traffic widget, with live horizontal and vertical previews."
+          ]
+        },
+        {
+          "category": "Backups & migration",
+          "items": [
+            "Added a migration option for yasbc and a separate settings copy that survives addon reinstalls."
+          ]
+        },
+        {
+          "category": "Fixes",
+          "items": [
+            "Fixed backup sorting and restore. All snapshots are now accessible, with separate options to restore settings or shell files.",
+            "Added automatic recovery when YASB times out restarting after a display change."
+          ]
+        }
+      ]
+    },
     {
       "version": "0.4.0",
       "tag": "v0.4.0",
