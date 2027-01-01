@@ -2950,11 +2950,28 @@ for panel in [bar, bar2]:
                 evaluate(item, 'processes = subject.extractProcesses({ok:true, items:[{pid:100,name:"yasb",ram:128,cpu:4.2,started:"10:15:00"},{pid:204,name:"firefox",ram:640,cpu:11.6,started:"10:18:22"},{pid:312,name:"code",ram:418,cpu:6.4,started:"10:21:09"}]})')
                 QTest.qWait(60)
                 assert evaluate(item, "processes.length").toInt() == 3
+                proc_window = next(w for w in app.topLevelWindows() if w.title() == "System monitor" and w.isVisible())
+                proc_view = lookup("process-monitor", proc_window)
+                evaluate(lookup("proc-sort-ram", proc_window), "clicked()")
+                assert evaluate(proc_view, "rows[0].name").toString() == "firefox"
+                proc_search = lookup("proc-search", proc_window)
+                proc_search.setProperty("text", "312")
+                assert evaluate(proc_view, "rows.length").toInt() == 1
+                proc_search.setProperty("text", "")
+                evaluate(lookup("proc-pause", proc_window), "clicked()")
+                assert proc_view.property("paused")
+                evaluate(proc_view, 'choose({pid:312, name:"code", ticks:"123"})')
+                evaluate(lookup("proc-end", proc_window), "clicked()")
+                assert proc_view.property("confirming")
+                evaluate(lookup("proc-clear", proc_window), "clicked()")
+                assert not proc_view.property("confirming")
+                evaluate(lookup("proc-pause", proc_window), "clicked()")
                 if os.environ.get("SHELL_PREVIEWS"):
                     perf_win = next(w for w in app.topLevelWindows() if w.title() == "System monitor" and w.isVisible())
                     perf_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "perf-processes.png"))
                 item.setProperty("activeTab", 0)
                 QTest.qWait(50)
+                assert find_w(proc_window.contentItem(), "process-monitor") is None
                 if os.environ.get("SHELL_PREVIEWS"):
                     perf_win = next(w for w in app.topLevelWindows() if w.title() == "System monitor" and w.isVisible())
                     perf_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "perf-overview.png"))

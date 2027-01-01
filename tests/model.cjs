@@ -1432,4 +1432,24 @@ assert.deepEqual(m.sensorOptions("Performance",meters).filter(s=>s.enabled).map(
 assert.equal(m.sensorOptions("Cpu",meters).length,2)
 meters.sensors.cpuTemp.scale = -42
 assert.match(m.validate(sensorState),/sensor/)
+{
+    const processes = vm.createContext({})
+    vm.runInContext(fs.readFileSync("widgets/Performance/ProcessRows.js","utf8"), processes)
+    const rows = [{pid:7,name:"Editor",ticks:"123",cpuMs:200,ram:52,threads:6},
+                  {pid:8,name:"Editor",ticks:"124",cpuMs:100,ram:17,threads:2}]
+    const first = processes.measure(rows,1000,4,{})
+    assert.equal(rows[0].cpu,null)
+    rows[0].cpuMs += 2000
+    rows[1].ticks = "125"
+    processes.measure(rows,3000,4,first)
+    assert.equal(rows[0].cpu,25)
+    assert.equal(rows[1].cpu,null)
+    const grouped = processes.visibleRows(rows,"edi",true,"ram",true)
+    assert.equal(grouped.length,1)
+    assert.equal(grouped[0].ram,69)
+    assert.equal(grouped[0].threads,8)
+    assert.equal(grouped[0].pid,null)
+    assert.equal(processes.visibleRows(rows,"8",false,"cpu",true)[0].pid,8)
+    assert.equal(processes.visibleRows(rows,"",false,"ticks",true)[0].pid,8)
+}
 console.log("Shell model tests passed")

@@ -138,12 +138,7 @@ Item {
     property var gpuMeta: ({})
     property var driveMeta: ({})
     property int activeTab: 0
-    property string processSort: "latest"
     property var processes: []
-    property bool loadingProcesses: false
-    property string processError: ""
-    readonly property string procScript: decodeURIComponent(Qt.resolvedUrl("processes.ps1").toString().replace("file:///", ""))
-
     onMetricsChanged: Qt.callLater(refreshSources)
     onGpuSensorsChanged: Qt.callLater(refreshSources)
 
@@ -235,19 +230,6 @@ Item {
         return out
     }
 
-    function fetchProcesses() {
-        if (!popup.visible || activeTab !== 1 || procRunner.running) return
-        loadingProcesses = true
-        processError = ""
-        procRunner.command = [
-            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-File", procScript, "-Sort", processSort, "-Limit", "15"
-        ]
-        if (typeof procRunner.run === "function") procRunner.run()
-        else if (typeof procRunner.start === "function") procRunner.start()
-        else loadingProcesses = false
-    }
-
     // Create non-visual services only for the selected metrics.
     Instantiator {
         model: root.enabledMetric("cpu") ? 1 : 0
@@ -320,35 +302,6 @@ Item {
         }
     }
 
-    Process {
-        id: procRunner
-        format: "json"
-        timeout: 8000
-        onFinished: {
-            root.loadingProcesses = false
-            let parsed = root.extractProcesses(data)
-            if (!parsed.length) parsed = root.extractProcesses(output)
-            root.processes = parsed
-            if (!parsed.length && error) root.processError = error
-        }
-        onFailed: err => {
-            root.loadingProcesses = false
-            root.processError = err ? String(err) : "Unable to query processes."
-        }
-    }
-
-    Process {
-        id: taskMgr
-        command: "taskmgr"
-    }
-
-    Timer {
-        interval: 3000
-        repeat: true
-        running: popup.visible && root.activeTab === 1
-        onTriggered: root.fetchProcesses()
-    }
-
     implicitWidth: meters.implicitWidth
     implicitHeight: meters.implicitHeight
     GridLayout {
@@ -393,7 +346,6 @@ Item {
         else {
             placePopup()
             popup.open()
-            if (activeTab === 1) fetchProcesses()
             Qt.callLater(() => { if (popup.visible) root.placePopup() })
         }
     }
@@ -418,14 +370,16 @@ Item {
         anchor: root
         theme: root.bar.theme
         backdropItem: panel.backdropTarget
-        width: 386 + (Skin.popupConnected ? 0 : root.look.shadow)
+        readonly property int bodyWidth: root.activeTab === 1 ? Math.min(636, Math.max(340, (root.Screen?.desktopAvailableWidth ?? 960) - 32)) : 386
+        width: bodyWidth + (Skin.popupConnected ? 0 : root.look.shadow)
+        onWidthChanged: if (visible) root.placePopup()
         height: Math.min(panel.implicitHeight + (Skin.popupConnected ? 0 : root.look.shadow), maxH)
         onHeightChanged: if (visible) root.placePopup()
         onVisibleChanged: if (visible) Qt.callLater(() => { if (popup.visible) root.placePopup() })
 
         Card {
             id: panel
-            width: 386
+            width: popup.bodyWidth
             look: root.look
             attachEdge: root.bar.edge
             spacing: 12
@@ -457,10 +411,7 @@ Item {
                         height: 28
                         label: "Processes"
                         fill: root.activeTab === 1 ? root.look.yellow : root.look.face
-                        onClicked: {
-                            root.activeTab = 1
-                            root.fetchProcesses()
-                        }
+                        onClicked: root.activeTab = 1
                     }
                 }
             }
@@ -549,159 +500,16 @@ Item {
                 }
             }
 
-            // Tab 2: Processes (Latest started / Top CPU / Top RAM)
-            Column {
-                visible: root.activeTab === 1
+            Loader {
+                active: root.activeTab === 1 && popup.visible
+                visible: active
                 width: parent.width
-                spacing: 10
-
-                Item {
-                    width: parent.width
-                    height: 30
-                    Row {
-                        spacing: 6
-                        anchors.verticalCenter: parent.verticalCenter
-                        Repeater {
-                            model: [
-                                { id: "latest", label: "Latest" },
-                                { id: "cpu", label: "CPU" },
-                                { id: "ram", label: "RAM" }
-                            ]
-                            delegate: Raised {
-                                required property var modelData
-                                objectName: "proc-sort-" + modelData.id
-                                look: root.look
-                                height: 28
-                                label: modelData.label
-                                fill: root.processSort === modelData.id ? root.look.accent : root.look.face
-                                onClicked: {
-                                    root.processSort = modelData.id
-                                    root.fetchProcesses()
-                                }
-                            }
-                        }
-                    }
-                    Row {
-                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                        spacing: 6
-                        Raised {
-                            objectName: "proc-refresh"
-                            look: root.look
-                            height: 28; width: 32
-                            glyph: "\ue72c"
-                            Accessible.name: "Refresh processes"
-                            onClicked: root.fetchProcesses()
-                        }
-                        Raised {
-                            look: root.look
-                            height: 28
-                            label: "Task Mgr"
-                            fill: root.look.face
-                            onClicked: {
-                                if (typeof taskMgr.start === "function") taskMgr.start()
-                                else if (typeof taskMgr.run === "function") taskMgr.run()
-                            }
-                        }
-                    }
+                sourceComponent: ProcessMonitor {
+                    kit: root.look
+                    monitor: root
+                    height: Math.min(514, popup.maxH - 94)
                 }
-
-                // Table header
-                Rectangle {
-                    width: parent.width
-                    height: 26
-                    radius: 6
-                    color: root.look.inset
-                    border.width: 1; border.color: root.look.ink
-                    Row {
-                        anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
-                        Text { width: 158; anchors.verticalCenter: parent.verticalCenter; text: "PROCESS"; font: root.look.smallFont; color: root.look.secondary }
-                        Text { width: 52; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight; text: "PID"; font: root.look.smallFont; color: root.look.secondary }
-                        Text { width: 64; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight; text: "RAM"; font: root.look.smallFont; color: root.look.secondary }
-                        Text { width: 60; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight; text: root.processSort === "latest" ? "START" : "CPU"; font: root.look.smallFont; color: root.look.secondary }
-                    }
-                }
-
-                Flickable {
-                    id: procScroll
-                    width: parent.width
-                    height: 310
-                    contentWidth: width
-                    contentHeight: Math.max(height, procCol.implicitHeight + 4)
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: BrutScrollBar { look: root.look }
-                    SmoothWheel { flickable: procScroll; step: 96 }
-
-                    Column {
-                        id: procCol
-                        width: parent.width
-                        spacing: 6
-
-                        Text {
-                            visible: root.processes.length === 0
-                            width: parent.width
-                            topPadding: 36
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.Wrap
-                            text: root.loadingProcesses ? "Loading processes..."
-                                : root.processError ? root.processError
-                                : "No process list available."
-                            font: root.look.smallFont
-                            color: root.look.secondary
-                        }
-
-                        Repeater {
-                            model: root.processes
-                            delegate: Rectangle {
-                                required property var modelData
-                                width: procCol.width
-                                height: 34
-                                radius: 7
-                                color: root.look.face
-                                border.width: 1
-                                border.color: root.look.ink
-                                Row {
-                                    anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
-                                    Text {
-                                        width: 158
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: modelData.name ?? ""
-                                        textFormat: Text.PlainText
-                                        elide: Text.ElideRight
-                                        font: root.look.strongFont
-                                        color: root.look.text
-                                    }
-                                    Text {
-                                        width: 52
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        horizontalAlignment: Text.AlignRight
-                                        text: String(modelData.pid ?? "")
-                                        font: root.look.smallFont
-                                        color: root.look.secondary
-                                    }
-                                    Text {
-                                        width: 64
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        horizontalAlignment: Text.AlignRight
-                                        text: Math.round(modelData.ram ?? 0) + " MB"
-                                        font: root.look.smallFont
-                                        color: root.look.text
-                                    }
-                                    Text {
-                                        width: 60
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        horizontalAlignment: Text.AlignRight
-                                        text: root.processSort === "latest"
-                                            ? (modelData.started || "—")
-                                            : (modelData.cpu ?? 0) + " s"
-                                        font: root.look.smallFont
-                                        color: root.look.secondary
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                onActiveChanged: if (!active) root.processes = []
             }
         }
     }
