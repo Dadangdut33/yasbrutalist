@@ -1254,4 +1254,28 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
     assert.equal(m.isWidgetDisabled(parsedToggled.bars[0], "Weather"), true)
     assert.equal(parsedToggled.popupEffect, "slideOnly")
 }
+// Both workspace widgets consume the same monitor snapshots. Keep the geometry independent of Qt.
+{
+    const map = vm.createContext({})
+    vm.runInContext(fs.readFileSync("widgets/BrutKit/workspaces/WorkspaceMap.js", "utf8"), map)
+    const left = { name: "Left", virtualX: -1280, virtualY: 0, width: 1280, height: 720, devicePixelRatio: 1.5 }
+    const primary = { id: "main", x: 0, y: 0, isPrimary: true }
+    const side = { id: "side", rect: { left: -1920, top: 0, right: 0, bottom: 1080 },
+        children: [{ id: "a", name: "1", hasFocus: false }, { id: "b", name: "2" }] }
+    const monitors = [primary, side]
+    assert.equal(map.matchMonitor(monitors, "Left", [left], null), side)
+    assert.equal(map.matchMonitor(monitors, "Removed", [], null), null)
+    assert.equal(map.matchMonitor(monitors, "", [], left), side)
+    const items = [{ id: "c", name: "1", parentId: "main" },
+        { id: "a", name: "1", hasFocus: true, window_count: 2, parentId: "side" }]
+    const visible = map.workspaceList(items, monitors, side)
+    assert.equal(visible.length, 2)
+    assert.equal(visible[0].focused, true)
+    assert.equal(visible[0].windowCount, 2)
+    assert.equal(visible[1].name, "2")
+    assert.equal(side.children[0].hasFocus, false)
+    assert.equal(map.workspaceList(items, monitors, primary).length, 1)
+    assert.equal(map.workspaceList(items, monitors, null).length, 2)
+    assert.equal(map.workspaceList([], [], null).length, 0)
+}
 console.log("Shell model tests passed")

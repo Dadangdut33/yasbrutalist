@@ -4594,6 +4594,25 @@ for panel in [bar, bar2]:
         mc.togglePopup()
         QTest.qWait(60)
 
+    # Check that the shared strip keeps its host's settings and routes activation to that host.
+    evaluate(mw, "svc.online = true; subject.rawMonitors = []; subject.rawWorkspaces = [{name:'9',hasFocus:true,isDisplayed:true}]")
+    QTest.qWait(30)
+    for widget, name in [(gw, "glazewm-ws-1"), (mw, "motionwm-ws-9")]:
+        button = lookup(name, surface)
+        for style in ("pill", "dot", "flat", "underline", "brutal"):
+            evaluate(widget, f"settings.tileStyle = '{style}'")
+            assert button.property("st") == style
+            assert button.implicitWidth() > 0 and button.implicitHeight() > 0
+            if style == "dot":
+                assert (button.implicitWidth() > button.implicitHeight()) == (panel is bar)
+    evaluate(gw, "settings.focusedTone = '#ff5500'")
+    assert evaluate(mw, "settings.focusedTone").toString() == ""
+    surface.requestActivate()
+    QTest.qWait(50)
+    lookup("glazewm-ws-2", surface).forceActiveFocus()
+    QTest.keyClick(surface, Qt.Key_Return)
+    assert evaluate(gw, "model.lastActivated").toString() == "2"
+
     # Exercise dedicated MotionWM Keybinds helper widget
     mkb = create("widgets/MotionWmKeybinds/MotionWmKeybinds.qml", bar=panel)
     items.append(mkb)
