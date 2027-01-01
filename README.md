@@ -6,7 +6,7 @@
 
 Build a different bar for each monitor, put widgets on your wallpaper, and configure everything in Shell Settings.
 
-[**Latest release**](https://github.com/Dadangdut33/yasbrutalist/releases/latest) · [Download ZIP](https://github.com/Dadangdut33/yasbrutalist/releases/latest/download/yasbrutalist.zip) · [Installation guide](#install) · [Architecture](ARCHITECTURE.md)
+[**Latest release**](https://github.com/Dadangdut33/yasbrutalist/releases/latest) · [Download ZIP](https://github.com/Dadangdut33/yasbrutalist/releases/latest/download/yasbrutalist.zip) · [Installation guide](#install) · [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
 
 [![YASB 3](https://img.shields.io/badge/YASB-3.0-FFD24A?style=for-the-badge&labelColor=15110E)](https://docs.yasb.dev/preview/configuration)
 [![Windows 11](https://img.shields.io/badge/Windows-11-8FBBFF?style=for-the-badge&labelColor=15110E)](#install)
@@ -201,9 +201,23 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
       <h3><a href="https://github.com/braces157/MotionWM">MotionWM</a> support</h3>
       <ul>
         <li><b>Workspaces &amp; live layout icon</b> — Per-monitor workspaces and a bar icon that reflects your focused tiling profile in real time.</li>
-        <li><b>Visual 10-layout picker &amp; Overview</b> — Switch between Columns, Rows, Grid, Stacks, Dwindle, Scrolling and Monocle (with Niri/Hyprland mode awareness) or toggle workspace <b>Overview</b> straight from the popup.</li>
+        <li><b>Visual 10-layout picker, style switcher &amp; Overview</b> — Switch between Columns, Rows, Grid, Stacks, Dwindle, Scrolling and Monocle, toggle between <b>Niri</b> and <b>Hyprland</b> style modes in one click, or open workspace <b>Overview</b> straight from the popup.</li>
         <li><b>Searchable keybinds cheat sheet</b> — Add <b>MotionWM keybinds</b> to read shortcuts directly from your <code>config.toml</code>.</li>
         <li><b>Optional Hotzone actions</b> — Under <b>Settings → Hotzones → Integrations</b>, bind any screen edge, corner or free zone to Overview, layout cycling, floating/fullscreen or window switching. Stays completely out of the way if MotionWM isn’t installed.</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="42%" align="center" valign="middle">
+      <img src="assets/screenshots/komorebi.png" alt="Komorebi control popup with 9-layout picker and tiling controls" /><br />
+      <sub><b>Komorebi Control</b> — 9-layout picker, daemon controls &amp; <code>whkdrc</code> viewer</sub>
+    </td>
+    <td width="58%" valign="top">
+      <h3><a href="https://github.com/LGUG2Z/komorebi">Komorebi</a> support</h3>
+      <ul>
+        <li><b>Per-monitor workspaces &amp; live layout icon</b> — Backed by YASB’s native <code>KomorebiWorkspacesModel</code> with optional window app icons, scroll switching, float-override badges, and a live bar icon (middle-click toggles Monocle).</li>
+        <li><b>Visual 9-layout picker &amp; window actions</b> — Switch between BSP, V-Stack, R-Main, H-Stack, Ultrawide, Columns, Rows, Grid and Scroll, or trigger Monocle, Tiling, Flip H/V and Retile from the popup.</li>
+        <li><b>Daemon controls &amp; <code>whkdrc</code> keybinds</b> — Start, stop, reload or pause Komorebi (with <code>--whkd</code>, <code>--masir</code>, <code>--bar</code> options) and browse your configured <code>whkdrc</code> hotkeys inline.</li>
       </ul>
     </td>
   </tr>
@@ -213,8 +227,8 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 
 | Integration | How to use it |
 | --- | --- |
-| [MotionWM](https://github.com/braces157/MotionWM) | Add **MotionWM workspaces**, **MotionWM control** and **MotionWM keybinds** from **Settings → Bar widgets**. In MotionWM’s `[bar_compat]` section, add the full path to `yasb.exe` to `trusted_clients` and restart MotionWM. The control shows the [focused layout](https://github.com/braces157/MotionWM/blob/main/docs/tiling-profiles.md). |
-| Komorebi workspaces & control | Add **Komorebi workspaces** and **Komorebi control** from **Settings → Bar widgets**. Uses YASB’s live `KomorebiWorkspacesModel` for komorebi integration. |
+| [MotionWM](https://github.com/braces157/MotionWM) | Add **MotionWM workspaces**, **MotionWM control** and **MotionWM keybinds** from **Settings → Bar widgets**. In MotionWM’s `[bar_compat]` section, add the full path to `yasb.exe` to `trusted_clients` and restart MotionWM. The control shows the [focused layout](https://github.com/braces157/MotionWM/blob/main/docs/tiling-profiles.md) and lets you switch between Niri and Hyprland style modes. |
+| [Komorebi](https://github.com/LGUG2Z/komorebi) | Add **Komorebi workspaces** and **Komorebi control** from **Settings → Bar widgets**. Uses YASB’s native `KomorebiWorkspacesModel` and `komorebic` commands for per-monitor workspaces, 9-layout switching, daemon start/stop/reload, and a collapsible `whkdrc` hotkeys viewer. |
 | GlazeWM v3 workspaces & control | Add **GlazeWM workspaces** and **GlazeWM control** from **Settings → Bar widgets**. Connects to GlazeWM v3 or any GlazeWM v3-compatible WebSocket IPC server (default `ws://localhost:6123`, configurable per bar in **IPC WebSocket URI**). |
 | Calendar & Reminders | Add a one-time or repeating event and choose when to be reminded. **Settings → Calendar** lets you edit local events and subscribe to a local `.ics` file or an HTTPS or Webcal subscription. |
 | OBS Recording | Enable the WebSocket server in OBS Studio. The widget connects to localhost on port 4455 by default. Set the `OBS_PASSWORD` environment variable before starting YASB if authentication is enabled. |
@@ -411,7 +425,7 @@ Run `.\scripts\dev.ps1 version` to see the current version. If it already matche
 .\scripts\dev.ps1 version patch            # Or use minor, major, or an exact version
 ```
 
-The helper updates the shell manifest, Python package and changelog together. It keeps the YASB format version at `1`. Each new entry starts with commit subjects since the previous tag, or an empty list if that tag is unavailable. Edit the new entry in `changelog.json` to describe what users can do. Keep the earlier entries for the in-app release history.
+The helper updates the shell manifest, Python package and changelog together. It increments `manifest.json`’s integer `version` field (matching total published releases, which `yasbc addons` uses to detect updates) alongside `shellVersion`. Active development happens on the `nightly` branch (used by the shell’s **Nightly (Dev)** update channel), while `master` tracks stable releases. Each new entry starts with commit subjects since the previous tag, or an empty list if that tag is unavailable. Edit the new entry in `changelog.json` to describe what users can do. Keep the earlier entries for the in-app release history.
 
 Preview the GitHub release body in `dist/RELEASE_NOTES.md` with `python scripts/release.py notes`. Run the tests above, commit your changes and push the release commit. Then tag that commit.
 

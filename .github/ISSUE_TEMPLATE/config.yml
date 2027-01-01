@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: GitHub Discussions (Questions & Ideas)
+    url: https://github.com/Dadangdut33/yasbrutalist/discussions
+    about: Ask usage questions, share setups, or discuss ideas before opening an issue.
+  - name: Contributing Guide
+    url: https://github.com/Dadangdut33/yasbrutalist/blob/nightly/CONTRIBUTING.md
+    about: Read our architecture rules, coding best practices, and testing guide.

@@ -1,0 +1,48 @@
+name: Feature Request
+description: Suggest a new widget, integration, setting, or improvement for Yasbrutalist
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea for a new widget, customization option, or workflow improvement? Share the details below.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Bar widget
+        - Desktop widget
+        - Shell Settings / UX
+        - Bar layout / Frame / Dock
+        - Window manager integration (MotionWM / Komorebi / GlazeWM)
+        - Themes / Matugen / App Theme Sync
+        - Manager / CLI / Backups
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem or need does this solve?
+      description: Explain how you want to use it in your daily workflow.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior / design
+      description: Describe how it should look or behave (horizontal & vertical bars, popup actions, settings, etc.). Feel free to attach mockups or references.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      options:
+        - label: I would be interested in opening a pull request for this feature (targeting `nightly`)

@@ -12,6 +12,8 @@
 
 ## Shell development
 
+- Active development happens on the `nightly` branch (the shell’s Nightly/Development update channel pulls commits from `nightly`), while `master` tracks stable releases for `yasbc addons`.
+- YASB 3’s `yasbc addons` checks the integer `version` field in `manifest.json` (not `shellVersion`) to detect updates from GitHub. Increment `manifest.json`’s `version` by 1 per release so it matches the total number of releases published (`1, 2, 3, ...`), while `shellVersion` holds the SemVer string.
 - Work in the root shell and preserve existing attribution. Treat temporary reference material as out of scope. Ignore its folders and contents unless the user explicitly asks to use them as a reference. Omit temporary reference details from project documentation and reports.
 - Target Windows YASB 3, Qt Quick and the installed Yasb modules. Check the actual BarBase, WidgetSlot, service types and widget Settings before assuming a Linux Quickshell API exists.
 - Keep internal shell modules under top-level `shell/` (`shell/BrutShell`, `shell/BrutKit`, `shell/BrutSkin`, `shell/BrutMenu`) and reserve `widgets/<WidgetName>/<WidgetName>.qml` strictly for real YASB bar widgets referenced in `config.yaml` (plus the hidden `BrutHotkeys` host and legacy `SpeakerWave` shim). Keep `shell/` registered alongside `widgets/`, `layouts/`, and `themes/` in packaging, sync, and updater scripts.

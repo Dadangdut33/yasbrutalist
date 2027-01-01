@@ -1,0 +1,73 @@
+name: Bug Report
+description: Report a crash, visual glitch, or broken behavior in Yasbrutalist
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! Please check existing issues first and fill in as much detail as you can.
+
+  - type: input
+    id: yasbrutalist-version
+    attributes:
+      label: Yasbrutalist version & channel
+      description: Check **Shell Settings → Updates** or `yasbrutalist status`.
+      placeholder: "e.g. v0.4.1 (Stable) or nightly (abc1234)"
+    validations:
+      required: true
+
+  - type: input
+    id: yasb-version
+    attributes:
+      label: YASB 3 version
+      description: Shown at the top of `yasb.log` or via `yasbc --version`.
+      placeholder: "e.g. YASB v3.0.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install-method
+    attributes:
+      label: Installation method
+      options:
+        - yasbc addons
+        - Yasbrutalist GUI Manager (Setup / Portable)
+        - CLI (uvx / pipx)
+        - Manual ZIP / Update-Shell.ps1
+        - Local git checkout
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Windows version, displays & WM (if any)
+      description: Include monitor count, DPI scaling, palette (Paper / Night / Matugen / Custom), and any tiling WM (MotionWM, Komorebi, GlazeWM).
+      placeholder: "e.g. Windows 11 24H2, 2 monitors (100% / 125%), Night theme, MotionWM 0.2.7"
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly, including what you expected to happen instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant yasb.log output & screenshots
+      description: Paste any WARNING/ERROR lines from `%USERPROFILE%\.config\yasb\yasb.log` (remove personal tokens/paths if needed). You can also drag and drop screenshots here.
+      render: text
