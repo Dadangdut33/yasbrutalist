@@ -623,7 +623,8 @@ class Manager(QMainWindow):
 
     def update_shell(self):
         if self.ask("Update shell", f"Download and apply {self.tag} to {self.target}?\n"
-                    "Your config.yaml will be kept. Replaced files will be backed up."):
+                    f"For a registered addon, this allows yasbc to replace the config folder from github.com/{REPO}. "
+                    "Your settings will be preserved and replaced files backed up."):
             self.execute(["update", "--latest", "--expected-tag", self.tag])
 
     def update_manager(self):

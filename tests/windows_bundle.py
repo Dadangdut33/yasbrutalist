@@ -23,6 +23,7 @@ def exercise(folder, temp):
         return subprocess.check_output([program, *args, *paths], timeout=45, env=env)
 
     run("apply")
+    assert (temp / "test config/shell/BrutShell/Shell.qml").is_file(), "Frozen bundle is missing shell/"
     run("backup")
     report = json.loads(run("diagnose", "--json"))
     assert report["installedVersion"] == VERSION and not report["changes"], report

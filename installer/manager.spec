@@ -2,7 +2,7 @@ from pathlib import Path
 
 root = Path(SPECPATH).parent
 shell = "yasbrutalist/shell"
-data = [(str(root / folder), shell + "/" + folder) for folder in ("layouts", "themes", "widgets")]
+data = [(str(root / folder), shell + "/" + folder) for folder in ("shell", "layouts", "themes", "widgets")]
 data += [(str(root / f), shell) for f in ("manifest.json", "changelog.json", "config.yaml")]
 data += [(str(root / ".github/FUNDING.yml"), shell + "/.github"),
          (str(root / "yasbrutalist/control.ps1"), "yasbrutalist")]

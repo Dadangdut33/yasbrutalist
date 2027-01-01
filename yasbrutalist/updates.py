@@ -68,7 +68,6 @@ def unpack(archive: Path, destination: Path) -> None:
 
 
 def apply_latest(args, target: Path, info: dict) -> int:
-    original_explicit = getattr(args, "target", None)
     args.target = str(target)
     tag = stable(args.timeout)
     if getattr(args, "expected_tag", None) and tag != args.expected_tag:
@@ -80,21 +79,13 @@ def apply_latest(args, target: Path, info: dict) -> int:
         if comparison <= 0:
             print(f"No newer stable shell available. Installed v{info['version']}, latest {tag}.")
             return 0
-    # Prioritize YASB 3's native `yasbc addons` when updating the live default config (not dry-run/custom target).
-    if not getattr(args, "dry_run", False) and cli.is_live_yasb_target(target, original_explicit):
-        ok, msg = cli.try_yasbc_addons(
-            "update" if info["kind"] == "yasbrutalist" else "install",
-            target,
-            preserve_config=(info["kind"] == "yasbrutalist"),
-            repo=getattr(args, "repo", REPO),
-        )
-        if ok:
-            print(msg)
-            if getattr(args, "reload", False):
-                rok, rmsg = cli.reload_yasb()
-                print(rmsg)
-                if not rok:
-                    return 1
+    if not args.dry_run:
+        from .addons import try_native
+        if try_native(target, info, cli.default_backup_root(args.backup_dir), expected_tag=tag):
+            if args.reload:
+                ok, msg = cli.reload_yasb()
+                print(msg)
+                return 0 if ok else 1
             return 0
     with tempfile.TemporaryDirectory(prefix="yasbrutalist-") as temp:
         root = Path(temp)
