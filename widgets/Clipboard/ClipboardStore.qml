@@ -381,8 +381,72 @@ QtObject {
         else if (typeof openRunner.start === "function") openRunner.start()
     }
 
+    function _handleCapturePayload(data) {
+        if (!data || typeof data !== "object" || !data.ok) return
+        if (typeof data.seq === "number") store.lastSeq = data.seq
+        if (!data.changed || store.paused || !store.autoCapture) return
+        if (data.type === "image" && data.imagePath) {
+            store.recordRich({
+                type: "image",
+                text: data.text || "Image",
+                imagePath: data.imagePath,
+                imageWidth: data.imageWidth || 0,
+                imageHeight: data.imageHeight || 0,
+                sizeBytes: data.sizeBytes || 0,
+                hash: data.hash || ""
+            })
+        } else if (data.type === "files" && Array.isArray(data.files) && data.files.length > 0) {
+            store.recordRich({
+                type: "files",
+                text: data.text || (data.files.length + " file(s)"),
+                files: data.files
+            })
+        } else if (data.text) {
+            store.record(data.text)
+        }
+    }
+
+    property bool shuttingDown: false
+    readonly property bool wantWatcher: !shuttingDown && !paused && autoCapture && pollerOwner !== null
+    onWantWatcherChanged: syncWatcher()
+    onMaxImageMbChanged: {
+        if (watchRunner.running) {
+            watchRunner.kill()
+            if (wantWatcher) watchRetry.restart()
+        }
+    }
+
+    function stopWatcher() {
+        shuttingDown = true
+        watchRetry.stop()
+        if (watchRunner.running) watchRunner.kill()
+    }
+
+    function syncWatcher() {
+        if (wantWatcher) {
+            startWatcher()
+        } else {
+            watchRetry.stop()
+            if (watchRunner.running) watchRunner.kill()
+        }
+    }
+
+    function startWatcher() {
+        if (!wantWatcher || watchRunner.running) return
+        watchRunner.command = [
+            "powershell.exe", "-STA", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", bridgeScript, "-Action", "watch", "-LastSeq", String(lastSeq), "-ImageDir", imageDir,
+            "-MaxImageMb", String(Math.max(1, maxImageMb))
+        ]
+        if (typeof watchRunner.run === "function") watchRunner.run()
+        else if (typeof watchRunner.start === "function") watchRunner.start()
+    }
+
     function pollWindowsClipboard() {
         if (paused || !autoCapture || pollRunner.running) return
+        // Event-driven watcher already captures clipboard changes in real time;
+        // only run a one-shot capture on explicit refresh (lastSeq < 0) or if watcher is down.
+        if (watchRunner.running && lastSeq >= 0) return
         pollRunner.command = [
             "powershell.exe", "-STA", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", bridgeScript, "-Action", "capture", "-LastSeq", String(lastSeq), "-ImageDir", imageDir,
@@ -392,34 +456,30 @@ QtObject {
         else if (typeof pollRunner.start === "function") pollRunner.start()
     }
 
+    readonly property Process watchRunner: Process {
+        id: watchRunner
+        format: "lines"
+        timeout: 0
+        onReceived: line => {
+            const text = String(line ?? "").trim()
+            if (!text.startsWith("{")) return
+            try { store._handleCapturePayload(JSON.parse(text)) } catch (_) {}
+        }
+        onFinished: if (store.wantWatcher) store.watchRetry.restart()
+        onFailed: if (store.wantWatcher) store.watchRetry.restart()
+    }
+
+    readonly property Timer watchRetry: Timer {
+        id: watchRetry
+        interval: 10000
+        onTriggered: store.startWatcher()
+    }
+
     readonly property Process pollRunner: Process {
         id: pollRunner
         format: "json"
         timeout: 6000
-        onFinished: {
-            if (!data || typeof data !== "object" || !data.ok) return
-            if (typeof data.seq === "number") store.lastSeq = data.seq
-            if (!data.changed) return
-            if (data.type === "image" && data.imagePath) {
-                store.recordRich({
-                    type: "image",
-                    text: data.text || "Image",
-                    imagePath: data.imagePath,
-                    imageWidth: data.imageWidth || 0,
-                    imageHeight: data.imageHeight || 0,
-                    sizeBytes: data.sizeBytes || 0,
-                    hash: data.hash || ""
-                })
-            } else if (data.type === "files" && Array.isArray(data.files) && data.files.length > 0) {
-                store.recordRich({
-                    type: "files",
-                    text: data.text || (data.files.length + " file(s)"),
-                    files: data.files
-                })
-            } else if (data.text) {
-                store.record(data.text)
-            }
-        }
+        onFinished: store._handleCapturePayload(data)
     }
 
     readonly property Process copyRunner: Process {
@@ -434,13 +494,6 @@ QtObject {
         id: openRunner
         format: "json"
         timeout: 6000
-    }
-
-    readonly property Timer pollTimer: Timer {
-        interval: 1600
-        repeat: true
-        running: !store.paused && store.autoCapture && store.pollerOwner !== null
-        onTriggered: store.pollWindowsClipboard()
     }
 
     function load() {
@@ -458,5 +511,8 @@ QtObject {
         } catch (_) {}
     }
 
-    Component.onCompleted: load()
+    Component.onCompleted: {
+        load()
+        syncWatcher()
+    }
 }

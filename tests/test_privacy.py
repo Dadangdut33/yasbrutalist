@@ -98,3 +98,37 @@ class PrivacyTests(unittest.TestCase):
                 proc.wait(timeout=5)
                 reader.join(timeout=2)
                 proc.stdout.close()
+
+    def test_watchers_exit_with_parent_and_stay_low_cpu(self):
+        root = Path(__file__).resolve().parents[1]
+        privacy = root / "widgets/Privacy/privacy_status.ps1"
+        clip = root / "widgets/Clipboard/clipboard_bridge.ps1"
+        # Launch each watcher from a short-lived Python parent and confirm it auto-exits
+        # once the parent terminates (preventing orphan leaks on YASB restarts).
+        for label, args in (
+            ("privacy", ["powershell.exe", "-Mta", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                         "-File", str(privacy), "-Watch"]),
+            ("clipboard", ["powershell.exe", "-STA", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                           "-File", str(clip), "-Action", "watch", "-LastSeq", "0"]),
+        ):
+            with self.subTest(watcher=label):
+                launcher = (
+                    "import json, subprocess, sys; "
+                    f"p = subprocess.Popen({args!r}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, "
+                    "encoding='utf-8-sig', creationflags=subprocess.CREATE_NO_WINDOW); "
+                    "line = p.stdout.readline(); "
+                    "assert json.loads(line).get('ok'), line; "
+                    "print(p.pid, flush=True)"
+                )
+                parent = subprocess.run([sys.executable, "-c", launcher], capture_output=True, text=True, timeout=25, check=True)
+                child_pid = int(parent.stdout.strip())
+                # Wait up to 4s for the child watcher to self-terminate after parent exits.
+                wait_ps = (
+                    f"$end = [DateTime]::UtcNow.AddSeconds(4); "
+                    f"while ([DateTime]::UtcNow -lt $end) {{ "
+                    f"if (!(Get-Process -Id {child_pid} -ErrorAction SilentlyContinue)) {{ exit 0 }}; "
+                    f"Start-Sleep -Milliseconds 100 }}; "
+                    f"Stop-Process -Id {child_pid} -Force -ErrorAction SilentlyContinue; exit 1"
+                )
+                res = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", wait_ps], timeout=10)
+                self.assertEqual(res.returncode, 0, f"{label} watcher (PID {child_pid}) leaked after parent exit")

@@ -198,12 +198,14 @@ QtObject {
         if (shuttingDown) return
         shuttingDown = true
         try { motionWm.disconnectNow() } catch (_) {}
+        try { ClipboardStore?.stopWatcher() } catch (_) {}
         networkLog.flush()
         screenTime.flush()
         for (const t of [
             startupStage1, startupStage2, startupStage3,
             hotzoneRaiseTimer, gridHideTimer, hotkeyRestartTimer, suppressRestartTimer,
             privacyRetry, clipboardCheck, autoUpdateTimer,
+            ClipboardStore?.watchRetry,
             aiUsage?.warmTimer, aiUsage?.pollTimer, aiUsage?.clockTick,
             github?.warmTimer, github?.pollTimer,
             fileShelf?.warmTimer,
@@ -216,7 +218,7 @@ QtObject {
             taskbarKeeper, taskbarRunner, clipboardHelper, dwmRunner, customCmdRunner, autoUpdateProc,
             aiUsage?.proc, fileShelf?.scanner, github?.fetchProc, github?.authProc,
             matugen?.checker, matugen?.runner, themeSync?.detectProc, themeSync?.exportProc,
-            ClipboardStore?.pollRunner, ClipboardStore?.copyRunner, ClipboardStore?.openRunner
+            ClipboardStore?.watchRunner, ClipboardStore?.pollRunner, ClipboardStore?.copyRunner, ClipboardStore?.openRunner
         ]) {
             if (proc && proc.running) {
                 try {

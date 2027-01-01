@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("capture", "copy", "open", "cleanup")]
+    [ValidateSet("capture", "watch", "copy", "open", "cleanup")]
     [string]$Action = "capture",
     [long]$LastSeq = -1,
     [long]$PasteTo = 0,
@@ -12,12 +12,14 @@ param(
 
 $ErrorActionPreference = "SilentlyContinue"
 $ProgressPreference = "SilentlyContinue"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 Add-Type -Path (Join-Path $PSScriptRoot 'ClipboardNative.cs') -ErrorAction SilentlyContinue
 
 function Emit([hashtable]$obj) {
-    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-    $obj | ConvertTo-Json -Depth 5 -Compress
+    $line = $obj | ConvertTo-Json -Depth 5 -Compress
+    [Console]::WriteLine($line)
+    [Console]::Out.Flush()
 }
 
 function Clean-Path([string]$p) {
@@ -25,6 +27,92 @@ function Clean-Path([string]$p) {
     $c = $p -replace "^file:///", ""
     $c = [System.Uri]::UnescapeDataString($c) -replace "/", "\"
     return $c
+}
+
+function Read-ClipboardSnapshot([string]$ImgDir, [int]$MaxMb) {
+    $seqNow = [long][YbClipNative]::GetClipboardSequenceNumber()
+    if (-not $ImgDir) {
+        $ImgDir = Join-Path ([System.IO.Path]::GetTempPath()) "yasbrutalist-clipboard"
+    }
+    try {
+        if ([System.Windows.Forms.Clipboard]::ContainsImage()) {
+            $img = [System.Windows.Forms.Clipboard]::GetImage()
+            if ($null -ne $img) {
+                if (-not (Test-Path -LiteralPath $ImgDir)) {
+                    New-Item -ItemType Directory -Path $ImgDir -Force | Out-Null
+                }
+                $ms = New-Object System.IO.MemoryStream
+                $img.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+                $bytes = $ms.ToArray()
+                $w = $img.Width
+                $h = $img.Height
+                $img.Dispose()
+                $ms.Dispose()
+
+                $maxBytes = [long][Math]::Max(1, [Math]::Min(100, $MaxMb)) * 1048576
+                if ($bytes.Length -gt $maxBytes) {
+                    return @{ ok = $true; changed = $false; seq = $seqNow; skipped = "image_too_large" }
+                }
+
+                $sha = [System.Security.Cryptography.SHA256]::Create()
+                $hashBytes = $sha.ComputeHash($bytes)
+                $hashHex = ([BitConverter]::ToString($hashBytes) -replace "-", "").ToLowerInvariant().Substring(0, 16)
+                $sha.Dispose()
+
+                $filePath = Join-Path $ImgDir ("clip-" + $hashHex + ".png")
+                if (-not (Test-Path -LiteralPath $filePath)) {
+                    [System.IO.File]::WriteAllBytes($filePath, $bytes)
+                }
+                $kb = [math]::Round($bytes.Length / 1024, 1)
+                return @{
+                    ok          = $true
+                    changed     = $true
+                    seq         = $seqNow
+                    type        = "image"
+                    text        = "Image ${w}x${h} (${kb} KB)"
+                    imagePath   = $filePath
+                    imageWidth  = $w
+                    imageHeight = $h
+                    sizeBytes   = $bytes.Length
+                    hash        = $hashHex
+                }
+            }
+        }
+
+        if ([System.Windows.Forms.Clipboard]::ContainsFileDropList()) {
+            $list = [System.Windows.Forms.Clipboard]::GetFileDropList()
+            if ($null -ne $list -and $list.Count -gt 0) {
+                $files = @()
+                foreach ($f in $list) { $files += [string]$f }
+                $names = ($files | Select-Object -First 3 | ForEach-Object { Split-Path -Leaf $_ }) -join ", "
+                if ($files.Count -gt 3) { $names += " +" + ($files.Count - 3) + " more" }
+                return @{
+                    ok      = $true
+                    changed = $true
+                    seq     = $seqNow
+                    type    = "files"
+                    files   = $files
+                    text    = "$($files.Count) file" + $(if ($files.Count -eq 1) { "" } else { "s" }) + ": $names"
+                }
+            }
+        }
+
+        if ([System.Windows.Forms.Clipboard]::ContainsText()) {
+            $txt = [System.Windows.Forms.Clipboard]::GetText()
+            if ($txt -and $txt.Trim().Length -gt 0 -and $txt.Length -le 100000) {
+                return @{
+                    ok      = $true
+                    changed = $true
+                    seq     = $seqNow
+                    type    = "text"
+                    text    = $txt
+                }
+            }
+        }
+    } catch {
+        return @{ ok = $false; changed = $false; seq = $seqNow; error = $_.Exception.Message }
+    }
+    return @{ ok = $true; changed = $false; seq = $seqNow }
 }
 
 if ($Action -eq "open") {
@@ -70,7 +158,7 @@ if ($Action -eq "cleanup") {
     exit 0
 }
 
-# Fast sequence-number short-circuit for polling: avoids loading WinForms/Drawing unless clipboard actually changed!
+# Fast sequence-number short-circuit for one-shot capture calls
 if ($Action -eq "capture") {
     $seq = [long][YbClipNative]::GetClipboardSequenceNumber()
     if ($LastSeq -ge 0 -and $seq -eq $LastSeq) {
@@ -80,7 +168,7 @@ if ($Action -eq "capture") {
 }
 
 Add-Type -AssemblyName System.Windows.Forms
-if ($Action -eq "capture" -or ($Action -eq "copy" -and $PayloadFile)) {
+if ($Action -in @("capture", "watch") -or ($Action -eq "copy" -and $PayloadFile)) {
     Add-Type -AssemblyName System.Drawing
 }
 
@@ -121,95 +209,37 @@ if ($Action -eq "copy") {
     exit 0
 }
 
-# Action == capture (clipboard sequence changed!)
-$seqNow = [long][YbClipNative]::GetClipboardSequenceNumber()
 $imgDir = Clean-Path $ImageDir
-if (-not $imgDir) {
-    $imgDir = Join-Path ([System.IO.Path]::GetTempPath()) "yasbrutalist-clipboard"
-}
 
-try {
-    if ([System.Windows.Forms.Clipboard]::ContainsImage()) {
-        $img = [System.Windows.Forms.Clipboard]::GetImage()
-        if ($null -ne $img) {
-            if (-not (Test-Path -LiteralPath $imgDir)) {
-                New-Item -ItemType Directory -Path $imgDir -Force | Out-Null
-            }
-            $ms = New-Object System.IO.MemoryStream
-            $img.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
-            $bytes = $ms.ToArray()
-            $w = $img.Width
-            $h = $img.Height
-            $img.Dispose()
-            $ms.Dispose()
-
-            $maxBytes = [long][Math]::Max(1, [Math]::Min(100, $MaxImageMb)) * 1048576
-            if ($bytes.Length -gt $maxBytes) {
-                Emit @{ ok = $true; changed = $false; seq = $seqNow; skipped = "image_too_large" }
-                exit 0
-            }
-
-            $sha = [System.Security.Cryptography.SHA256]::Create()
-            $hashBytes = $sha.ComputeHash($bytes)
-            $hashHex = ([BitConverter]::ToString($hashBytes) -replace "-", "").ToLowerInvariant().Substring(0, 16)
-            $sha.Dispose()
-
-            $filePath = Join-Path $imgDir ("clip-" + $hashHex + ".png")
-            if (-not (Test-Path -LiteralPath $filePath)) {
-                [System.IO.File]::WriteAllBytes($filePath, $bytes)
-            }
-            $kb = [math]::Round($bytes.Length / 1024, 1)
-            Emit @{
-                ok          = $true
-                changed     = $true
-                seq         = $seqNow
-                type        = "image"
-                text        = "Image ${w}x${h} (${kb} KB)"
-                imagePath   = $filePath
-                imageWidth  = $w
-                imageHeight = $h
-                sizeBytes   = $bytes.Length
-                hash        = $hashHex
-            }
-            exit 0
-        }
+if ($Action -eq "watch") {
+    [YbClipWatch]::StartParentWatch()
+    if (-not [YbClipWatch]::Init()) {
+        Emit @{ ok = $false; error = "Could not register clipboard listener" }
+        exit 1
     }
-
-    if ([System.Windows.Forms.Clipboard]::ContainsFileDropList()) {
-        $list = [System.Windows.Forms.Clipboard]::GetFileDropList()
-        if ($null -ne $list -and $list.Count -gt 0) {
-            $files = @()
-            foreach ($f in $list) { $files += [string]$f }
-            $names = ($files | Select-Object -First 3 | ForEach-Object { Split-Path -Leaf $_ }) -join ", "
-            if ($files.Count -gt 3) { $names += " +" + ($files.Count - 3) + " more" }
-            Emit @{
-                ok      = $true
-                changed = $true
-                seq     = $seqNow
-                type    = "files"
-                files   = $files
-                text    = "$($files.Count) file" + $(if ($files.Count -eq 1) { "" } else { "s" }) + ": $names"
-            }
-            exit 0
+    try {
+        $seq = [long][YbClipNative]::GetClipboardSequenceNumber()
+        if ($LastSeq -lt 0 -or $seq -ne $LastSeq) {
+            $snap = Read-ClipboardSnapshot $imgDir $MaxImageMb
+            $seq = [long]$snap.seq
+            Emit $snap
+        } else {
+            Emit @{ ok = $true; changed = $false; seq = $seq }
         }
-    }
-
-    if ([System.Windows.Forms.Clipboard]::ContainsText()) {
-        $txt = [System.Windows.Forms.Clipboard]::GetText()
-        if ($txt -and $txt.Trim().Length -gt 0 -and $txt.Length -le 100000) {
-            Emit @{
-                ok      = $true
-                changed = $true
-                seq     = $seqNow
-                type    = "text"
-                text    = $txt
-            }
-            exit 0
+        while ($true) {
+            $nextSeq = [YbClipWatch]::WaitForUpdate($seq)
+            if ($nextSeq -lt 0) { break }
+            # Brief settle window so apps writing multiple clipboard formats finish cleanly.
+            Start-Sleep -Milliseconds 45
+            $snap = Read-ClipboardSnapshot $imgDir $MaxImageMb
+            $seq = [long]$snap.seq
+            try { Emit $snap } catch { break }
         }
+    } finally {
+        [YbClipWatch]::Dispose()
     }
-} catch {
-    Emit @{ ok = $false; changed = $false; seq = $seqNow; error = $_.Exception.Message }
     exit 0
 }
 
-Emit @{ ok = $true; changed = $false; seq = $seqNow }
+# Action == capture (one-shot clipboard read)
+Emit (Read-ClipboardSnapshot $imgDir $MaxImageMb)
