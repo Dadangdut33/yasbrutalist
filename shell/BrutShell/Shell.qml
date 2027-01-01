@@ -1,15 +1,14 @@
 pragma Singleton
 pragma ComponentBehavior: Bound
-
 import QtQuick
-import "pages"
-import "desktop"
-import "overlays"
-import "services"
 import QtQml.Models
 import Yasb
 import Yasb.Common
 import Yasb.Themes
+import "desktop/Grid"
+import "desktop/Tiles"
+import "overlays"
+import "services"
 import "../BrutSkin"
 import "../../widgets/Agenda"
 import "../../widgets/Clipboard"
@@ -1111,7 +1110,7 @@ QtObject {
             onboarding.requestActivate()
             return
         }
-        const comp = Qt.createComponent(Qt.resolvedUrl("overlays/OnboardingWindow.qml"))
+        const comp = Qt.createComponent(Qt.resolvedUrl("overlays/Onboarding/OnboardingWindow.qml"))
         if (comp.status !== Component.Ready) { console.error(comp.errorString()); return }
         onboarding = comp.createObject(null, { theme: themeObj, tab: startTab ?? 0, offerRestore: !!offerRestore })
         onboarding?.showNormal()
@@ -1454,7 +1453,7 @@ QtObject {
         if (refBar) open(refBar)
         else if (!editor && themeObj) {
             refreshSource()
-            const comp = Qt.createComponent(Qt.resolvedUrl("pages/SettingsWindow.qml"))
+            const comp = Qt.createComponent(Qt.resolvedUrl("pages/Settings/SettingsWindow.qml"))
             if (comp.status === Component.Ready) {
                 editor = comp.createObject(null, { theme: themeObj, initialBar: state?.bars?.[0]?.id ?? "yasb-bar", baseline: source })
                 editor?.showNormal()
@@ -1507,7 +1506,7 @@ QtObject {
         const areaRect = screen
             ? Qt.rect(screen.virtualX, screen.virtualY, screen.width, screen.height)
             : Qt.rect(0, 0, 1920, 1080)
-        const comp = Qt.createComponent(Qt.resolvedUrl("../BrutMenu/BrutBarMenu.qml"))
+        const comp = Qt.createComponent(Qt.resolvedUrl("../BrutMenu/components/BrutBarMenu.qml"))
         if (comp.status !== Component.Ready) { console.error(comp.errorString()); return }
         activeBarContextMenu = comp.createObject(null, {
             bar: barObj,
@@ -1892,7 +1891,7 @@ QtObject {
             else if (display !== Qt.application.screens[0]) spec.screen = display.name
             spec.y += state.desktop.length * 48
         }
-        const component = Qt.createComponent(Qt.resolvedUrl("desktop/DesktopEditor.qml"))
+        const component = Qt.createComponent(Qt.resolvedUrl("desktop/Editor/DesktopEditor.qml"))
         if (component.status !== Component.Ready) { console.error(component.errorString()); return }
         desktopEditor = component.createObject(null, { theme: themeObj, widgetIndex: index,
             draft: spec, baseline: source, display: display })
@@ -1940,7 +1939,7 @@ QtObject {
     function open(bar) {
         if (!editor) {
             refreshSource()
-            const component = Qt.createComponent(Qt.resolvedUrl("pages/SettingsWindow.qml"))
+            const component = Qt.createComponent(Qt.resolvedUrl("pages/Settings/SettingsWindow.qml"))
             if (component.status !== Component.Ready) {
                 console.error(component.errorString())
                 return

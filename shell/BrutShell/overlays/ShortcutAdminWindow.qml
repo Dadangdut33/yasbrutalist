@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
-
 import QtQuick
 import QtQuick.Controls.Basic
+import "../components"
 import "../../BrutKit"
 import "../../BrutSkin"
 import ".."

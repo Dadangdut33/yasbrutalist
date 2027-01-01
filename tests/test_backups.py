@@ -61,16 +61,23 @@ class BackupTests(unittest.TestCase):
         archive = self.root / "build.zip"
         for channel, prefix, revision in (("nightly", "repo-commit/", "a"*40), ("release", "", "v1.2.3")):
             old = self.widget.read_bytes()
+            moved = "shell/BrutKit/Raised.qml"
+            (self.target / moved).parent.mkdir(parents=True, exist_ok=True)
+            (self.target / moved).write_text("previous")
             with zipfile.ZipFile(archive, "w") as bundle:
                 bundle.writestr(prefix + "manifest.json", json.dumps(
                     {"id": "dadangdut33.yasbrutalist", "shellVersion": "1.2.3"}))
                 for file in ("config.yaml", "shell/BrutShell/Shell.qml", "layouts/neobrutal.qml",
                              "themes/neobrutal.qml", "widgets/one.qml"):
                     bundle.writestr(prefix + file, channel)
+                bundle.write(SHELL / "qml_moves.json", prefix + "shell/BrutShell/scripts/qml_moves.json")
+                bundle.writestr(prefix + "shell/BrutKit/components/Raised.qml", channel)
             result = run(channel, revision)
             self.assertTrue(result["ok"], result)
             self.assertEqual((Path(result["backupDir"]) / "widgets/one.qml").read_bytes(), old)
             self.assertEqual(self.widget.read_text(), channel)
+            self.assertFalse((self.target / moved).exists())
+            self.assertEqual((Path(result["backupDir"]) / moved).read_text(), "previous")
             self.assertEqual(self.config.read_bytes(), CONFIG.encode())
             meta = json.loads((self.target / ".yasbrutalist-install.json").read_text(encoding="utf-8-sig"))
             self.assertEqual(meta["channel"], channel)
@@ -81,6 +88,54 @@ class BackupTests(unittest.TestCase):
         self.assertFalse(run("nightly", "b"*40)["ok"])
         self.assertEqual(self.widget.read_text(), "release")
         self.assertEqual(self.config.read_bytes(), CONFIG.encode())
+
+    def test_zip_worker_stops_before_copy_and_rolls_back(self):
+        # Only the isolated snapshot is used. A live YASB must never be stopped here.
+        code = r"""
+        . ./backup_store.ps1
+        . ./addon_transfer.ps1
+        . ./payload_io.ps1
+        function Get-BackupRoot { return $env:TEST_BACKUPS }
+        function yasbc { if ($args[0] -eq '-c') { return $env:TEST_DEST }; throw 'Unexpected command' }
+        function Invoke-ConfirmedAddon { throw 'Unexpected native install' }
+        $old = Join-Path $env:TEST_DEST 'widgets\one.qml'
+        $script:stopped = $false
+        function Stop-RunningBar {
+            if (!$script:stopped -and [IO.File]::ReadAllText($old) -ne 'new version') { throw 'Premature write' }
+            $script:stopped = $true
+        }
+        $snapshot = New-FullBackup $env:TEST_DEST 'pre-zip'
+        Copy-Item ./payload_io.ps1 $snapshot.path
+        $stage = Join-Path $snapshot.path 'payload'
+        $null = Copy-ShellPayload $env:TEST_SOURCE $stage 'stage' -FullBackup
+        if (Test-Path (Join-Path $stage 'config.yaml')) { throw 'Staged user settings' }
+        $request = Join-Path $snapshot.path 'update-request.json'
+        [IO.File]::WriteAllText($request,'{"channel":"nightly","version":"1.2.3","commit":"abc123"}')
+        # Fail the metadata write after the live files were copied.
+        $metadata = Join-Path $env:TEST_DEST '.yasbrutalist-install.json'
+        [void][IO.Directory]::CreateDirectory($metadata)
+        try { Invoke-AddonTransfer $snapshot.path zip; throw 'No rollback' }
+        catch { if ($_.Exception.Message -notmatch 'WriteAllText') { throw } }
+        if ([IO.File]::ReadAllText($old) -ne 'new version') { throw 'Rollback failed' }
+        [IO.Directory]::Delete($metadata)
+        $script:stopped = $false
+        Invoke-AddonTransfer $snapshot.path zip
+        if (!$script:stopped) { throw 'YASB was still active' }
+        exit 0
+        """
+        source = self.root / "package"
+        (source / "widgets").mkdir(parents=True)
+        (source / "widgets/one.qml").write_text("updated")
+        (source / "config.yaml").write_text("starter")
+        (source / "manifest.json").write_text(json.dumps({"id": "dadangdut33.yasbrutalist", "shellVersion": "1.2.3"}))
+        (self.target / "manifest.json").write_text("{}")
+        subprocess.run(PS + ["-Command", code], cwd=SHELL, check=True, timeout=30,
+                       env={**os.environ, "TEST_DEST": str(self.target), "TEST_SOURCE": str(source),
+                            "TEST_BACKUPS": str(self.history)})
+        self.assertEqual(self.widget.read_bytes(), b"updated")
+        self.assertEqual(self.config.read_bytes(), CONFIG.encode())
+        self.assertEqual((self.target / "config.yaml.bak").read_bytes(), b"previous")
+        self.assertEqual(json.loads((self.target / ".yasbrutalist-install.json").read_bytes())["commit"], "abc123")
 
     def test_history_zip_restore_and_undo(self):
         name = "backup_dadangdut33.yasbrutalist_2026-12-30_110858.zip"
@@ -174,7 +229,7 @@ class BackupTests(unittest.TestCase):
             $base.shellVersion = '0.5.1'
             $base | ConvertTo-Json | Set-Content $manifest
             [IO.File]::WriteAllText($layout,'starter')
-            $banner = Join-Path $env:TEST_DEST 'shell\BrutShell\overlays\RestoreBanner.qml'
+            $banner = Join-Path $env:TEST_DEST 'shell\BrutShell\overlays\Onboarding\RestoreBanner.qml'
             [void][IO.Directory]::CreateDirectory((Split-Path -Parent $banner))
             [IO.File]::WriteAllText($banner,'test')
         }

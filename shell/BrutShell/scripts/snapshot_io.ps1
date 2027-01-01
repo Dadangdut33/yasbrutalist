@@ -27,3 +27,35 @@ function Assert-SnapshotPath([string]$Root, [string]$Relative) {
         }
     }
 }
+
+# Only retire known shell files when their replacements ship in this payload.
+function Get-RelocatedShellFiles([string]$SourceRoot, [string]$DestRoot) {
+    $map = Join-Path $SourceRoot 'shell\BrutShell\scripts\qml_moves.json'
+    if (!(Test-Path -LiteralPath $map -PathType Leaf)) { return }
+    foreach ($group in (Get-Content -LiteralPath $map -Raw | ConvertFrom-Json)) {
+        foreach ($dir in @($group.source, $group.destination)) {
+            if ($dir -notmatch '^Brut(Kit|Menu|Shell)(/[a-zA-Z0-9_-]+)*$') { throw 'Invalid shell folder.' }
+        }
+        foreach ($name in $group.files) {
+            if ($name -notmatch '^[a-zA-Z0-9_-]+\.(qml|js)$') { throw 'Invalid shell filename.' }
+            $old = "shell/$($group.source)/$name"
+            $new = "shell/$($group.destination)/$name"
+            if ((Test-Path -LiteralPath (Join-Path $DestRoot $old) -PathType Leaf) -and
+                !(Test-Path -LiteralPath (Join-Path $SourceRoot $old)) -and
+                (Test-Path -LiteralPath (Join-Path $SourceRoot $new) -PathType Leaf)) {
+                Assert-SnapshotPath $DestRoot $old
+                $old
+            }
+        }
+    }
+}
+
+function Remove-RelocatedShellFile([string]$DestRoot, [string]$Relative, [string]$BackupDir) {
+    $old = Join-Path $DestRoot $Relative
+    if ($BackupDir) {
+        $copy = Join-Path $BackupDir $Relative
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $copy) | Out-Null
+        Copy-Item -LiteralPath $old -Destination $copy -ErrorAction Stop
+    }
+    Remove-Item -LiteralPath $old -Force -ErrorAction Stop
+}

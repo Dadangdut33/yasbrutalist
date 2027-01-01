@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "../components/UsageSummary"
 import ".."
 import "../../BrutKit"
 import "../../BrutSkin"

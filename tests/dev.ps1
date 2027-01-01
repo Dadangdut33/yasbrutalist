@@ -21,6 +21,12 @@ try {
     $original = (Get-FileHash -LiteralPath $config).Hash
     Add-Content -LiteralPath $config -Value '# local change'
     $custom = (Get-FileHash -LiteralPath $config).Hash
+    $old = 'shell\BrutKit\Raised.qml'
+    $local = Join-Path $target 'shell\BrutKit\Local.qml'
+    Set-Content -LiteralPath (Join-Path $target $old) -Value 'old control'
+    Set-Content -LiteralPath $local -Value 'custom'
+    & $dev sync -Destination $target -WhatIf 6>$null | Out-Null
+    if (!(Test-Path -LiteralPath (Join-Path $target $old))) { throw 'Dry run removed old control' }
     # Keep version, length and timestamp unchanged so only the contents differ.
     $timestamp = [IO.File]::GetLastWriteTimeUtc($model)
     $bytes = [IO.File]::ReadAllBytes($model)
@@ -34,6 +40,10 @@ try {
     }
     if ((Get-FileHash -LiteralPath $config).Hash -ne $custom) { throw 'Overwrote live config' }
     $backup = Get-ChildItem -LiteralPath $backupRoot -Directory
+    if ((Test-Path -LiteralPath (Join-Path $target $old)) -or
+        !(Test-Path -LiteralPath (Join-Path $target 'shell\BrutKit\components\Raised.qml')) -or
+        (Get-Content -LiteralPath (Join-Path $backup.FullName $old)) -ne 'old control' -or
+        (Get-Content -LiteralPath $local) -ne 'custom') { throw 'Control migration failed' }
     if ((Get-FileHash -LiteralPath "$($backup.FullName)\shell\BrutShell\Model.js").Hash -ne $oldHash) {
         throw 'Missing original shell file in backup'
     }

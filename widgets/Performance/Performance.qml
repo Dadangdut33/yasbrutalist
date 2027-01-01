@@ -70,14 +70,7 @@ Item {
         return glyphs[entry.kind] ?? "\ue9d9"
     }
 
-    function metricMode(entry) {
-        if (entry.kind === "gpu" && entry.gpuIdx >= 0) {
-            const per = gpuCfg(entry.gpuIdx).mode
-            if (per && per !== "inherit") return per
-        }
-        const ov = settings[entry.kind + "Mode"]
-        return ov && ov !== "inherit" ? ov : settings.display
-    }
+    function metricMode(entry) { return Model.meterMode(settings, entry) }
 
     function metricColor(entry, fallback) {
         let custom = ""
@@ -117,21 +110,8 @@ Item {
         return Model.selectedDrives(settings)
     }
 
-    readonly property var metrics: {
-        const list = []
-        if (enabledMetric("cpu")) list.push({ id: "cpu", kind: "cpu", gpuIdx: -1, driveLetter: "" })
-        if (enabledMetric("memory")) list.push({ id: "memory", kind: "memory", gpuIdx: -1, driveLetter: "" })
-        if (enabledMetric("gpu")) {
-            for (const g of activeGpus) list.push({ id: "gpu-" + g, kind: "gpu", gpuIdx: g, driveLetter: "" })
-        }
-        if (enabledMetric("vram")) {
-            for (const g of activeGpus) list.push({ id: "vram-" + g, kind: "vram", gpuIdx: g, driveLetter: "" })
-        }
-        if (enabledMetric("disk")) {
-            for (const d of activeDrives) list.push({ id: "disk-" + d, kind: "disk", gpuIdx: -1, driveLetter: d })
-        }
-        return list
-    }
+    readonly property var barMeters: Model.barMeters(widgetType, settings)
+    readonly property var metrics: barMeters.filter(entry => !entry.sensor)
 
     readonly property var glyphs: ({ cpu: "\ueea1", memory: "\ueea0", gpu: "\uf211", vram: "\ue7f4", disk: "\ueda2" })
     property var series: ({})
@@ -142,22 +122,7 @@ Item {
     onMetricsChanged: Qt.callLater(refreshSources)
     onGpuSensorsChanged: Qt.callLater(refreshSources)
 
-    function barLabel(entry) {
-        if (entry.kind === "cpu") return "CPU"
-        if (entry.kind === "memory") return "RAM"
-        if (entry.kind === "disk") return (entry.driveLetter || settings.drive) + ":"
-        if (entry.kind === "gpu") {
-            const customLbl = gpuCfg(entry.gpuIdx).label
-            if (customLbl) return customLbl
-            return activeGpus.length > 1 ? "G" + entry.gpuIdx : "GPU"
-        }
-        if (entry.kind === "vram") {
-            const customLbl = gpuCfg(entry.gpuIdx).label
-            if (customLbl) return "V·" + customLbl
-            return activeGpus.length > 1 ? "V" + entry.gpuIdx : "VRAM"
-        }
-        return entry.id
-    }
+    function barLabel(entry) { return Model.meterName(settings, entry) }
 
     function popupLabel(entry) {
         if (entry.kind === "cpu") return "CPU"
@@ -307,31 +272,41 @@ Item {
     GridLayout {
         id: meters
         anchors.centerIn: parent
-        columns: root.bar.vertical ? 1 : root.metrics.length + 1
+        columns: root.bar.vertical ? 1 : Math.max(1, root.barMeters.length)
         rowSpacing: 9
         columnSpacing: 12
         Repeater {
-            model: root.metrics
-            delegate: Meter {
+            model: root.barMeters
+            delegate: Loader {
+                id: slot
                 required property var modelData
                 Layout.alignment: Qt.AlignCenter
-                vertical: root.bar.vertical
-                name: root.barLabel(modelData)
-                glyph: root.metricGlyph(modelData)
-                mode: root.metricMode(modelData)
-                iconFont: root.bar.theme.bar.iconFont
-                labelFont: root.bar.theme.bar.font
-                ink: root.metricColor(modelData, root.settings.textColor)
-                percent: root.series[modelData.id]?.value ?? -1
-                samples: root.series[modelData.id]?.history ?? []
+                sourceComponent: modelData.sensor ? sensor : usage
+                Component {
+                    id: sensor
+                    SensorMeter {
+                        bar: root.bar
+                        settings: root.settings
+                        gpuMeta: root.gpuMeta
+                        spec: slot.modelData.sensor
+                    }
+                }
+                Component {
+                    id: usage
+                    Meter {
+                        objectName: "usage-" + slot.modelData.id
+                        vertical: root.bar.vertical
+                        name: root.barLabel(slot.modelData)
+                        glyph: root.metricGlyph(slot.modelData)
+                        mode: root.metricMode(slot.modelData)
+                        iconFont: root.bar.theme.bar.iconFont
+                        labelFont: root.bar.theme.bar.font
+                        ink: root.metricColor(slot.modelData, root.settings.textColor)
+                        percent: root.series[slot.modelData.id]?.value ?? -1
+                        samples: root.series[slot.modelData.id]?.history ?? []
+                    }
+                }
             }
-        }
-        SensorStrip {
-            bar: root.bar
-            widget: root.widgetType
-            settings: root.settings
-            gpuMeta: root.gpuMeta
-            Layout.alignment: Qt.AlignCenter
         }
     }
 

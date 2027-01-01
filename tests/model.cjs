@@ -1265,7 +1265,7 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
 // Both workspace widgets consume the same monitor snapshots. Keep the geometry independent of Qt.
 {
     const map = vm.createContext({})
-    vm.runInContext(fs.readFileSync("shell/BrutKit/workspaces/WorkspaceMap.js", "utf8"), map)
+    vm.runInContext(fs.readFileSync("shell/BrutKit/components/Workspaces/WorkspaceMap.js", "utf8"), map)
     const left = { name: "Left", virtualX: -1280, virtualY: 0, width: 1280, height: 720, devicePixelRatio: 1.5 }
     const primary = { id: "main", x: 0, y: 0, isPrimary: true }
     const side = { id: "side", rect: { left: -1920, top: 0, right: 0, bottom: 1080 },
@@ -1422,6 +1422,13 @@ assert.equal(m.osdPosition(positioned,"volume"), "top-right")
 assert.equal(m.osdPosition(positioned,"lock-off"), "top-center")
 assert.equal(m.osdPosition(positioned,"brightness"), "bottom-left")
 assert.equal(m.osdPosition(positioned,"media"), "bottom-left")
+for (const hardwareProvider of m.hardwareProviders) {
+    const draft = {...m.defaults(), hardwareProvider}
+    assert.equal(m.validate(draft), "")
+    assert.equal(m.hardwareProvider(m.parse(m.render(draft))), hardwareProvider)
+}
+assert.equal(m.hardwareProvider(m.defaults()), "auto")
+assert.match(m.validate({...m.defaults(), hardwareProvider:"unknown"}),/hardware monitor/)
 const sensorState = m.defaults()
 const meters = sensorState.bars[0].settings.Performance = {cpu:false,memory:false,gpus:[0,1],sensors:{
     gpu1Power:{enabled:true, mode:"graph + text",color:"#DD3344",scale:350},cpuTemp:{enabled:true}
@@ -1430,6 +1437,15 @@ assert.equal(m.validate(sensorState),"")
 assert.deepEqual(m.parse(m.render(sensorState)).bars[0].settings.Performance,meters)
 assert.deepEqual(m.sensorOptions("Performance",meters).filter(s=>s.enabled).map(s=>s.key),["cpuTemp","gpu1Power"])
 assert.equal(m.sensorOptions("Cpu",meters).length,2)
+assert.equal(m.barMeters("Performance", meters).map(x => x.id).join(","), "cpuTemp,gpu1Power")
+const grouped = {...meters, cpu:true, memory:true, gpu:true, gpuMode:"value only",disk:true, drives:["C","D"]}
+const barReadings = m.barMeters("Performance", grouped)
+assert.equal(barReadings.map(x => x.id).join(","), "cpu,cpuTemp,memory,gpu-0,gpu-1,gpu1Power,disk-C,disk-D")
+assert.equal(m.meterMode(grouped,barReadings[4]),"value only")
+assert.equal(m.meterMode(grouped,barReadings[5]),"graph + text")
+meters.sensors.cpuTemp.mode = "value only"
+assert.equal(m.validate(sensorState),"")
+assert.equal(m.parse(m.render(sensorState)).bars[0].settings.Performance.sensors.cpuTemp.mode,"value only")
 meters.sensors.cpuTemp.scale = -42
 assert.match(m.validate(sensorState),/sensor/)
 {
@@ -1451,5 +1467,16 @@ assert.match(m.validate(sensorState),/sensor/)
     assert.equal(grouped[0].pid,null)
     assert.equal(processes.visibleRows(rows,"8",false,"cpu",true)[0].pid,8)
     assert.equal(processes.visibleRows(rows,"",false,"ticks",true)[0].pid,8)
+}
+{
+    const obsState = m.defaults()
+    obsState.bars[0].right.push("Recording")
+    obsState.bars[0].settings.Recording = {hideWhenIdle:false, showStreaming:true, showDuration:true, host:"127.0.0.1", port:4456, password:"secret-obs-password"}
+    assert.equal(m.validate(obsState), "")
+    const obsRoundTrip = m.parse(m.render(obsState))
+    assert.deepEqual(obsRoundTrip.bars[0].settings.Recording, obsState.bars[0].settings.Recording)
+    assert.equal(m.optionControlSpec("Recording", "password", m.options.Recording.password).control, "password")
+    assert.equal(m.optionControlSpec("Recording", "host", m.options.Recording.host).control, "text")
+    assert.equal(m.optionControlSpec("Recording", "port", m.options.Recording.port).control, "number")
 }
 console.log("Shell model tests passed")

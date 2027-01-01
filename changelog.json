@@ -1,6 +1,33 @@
 {
-  "current": "0.5.2",
+  "current": "0.5.3",
   "releases": [
+    {
+      "version": "0.5.3",
+      "tag": "v0.5.3",
+      "date": "2027-01-02",
+      "title": "What’s new in v0.5.3",
+      "highlights": [
+        {
+          "category": "System monitor",
+          "items": [
+            "New hardware settings let you choose LibreHardwareMonitor or OpenHardwareMonitor and check live readings before applying changes.",
+            "Temperature and power now sit beside each device’s usage in the editor and on the bar. Value only hides the icon and heading for any reading."
+          ]
+        },
+        {
+          "category": "Recording",
+          "items": [
+            "Added OBS Studio controls and a setup guide to the Recording widget."
+          ]
+        },
+        {
+          "category": "Fixes",
+          "items": [
+            "Fixed temporary layout errors during Nightly and stable ZIP updates. YASB now restarts automatically after the download to load the new shell."
+          ]
+        }
+      ]
+    },
     {
       "version": "0.5.2",
       "tag": "v0.5.2",

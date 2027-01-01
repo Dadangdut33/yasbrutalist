@@ -19,6 +19,19 @@ from PySide6.QtTest import QTest
 from PySide6.QtQuick import QQuickWindow
 
 root = Path(__file__).resolve().parents[1]
+temp = tempfile.TemporaryDirectory()
+base = Path(temp.name)
+if "--legacy-pages" in sys.argv:
+    # Pre-0.5.3 ZIP installs can leave old page types in the parent directory.
+    # These deliberately incomplete copies must never be selected by Settings.
+    staged = base / "legacy"
+    for folder in ("shell", "widgets", "themes", "layouts", ".github"):
+        shutil.copytree(root / folder, staged / folder)
+    for filename in ("config.yaml", "manifest.json", "changelog.json"):
+        shutil.copy2(root / filename, staged / filename)
+    root = staged
+    for name in ("SettingsCatalog", "WidgetsPage", "AppearancePage", "HotkeysPage"):
+        (root / "shell/BrutShell/pages" / (name + ".qml")).write_text("import QtQuick\nItem {}\n")
 path = (root / "config.yaml").as_posix()
 config = Path(path).read_text(encoding="utf8")
 assert yaml.safe_load(config)["bars"]["yasb-bar"]["screens"] == ["**"]
@@ -94,8 +107,6 @@ qmlRegisterSingletonType(Store, "Yasb", 1, 0, "FileStore", _make_store)
 engine = QQmlEngine()
 errors = []
 engine.warnings.connect(lambda messages: errors.extend(m.toString() for m in messages))
-temp = tempfile.TemporaryDirectory()
-base = Path(temp.name)
 yasb = base / "Yasb"
 installed = Path(os.environ["ProgramFiles"]) / "YASB/core/qml/Yasb"
 # Simulate the Qt WebSockets plugin packaged by YASB without connecting to a live WM.
@@ -260,10 +271,27 @@ services = {
         property var data: ({percent: 15, charging: false, pluggedIn: false, timeNatural: "44 minutes"})
     """,
     "ObsStudio": """
-        property string host; property int port; property string password; property string scene: "Desktop"
-        property bool connected: true
+        property string host; property int port; property string password
+        property string scene: "Desktop"; property var scenes: ["Desktop", "Gaming", "BRB"]
+        property bool connected: true; property string error: ""
         property var recording: ({active:true,paused:false,duration:83000})
-        property var streaming: ({active:false,duration:0})
+        property var streaming: ({active:false,reconnecting:false,duration:0,skippedFrames:0})
+        property var replayBuffer: ({available:true,active:false})
+        property bool virtualCam: false; property bool studioMode: false
+        property var microphone: ({name:"Mic/Aux",muted:false})
+        property var desktopAudio: ({name:"Desktop Audio",muted:false})
+        signal replaySaved(string path)
+        function refresh() {}
+        function toggleRecord() { recording = Object.assign({}, recording, {active: !recording.active, paused: false}) }
+        function toggleRecordPause() { if (recording.active) recording = Object.assign({}, recording, {paused: !recording.paused}) }
+        function toggleStream() { streaming = Object.assign({}, streaming, {active: !streaming.active}) }
+        function toggleReplayBuffer() { replayBuffer = Object.assign({}, replayBuffer, {active: !replayBuffer.active}) }
+        function saveReplay() { replaySaved("replay.mp4") }
+        function showScene(s) { scene = s }
+        function toggleVirtualCam() { virtualCam = !virtualCam }
+        function toggleStudioMode() { studioMode = !studioMode }
+        function toggleMicrophone() { microphone = Object.assign({}, microphone, {muted: !microphone.muted}) }
+        function toggleDesktopAudio() { desktopAudio = Object.assign({}, desktopAudio, {muted: !desktopAudio.muted}) }
     """,
     "LaunchpadApps": """
         property var apps: [{id:"pad",name:"Notepad",icon:""}, {id:"code",name:"Visual Studio Code",icon:""}]
@@ -1124,12 +1152,12 @@ assert lookup("nav-group-integrations").isVisible()
 assert lookup("nav-group-features").isVisible()
 evaluate(lookup("settings-search"), "text = 'external integrations'; subject.textEdited()")
 QTest.qWait(50)
-assert set(evaluate(editor, "catalog.matches").toVariant()) == {17, 24, 25}
-assert set(evaluate(editor, "searchResults.map(r => r.page)").toVariant()) == {17, 24, 25}
+assert set(evaluate(editor, "catalog.matches").toVariant()) == {17, 24, 25, 27}
+assert set(evaluate(editor, "searchResults.map(r => r.page)").toVariant()) == {17, 24, 25, 27}
 # A dedicated right-click action must work even with another page's search open.
-for widget_id, page_id in (("GitHub", 25), ("AiUsage", 24), ("Lyrics", 17), ("BrutTheme", 4), ("BrutClock", 18),
+for widget_id, page_id in (("Performance", 27), ("Cpu", 27), ("GitHub", 25), ("AiUsage", 24), ("Lyrics", 17), ("BrutTheme", 4), ("BrutClock", 18),
                            ("Network", 19), ("Volume", 11), ("VolumeBrightness", 11), ("ActiveKeys", 11)):
-    link_menu = create("shell/BrutMenu/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56),
+    link_menu = create("shell/BrutMenu/components/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56),
                        area=QRect(0, 0, 1280, 720), selfManaged=False, targetWidget=widget_id)
     link_item = link_menu.findChild(QObject, "widget-ctx-dedicated")
     assert link_item is not None and evaluate(link_item, "entryData.page").toInt() == page_id
@@ -1160,6 +1188,18 @@ QTest.qWait(40)
 editor.setProperty("page", 0)
 QTest.qWait(40)
 assert not evaluate(editor, "hasChanges").toBool()
+# Provider previews only affect this page until the draft is applied.
+editor.showSettingsPage(27)
+QTest.qWait(80)
+hardware_page = lookup("system-monitor-page")
+assert hardware_page.property("provider") == "auto"
+for i, name in enumerate(["LibreHardwareMonitor", "OpenHardwareMonitor", "off", "auto"], 1):
+    evaluate(lookup("monitor-provider"), f"activated({i % 4})")
+    QTest.qWait(20)
+    assert hardware_page.property("provider") == name
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "monitor-integration.png"))
+assert not editor.property("hasChanges")
 # All snapshots remain accessible, including records beyond both old cutoffs.
 editor.setProperty("page", 5)
 QTest.qWait(80)
@@ -1782,7 +1822,12 @@ QTest.qWait(120)
 assert perf_loader.property("active")
 evaluate(lookup("toggle-cpuTemp"), "clicked()")
 assert evaluate(editor, "bar.settings.Performance.sensors.cpuTemp.enabled").toBool()
-evaluate(lookup("toggle-cpuTemp"), "clicked()")
+evaluate(lookup("mode-cpuTemp"), 'activated(subject.model.indexOf("value only"))')
+assert lookup("preview-cpuTemp").property("mode") == "value only"
+if os.environ.get("SHELL_PREVIEWS"):
+    scroll_to("toggle-cpuTemp")
+    QTest.qWait(60)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "monitor-cpu-meters.png"))
 scroll_to("setting-Performance-gpu")
 hit("setting-Performance-gpu")
 QTest.qWait(50)
@@ -1816,7 +1861,8 @@ evaluate(editor, "bar.settings.Performance.cpuMode = 'graph + text'")
 evaluate(editor, "refresh()")
 QTest.qWait(50)
 perf_m0 = lookup("perf-preview-meter-0")
-perf_m1 = lookup("perf-preview-meter-1")
+assert lookup("preview-cpuTemp").property("label") == "56°C"
+perf_m1 = lookup("perf-preview-meter-2")
 assert str(perf_m0.property("mode")) == "graph + text" and bool(perf_m0.property("graph")), perf_m0.property("mode")
 assert str(perf_m1.property("mode")) == "ring + text" and bool(perf_m1.property("ring")), perf_m1.property("mode")
 if os.environ.get("SHELL_PREVIEWS"):
@@ -2978,6 +3024,14 @@ for panel in [bar, bar2]:
             assert find_w(item, "sensor-gpu0Power").property("label") == "75W"
             assert find_w(item, "sensor-gpu0Power").property("percent") == 100
             assert find_w(item, "sensor-cpuTemp").property("label") == "N/A"
+            assert evaluate(item, "barMeters.map(x => x.id).join(',')").toString() == (
+                "cpu,cpuTemp,memory,gpu-0,gpu0Power,gpu-1,gpu1Temp,vram-0,vram-1,disk-C,disk-G")
+            evaluate(item, 'settings.cpuMode="value only"')
+            QTest.qWait(40)
+            meter = find_w(item, "usage-cpu")
+            assert meter.property("mode") == "value only"
+            assert [c.property("text") for c in meter.childItems() if c.isVisible() and c.property("text")] == [meter.property("label")]
+            evaluate(item, 'settings.cpuMode="inherit"')
             evaluate(item, "settings.sensors=({})")
             if panel is bar:
                 # Verify extractProcesses handles wrapped JSON object, JSON string, and ignores blank {} objects
@@ -3829,6 +3883,20 @@ for panel in [bar, bar2]:
         chip.togglePopup()
         QTest.qWait(245)
         window = next(w for w in app.topLevelWindows() if w.title() == chip.property("heading") and w.isVisible())
+        if panel is bar and name == "Recording":
+            assert lookup("obs-record-pause", window) is not None
+            assert lookup("obs-record-toggle", window) is not None
+            assert lookup("obs-stream-toggle", window) is not None
+            assert lookup("obs-scene-combo", window) is not None
+            assert lookup("obs-mic-toggle", window) is not None
+            assert lookup("obs-vcam-toggle", window) is not None
+            assert lookup("obs-studio-toggle", window) is not None
+            evaluate(lookup("obs-record-pause", window), "clicked()")
+            QTest.qWait(40)
+            assert chip.property("paused")
+            evaluate(lookup("obs-record-pause", window), "clicked()")
+            QTest.qWait(40)
+            assert not chip.property("paused")
         if panel is bar and name == "ScreenTime":
             assert lookup("wellbeing-app-chrome", window) is not None
         if panel is bar and name == "ActiveKeys":
@@ -4317,7 +4385,7 @@ center.setProperty("devices", "Speaker")
 QTest.qWait(60)
 center.hide()
 # Verify custom BrutBarMenu builds configured items including custom Windows Terminal entry
-bmenu = create("shell/BrutMenu/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56), area=QRect(0, 0, 1280, 720), selfManaged=False)
+bmenu = create("shell/BrutMenu/components/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56), area=QRect(0, 0, 1280, 720), selfManaged=False)
 QTest.qWait(90)
 assert bmenu.isVisible()
 bm_inner = bmenu.findChild(QObject, "bar-context-menu")
@@ -4336,7 +4404,7 @@ QTest.qWait(60)
 assert context.property("screenshots") == 1
 assert context2.property("screenshots") == 0
 # Verify widget-specific right-click context menu shows Widget Settings + dedicated settings + Open Bar Menu
-wmenu = create("shell/BrutMenu/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56), area=QRect(0, 0, 1280, 720), selfManaged=False, targetWidget="Notifications")
+wmenu = create("shell/BrutMenu/components/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56), area=QRect(0, 0, 1280, 720), selfManaged=False, targetWidget="Notifications")
 QTest.qWait(90)
 assert wmenu.isVisible()
 assert str(wmenu.property("resolvedWidget")) == "Notifications"
@@ -4358,7 +4426,7 @@ items.append(ctx_widget)
 ctx_widget.togglePopup()
 QTest.qWait(240)
 assert ctx_widget.property("popupOpen")
-ctx_menu = create("shell/BrutMenu/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56),
+ctx_menu = create("shell/BrutMenu/components/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56),
                   area=QRect(0, 0, 1280, 720), selfManaged=False, targetWidget="Weather")
 QTest.qWait(240)
 assert not ctx_widget.property("popupOpen"), "Right-clicking an open widget must dismiss its popup"
@@ -4564,7 +4632,7 @@ assert icons.picture("unknown").fileName() == "sunny-day.svg"
 assert icons.picture("clearNight").fileName() == "clear-night.svg"
 
 # Reuse the editor's tile instance across kinds. Hidden views must release timers and services.
-switching_tile = create("shell/BrutShell/desktop/TileFace.qml", width=344, height=256,
+switching_tile = create("shell/BrutShell/desktop/Tiles/TileFace.qml", width=344, height=256,
                         spec={"kind": "Clock", "size": 100, "format": "HH:mm"})
 tile_objects = {"Clock": "desktop-text-clock", "Weather": "desktop-weather-graph",
                 "GitHub": "desktop-github", "Gallery": "desktop-gallery",
@@ -4595,7 +4663,7 @@ for kind in ("Gallery", "Collage"):
     window.resize(344, 256)
     spec = dict(kind=kind, size=100, folder=f'"{photo_folder}"', frameless=True, transition="none",
                 interval=0, preset="custom", customBands=[1, 3, 2], customWeights=[2, 1, 1], photoLimit=5)
-    face = create("shell/BrutShell/desktop/TileFace.qml", width=344, height=256, spec=spec)
+    face = create("shell/BrutShell/desktop/Tiles/TileFace.qml", width=344, height=256, spec=spec)
     face.setParentItem(window.contentItem())
     window.show()
     photo_windows.append((window, face, spec))
@@ -4643,7 +4711,7 @@ QTest.qWait(30)
 for kind in ("Gallery","Collage"):
     spec = dict(kind=kind, images=[str(p) for p in sorted(photo_folder.glob("*.png"))],
                 random=True, interval=0, transition="none",x=0,y=0,size=100,frameless=True)
-    tile = create("shell/BrutShell/desktop/DesktopTile.qml",modelData=dict(tile=spec,index=-1))
+    tile = create("shell/BrutShell/desktop/Tiles/DesktopTile.qml",modelData=dict(tile=spec,index=-1))
     QTest.qWait(80)
     face = tile.findChild(QObject,"desktop-tile-face")
     assert evaluate(face, "mediaImages.length").toInt() == 6
@@ -4698,7 +4766,7 @@ for wstyle, w_w, w_h in [("graph", 344, 216), ("forecast", 336, 224), ("minimal"
     wf_win = QQuickWindow()
     wf_win.setColor(Qt.transparent)
     wf_win.resize(w_w, w_h)
-    wf_item = create("shell/BrutShell/desktop/TileFace.qml", width=w_w, height=w_h, spec={
+    wf_item = create("shell/BrutShell/desktop/Tiles/TileFace.qml", width=w_w, height=w_h, spec={
         "kind": "Weather", "size": 100, "fill": "#004965" if wstyle == "graph" else "sky", "foreground": "#101010", "units": "metric", "weatherStyle": wstyle
     })
     if wstyle == "graph":
@@ -4720,7 +4788,7 @@ for style in ("bars", "spectrum", "wave", "dots", "steps", "mirror", "ribbon", "
     vw = QQuickWindow()
     vw.setColor(Qt.transparent)
     vw.resize(356, 152)
-    vi = create("shell/BrutShell/desktop/TileFace.qml", width=356, height=152, spec={
+    vi = create("shell/BrutShell/desktop/Tiles/TileFace.qml", width=356, height=152, spec={
         "kind": "Visualizer", "size": 100, "fill": "yellow", "style": style, "barCount": 36,
         "framerate": 120, "frameless": style == "mirror"
     })
@@ -4754,7 +4822,7 @@ mw = QQuickWindow()
 mw.setColor(Qt.transparent)
 mw.resize(398,300)
 music_spec = {"kind":"Music","size":100,"fill":"paper","foreground":"text","showLyrics":False}
-music = create("shell/BrutShell/desktop/TileFace.qml", width=398, height=158, spec=music_spec)
+music = create("shell/BrutShell/desktop/Tiles/TileFace.qml", width=398, height=158, spec=music_spec)
 music.setParentItem(mw.contentItem())
 mw.show()
 QTest.qWait(80)
@@ -4819,7 +4887,7 @@ grid_win.setColor(Qt.transparent)
 grid_win.resize(344, 256)
 grid_spec = {"kind": "Collage", "size": 100, "fill": "yellow", "foreground": "onFill",
              "images": [str(wp_a), str(wp_b)], "gap": 12, "preset": "grid-2x2"}
-grid_face = create("shell/BrutShell/desktop/TileFace.qml", width=344, height=256, spec=grid_spec)
+grid_face = create("shell/BrutShell/desktop/Tiles/TileFace.qml", width=344, height=256, spec=grid_spec)
 grid_face.setParentItem(grid_win.contentItem())
 grid_win.show()
 QTest.qWait(80)
@@ -4835,7 +4903,7 @@ grid_win.deleteLater()
 gf_win = QQuickWindow()
 gf_win.setColor(Qt.transparent)
 gf_win.resize(276, 236)
-gf_item = create("shell/BrutShell/desktop/TileFace.qml", width=276, height=236, spec={
+gf_item = create("shell/BrutShell/desktop/Tiles/TileFace.qml", width=276, height=236, spec={
     "kind": "Gallery", "size": 100, "fill": "paper", "foreground": "text",
     "images": [str(wp_a)], "fit": "cover", "frameless": True, "caption": "Frameless Shot"
 })
@@ -4856,7 +4924,7 @@ for pomo_h in (136, 172):
     pm_win = QQuickWindow()
     pm_win.setColor(Qt.transparent)
     pm_win.resize(320, pomo_h)
-    pm_item = create("shell/BrutShell/desktop/TileFace.qml", width=320, height=pomo_h, spec={
+    pm_item = create("shell/BrutShell/desktop/Tiles/TileFace.qml", width=320, height=pomo_h, spec={
         "kind": "Pomodoro", "size": 100, "fill": "coral", "foreground": "onFill"
     })
     pm_item.setParentItem(pm_win.contentItem())
@@ -5259,6 +5327,32 @@ if os.environ.get("SHELL_PREVIEWS"):
     assert button.mapToItem(scroll, QPoint(0, 0)).y() + button.height() <= scroll.height()
     QTest.qWait(60)
     ed2.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "appearance-appsync.png"))
+# Verify Recording (OBS) setup guide and masked password field in Widgets settings
+ed2.setProperty("page", 1)
+QTest.qWait(100)
+evaluate(lookup("open-catalog", ed2), "clicked()")
+QTest.qWait(80)
+evaluate(lookup("catalog-add-Recording", ed2), "clicked()")
+QTest.qWait(100)
+assert lookup("obs-setup-guide", ed2).isVisible()
+pw_field = lookup("password-Recording-password", ed2)
+assert pw_field.isVisible() and evaluate(pw_field, "echoMode").toInt() == 2
+evaluate(lookup("password-reveal-Recording-password", ed2), "clicked()")
+QTest.qWait(40)
+assert evaluate(pw_field, "echoMode").toInt() == 0
+pw_field.setProperty("text", "obs-secret-123")
+evaluate(pw_field, "textEdited()")
+QTest.qWait(40)
+assert evaluate(ed2, "bar.settings.Recording.password").toString() == "obs-secret-123"
+if os.environ.get("SHELL_PREVIEWS"):
+    scroll = lookup("settings-scroll", ed2)
+    guide = lookup("obs-setup-guide", ed2)
+    scroll.setProperty("contentY", max(0, guide.mapToItem(scroll.property("contentItem"), QPoint(0, 0)).y() - 24))
+    QTest.qWait(80)
+    ed2.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "obs-settings.png"))
+evaluate(lookup("password-clear-Recording-password", ed2), "clicked()")
+QTest.qWait(40)
+assert evaluate(ed2, "bar.settings.Recording.password").toString() == ""
 ed2.setProperty("forceClose", True)
 ed2.close()
 QTest.qWait(60)

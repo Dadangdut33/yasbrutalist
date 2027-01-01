@@ -1,5 +1,10 @@
 # Read existing hardware providers only. No driver installation or elevation.
-param([switch]$Once)
+param(
+    [switch]$Once,
+    [switch]$Report,
+    [ValidateSet('auto','LibreHardwareMonitor','OpenHardwareMonitor','off')]
+    [string]$Provider = 'auto'
+)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
@@ -25,15 +30,22 @@ function Get-SensorReadings($Sensors) {
     return $values
 }
 
+$providers = switch ($Provider) {
+    'auto' { 'LibreHardwareMonitor'; 'OpenHardwareMonitor' }
+    'off' { }
+    default { $Provider }
+}
 do {
     $values = @{}
-    foreach ($ns in 'LibreHardwareMonitor','OpenHardwareMonitor') {
+    $active = ''
+    foreach ($ns in $providers) {
         try {
             $rows = Get-CimInstance -Namespace "root/$ns" -ClassName Sensor -Filter "SensorType='Temperature' OR SensorType='Power'" -OperationTimeoutSec 3
             $values = Get-SensorReadings $rows
-            if ($values.Count) { break }
+            if ($values.Count) { $active = $ns; break }
         } catch { continue }
     }
-    [Console]::Out.WriteLine(($values | ConvertTo-Json -Compress))
+    $output = if ($Report) { @{ provider = $active; readings = $values } } else { $values }
+    [Console]::Out.WriteLine(($output | ConvertTo-Json -Compress))
     if (!$Once) { Start-Sleep -Seconds $(if ($values.Count) { 2 } else { 30 }) }
 } until ($Once)

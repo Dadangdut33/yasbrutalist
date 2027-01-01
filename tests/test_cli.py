@@ -38,7 +38,7 @@ class TestYasbrutalistCLI(unittest.TestCase):
         self.assertTrue((self.target / "config.yaml").is_file())
         self.assertTrue((self.target / "manifest.json").is_file())
         self.assertTrue((self.target / "layouts" / "neobrutal.qml").is_file())
-        self.assertTrue((self.target / "shell" / "BrutShell" / "pages" / "WidgetsPage.qml").is_file())
+        self.assertTrue((self.target / "shell" / "BrutShell" / "pages" / "Widgets" / "WidgetsPage.qml").is_file())
 
         # Repeat run should report already up to date with no backups needed
         rc2 = cli.main(["update", "--target", str(self.target), "--backup-dir", str(self.backups)])
@@ -60,6 +60,22 @@ class TestYasbrutalistCLI(unittest.TestCase):
         self.assertEqual(len(backups), 1)
         self.assertEqual(backups[0]["meta"]["kind"], "update")
         self.assertIn("layouts/FrameArc.qml", backups[0]["meta"]["files"])
+
+    def test_moved_components_only(self) -> None:
+        args = ["--target", str(self.target), "--backup-dir", str(self.backups)]
+        self.assertEqual(cli.main(["install", *args]), 0)
+        old = self.target / "shell/BrutShell/pages/WidgetsPage.qml"
+        local = old.with_name("Custom.qml")
+        old.write_text("previous page")
+        local.write_text("local page")
+        self.assertEqual(cli.main(["update", "--dry-run", *args]), 0)
+        self.assertTrue(old.is_file())
+        self.assertEqual(cli.main(["update", *args]), 0)
+        self.assertFalse(old.exists())
+        self.assertEqual(local.read_text(), "local page")
+        self.assertTrue((old.parent / "Widgets/WidgetsPage.qml").is_file())
+        backup, = cli.list_backups(self.backups)
+        self.assertIn(old.relative_to(self.target).as_posix(), backup["meta"]["files"])
 
     def test_replace_other_shell_backs_up_and_restores(self) -> None:
         # Simulate another shell installed in the YASB config directory
@@ -120,9 +136,12 @@ class TestYasbrutalistCLI(unittest.TestCase):
             self.assertEqual(data["localPendingFiles"], 0)
 
     def test_uvx_wheel_install(self) -> None:
-        # Exercise real wheel build + isolated uvx run from the local repository
+        # A cached uvx build from ROOT can predate QML-only changes at this version.
+        subprocess.run(["uv", "build", "--wheel", "--out-dir", str(self.base), str(ROOT)],
+                       check=True, timeout=120)
+        wheel, = self.base.glob("*.whl")
         proc = subprocess.run(
-            ["uvx", "--from", str(ROOT), "yasbrutalist", "install", "--replace",
+            ["uvx", "--from", str(wheel), "yasbrutalist", "install", "--replace",
              "--target", str(self.target), "--backup-dir", str(self.backups)],
             capture_output=True,
             text=True,
@@ -130,9 +149,9 @@ class TestYasbrutalistCLI(unittest.TestCase):
             check=False,
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + "\n" + proc.stderr)
-        self.assertTrue((self.target / "shell" / "BrutShell" / "pages" / "WidgetsPage.qml").is_file())
-        self.assertTrue((self.target / "shell" / "BrutKit" / "ConfirmDialog.qml").is_file())
-        self.assertTrue((self.target / "shell" / "BrutShell" / "desktop" / "DesktopGrid.qml").is_file())
+        self.assertTrue((self.target / "shell" / "BrutShell" / "pages" / "Widgets" / "WidgetsPage.qml").is_file())
+        self.assertTrue((self.target / "shell" / "BrutKit" / "components" / "ConfirmDialog.qml").is_file())
+        self.assertTrue((self.target / "shell" / "BrutShell" / "desktop" / "Grid" / "DesktopGrid.qml").is_file())
 
 
 if __name__ == "__main__":

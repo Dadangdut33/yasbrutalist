@@ -29,7 +29,7 @@ var options = {
     Battery: {hideOnAC: [false, true], showEstimate: [false, true], lowThreshold: [20, 15, 25, 30]},
     KeyboardInput: {showIcon: toggles, showCountry: [false, true], showInputMethod: toggles},
     ActiveKeys: {openPopupOnClick: toggles, hideWhenIdle: toggles, showCaps: toggles, showNum: toggles, showScroll: toggles, showInsert: [false,true]},
-    Recording: {hideWhenIdle: toggles, showStreaming: toggles, showDuration: toggles, port: [4455, 4444]},
+    Recording: {hideWhenIdle: toggles, showStreaming: toggles, showDuration: toggles, host: ["localhost"], port: [4455, 4444], password: [""], iconSize: [15, 18, 20, 22]},
     Reminder: {showLabel: toggles, hideWhenIdle: [false, true]},
     Agenda: {showLabel: toggles},
     ScreenTime: {showLabel: toggles, hideWhenIdle: [false, true]},
