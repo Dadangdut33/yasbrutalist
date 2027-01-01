@@ -5,6 +5,8 @@ import ".."
 import Yasb
 import "../../BrutKit"
 import "../Release.js" as Release
+import "../Model.js" as Model
+import "../ProcessData.js" as ProcessData
 
 Column {
     id: updates
@@ -26,6 +28,11 @@ Column {
     property string revision: ""
     property string installedCommit: ""
     property string message: ""
+    property bool nativeInstall: {
+        try { return !!JSON.parse(FileStore.read(Qt.resolvedUrl("../../../manifest.json"))).source }
+        catch (_) { return false }
+    }
+    property string releaseNotes: ""
     property bool failed: false
     property bool needsReload: false
     property string operation: ""
@@ -40,6 +47,7 @@ Column {
     function selectChannel(value) {
         if (channel === value || busy || needsReload) return
         channel = value
+        releaseNotes = ""
         revision = ""
         message = ""
         failed = false
@@ -47,6 +55,8 @@ Column {
 
     function checked(result) {
         revision = result?.ok ? result.revision ?? "" : ""
+        releaseNotes = revision && !development ? String(result.notes || "")
+            .replace(/^#{1,6}\s+/gm, "").replace(/^[ \t]*-[ \t]+/gm, "• ").replace(/\*\*/g, "").trim() : ""
         failed = !revision
         if (failed) message = result?.error || "Could not check GitHub. Please try again."
         else if (development) message = canInstall
@@ -65,13 +75,20 @@ Column {
     function requestInstall() {
         if (!canInstall || busy || settingsWindow.hasChanges) return
         const label = "Install " + build
-        settingsWindow.askConfirm(label + "?", "Download the " + (development ? "nightly build" : "stable release")
+        const nativeUpdate = nativeInstall && !development
+        const explanation = nativeUpdate
+            ? "Allow yasbc to install the addon from https://github.com/" + repo
+                + "? It runs with your user rights and replaces the entire config folder after a backup. YASB will restart. Your saved layout will be restored after 30 seconds unless you cancel."
+            : "Download the " + (development ? "nightly build" : "stable release")
             + " from GitHub and replace changed shell files in " + (installDir || "your YASB folder")
             + (development ? "? Changed files will be backed up. Reload when ready."
-                : "? The installer saves a backup and keeps your settings. YASB may close and restart."),
+                : "? The installer saves a backup and keeps your settings. YASB may close and restart.")
+        settingsWindow.askConfirm(label + "?", explanation,
             label, () => {
                 if (!Shell.protectSettings(Shell.source, false)) { failed = true; message = Shell.settingsWarning; return }
-                runWorker("update", ["-Channel", channel, "-Repo", repo, "-Revision", revision])
+                const args = ["-Channel", channel, "-Repo", repo, "-Revision", revision]
+                if (nativeUpdate) args.push("-StarterBase64", ProcessData.toBase64Utf8(Model.normalize(Model.render(Model.defaults()))))
+                runWorker("update", args)
             })
     }
 
@@ -102,11 +119,12 @@ Column {
         onFinished: {
             if (!data?.ok) return
             updates.version = data.shellVersion || updates.version
+            updates.nativeInstall = !!data.nativeInstall
             updates.installSource = data.source || "Manual install"
             updates.installDir = data.installDir || ""
             updates.installedAt = data.installedAt || ""
             updates.installedCommit = data.commit || ""
-            if (data.channel === "main" && !updates.needsReload) updates.channel = "main"
+            if (["main", "nightly"].includes(data.channel) && !updates.needsReload) updates.channel = "nightly"
         }
     }
 
@@ -301,6 +319,7 @@ Column {
                 onClicked: {
                     updates.message = ""
                     updates.revision = ""
+                    updates.releaseNotes = ""
                     updates.runScript(checker, ["-Action", "check", "-Channel", updates.channel, "-Repo", updates.repo])
                 }
             }
@@ -319,9 +338,17 @@ Column {
             }
         }
         Detail {
+            objectName: "updates-release-notes"
+            visible: updates.releaseNotes !== ""
+            text: updates.releaseNotes
+            font: updates.look.smallFont
+            color: updates.look.text
+        }
+        Detail {
             visible: updates.canInstall || updates.needsReload
             text: updates.needsReload ? (updates.settingsWindow.hasChanges ? "Save or discard your pending edits before reloading."
                 : "Reloading briefly closes the bars and this window.")
+                : updates.nativeInstall && !updates.development ? "After a backup, yasbc replaces the config folder. You can cancel the automatic settings restore when YASB restarts."
                 : "Review the update before installing. Changed shell files are backed up and config.yaml is preserved."
         }
     }

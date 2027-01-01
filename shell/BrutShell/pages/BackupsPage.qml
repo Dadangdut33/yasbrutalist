@@ -200,7 +200,7 @@ Column {
             label: "Migrate to yasbc…"
             fill: page.look.sky
             onClicked: page.settingsWindow.askConfirm("Switch to the published addon?",
-                "This saves a snapshot, stops YASB and replaces the installation with the published GitHub version. Local code changes and extra files stay in the backup. Your config.yaml will be restored before YASB starts again.",
+                "Allow yasbc to install github.com/Dadangdut33/yasbrutalist with your user rights? This stops YASB and replaces the whole config folder after a backup. Your settings will be restored before YASB restarts.",
                 "Back up and migrate", () => {
                     if (Shell.protectSettings(Shell.source, true)) page.run("migrate")
                     else page.reportError(Shell.settingsWarning)

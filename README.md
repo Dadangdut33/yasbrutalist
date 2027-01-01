@@ -348,11 +348,11 @@ We also provide a PowerShell helper script to update the shell and reload YASB. 
 
 ### Using yasbc addons
 
-**Shell Settings → Updates** keeps your settings through an addon update. Running `yasbc addons update dadangdut33.yasbrutalist` directly can leave the starter layout active.
+**Shell Settings → Updates** shows release notes before installing. For stable addon installs, confirming here also answers the yasbc prompt. The updater backs up the config, restarts YASB and checks the installed version.
 
 ### Recover your settings
 
-Open **Shell Settings → Backups**. Applying changes saves a separate copy at `%LOCALAPPDATA%\YASB\data\dadangdut33.yasbrutalist\BrutShell\settings.yaml`. If the starter layout replaces yours, choose **Restore saved settings**.
+Open **Shell Settings → Backups**. Applying changes saves a separate copy at `%LOCALAPPDATA%\YASB\data\dadangdut33.yasbrutalist\BrutShell\settings.yaml`. If an update replaces your layout with the starter config, the changelog window offers to restore that copy automatically after 30 seconds. Choose **Restore now** to skip the wait or **Cancel restore** to keep the starter layout. You can still choose **Restore saved settings** in Backups later.
 
 If you installed before this copy existed, find the ZIP or folder from before the change and choose **Settings only**. The newest snapshot may already contain the starter layout. **Files only** keeps your current settings. **Full restore** also restores the snapshot’s configuration. Both file restores take a safety backup first and leave extra files in place.
 

@@ -16,6 +16,7 @@ Window {
 
     required property var theme
     property int tab: 0 // 0 = Welcome onboarding, 1 = Changelog
+    property bool offerRestore: false
     property bool showOlderReleases: false
     property string statusMsg: ""
     property int step: 0
@@ -98,7 +99,10 @@ Window {
     }
 
     onClosing: {
-        markSeen()
+        if (!Shell.shuttingDown) {
+            if (offerRestore) FileStore.write(Shell.recoveryDismissedFile, version)
+            markSeen()
+        }
         Shell.historyReady = true
         if (Shell.onboarding === guide) Shell.onboarding = null
         destroy()
@@ -175,6 +179,7 @@ Window {
                 spacing: 8
                 Raised {
                     objectName: "onboarding-tab-welcome"
+                    enabled: !guide.offerRestore
                     look: guide.kit; height: 28
                     label: "Welcome"
                     fill: guide.tab === 0 ? guide.kit.yellow : guide.kit.face
@@ -202,10 +207,25 @@ Window {
             }
         }
 
+        Loader {
+            id: recovery
+            anchors { top: topBar.bottom; left: parent.left; right: parent.right; leftMargin: 20; rightMargin: 20 }
+            active: guide.offerRestore
+            sourceComponent: RestoreBanner {
+                kit: guide.kit
+                shown: guide.visible && !Shell.shuttingDown
+                onDone: restored => {
+                    if (!restored) FileStore.write(Shell.recoveryDismissedFile, guide.version)
+                    guide.statusMsg = restored ? "Saved settings restored." : "Restore canceled. Your copy is in Backups."
+                    guide.offerRestore = false
+                }
+            }
+        }
+
         // Scrollable content area
         Flickable {
             id: guideScroll
-            anchors { top: topBar.bottom; bottom: bottomBar.top; left: parent.left; right: parent.right; margins: 20 }
+            anchors { top: recovery.bottom; bottom: bottomBar.top; left: parent.left; right: parent.right; margins: 20 }
             contentWidth: width
             contentHeight: (guide.tab === 0 ? welcomeCol.implicitHeight : changelogCol.implicitHeight) + 12
             clip: true
@@ -973,13 +993,14 @@ Window {
                 }
                 Raised {
                     look: guide.kit; height: 34; label: "Settings"
+                    enabled: !guide.offerRestore
                     fill: guide.kit.accent
                     onClicked: { guide.markSeen(); guide.close(); Shell.openSettingsPage(0) }
                 }
                 Raised {
                     objectName: "onboarding-finish"
                     look: guide.kit; height: 34
-                    label: guide.tab === 1 ? "Close" : guide.step < guide.steps.length - 1 ? "Next" : "Finish"
+                    label: guide.offerRestore ? "Cancel and close" : guide.tab === 1 ? "Close" : guide.step < guide.steps.length - 1 ? "Next" : "Finish"
                     fill: guide.kit.green
                     onClicked: {
                         if (guide.tab === 0 && guide.step < guide.steps.length - 1) guide.step++

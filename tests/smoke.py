@@ -680,6 +680,10 @@ QtObject {
         TasksStore.add("control the backdrop", 1, "Today")
         return ClipboardStore.countsByType
     }
+    function checkRecovery() {
+        Shell.firstRunChecked = false
+        Shell.checkFirstRun()
+    }
     function openOnboarding(tab) { Shell.openOnboarding(tab) }
     Component.onCompleted: Shell.open(bar)
 }
@@ -1161,7 +1165,9 @@ editor.setProperty("page", 5)
 QTest.qWait(80)
 updates = lookup("updates-page")
 updates.setProperty("version", "1.0.0")
-evaluate(updates, 'checked({ok:true,revision:"v1.1"})')
+updates.setProperty("nativeInstall", True)
+evaluate(updates, 'checked({ok:true,revision:"v1.1",notes:"### Changes\\n- Faster updates"})')
+assert lookup("updates-release-notes").property("text") == "Changes\n• Faster updates"
 assert lookup("updates-install-btn").property("enabled")
 evaluate(lookup("updates-install-btn"), "clicked()")
 QTest.qWait(60)
@@ -1195,6 +1201,39 @@ restored_settings = header[:-1] + ',"screenRecovery":false}\n' + body
 backups.complete({"ok": True, "configText": restored_settings})
 assert store.data[path] == restored_settings == store.data["settings.yaml"]
 assert store.data[path + ".bak"] == before_restore
+store.data[path] = before_restore
+evaluate(editor, "reloadFile()")
+# Native installs present release notes and a single cancellable restore timer.
+def recovery_prompt():
+    host.checkRecovery()
+    deadline = time.monotonic() + 3
+    window = None
+    while not window and time.monotonic() < deadline:
+        QTest.qWait(20)
+        window = next((w for w in app.topLevelWindows() if w.objectName() == "onboarding-window" and w.isVisible()), None)
+    assert window and window.property("tab") == 1
+    assert lookup("changelog-release-0", window)
+    banner = lookup("saved-settings-prompt", window)
+    assert banner.property("seconds") == 30
+    return window, banner
+
+store.data[path] = config
+evaluate(editor, "reloadFile()")
+recovery, banner = recovery_prompt()
+evaluate(lookup("restore-cancel", recovery), "clicked()")
+assert store.data[path] == config and store.data["settings.yaml"] == restored_settings
+assert store.data.get("restore-dismissed.txt")
+recovery.close()
+QTest.qWait(40)
+store.data.pop("restore-dismissed.txt")
+recovery, banner = recovery_prompt()
+banner.setProperty("seconds", 1)
+deadline = time.monotonic() + 3
+while store.data[path] != restored_settings and time.monotonic() < deadline:
+    QTest.qWait(20)
+assert store.data[path] == restored_settings and store.data[path + ".bak"] == config
+recovery.close()
+QTest.qWait(40)
 store.data[path] = before_restore
 evaluate(editor, "reloadFile()")
 assert lookup("recover-settings").property("enabled")

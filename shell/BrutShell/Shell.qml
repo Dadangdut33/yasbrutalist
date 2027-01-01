@@ -1097,10 +1097,11 @@ QtObject {
             toastStack.dismissAll()
     }
 
-    function openOnboarding(startTab) {
+    function openOnboarding(startTab, offerRestore) {
         const themeObj = activeTheme
         if (!themeObj) return
         if (onboarding) {
+            if (offerRestore) onboarding.offerRestore = true
             if (startTab !== undefined) onboarding.tab = startTab
             if (startTab === 0) onboarding.step = 0
             onboarding.showNormal()
@@ -1110,14 +1111,16 @@ QtObject {
         }
         const comp = Qt.createComponent(Qt.resolvedUrl("overlays/OnboardingWindow.qml"))
         if (comp.status !== Component.Ready) { console.error(comp.errorString()); return }
-        onboarding = comp.createObject(null, { theme: themeObj, tab: startTab ?? 0 })
+        onboarding = comp.createObject(null, { theme: themeObj, tab: startTab ?? 0, offerRestore: !!offerRestore })
         onboarding?.showNormal()
+        onboarding?.raise()
         onboarding?.requestActivate()
     }
 
     property bool firstRunChecked: false
     readonly property ShellData shellData: ShellData { scope: "BrutShell" }
     readonly property string onboardingFile: shellData.file("onboarding.json")
+    readonly property string recoveryDismissedFile: shellData.file("restore-dismissed.txt")
     readonly property string settingsFile: shellData.file("settings.yaml")
     readonly property string transferFile: shellData.file("addon-transfer.json")
     property string protectedSettings: FileStore.read(settingsFile) || ""
@@ -1138,6 +1141,7 @@ QtObject {
             settingsWarning = "Could not verify the external settings copy. Check the data folder permissions."
             return false
         }
+        if (FileStore.read(recoveryDismissedFile)) FileStore.write(recoveryDismissedFile, "")
         protectedSettings = raw
         settingsWarning = ""
         return true
@@ -1186,6 +1190,18 @@ QtObject {
     function checkFirstRun() {
         if (firstRunChecked) return
         firstRunChecked = true
+        // The detached updater finishes after Settings has already closed.
+        try {
+            const report = JSON.parse(FileStore.read(transferFile) || "{}")
+            const lastAlert = shellData.file("transfer-alert.txt")
+            if (report.ok === false && report.attempt && FileStore.read(lastAlert) !== report.attempt) {
+                FileStore.write(lastAlert, report.attempt)
+                Qt.callLater(() => {
+                    if (!shuttingDown) showToast("Yasbrutalist", "Addon installation failed",
+                        "Open Settings → Backups for the error and safety copy.", "normal", "\ue895")
+                })
+            }
+        } catch (_) {}
         let seen = null
         try {
             const raw = FileStore.read(onboardingFile)
@@ -1195,14 +1211,16 @@ QtObject {
         try {
             currentVersion = JSON.parse(FileStore.read(Qt.resolvedUrl("../../manifest.json"))).shellVersion ?? "1.0"
         } catch (_) {}
-        if (recoveryAvailable) {
-            Qt.callLater(() => openSettingsPage(26))
+        // A native install can replace config.yaml before this shell first loads.
+        // Show recovery and release notes together, once across all monitors.
+        if (recoveryAvailable && FileStore.read(recoveryDismissedFile) !== currentVersion) {
+            Qt.callLater(() => { if (!shuttingDown) openOnboarding(1, true) })
             return
         }
         if (!seen || !seen.completed) {
             Qt.callLater(() => openOnboarding(0))
         } else {
-            if (seen.seenVersion && seen.seenVersion !== currentVersion) {
+            if (seen.seenVersion !== currentVersion) {
                 Qt.callLater(() => openOnboarding(1))
             }
             if (Model.autoUpdateCheck(state)) autoUpdateTimer.restart()

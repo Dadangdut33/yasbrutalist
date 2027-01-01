@@ -227,7 +227,9 @@ if ($Action -eq 'check') {
         if ($Channel -eq 'release') {
             $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers -TimeoutSec 12
             if (!$rel.tag_name) { throw 'No stable version was returned.' }
-            $result = @{ ok = $true; revision = [string]$rel.tag_name }
+            # The release body includes installation instructions after the notes.
+            $notes = (([string]$rel.body -split '(?m)^(?:\*\*Full Changelog\*\*|## Install |## Downloads)', 2)[0]).Trim()
+            $result = @{ ok = $true; revision = [string]$rel.tag_name; notes = $notes }
         } else {
             $head = @(Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/commits?sha=nightly&per_page=1" -Headers $headers -TimeoutSec 12)[0]
             $sha = [string]($head.sha | Select-Object -First 1)
@@ -271,10 +273,18 @@ if ($Action -eq 'migrate' -or ($Action -eq 'update' -and $Channel -eq 'release' 
         if ($TargetDir -or $manifest.id -ne 'dadangdut33.yasbrutalist' -or
             (& $cli.Source -c | Out-String).Trim() -ne $dest) { throw 'Select the active Yasbrutalist installation.' }
         if ($Action -eq 'migrate' -and $manifest.source) { throw 'This installation already uses yasbc.' }
+        if ($Repo -ne "Dadangdut33/yasbrutalist") { throw "Unknown addon repository." }
         if ($manifest.source -and $manifest.source.TrimEnd('/') -ne "https://github.com/$Repo") {
             throw 'The installed addon source does not match this repository.'
         }
         $snapshot = New-FullBackup $dest "pre-$Action"
+        if ($Action -eq 'update') {
+            $request = @{
+                revision = $Revision
+                starter = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($StarterBase64))
+            }
+            [IO.File]::WriteAllText((Join-Path $snapshot.path 'update-request.json'), ($request | ConvertTo-Json -Compress))
+        }
         $worker = Join-Path $snapshot.path 'addon_transfer.ps1'
         [IO.File]::Copy((Join-Path $PSScriptRoot 'addon_transfer.ps1'), $worker)
         [IO.File]::Copy((Join-Path $PSScriptRoot 'snapshot_io.ps1'), (Join-Path $snapshot.path 'snapshot_io.ps1'))
