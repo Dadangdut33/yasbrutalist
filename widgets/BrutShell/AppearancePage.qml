@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 import Yasb
 import Yasb.Common
 import "../BrutKit"
@@ -19,6 +20,55 @@ Column {
 
     property int subTab: 0
     property string themeFilter: "all"
+    property bool customEditorOpen: false
+    property string editingThemeId: ""
+    property var customDraft: ({})
+    property string colorPickerKey: ""
+
+    function openCustomEditor(sourceTheme, isEdit) {
+        const base = sourceTheme ?? Skin.current
+        editingThemeId = isEdit && base.custom ? base.id : ""
+        customDraft = Object.assign({}, base, {
+            id: editingThemeId,
+            name: isEdit && base.custom ? base.name : (base.name + " Custom").slice(0, 32),
+            custom: true,
+            group: "custom"
+        })
+        customEditorOpen = true
+    }
+
+    function patchCustomDraft(key, val) {
+        const next = Object.assign({}, customDraft)
+        next[key] = val
+        if (key === "paper") next.dark = Skin.luminance(val) < 0.24
+        customDraft = next
+    }
+
+    function autoFixDraftContrast() {
+        const paper = customDraft.paper || "#F8EEE2"
+        const dark = Skin.luminance(paper) < 0.24
+        const next = Object.assign({}, customDraft, {
+            dark: dark,
+            text: dark ? "#F7F1E8" : "#15110E",
+            secondary: dark ? "#D2CBD9" : "#453D36",
+            onFill: "#15110E",
+            ink: dark ? "#0C0B10" : "#15110E",
+            trayText: Skin.luminance(customDraft.tray || "#1E1C25") > 0.179 ? "#15110E" : "#F8EEE2"
+        })
+        customDraft = next
+    }
+
+    ColorDialog {
+        id: customColorDialog
+        title: "Choose color for " + page.colorPickerKey
+        onAccepted: {
+            if (page.colorPickerKey) {
+                const c = selectedColor
+                const hex = "#" + [c.r, c.g, c.b].map(v => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join("").toUpperCase()
+                page.patchCustomDraft(page.colorPickerKey, hex)
+            }
+        }
+    }
     function consumePendingSubTab() {
         if (win.pendingSubTab >= 0 && win.pendingSubTab <= 3) {
             subTab = win.pendingSubTab
@@ -189,20 +239,272 @@ Column {
         }
 
         Row {
-            spacing: 8
-            Repeater {
-                model: [
-                    { id: "all", label: "All" },
-                    { id: "dynamic", label: "Dynamic" },
-                    { id: "classic", label: "Classic & Editorial" },
-                    { id: "developer", label: "Developer" }
-                ]
-                delegate: Raised {
-                    required property var modelData
-                    look: page.kit; height: 28
-                    label: modelData.label
-                    fill: page.themeFilter === modelData.id ? page.kit.yellow : page.kit.paper
-                    onClicked: page.themeFilter = modelData.id
+            width: parent.width; spacing: 8
+            Row {
+                spacing: 8
+                Repeater {
+                    model: [
+                        { id: "all", label: "All" },
+                        { id: "custom", label: "Custom" + (Skin.customThemes.length ? (" (" + Skin.customThemes.length + ")") : "") },
+                        { id: "dynamic", label: "Dynamic" },
+                        { id: "classic", label: "Classic" },
+                        { id: "developer", label: "Developer" }
+                    ]
+                    delegate: Raised {
+                        required property var modelData
+                        objectName: "theme-filter-" + modelData.id
+                        look: page.kit; height: 28
+                        label: modelData.label
+                        fill: page.themeFilter === modelData.id ? page.kit.yellow : page.kit.paper
+                        onClicked: page.themeFilter = modelData.id
+                    }
+                }
+            }
+            Item { width: Math.max(8, parent.width - 560); height: 1 }
+            Raised {
+                objectName: "create-custom-theme-btn"
+                look: page.kit; height: 28
+                label: page.customEditorOpen ? "Close builder" : "+ Create custom theme"
+                fill: page.customEditorOpen ? page.kit.coral : page.kit.green
+                onClicked: {
+                    if (page.customEditorOpen) page.customEditorOpen = false
+                    else page.openCustomEditor(Skin.current, false)
+                }
+            }
+        }
+
+        // Inline Custom Theme Palette Builder Studio
+        Rectangle {
+            objectName: "custom-theme-studio"
+            visible: page.customEditorOpen
+            width: parent.width
+            height: studioCol.implicitHeight + 28
+            radius: 12
+            color: page.kit.inset
+            border.width: 2; border.color: page.kit.ink
+
+            Column {
+                id: studioCol
+                x: 14; y: 14; width: parent.width - 28
+                spacing: 12
+
+                // Title + starter bases
+                Row {
+                    width: parent.width; spacing: 8
+                    Text {
+                        text: page.editingThemeId ? "Edit custom theme" : "Custom Theme Builder"
+                        font: page.kit.titleFont; color: page.kit.text
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Item { width: Math.max(8, parent.width - 470); height: 1 }
+                    Raised {
+                        look: page.kit; height: 26; label: "Light base"; fill: page.kit.paper
+                        onClicked: page.openCustomEditor(Skin.staticThemes[0], false)
+                    }
+                    Raised {
+                        look: page.kit; height: 26; label: "Dark base"; fill: page.kit.paper
+                        onClicked: page.openCustomEditor(Skin.staticThemes[1], false)
+                    }
+                    Raised {
+                        look: page.kit; height: 26; label: "Auto-fix contrast"; fill: page.kit.sky
+                        onClicked: page.autoFixDraftContrast()
+                    }
+                }
+
+                // Name field + Live neo-brutalist mini preview
+                Row {
+                    width: parent.width; spacing: 12
+                    Column {
+                        width: 220; spacing: 4
+                        Text { text: "Theme name"; font: page.kit.smallFont; color: page.kit.secondary }
+                        BrutField {
+                            objectName: "custom-theme-name"
+                            look: page.kit; width: parent.width
+                            maximumLength: 32
+                            placeholderText: "My Brutalist Palette"
+                            text: page.customDraft.name ?? ""
+                            onTextEdited: page.patchCustomDraft("name", text)
+                        }
+                    }
+
+                    // Live preview island strip rendered using customDraft tokens
+                    Item {
+                        width: parent.width - 232; height: 60
+                        readonly property color pPaper: page.customDraft.paper || "#F8EEE2"
+                        readonly property color pFace: page.customDraft.face || "#FFFFFF"
+                        readonly property color pInk: page.customDraft.ink || "#15110E"
+                        readonly property color pText: page.customDraft.text || "#15110E"
+                        readonly property color pAccent: page.customDraft.accent || "#8FBBFF"
+                        readonly property color pYellow: page.customDraft.yellow || "#FFD24A"
+                        readonly property color pGreen: page.customDraft.green || "#B4EA9F"
+                        readonly property color pSlab: page.customDraft.slab || "#FF7A45"
+
+                        Rectangle {
+                            x: 3; y: 3; width: parent.width - 3; height: parent.height - 3
+                            radius: 10; color: parent.pSlab
+                            border.width: 2; border.color: parent.pInk
+                        }
+                        Rectangle {
+                            width: parent.width - 3; height: parent.height - 3
+                            radius: 10; color: parent.pPaper
+                            border.width: 2; border.color: parent.pInk
+
+                            Row {
+                                anchors { fill: parent; margins: 10 }
+                                spacing: 8
+                                Rectangle {
+                                    width: 78; height: 34; radius: 7
+                                    color: parent.parent.parent.pFace
+                                    border.width: 2; border.color: parent.parent.parent.pInk
+                                    Text {
+                                        anchors.centerIn: parent; text: "12:34"
+                                        font.family: "Segoe UI"; font.pixelSize: 13; font.weight: Font.Black
+                                        color: parent.parent.parent.parent.pText
+                                    }
+                                }
+                                Rectangle {
+                                    width: 68; height: 34; radius: 7
+                                    color: parent.parent.parent.pAccent
+                                    border.width: 2; border.color: parent.parent.parent.pInk
+                                    Text {
+                                        anchors.centerIn: parent; text: "Accent"
+                                        font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Black
+                                        color: Skin.chipText(parent.color)
+                                    }
+                                }
+                                Rectangle {
+                                    width: 64; height: 34; radius: 7
+                                    color: parent.parent.parent.pYellow
+                                    border.width: 2; border.color: parent.parent.parent.pInk
+                                    Text {
+                                        anchors.centerIn: parent; text: "Active"
+                                        font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Black
+                                        color: Skin.chipText(parent.color)
+                                    }
+                                }
+                                Rectangle {
+                                    width: 56; height: 34; radius: 7
+                                    color: parent.parent.parent.pGreen
+                                    border.width: 2; border.color: parent.parent.parent.pInk
+                                    Text {
+                                        anchors.centerIn: parent; text: "OK"
+                                        font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Black
+                                        color: Skin.chipText(parent.color)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Token editor grids (Surfaces + Accents)
+                Repeater {
+                    model: [
+                        {
+                            title: "SURFACES & INK",
+                            tokens: [
+                                { key: "paper", label: "Paper" },
+                                { key: "face", label: "Card Face" },
+                                { key: "inset", label: "Inset" },
+                                { key: "ink", label: "Ink Border" },
+                                { key: "text", label: "Text" },
+                                { key: "secondary", label: "Secondary" },
+                                { key: "tray", label: "Tray" }
+                            ]
+                        },
+                        {
+                            title: "ACCENTS & WIDGET TONES",
+                            tokens: [
+                                { key: "accent", label: "Accent" },
+                                { key: "slab", label: "Shadow Slab" },
+                                { key: "yellow", label: "Yellow" },
+                                { key: "green", label: "Green" },
+                                { key: "pink", label: "Pink" },
+                                { key: "purple", label: "Purple" },
+                                { key: "coral", label: "Coral" },
+                                { key: "sky", label: "Sky" },
+                                { key: "teal", label: "Teal" },
+                                { key: "orange", label: "Orange" }
+                            ]
+                        }
+                    ]
+                    delegate: Column {
+                        required property var modelData
+                        width: parent.width; spacing: 6
+                        Text {
+                            text: modelData.title
+                            font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black; font.letterSpacing: 0.7
+                            color: page.kit.secondary
+                        }
+                        Grid {
+                            width: parent.width
+                            columns: 3
+                            columnSpacing: 8; rowSpacing: 6
+                            Repeater {
+                                model: parent.parent.modelData.tokens
+                                delegate: Row {
+                                    id: tokRow
+                                    required property var modelData
+                                    readonly property string val: String(page.customDraft[modelData.key] || "#888888")
+                                    width: Math.floor((parent.width - 16) / 3)
+                                    spacing: 6
+                                    AbstractButton {
+                                        width: 28; height: 28
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        Accessible.name: "Pick " + tokRow.modelData.label + " color"
+                                        onClicked: {
+                                            page.colorPickerKey = tokRow.modelData.key
+                                            customColorDialog.selectedColor = Qt.color(tokRow.val)
+                                            customColorDialog.open()
+                                        }
+                                        background: Rectangle {
+                                            radius: 6; color: tokRow.val
+                                            border.width: 2; border.color: page.kit.ink
+                                        }
+                                    }
+                                    Column {
+                                        width: parent.width - 34; spacing: 1
+                                        Text {
+                                            text: tokRow.modelData.label
+                                            font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Bold
+                                            color: page.kit.text
+                                        }
+                                        BrutField {
+                                            look: page.kit; width: parent.width; height: 26
+                                            text: tokRow.val
+                                            validator: RegularExpressionValidator { regularExpression: /#[0-9a-fA-F]{6}/ }
+                                            onTextEdited: if (acceptableInput) page.patchCustomDraft(tokRow.modelData.key, text.toUpperCase())
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Save / Cancel actions
+                Row {
+                    spacing: 10
+                    Raised {
+                        objectName: "custom-theme-save-btn"
+                        look: page.kit; height: 34
+                        label: page.editingThemeId ? "Save changes & apply" : "Save & apply theme"
+                        fill: page.kit.green
+                        onClicked: {
+                            Skin.saveCustomTheme(page.customDraft, true)
+                            page.customEditorOpen = false
+                            page.editingThemeId = ""
+                        }
+                    }
+                    Raised {
+                        look: page.kit; height: 34
+                        label: "Cancel"
+                        fill: page.kit.paper
+                        onClicked: {
+                            page.customEditorOpen = false
+                            page.editingThemeId = ""
+                        }
+                    }
                 }
             }
         }
@@ -222,8 +524,9 @@ Column {
                     id: tCard
                     required property var modelData
                     readonly property bool active: Skin.currentId === modelData.id
+                    readonly property bool isCustom: !!modelData.custom
                     width: Math.floor((parent.width - 12) / 2)
-                    height: 70
+                    height: 76
                     radius: 10
                     color: active ? page.kit.highlight : page.kit.inset
                     border.width: active ? 3 : 2
@@ -237,9 +540,9 @@ Column {
                     }
 
                     Row {
-                        x: 12; y: 10; width: parent.width - 24; spacing: 8
+                        x: 12; y: 10; width: parent.width - 24; spacing: 6
                         Text {
-                            width: parent.width - (activeTag.visible ? 74 : 0)
+                            width: parent.width - actionStrip.implicitWidth - (activeTag.visible ? 66 : 0) - 8
                             text: tCard.modelData.name
                             font: page.kit.strongFont; color: page.kit.text
                             elide: Text.ElideRight; anchors.verticalCenter: parent.verticalCenter
@@ -247,14 +550,45 @@ Column {
                         Rectangle {
                             id: activeTag
                             visible: tCard.active
-                            width: 62; height: 20; radius: 5
+                            width: 58; height: 20; radius: 5
                             color: page.kit.yellow; border.width: 1; border.color: page.kit.ink
+                            anchors.verticalCenter: parent.verticalCenter
                             Text { anchors.centerIn: parent; text: "Active"; font: page.kit.smallFont; color: page.kit.onFill }
+                        }
+                        Row {
+                            id: actionStrip
+                            spacing: 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            Raised {
+                                visible: tCard.isCustom
+                                look: page.kit; height: 22; width: 24
+                                glyph: "\ue70f"; fill: page.kit.paper
+                                Accessible.name: "Edit " + tCard.modelData.name
+                                onClicked: page.openCustomEditor(tCard.modelData, true)
+                            }
+                            Raised {
+                                look: page.kit; height: 22; width: 24
+                                glyph: "\ue8c8"; fill: page.kit.paper
+                                Accessible.name: "Duplicate " + tCard.modelData.name
+                                onClicked: page.openCustomEditor(tCard.modelData, false)
+                            }
+                            Raised {
+                                visible: tCard.isCustom
+                                look: page.kit; height: 22; width: 24
+                                glyph: "\ue74d"; fill: page.kit.coral
+                                Accessible.name: "Delete " + tCard.modelData.name
+                                onClicked: page.win.askConfirm(
+                                    "Delete custom theme?",
+                                    "Permanently delete \"" + tCard.modelData.name + "\"?",
+                                    "Delete theme",
+                                    () => Skin.deleteCustomTheme(tCard.modelData.id)
+                                )
+                            }
                         }
                     }
 
                     Row {
-                        x: 12; y: 40; spacing: 6
+                        x: 12; y: 44; spacing: 6
                         Repeater {
                             model: ["paper", "ink", "slab", "accent", "yellow", "green", "pink", "purple", "teal"]
                             delegate: Rectangle {

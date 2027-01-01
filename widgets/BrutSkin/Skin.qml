@@ -163,13 +163,15 @@ QtObject {
     ]
 
     property var matugenTheme: null
-    readonly property var themes: matugenTheme ? staticThemes.concat([matugenTheme]) : staticThemes
+    property var customThemes: []
+    readonly property var themes: staticThemes.concat(matugenTheme ? [matugenTheme] : [], customThemes)
     property string currentId: "paper"
     readonly property var current: themes.find(entry => entry.id === currentId) ?? staticThemes[0]
 
     readonly property DataFolder dataFolder: DataFolder {}
     readonly property string file: dataFolder.file("theme.json")
     readonly property string matugenFile: dataFolder.file("matugen.json")
+    readonly property string customThemesFile: dataFolder.file("custom_themes.json")
 
     function luminance(value) {
         const c = Qt.color(value)
@@ -280,6 +282,104 @@ QtObject {
         return true
     }
 
+    function validHex(val, fallback) {
+        const s = String(val ?? "").trim()
+        return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toUpperCase() : fallback
+    }
+
+    function normalizeCustomTheme(raw, existingId) {
+        const src = raw ?? {}
+        const paper = validHex(src.paper, "#F8EEE2")
+        const isDarkTheme = src.dark !== undefined ? !!src.dark : (luminance(paper) < 0.24)
+        const base = isDarkTheme ? staticThemes[1] : staticThemes[0]
+        const cleanName = String(src.name ?? "My Theme").trim().slice(0, 32) || "My Theme"
+        let id = String(existingId || src.id || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-")
+        if (!id || !id.startsWith("custom-")) {
+            const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "palette"
+            id = "custom-" + slug
+            let n = 2
+            while (customThemes.some(t => t.id === id) || staticThemes.some(t => t.id === id)) {
+                id = "custom-" + slug + "-" + n
+                n++
+            }
+        }
+        const pick = key => validHex(src[key], base[key])
+        const tray = pick("tray")
+        const text = pick("text")
+        const yellow = pick("yellow")
+        const green = pick("green")
+        const coral = pick("coral")
+        const accent = pick("accent")
+        return {
+            id: id,
+            name: cleanName,
+            group: "custom",
+            custom: true,
+            dark: isDarkTheme,
+            paper: paper,
+            frame: validHex(src.frame, isDarkTheme ? pick("inset") : paper),
+            face: pick("face"),
+            inset: pick("inset"),
+            ink: pick("ink"),
+            text: text,
+            secondary: pick("secondary"),
+            tertiary: validHex(src.tertiary, base.tertiary),
+            disabled: validHex(src.disabled, base.disabled),
+            onFill: validHex(src.onFill, base.onFill),
+            accent: accent,
+            highlight: validHex(src.highlight, isDarkTheme ? pick("face") : yellow),
+            pressed: validHex(src.pressed, base.pressed),
+            success: validHex(src.success, isDarkTheme ? green : base.success),
+            warning: validHex(src.warning, isDarkTheme ? yellow : base.warning),
+            critical: validHex(src.critical, isDarkTheme ? coral : base.critical),
+            slab: pick("slab"),
+            yellow: yellow,
+            pink: pick("pink"),
+            green: green,
+            purple: pick("purple"),
+            coral: coral,
+            sky: pick("sky"),
+            teal: pick("teal"),
+            orange: pick("orange"),
+            lime: validHex(src.lime, base.lime),
+            tray: tray,
+            trayText: validHex(src.trayText, luminance(tray) > 0.179 ? "#15110E" : "#F8EEE2")
+        }
+    }
+
+    function persistCustomThemes(list) {
+        customThemes = list
+        FileStore.write(customThemesFile, JSON.stringify(list))
+    }
+
+    function saveCustomTheme(themeObj, switchTo) {
+        const clean = normalizeCustomTheme(themeObj, themeObj?.id && String(themeObj.id).startsWith("custom-") ? themeObj.id : "")
+        const next = customThemes.filter(t => t.id !== clean.id).concat([clean])
+        persistCustomThemes(next)
+        if (switchTo !== false) select(clean.id)
+        return clean
+    }
+
+    function deleteCustomTheme(id) {
+        if (!id || !String(id).startsWith("custom-")) return false
+        const next = customThemes.filter(t => t.id !== id)
+        if (next.length === customThemes.length) return false
+        persistCustomThemes(next)
+        if (currentId === id) select("paper")
+        return true
+    }
+
+    function duplicateTheme(sourceId, newName) {
+        const src = themes.find(t => t.id === sourceId) ?? current
+        const copy = Object.assign({}, src, {
+            id: "",
+            name: (newName || (src.name + " Copy")).slice(0, 32),
+            group: "custom",
+            custom: true
+        })
+        return saveCustomTheme(copy, true)
+    }
+
     property string backdropMode: "none"
     property bool blurEnabled: false
     property bool popupConnected: false
@@ -300,6 +400,19 @@ QtObject {
                     if (parsed.dark === undefined) parsed.dark = (parsed.mode !== "light")
                     if (!parsed.frame) parsed.frame = parsed.dark ? (parsed.inset || parsed.paper) : parsed.paper
                     matugenTheme = parsed
+                }
+            }
+        } catch (_) {}
+        try {
+            const c = FileStore.read(customThemesFile)
+            if (c) {
+                const arr = JSON.parse(c)
+                if (Array.isArray(arr)) {
+                    const loaded = []
+                    for (const item of arr) {
+                        if (item && item.paper) loaded.push(normalizeCustomTheme(item, item.id))
+                    }
+                    customThemes = loaded
                 }
             }
         } catch (_) {}
