@@ -407,6 +407,14 @@ Column {
             sourceComponent: WidgetClockOptions { page: pageRoot }
         }
 
+        Raised {
+            visible: ["Performance", "Cpu", "Gpu", "Memory", "Disk"].includes(pageRoot.activeWidget)
+            look: pageRoot.kit
+            label: "Hardware sensors & setup ↗"
+            fill: pageRoot.kit.sky
+            onClicked: pageRoot.win.showSettingsPage(27)
+        }
+
         Loader {
             objectName: "performance-editor-loader"
             active: pageRoot.activeWidget === "Performance"
@@ -420,7 +428,7 @@ Column {
         }
 
         Loader {
-            active: ["Performance", "Cpu", "Gpu", "Memory", "Disk"].includes(pageRoot.activeWidget)
+            active: ["Cpu", "Gpu", "Memory", "Disk"].includes(pageRoot.activeWidget)
             visible: active
             width: parent.width
             sourceComponent: SensorEditor {

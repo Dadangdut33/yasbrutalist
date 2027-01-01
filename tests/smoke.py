@@ -1811,7 +1811,12 @@ QTest.qWait(120)
 assert perf_loader.property("active")
 evaluate(lookup("toggle-cpuTemp"), "clicked()")
 assert evaluate(editor, "bar.settings.Performance.sensors.cpuTemp.enabled").toBool()
-evaluate(lookup("toggle-cpuTemp"), "clicked()")
+evaluate(lookup("mode-cpuTemp"), 'activated(subject.model.indexOf("value only"))')
+assert lookup("preview-cpuTemp").property("mode") == "value only"
+if os.environ.get("SHELL_PREVIEWS"):
+    scroll_to("toggle-cpuTemp")
+    QTest.qWait(60)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "monitor-cpu-meters.png"))
 scroll_to("setting-Performance-gpu")
 hit("setting-Performance-gpu")
 QTest.qWait(50)
@@ -1845,7 +1850,8 @@ evaluate(editor, "bar.settings.Performance.cpuMode = 'graph + text'")
 evaluate(editor, "refresh()")
 QTest.qWait(50)
 perf_m0 = lookup("perf-preview-meter-0")
-perf_m1 = lookup("perf-preview-meter-1")
+assert lookup("preview-cpuTemp").property("label") == "56°C"
+perf_m1 = lookup("perf-preview-meter-2")
 assert str(perf_m0.property("mode")) == "graph + text" and bool(perf_m0.property("graph")), perf_m0.property("mode")
 assert str(perf_m1.property("mode")) == "ring + text" and bool(perf_m1.property("ring")), perf_m1.property("mode")
 if os.environ.get("SHELL_PREVIEWS"):
@@ -3007,6 +3013,14 @@ for panel in [bar, bar2]:
             assert find_w(item, "sensor-gpu0Power").property("label") == "75W"
             assert find_w(item, "sensor-gpu0Power").property("percent") == 100
             assert find_w(item, "sensor-cpuTemp").property("label") == "N/A"
+            assert evaluate(item, "barMeters.map(x => x.id).join(',')").toString() == (
+                "cpu,cpuTemp,memory,gpu-0,gpu0Power,gpu-1,gpu1Temp,vram-0,vram-1,disk-C,disk-G")
+            evaluate(item, 'settings.cpuMode="value only"')
+            QTest.qWait(40)
+            meter = find_w(item, "usage-cpu")
+            assert meter.property("mode") == "value only"
+            assert [c.property("text") for c in meter.childItems() if c.isVisible() and c.property("text")] == [meter.property("label")]
+            evaluate(item, 'settings.cpuMode="inherit"')
             evaluate(item, "settings.sensors=({})")
             if panel is bar:
                 # Verify extractProcesses handles wrapped JSON object, JSON string, and ignores blank {} objects

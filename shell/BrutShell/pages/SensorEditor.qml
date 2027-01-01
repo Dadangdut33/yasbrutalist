@@ -9,6 +9,9 @@ Column {
     required property Look kit
     required property string widget
     required property var options
+    property string metric: ""
+    readonly property var rows: Model.sensorOptions(widget, options).filter(s =>
+        !metric || (metric === "gpu" ? s.device.startsWith("gpu") : s.device === metric))
     signal edited(var sensors)
     spacing: 8
 
@@ -18,23 +21,15 @@ Column {
         edited(sensors)
     }
 
-    Text { text: "Temperature & power"; color: editor.kit.text; font: editor.kit.strongFont }
-    Text {
-        width: parent.width
-        wrapMode: Text.WordWrap
-        color: editor.kit.secondary
-        font: editor.kit.smallFont
-        text: "GPU readings use YASB. CPU, RAM and storage need LibreHardwareMonitor or OpenHardwareMonitor running with WMI enabled. N/A means the reading is unavailable. For multiple drives or memory modules, the highest reading is shown."
-    }
     Repeater {
-        model: Model.sensorOptions(editor.widget, editor.options)
+        model: editor.rows
         delegate: Rectangle {
             id: card
             required property var modelData
             width: editor.width
             height: content.implicitHeight + 20
             radius: 9
-            color: editor.kit.inset
+            color: editor.kit.face
             border.width: 2
             border.color: editor.kit.ink
             function set(field, value) { editor.setOption(modelData.key, field, value) }
@@ -52,6 +47,8 @@ Column {
                     }
                     BrutSwitch {
                         objectName: "toggle-" + card.modelData.key
+                        activeFocusOnTab: true
+                        Keys.onSpacePressed: clicked()
                         look: editor.kit
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         Accessible.name: "Show " + card.modelData.title
@@ -68,6 +65,7 @@ Column {
                         BrutCombo {
                             look: editor.kit
                             width: 145
+                            objectName: "mode-" + card.modelData.key
                             model: Model.meterModes
                             currentIndex: model.indexOf(card.modelData.mode)
                             Accessible.name: card.modelData.title + " display"
@@ -76,6 +74,7 @@ Column {
                         BrutCombo {
                             look: editor.kit
                             width: 125
+                            visible: card.modelData.mode !== "value only" && card.modelData.mode !== "text"
                             model: [{glyph:"\ue9ca", name:"Heat"}, {glyph:"\ue945", name:"Power"}].concat(Model.performanceIcons.cpu)
                             currentIndex: model.findIndex(x => x.glyph === card.modelData.icon)
                             labelFormatter: item => item.name

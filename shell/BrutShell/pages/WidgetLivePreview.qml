@@ -37,60 +37,6 @@ Item {
     readonly property int iconPx: Math.max(12, Math.min(compact ? 18 : 24, Number(opt("iconSize", 15)) || 15))
     readonly property bool isMeter: ["Cpu", "Memory", "Gpu", "Disk"].includes(baseName)
     readonly property bool isDivider: baseName === "Divider"
-    readonly property string meterMode: String(opt("display", "icon + text"))
-    readonly property string meterGlyph: widgetName === "Cpu" ? "\ueea1"
-        : widgetName === "Memory" ? "\ueea0"
-        : widgetName === "Gpu" ? "\uf211" : "\ueda2"
-    readonly property string meterName: widgetName === "Cpu" ? "CPU"
-        : widgetName === "Memory" ? "RAM"
-        : widgetName === "Gpu" ? ("GPU" + (Number(opt("gpuIndex", 0)) > 0 ? (" " + opt("gpuIndex", 0)) : ""))
-        : (String(opt("drive", "C") || "C") + ":")
-    readonly property real meterPercent: widgetName === "Cpu" ? 34
-        : widgetName === "Memory" ? 58
-        : widgetName === "Gpu" ? 46 : 71
-    readonly property var meterSamples: widgetName === "Cpu"
-        ? [22, 28, 25, 31, 39, 36, 30, 34, 42, 37, 32, 34, 38, 34]
-        : widgetName === "Memory"
-        ? [52, 54, 55, 56, 57, 56, 58, 59, 57, 58, 60, 59, 58, 58]
-        : widgetName === "Gpu"
-        ? [30, 38, 44, 52, 48, 41, 45, 50, 47, 42, 44, 49, 45, 46]
-        : [70, 70, 71, 71, 71, 71, 71, 71, 71, 71, 71, 71, 71, 71]
-
-    readonly property var perfMetrics: {
-        if (widgetName !== "Performance") return []
-        const o = opts ?? {}
-        const baseMode = String(o.display ?? "icon + text")
-        const pickMode = m => (m && m !== "inherit") ? String(m) : baseMode
-        const out = []
-        if (o.cpu !== false) out.push({ name: "CPU", glyph: o.cpuIcon || "\ueea1", pct: 34, mode: pickMode(o.cpuMode), color: o.cpuColor || "" })
-        if (o.memory !== false) out.push({ name: "RAM", glyph: o.memoryIcon || "\ueea0", pct: 58, mode: pickMode(o.memoryMode), color: o.memoryColor || "" })
-        if (o.gpu) {
-            const gpus = Model.selectedGpus(o)
-            for (const g of gpus) {
-                const gs = Model.gpuStyle(o, g)
-                const lbl = gs.label || (gpus.length > 1 ? ("G" + g) : "GPU")
-                const gm = (gs.mode && gs.mode !== "inherit") ? gs.mode : pickMode(o.gpuMode)
-                const gc = gs.color || (g === 0 ? o.gpuColor : (g === 1 ? o.gpu1Color : "")) || ""
-                out.push({ name: lbl, glyph: gs.icon || o.gpuIcon || "\uf211", pct: g === 0 ? 46 : 18, mode: gm, color: gc })
-            }
-        }
-        if (o.vram) {
-            const gpus = Model.selectedGpus(o)
-            for (const g of gpus) {
-                const gs = Model.gpuStyle(o, g)
-                const lbl = gs.label ? ("V·" + gs.label) : (gpus.length > 1 ? ("V" + g) : "VRAM")
-                out.push({ name: lbl, glyph: o.vramIcon || "\ue7f4", pct: 41, mode: pickMode(o.vramMode), color: gs.vramColor || o.vramColor || "" })
-            }
-        }
-        if (o.disk) {
-            for (const d of Model.selectedDrives(o)) {
-                out.push({ name: d + ":", glyph: o.diskIcon || "\ueda2", pct: 71, mode: pickMode(o.diskMode), color: o.diskColor || "" })
-            }
-        }
-        if (!out.length) out.push({ name: "CPU", glyph: "\ueea1", pct: 34, mode: baseMode, color: "" })
-        return out
-    }
-
     readonly property string liveClockText: {
         if (widgetName !== "BrutClock") return ""
         const fmt = String(opt("format", "HH:mm")) || "HH:mm"
@@ -103,18 +49,16 @@ Item {
         }
     }
 
-    readonly property real contentW: isMeter ? meterItem.implicitWidth
-        : isDivider ? (root.vertical ? Math.max(22, Math.min(44, Number(opt("length", 16)) + 12)) : 20)
+    readonly property real contentW: isDivider ? (root.vertical ? Math.max(22, Math.min(44, Number(opt("length", 16)) + 12)) : 20)
         : bodyLoader.item ? bodyLoader.item.implicitWidth : 32
-    readonly property real contentH: isMeter ? meterItem.implicitHeight
-        : isDivider ? (root.vertical ? 20 : Math.max(22, Math.min(44, Number(opt("length", 16)) + 10)))
+    readonly property real contentH: isDivider ? (root.vertical ? 20 : Math.max(22, Math.min(44, Number(opt("length", 16)) + 10)))
         : bodyLoader.item ? bodyLoader.item.implicitHeight : 22
 
     readonly property int shadowOff: compact ? 2 : 3
     readonly property int padX: root.vertical ? (compact ? 10 : 12) : (compact ? 16 : 22)
     readonly property int padY: root.vertical ? (compact ? 10 : 14) : (compact ? 10 : 14)
-    implicitWidth: Math.min(compact ? 256 : 360, Math.max(root.vertical ? 36 : 42, contentW + padX)) + shadowOff
-    implicitHeight: Math.min(compact && root.vertical ? 104 : 180, Math.max(compact ? 32 : 38, contentH + padY)) + shadowOff
+    implicitWidth: Math.min(compact ? 256 : root.widgetName === "Performance" ? 680 : 360, Math.max(root.vertical ? 36 : 42, contentW + padX)) + shadowOff
+    implicitHeight: Math.min(compact && root.vertical ? 104 : root.widgetName === "Performance" ? 640 : 180, Math.max(compact ? 32 : 38, contentH + padY)) + shadowOff
     width: implicitWidth
     height: implicitHeight
 
@@ -138,23 +82,6 @@ Item {
         border.width: root.isDivider ? 1 : 2
         border.color: root.kit.ink
         clip: true
-
-        // 1. Real Meter preview for Cpu / Memory / Gpu / Disk
-        Meter {
-            id: meterItem
-            objectName: root.meterObjectName
-            visible: root.isMeter
-            anchors.centerIn: parent
-            vertical: root.vertical
-            mode: root.meterMode
-            glyph: root.meterGlyph
-            name: root.meterName
-            percent: root.meterPercent
-            samples: root.meterSamples
-            ink: root.chipFg
-            iconFont: root.kit.iconFont
-            labelFont: root.kit.strongFont
-        }
 
         // 2. Real Divider preview (rotates axis cleanly for horizontal vs vertical bars)
         Item {
@@ -216,10 +143,11 @@ Item {
         // 3. Dedicated faithful live preview loader for every other widget
         Loader {
             id: bodyLoader
-            active: !root.isMeter && !root.isDivider
+            active: !root.isDivider
             visible: active
             anchors.centerIn: parent
             sourceComponent: {
+                if (root.isMeter) return perfComp
                 switch (root.widgetName) {
                 case "BrutClock": return clockComp
                 case "Weather": return weatherComp

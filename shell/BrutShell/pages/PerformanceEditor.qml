@@ -508,6 +508,19 @@ Column {
                             }
                         }
                     }
+
+                    Loader {
+                        width: parent.width
+                        active: meterCard.modelData.key !== "vram"
+                        visible: active
+                        sourceComponent: SensorEditor {
+                            kit: perfStudio.kit
+                            widget: "Performance"
+                            metric: meterCard.modelData.key
+                            options: perfStudio.perfOpts
+                            onEdited: sensors => perfStudio.change("sensors", sensors)
+                        }
+                    }
                 }
             }
         }

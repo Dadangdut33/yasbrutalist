@@ -151,3 +151,52 @@ function validateHardwareProvider(state) {
     return state.hardwareProvider === undefined || hardwareProviders.includes(state.hardwareProvider)
         ? "" : "Choose a supported hardware monitor."
 }
+
+// The popup lists usage metrics only. The bar and its preview also show
+// independent temperature and power readings beside their device.
+function barMeters(widget, settings) {
+    const all = widget === "Performance"
+    const meters = []
+    const sensors = sensorOptions(widget, settings).filter(s => s.enabled)
+    function addSensors(device) {
+        for (const sensor of sensors.filter(s => s.device === device))
+            meters.push({kind: "sensor", id: sensor.key, sensor})
+    }
+    function add(kind, gpuIdx = -1, driveLetter = "") {
+        const id = gpuIdx >= 0 ? kind + "-" + gpuIdx : driveLetter ? "disk-" + driveLetter : kind
+        meters.push({id, kind, gpuIdx, driveLetter})
+    }
+    if (all ? settings.cpu !== false : widget === "Cpu") add("cpu")
+    addSensors("cpu")
+    if (all ? settings.memory !== false : widget === "Memory") add("memory")
+    addSensors("memory")
+    if (all || widget === "Gpu") {
+        const gpus = selectedGpus(settings)
+        for (const gpu of gpus) {
+            if (!all || settings.gpu) add("gpu", gpu)
+            addSensors("gpu" + gpu)
+        }
+        if (all && settings.vram) for (const gpu of gpus) add("vram", gpu)
+    }
+    if (all ? settings.disk : widget === "Disk")
+        for (const drive of selectedDrives(settings)) add("disk", -1, drive)
+    addSensors("disk")
+    return meters
+}
+
+function meterMode(settings, entry) {
+    const gpu = entry.kind === "gpu" ? gpuStyle(settings, entry.gpuIdx).mode : ""
+    const mode = entry.sensor?.mode || (gpu && gpu !== "inherit" ? gpu : settings[entry.kind + "Mode"])
+    return mode && mode !== "inherit" ? mode : settings.display || "icon + text"
+}
+
+function meterName(settings, entry) {
+    if (entry.sensor) return entry.sensor.label
+    if (entry.kind === "cpu") return "CPU"
+    if (entry.kind === "memory") return "RAM"
+    if (entry.kind === "disk") return entry.driveLetter + ":"
+    const label = gpuStyle(settings, entry.gpuIdx).label
+    const multiple = selectedGpus(settings).length > 1
+    if (entry.kind === "vram") return label ? "V·" + label : multiple ? "V" + entry.gpuIdx : "VRAM"
+    return label || (multiple ? "G" + entry.gpuIdx : "GPU")
+}

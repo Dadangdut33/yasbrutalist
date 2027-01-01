@@ -1437,6 +1437,15 @@ assert.equal(m.validate(sensorState),"")
 assert.deepEqual(m.parse(m.render(sensorState)).bars[0].settings.Performance,meters)
 assert.deepEqual(m.sensorOptions("Performance",meters).filter(s=>s.enabled).map(s=>s.key),["cpuTemp","gpu1Power"])
 assert.equal(m.sensorOptions("Cpu",meters).length,2)
+assert.equal(m.barMeters("Performance", meters).map(x => x.id).join(","), "cpuTemp,gpu1Power")
+const grouped = {...meters, cpu:true, memory:true, gpu:true, gpuMode:"value only",disk:true, drives:["C","D"]}
+const barReadings = m.barMeters("Performance", grouped)
+assert.equal(barReadings.map(x => x.id).join(","), "cpu,cpuTemp,memory,gpu-0,gpu-1,gpu1Power,disk-C,disk-D")
+assert.equal(m.meterMode(grouped,barReadings[4]),"value only")
+assert.equal(m.meterMode(grouped,barReadings[5]),"graph + text")
+meters.sensors.cpuTemp.mode = "value only"
+assert.equal(m.validate(sensorState),"")
+assert.equal(m.parse(m.render(sensorState)).bars[0].settings.Performance.sensors.cpuTemp.mode,"value only")
 meters.sensors.cpuTemp.scale = -42
 assert.match(m.validate(sensorState),/sensor/)
 {
