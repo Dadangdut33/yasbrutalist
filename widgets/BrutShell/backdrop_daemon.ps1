@@ -437,11 +437,11 @@ public static class YbBackdropDaemon {
             b = dark != 0 ? 30u : 236u;
         }
 
-        uint defaultAlpha = (mode == "blur") ? 28u
-            : (mode == "acrylic") ? (dark != 0 ? 115u : 92u)
-            : (mode == "mica_alt") ? (dark != 0 ? 165u : 145u)
-            : (dark != 0 ? 140u : 120u);
-        uint alpha = alphaOverride >= 0 ? (uint)Math.Max(20, Math.Min(230, alphaOverride)) : defaultAlpha;
+        uint defaultAlpha = (mode == "blur") ? 10u
+            : (mode == "acrylic") ? (dark != 0 ? 72u : 56u)
+            : (mode == "mica_alt") ? (dark != 0 ? 118u : 96u)
+            : (dark != 0 ? 96u : 78u);
+        uint alpha = alphaOverride >= 0 ? (uint)Math.Max(1, Math.Min(230, alphaOverride)) : defaultAlpha;
         uint abgr = (alpha << 24) | (b << 16) | (g << 8) | r;
 
         if (isFrameless) {
@@ -450,9 +450,9 @@ public static class YbBackdropDaemon {
             DwmSetWindowAttribute(hwnd, 33, ref cornerPref, 4);
             int noneType = 1;
             DwmSetWindowAttribute(hwnd, 38, ref noneType, 4);
-            bool ok = (mode == "blur")
-                ? SetAccent(hwnd, 3, 2, abgr)
-                : SetAccent(hwnd, 4, 2, abgr);
+            // Windows 11 22H2+ renders ACCENT_ENABLE_BLURBEHIND (3) as solid black on frameless Qt WS_POPUP windows.
+            // Use ACCENT_ENABLE_ACRYLICBLURBEHIND (4) for all frameless blur/acrylic/mica modes with mode-tuned tint alpha.
+            bool ok = SetAccent(hwnd, 4, 2, abgr);
             if (customCorners) ApplyCornerRegion(hwnd, tl, tr, br, bl, boxW, boxH);
             else SetWindowRgn(hwnd, IntPtr.Zero, true);
             return ok;

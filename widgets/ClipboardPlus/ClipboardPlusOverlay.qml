@@ -179,12 +179,14 @@ Window {
             return
         }
         const scrim = Math.max(0, Math.min(95, Number(cfg.scrimOpacity ?? 56)))
-        // Pure blur stays light & clear; acrylic/mica scale smoothly with scrimOpacity.
+        // Keep Win32 accent tint light and distinct per material; QML backdropScrim smoothly scales darkness with scrimOpacity.
         const alpha = mode === "blur"
-            ? Math.max(20, Math.min(120, Math.round(20 + scrim * 0.9)))
+            ? Math.max(4, Math.min(28, Math.round(4 + scrim * 0.24)))
             : mode === "acrylic"
-                ? Math.max(28, Math.min(200, Math.round(34 + scrim * 1.65)))
-                : Math.max(44, Math.min(220, Math.round(50 + scrim * 1.75)))
+                ? Math.max(18, Math.min(90, Math.round(18 + scrim * 0.72)))
+                : mode === "mica_alt"
+                    ? Math.max(36, Math.min(130, Math.round(36 + scrim * 0.95)))
+                    : Math.max(28, Math.min(110, Math.round(28 + scrim * 0.82)))
         Shell.applyWindowBackdrop(workspace.title, mode, alpha)
     }
 
@@ -336,9 +338,21 @@ Window {
         opacity: workspace.reveal
         scale: Motion.zoom(workspace.reveal)
         transform: Translate { y: -Motion.slide(workspace.reveal) }
-        readonly property real rawScrim: (workspace.cfg.scrimOpacity ?? 56) / 100.0
-        readonly property real scrimAlpha: workspace.backdropActive ? 0.01 : rawScrim
-        color: Skin.isDark ? Qt.rgba(0.05, 0.05, 0.08, scrimAlpha) : Qt.rgba(0.10, 0.09, 0.07, scrimAlpha)
+        readonly property real rawScrim: Math.max(0, Math.min(0.95, (workspace.cfg.scrimOpacity ?? 56) / 100.0))
+        readonly property real scrimAlpha: {
+            if (!workspace.backdropActive) return rawScrim
+            const mode = workspace.cfg.backdrop || "blur"
+            // Keep >= 0.01 hit-test floor so click-outside always registers while scaling visibly with scrimOpacity.
+            if (mode === "blur") return Math.max(0.01, rawScrim * 0.78)
+            if (mode === "acrylic") return Math.max(0.01, rawScrim * 0.84)
+            return Math.max(0.01, rawScrim * 0.88)
+        }
+        color: {
+            const mode = workspace.cfg.backdrop || "none"
+            if (mode === "mica_alt") return Skin.isDark ? Qt.rgba(0.11, 0.09, 0.16, scrimAlpha) : Qt.rgba(0.92, 0.90, 0.95, scrimAlpha)
+            if (mode === "mica") return Skin.isDark ? Qt.rgba(0.09, 0.09, 0.12, scrimAlpha) : Qt.rgba(0.94, 0.93, 0.91, scrimAlpha)
+            return Skin.isDark ? Qt.rgba(0.05, 0.05, 0.08, scrimAlpha) : Qt.rgba(0.10, 0.09, 0.07, scrimAlpha)
+        }
 
         // Click anywhere outside the inner workspace frame (or empty space when clickOutsideToClose is enabled)
         MouseArea {
