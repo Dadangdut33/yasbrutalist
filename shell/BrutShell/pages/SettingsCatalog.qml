@@ -15,7 +15,7 @@ QtObject {
         { id: "layout", title: "BARS & LAYOUT", items: [0, 1, 14, 3, 2] },
         { id: "panels", title: "PANELS & HUBS", items: [16, 23, 6, 15] },
         { id: "features", title: "FEATURES", items: [18, 21, 19, 20] },
-        { id: "integrations", title: "EXTERNAL INTEGRATIONS", items: [24, 25, 17] },
+        { id: "integrations", title: "EXTERNAL INTEGRATIONS", items: [27, 24, 25, 17] },
         { id: "input", title: "INPUT & SHORTCUTS", items: [9, 8, 10] },
         { id: "alerts", title: "ALERTS & LOOKS", items: [11, 22, 4, 7] },
         { id: "system", title: "SYSTEM", items: [5, 26, 12, 13] }

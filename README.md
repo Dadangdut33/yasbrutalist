@@ -189,6 +189,8 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 
 ### Hardware readings and processes
 
+**Settings → External Integrations → System monitor** lets you check live readings, select a local sensor provider or turn WMI readings off. Automatic tries LibreHardwareMonitor first and falls back to OpenHardwareMonitor. Apply changes to use the selection across all bars.
+
 In **Settings → Bar widgets**, open **System monitor**, **CPU**, **GPU**, **Memory** or **Storage** and look for **Temperature & power**. Meters are off by default. The maximum sets the scale for graphs and rings. The numeric label still shows the actual reading.
 
 - GPU readings come from YASB for each selected adapter.

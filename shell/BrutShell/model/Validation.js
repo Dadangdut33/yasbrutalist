@@ -106,7 +106,8 @@ function validateBars(state, screens) {
 
 // Report the first error in the same order as earlier versions.
 function validate(state, screens) {
-    return Dashboard.validateDashboard(state)
+    return Performance.validateHardwareProvider(state)
+        || Dashboard.validateDashboard(state)
         || Appearance.validateAppearance(state)
         || Desktop.validateDesktop(state)
         || Wallpaper.validateWallpaper(state)

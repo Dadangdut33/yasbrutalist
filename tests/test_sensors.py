@@ -5,6 +5,26 @@ from pathlib import Path
 
 
 class SensorTests(unittest.TestCase):
+    def test_selection_and_fallback(self):
+        command = """
+        function Get-CimInstance {
+            if ($args -contains 'root/OpenHardwareMonitor') {
+                @{Identifier='/intelcpu/0/power/0';Name='CPU Package';SensorType='Power';Value=65}
+            }
+        }
+        foreach ($choice in 'auto','LibreHardwareMonitor','OpenHardwareMonitor','off') {
+            & ./shell/BrutShell/scripts/hardware_sensors.ps1 -Once -Report -Provider $choice
+        }
+        """
+        output = subprocess.check_output(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+            cwd=Path(__file__).resolve().parents[1], timeout=15)
+        auto, libre, opened, disabled = map(json.loads, output.decode("utf-8-sig").splitlines())
+        self.assertEqual(auto, opened)
+        self.assertEqual(opened, {"provider": "OpenHardwareMonitor", "readings": {"cpuPower": 65}})
+        self.assertEqual(libre, disabled)
+        self.assertEqual(disabled["readings"], {})
+
     def test_provider_readings(self):
         command = """
         function Get-CimInstance { @() }

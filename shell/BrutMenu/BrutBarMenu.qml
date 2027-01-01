@@ -29,6 +29,11 @@ Window {
     // Dedicated Settings pages owned by specific widgets (shown as a 1-click shortcut in Widget Settings menu)
     readonly property var dedicatedPages: ({
         GitHub: { page: 25, label: "GitHub Settings", glyph: "github" },
+        Performance: { page: 27, label: "System Monitor Settings", glyph: "\ue9d9" },
+        Gpu: { page: 27, label: "System Monitor Settings", glyph: "\ue9d9" },
+        Memory: { page: 27, label: "System Monitor Settings", glyph: "\ue9d9" },
+        Cpu: { page: 27, label: "System Monitor Settings", glyph: "\ue9d9" },
+        Disk: { page: 27, label: "System Monitor Settings", glyph: "\ue9d9" },
         AiUsage: { page: 24, label: "AI Usage Settings", glyph: "\ue99a" },
         BrutTheme: { page: 4, label: "Appearance Settings", glyph: "\ue790" },
         BrutClock: { page: 18, label: "Calendar Settings", glyph: "\ue787" },

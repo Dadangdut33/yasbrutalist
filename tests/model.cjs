@@ -1422,6 +1422,13 @@ assert.equal(m.osdPosition(positioned,"volume"), "top-right")
 assert.equal(m.osdPosition(positioned,"lock-off"), "top-center")
 assert.equal(m.osdPosition(positioned,"brightness"), "bottom-left")
 assert.equal(m.osdPosition(positioned,"media"), "bottom-left")
+for (const hardwareProvider of m.hardwareProviders) {
+    const draft = {...m.defaults(), hardwareProvider}
+    assert.equal(m.validate(draft), "")
+    assert.equal(m.hardwareProvider(m.parse(m.render(draft))), hardwareProvider)
+}
+assert.equal(m.hardwareProvider(m.defaults()), "auto")
+assert.match(m.validate({...m.defaults(), hardwareProvider:"unknown"}),/hardware monitor/)
 const sensorState = m.defaults()
 const meters = sensorState.bars[0].settings.Performance = {cpu:false,memory:false,gpus:[0,1],sensors:{
     gpu1Power:{enabled:true, mode:"graph + text",color:"#DD3344",scale:350},cpuTemp:{enabled:true}

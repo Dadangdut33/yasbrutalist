@@ -197,6 +197,8 @@ var notificationSoundIds = Notifications.notificationSoundIds
 var osdSettings = Notifications.osdSettings
 var notificationSettings = Notifications.notificationSettings
 
+var hardwareProviders = Performance.hardwareProviders
+var hardwareProvider = Performance.hardwareProvider
 var meterOptions = Performance.meterOptions
 var drives = Performance.drives
 var sensorOptions = Performance.sensorOptions

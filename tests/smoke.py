@@ -1141,10 +1141,10 @@ assert lookup("nav-group-integrations").isVisible()
 assert lookup("nav-group-features").isVisible()
 evaluate(lookup("settings-search"), "text = 'external integrations'; subject.textEdited()")
 QTest.qWait(50)
-assert set(evaluate(editor, "catalog.matches").toVariant()) == {17, 24, 25}
-assert set(evaluate(editor, "searchResults.map(r => r.page)").toVariant()) == {17, 24, 25}
+assert set(evaluate(editor, "catalog.matches").toVariant()) == {17, 24, 25, 27}
+assert set(evaluate(editor, "searchResults.map(r => r.page)").toVariant()) == {17, 24, 25, 27}
 # A dedicated right-click action must work even with another page's search open.
-for widget_id, page_id in (("GitHub", 25), ("AiUsage", 24), ("Lyrics", 17), ("BrutTheme", 4), ("BrutClock", 18),
+for widget_id, page_id in (("Performance", 27), ("Cpu", 27), ("GitHub", 25), ("AiUsage", 24), ("Lyrics", 17), ("BrutTheme", 4), ("BrutClock", 18),
                            ("Network", 19), ("Volume", 11), ("VolumeBrightness", 11), ("ActiveKeys", 11)):
     link_menu = create("shell/BrutMenu/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56),
                        area=QRect(0, 0, 1280, 720), selfManaged=False, targetWidget=widget_id)
@@ -1177,6 +1177,18 @@ QTest.qWait(40)
 editor.setProperty("page", 0)
 QTest.qWait(40)
 assert not evaluate(editor, "hasChanges").toBool()
+# Provider previews only affect this page until the draft is applied.
+editor.showSettingsPage(27)
+QTest.qWait(80)
+hardware_page = lookup("system-monitor-page")
+assert hardware_page.property("provider") == "auto"
+for i, name in enumerate(["LibreHardwareMonitor", "OpenHardwareMonitor", "off", "auto"], 1):
+    evaluate(lookup("monitor-provider"), f"activated({i % 4})")
+    QTest.qWait(20)
+    assert hardware_page.property("provider") == name
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "monitor-integration.png"))
+assert not editor.property("hasChanges")
 # All snapshots remain accessible, including records beyond both old cutoffs.
 editor.setProperty("page", 5)
 QTest.qWait(80)

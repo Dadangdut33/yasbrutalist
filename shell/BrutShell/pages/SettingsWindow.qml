@@ -139,7 +139,9 @@ Window {
         { title: "GitHub", desc: "Heatmap, streak, repos & inbox", icon: "github", tone: "green", view: githubPage,
           terms: "github contributions heatmap streak commits repos pull requests notifications gh cli pat token" },
         { title: "Backups", desc: "Settings, restore & migration", icon: "\ue896", tone: "teal", view: backupsPage,
-          terms: "backup saved settings recovery snapshots config.yaml restore addon migration yasbc import export" }
+          terms: "backup saved settings recovery snapshots config.yaml restore addon migration yasbc import export" },
+        { title: "System monitor", desc: "Hardware sensors & setup", icon: "\ue9d9", tone: "green", view: systemMonitorPage,
+          terms: "system monitor hardware integration temperature thermal wattage power WMI LibreHardwareMonitor OpenHardwareMonitor CPU RAM GPU storage" }
     ]
     readonly property SettingsCatalog catalog: SettingsCatalog {
         pages: win.pages
@@ -1368,6 +1370,7 @@ Window {
         }
     }
 
+    Component { id: systemMonitorPage; SystemMonitorPage { width: parent.width; kit: win.kit; win: win } }
     Component { id: backupsPage; BackupsPage { width: parent.width; look: win.kit; settingsWindow: win } }
     Component { id: updatesPage; Updates { width: parent.width; look: win.kit; settingsWindow: win } }
     Component {

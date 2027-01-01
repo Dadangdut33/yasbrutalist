@@ -140,3 +140,14 @@ function validSensors(sensors) {
             && (s.scale === undefined || Number.isInteger(s.scale) && s.scale > 0 && s.scale <= 2000)
     })
 }
+
+var hardwareProviders = ["auto", "LibreHardwareMonitor", "OpenHardwareMonitor", "off"]
+
+function hardwareProvider(state) {
+    return hardwareProviders.includes(state?.hardwareProvider) ? state.hardwareProvider : "auto"
+}
+
+function validateHardwareProvider(state) {
+    return state.hardwareProvider === undefined || hardwareProviders.includes(state.hardwareProvider)
+        ? "" : "Choose a supported hardware monitor."
+}
