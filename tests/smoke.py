@@ -1045,6 +1045,8 @@ def visible_toast_windows():
 # A second Qt screen changes the coordinate system of the single-screen drag
 # fixtures below. Run the multi-monitor delivery check in its own Qt process.
 if dual_toasts:
+    host.clearAllToasts()
+    QTest.qWait(320)
     evaluate(editor, 'draft.notifications = {screen: "all", hideOnFullscreen: true}')
     editor.refresh()
     host.pushToastRaw("Test", "Both screens", "Before fullscreen")
