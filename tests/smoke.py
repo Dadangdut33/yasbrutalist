@@ -1921,6 +1921,23 @@ hit("hk-custom-tpl-0")
 QTest.qWait(60)
 assert evaluate(editor, "draft.hotkeys.custom.length").toInt() == 1
 assert evaluate(editor, "draft.hotkeys.custom[0].command").toString() == "wt.exe"
+# Each edit refreshes the draft. Recreating this delegate loses keyboard focus.
+for field_name, key, sample in (("name", "name", "work terminal"), ("cmd", "command", "wt.exe -p cmd")):
+    field = lookup("hk-custom-" + field_name + "-0")
+    field.forceActiveFocus()
+    field.selectAll()
+    for char in sample:
+        QTest.keyClick(editor, char)
+    QTest.qWait(40)
+    assert field.hasActiveFocus() and field.property("text") == sample
+    assert evaluate(editor, "draft.hotkeys.custom[0]." + key).toString() == sample
+QTest.keyClick(editor, Qt.Key_Home)
+QTest.keyClick(editor, "x")
+QTest.keyClick(editor, Qt.Key_Backspace)
+assert field.property("cursorPosition") == 0
+field.selectAll()
+for char in "wt.exe":
+    QTest.keyClick(editor, char)
 hit("hk-custom-test-0")
 assert evaluate(host, "launchArgs.slice(-1)[0]").toString() == "wt.exe"
 assert evaluate(host, "launchArgs[0]").toString() == "powershell.exe"

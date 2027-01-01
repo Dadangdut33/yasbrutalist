@@ -676,11 +676,13 @@ Column {
         }
 
         Repeater {
-            model: page.hkConfig.custom
+            // refresh() replaces the draft on every edit. Keep the delegate and
+            // its text selection alive while the row count stays the same.
+            model: page.hkConfig.custom.length
             delegate: Rectangle {
                 id: cRow
-                required property var modelData
                 required property int index
+                readonly property var modelData: page.hkConfig.custom[index]
                 readonly property string recKey: "custom:" + modelData.id
                 readonly property bool recording: page.recordingAction === recKey
                 readonly property bool active: page.hkConfig.enabled && modelData.enabled && modelData.keys !== "" && modelData.command.trim() !== ""
@@ -721,7 +723,7 @@ Column {
                                 look: page.kit
                                 width: Math.max(120, parent.width - 62); height: 34
                                 placeholderText: "Shortcut name (e.g. Terminal)"
-                                text: cRow.modelData.name
+                                text: page.win.draft.hotkeys?.custom?.[cRow.index]?.name ?? cRow.modelData.name
                                 onTextEdited: page.setCustomProp(cRow.modelData.id, "name", text, false)
                             }
                         }
