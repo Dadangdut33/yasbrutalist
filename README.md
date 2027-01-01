@@ -26,6 +26,17 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 
 ---
 
+## Quick Jump
+
+- [Showcase](#showcase) — screenshots of the desktop, dashboard, settings, and widgets
+- [What's Inside](#whats-inside) — overview of features and [optional integrations](#optional-integrations)
+- [Install](#install) — `yasbc addons`, GUI Manager, `uvx` / `pipx`, CLI, and manual ZIP
+- [Update](#update-existing-installation) & [Uninstall](#uninstall) — updating, backups, and restoring your previous shell
+- [Development](#development) — dev helpers, tests, and packaging
+- [Credits & Support](#credits--support) — attribution and links
+
+---
+
 ## Showcase
 
 <p align="center">
@@ -358,7 +369,7 @@ python tests/windows_bundle.py                                   # Check the por
 
 ---
 
-## Publishing a release / Version bump
+### Publishing a release / Version bump
 
 Run `.\scripts\dev.ps1 version` to see the current version. If it already matches the release, skip the bump.
 
