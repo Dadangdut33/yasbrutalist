@@ -7,6 +7,8 @@ import Yasb
 import Yasb.Bar
 import Yasb.Themes
 import "../BrutSkin"
+import "../BrutShell"
+import "../BrutShell/Model.js" as Model
 
 // Neo-brutalist GlazeWM v3 & MotionWM workspaces switcher.
 // Uses YASB's native GlazewmWorkspaceList when it provides workspaces (including app icons),
@@ -29,6 +31,12 @@ Item {
         property bool enableScrollSwitching: true
         property bool reverseScrollDirection: false
         property int squareSize: 22
+        property string tileStyle: "brutal" // "brutal", "pill", "flat", "dot", "underline"
+        property string focusedTone: ""
+        property string activeTone: ""
+        property string populatedTone: ""
+        property string emptyTone: ""
+        property string borderTone: ""
         property int spacing: 6
         property string offlineLabel: "GlazeWM"
         property color inkColor: theme.bar.border
@@ -52,7 +60,22 @@ Item {
         ? Array.from(workspaceList.workspaces) : []
     readonly property bool useDirect: directOnline && (!workspaceList.connected || nativeWorkspaces.length === 0)
     readonly property bool isConnected: workspaceList.connected || directOnline
+    readonly property string wmReportKey: "glazewm-ws:" + (bar?.name || "bar")
+    onIsConnectedChanged: Shell.reportExternalWm(wmReportKey, isConnected)
+    Component.onCompleted: Shell.reportExternalWm(wmReportKey, isConnected)
+    Component.onDestruction: {
+        directRetry.stop()
+        directRefreshDebounce.stop()
+        directSocket.active = false
+        Shell.reportExternalWm(wmReportKey, false)
+    }
     readonly property bool shown: isConnected || (!settings.hideIfOffline && settings.offlineLabel !== "")
+    readonly property string effectiveStyle: settings.tileStyle || "brutal"
+    readonly property color effFocusedColor: settings.focusedTone ? Model.resolvedColor(Skin.current, settings.focusedTone, "slab") : settings.focusedColor
+    readonly property color effActiveColor: settings.activeTone ? Model.resolvedColor(Skin.current, settings.activeTone, "sky") : settings.activeColor
+    readonly property color effPopulatedColor: settings.populatedTone ? Model.resolvedColor(Skin.current, settings.populatedTone, "yellow") : settings.populatedColor
+    readonly property color effEmptyColor: settings.emptyTone ? Model.resolvedColor(Skin.current, settings.emptyTone, "face") : settings.emptyColor
+    readonly property color effInkColor: settings.borderTone ? Model.resolvedColor(Skin.current, settings.borderTone, "ink") : settings.inkColor
     readonly property var workspacesList: useDirect ? directWorkspaces : nativeWorkspaces
     property real scrolled: 0
 
@@ -416,21 +439,32 @@ Item {
                     ? Array.from(modelData.icons) : []
                 readonly property string caption: glazewmWorkspaces.labelFor(modelData)
                 readonly property bool showText: glazewmWorkspaces.settings.showLabels && caption !== ""
+                readonly property string st: glazewmWorkspaces.effectiveStyle
+                readonly property bool isDot: st === "dot"
+                readonly property bool isPill: st === "pill"
+                readonly property bool isUnderline: st === "underline"
+                readonly property bool hasShadow: st === "brutal" || st === "pill"
                 readonly property int baseSize: glazewmWorkspaces.settings.squareSize
-                readonly property color fillCol: focused ? glazewmWorkspaces.settings.focusedColor
-                    : displayed ? glazewmWorkspaces.settings.activeColor
+                readonly property int dotSz: Math.max(8, Math.round(baseSize * 0.45))
+                readonly property color fillCol: focused ? glazewmWorkspaces.effFocusedColor
+                    : displayed ? glazewmWorkspaces.effActiveColor
                     : area.containsMouse ? Skin.current.highlight
-                    : populated ? glazewmWorkspaces.settings.populatedColor
-                    : glazewmWorkspaces.settings.emptyColor
-                readonly property int boxW: Math.max(baseSize,
-                    contentGrid.implicitWidth + (showText || icons.length > 0 ? 10 : 0))
-                readonly property int boxH: Math.max(baseSize,
-                    glazewmWorkspaces.vertical ? contentGrid.implicitHeight + 6 : baseSize)
+                    : populated ? glazewmWorkspaces.effPopulatedColor
+                    : glazewmWorkspaces.effEmptyColor
+                readonly property int boxW: isDot
+                    ? (focused && !glazewmWorkspaces.vertical ? dotSz * 2 + 4 : dotSz)
+                    : Math.max(baseSize + (isPill && focused && !glazewmWorkspaces.vertical ? 8 : 0),
+                        contentGrid.implicitWidth + (showText || icons.length > 0 ? (isPill ? 14 : 10) : 0))
+                readonly property int boxH: isDot
+                    ? (focused && glazewmWorkspaces.vertical ? dotSz * 2 + 4 : dotSz)
+                    : Math.max(baseSize + (isPill && focused && glazewmWorkspaces.vertical ? 6 : 0),
+                        glazewmWorkspaces.vertical ? contentGrid.implicitHeight + 6 : baseSize)
+                readonly property real boxRadius: isDot || isPill ? Math.ceil(Math.min(boxW, boxH) / 2) : 6
 
                 objectName: "glazewm-ws-" + modelData.name
                 Layout.alignment: Qt.AlignCenter
-                implicitWidth: boxW + 2
-                implicitHeight: boxH + 2
+                implicitWidth: boxW + (hasShadow ? 2 : 0)
+                implicitHeight: boxH + (hasShadow ? 2 : 0)
                 Accessible.role: Accessible.Button
                 Accessible.name: qsTr("GlazeWM workspace %1").arg(caption)
                 Accessible.onPressAction: glazewmWorkspaces.activateWorkspaceByName(modelData.name)
@@ -440,23 +474,25 @@ Item {
                     height: tile.boxH
 
                     Rectangle {
+                        visible: tile.hasShadow
                         x: 2; y: 2
                         width: parent.width; height: parent.height
-                        radius: 6
-                        color: glazewmWorkspaces.settings.inkColor
+                        radius: tile.boxRadius
+                        color: glazewmWorkspaces.effInkColor
                     }
 
                     Rectangle {
-                        x: area.pressed || tile.focused ? 1 : 0
+                        x: tile.hasShadow && (area.pressed || tile.focused) ? 1 : 0
                         y: x
                         width: parent.width; height: parent.height
-                        radius: 6
-                        color: tile.fillCol
-                        border.width: 2
-                        border.color: glazewmWorkspaces.settings.inkColor
+                        radius: tile.boxRadius
+                        color: tile.isUnderline ? (area.containsMouse ? Skin.current.highlight : "transparent") : tile.fillCol
+                        border.width: tile.isUnderline ? 0 : (tile.isDot ? 1.5 : 2)
+                        border.color: glazewmWorkspaces.effInkColor
 
                         GridLayout {
                             id: contentGrid
+                            visible: !tile.isDot
                             anchors.centerIn: parent
                             flow: glazewmWorkspaces.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
                             columnSpacing: 4
@@ -470,7 +506,7 @@ Item {
                                 font.family: glazewmWorkspaces.theme.bar.font.family
                                 font.pixelSize: Math.max(10, Math.round(tile.baseSize * 0.52))
                                 font.weight: tile.focused || tile.displayed ? Font.Black : Font.Bold
-                                color: Skin.chipText(tile.fillCol)
+                                color: tile.isUnderline ? glazewmWorkspaces.settings.textColor : Skin.chipText(tile.fillCol)
                                 opacity: tile.focused || tile.displayed || tile.populated ? 1 : 0.72
                             }
 
@@ -486,6 +522,20 @@ Item {
                                     source: modelData.source ?? ""
                                 }
                             }
+                        }
+
+                        Rectangle {
+                            visible: tile.isUnderline && (tile.focused || tile.displayed || tile.populated)
+                            radius: 1.5
+                            color: tile.focused ? glazewmWorkspaces.effFocusedColor
+                                : tile.displayed ? glazewmWorkspaces.effActiveColor
+                                : glazewmWorkspaces.effPopulatedColor
+                            width: glazewmWorkspaces.vertical ? 3 : Math.max(8, parent.width - 4)
+                            height: glazewmWorkspaces.vertical ? Math.max(8, parent.height - 4) : 3
+                            anchors.horizontalCenter: glazewmWorkspaces.vertical ? undefined : parent.horizontalCenter
+                            anchors.verticalCenter: glazewmWorkspaces.vertical ? parent.verticalCenter : undefined
+                            anchors.bottom: glazewmWorkspaces.vertical ? undefined : parent.bottom
+                            anchors.right: glazewmWorkspaces.vertical ? parent.right : undefined
                         }
                     }
                 }

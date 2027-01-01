@@ -36,6 +36,16 @@ Item {
     readonly property bool vertical: bar.vertical
 
     readonly property bool running: komorebi.connected
+    readonly property string wmReportKey: "komorebi-ctl:" + (bar?.name || "bar")
+    onRunningChanged: Shell.reportExternalWm(wmReportKey, running)
+    Component.onCompleted: {
+        Shell.reportExternalWm(wmReportKey, running)
+        versionProc.run()
+    }
+    Component.onDestruction: {
+        popup.hide()
+        Shell.reportExternalWm(wmReportKey, false)
+    }
     readonly property bool paused: komorebi.paused
     readonly property bool shown: running || !settings.hideIfOffline
     readonly property bool popupOpen: popup.visible
@@ -208,8 +218,6 @@ Item {
         placePopup()
         popup.open()
     }
-
-    Component.onCompleted: versionProc.run()
 
     component LayoutIcon: Item {
         id: li

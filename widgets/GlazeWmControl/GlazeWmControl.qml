@@ -55,6 +55,13 @@ Item {
 
     readonly property string effectiveUri: (settings.serverUri || "ws://localhost:6123").trim() || "ws://localhost:6123"
     readonly property bool connected: tiling.connected || workspaceList.connected || bindingModes.connected || ipc.online
+    readonly property string wmReportKey: "glazewm-ctl:" + (bar?.name || "bar")
+    onConnectedChanged: Shell.reportExternalWm(wmReportKey, connected)
+    Component.onCompleted: Shell.reportExternalWm(wmReportKey, connected)
+    Component.onDestruction: {
+        popup.hide()
+        Shell.reportExternalWm(wmReportKey, false)
+    }
     readonly property bool shown: connected || !settings.hideIfOffline
     readonly property bool popupOpen: popup.visible
 

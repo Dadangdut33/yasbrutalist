@@ -463,6 +463,26 @@ services = {
         signal bindingModeChanged()
         function enableBindingMode(n) { name = n; displayName = n; active = true; bindingModeChanged() }
         function disableBindingMode() { name = ""; displayName = ""; active = false; bindingModeChanged() }
+    """,
+    "VirtualDesktops": """
+        property int current: 1
+        property var desktops: [{number: 1, name: "Main", populated: true}, {number: 2, name: "Code", populated: true}, {number: 3, name: "Chat", populated: false}]
+        property bool hasWindow: true
+        property bool windowPinned: false
+        property bool appPinned: false
+        property bool wallpaperSupported: true
+        function switchTo(n) { current = n }
+        function step(d) { current = Math.max(1, Math.min(desktops.length, current + d)) }
+        function readForeground() {}
+        function rename(n, txt) {}
+        function create() {}
+        function remove(n) {}
+        function moveFrontWindowTo(n) {}
+        function moveWindowTo(n) {}
+        function toggleWindowPin() { windowPinned = !windowPinned }
+        function toggleAppPin() { appPinned = !appPinned }
+        function setWallpaper(n, p) {}
+        function setWallpaperAll(p) {}
     """
 }
 services["AudioInput"] = services["AudioOutput"]
@@ -4552,6 +4572,63 @@ for panel in [bar, bar2]:
         assert not gc.property("modeLabel")
         gc.togglePopup()
         QTest.qWait(80)
+
+    # Exercise dedicated MotionWM workspaces & MotionWM control widgets (zero GlazeWM client overhead)
+    mw = create("widgets/MotionWmWorkspaces/MotionWmWorkspaces.qml", bar=panel)
+    mc = create("widgets/MotionWmControl/MotionWmControl.qml", bar=panel)
+    for w_item in (mw, mc):
+        items.append(w_item)
+        w_item.setParentItem(surface.contentItem())
+    QTest.qWait(60)
+    if panel is bar:
+        evaluate(mw, "rawMonitors = [{id:'mon-a',deviceName:'DISPLAY_MATCH_A',x:Qt.application.screens[0].virtualX,y:Qt.application.screens[0].virtualY,width:Qt.application.screens[0].width,height:Qt.application.screens[0].height,children:[{id:'m1',type:'workspace',name:'1',hasFocus:true,isDisplayed:true},{id:'m2',type:'workspace',name:'2'}]},{id:'mon-b',deviceName:'DISPLAY_OTHER_B',x:Qt.application.screens[0].virtualX+Qt.application.screens[0].width+100,y:0,width:1920,height:1080,children:[{id:'m3',type:'workspace',name:'1'},{id:'m4',type:'workspace',name:'2'},{id:'m5',type:'workspace',name:'3'}]}]")
+        evaluate(mw, "rawWorkspaces = [{id:'m1',parentId:'mon-a',name:'1',hasFocus:true,isDisplayed:true},{id:'m2',parentId:'mon-a',name:'2'},{id:'m3',parentId:'mon-b',name:'1'},{id:'m4',parentId:'mon-b',name:'2'},{id:'m5',parentId:'mon-b',name:'3'}]")
+        QTest.qWait(30)
+        assert evaluate(mw, "workspacesList.length").toInt() == 2
+        mc.togglePopup()
+        QTest.qWait(220)
+        m_pop = next(w for w in app.topLevelWindows() if w.title() == "MotionWM control" and w.isVisible())
+        msock = mc.findChild(QObject, "motionwm-connection")
+        msock.receive(json.dumps({"clientMessage":"query workspaces","data":{"workspaces":[{"name":"1","layout":"scrolling","isDisplayed":True,"hasFocus":True}]}}))
+        QTest.qWait(40)
+        assert mc.property("layoutName") == "Scrolling"
+        mc.togglePopup()
+        QTest.qWait(60)
+
+        # Verify WindowsDesktops auto-hide when another WM is connected + tileStyle & custom colors
+        wd_test = create("widgets/WindowsDesktops/WindowsDesktops.qml", bar=panel)
+        items.append(wd_test)
+        wd_test.setParentItem(surface.contentItem())
+        QTest.qWait(40)
+        assert evaluate(wd_test, "shown").toBool()
+        evaluate(wd_test, "settings.hideWhenOtherWmConnected = true")
+        QTest.qWait(30)
+        # Komorebi & GlazeWM mocks above are connected, so Shell.externalWmConnected is true
+        assert not evaluate(wd_test, "shown").toBool(), "WindowsDesktops must hide when external WM is connected"
+        evaluate(wd_test, "settings.hideWhenOtherWmConnected = false")
+        QTest.qWait(30)
+        assert evaluate(wd_test, "shown").toBool(), "WindowsDesktops must reappear when auto-hide is off"
+        for st_name in ("pill", "flat", "dot", "underline", "brutal"):
+            evaluate(wd_test, f"settings.tileStyle = '{st_name}'")
+            QTest.qWait(15)
+        evaluate(wd_test, "settings.focusedTone = '#FF5500'")
+        QTest.qWait(15)
+        assert wd_test.implicitWidth() > 0
+
+# Verify Changelog tab shows latest version first with older-versions toggle
+host2.openOnboarding(1)
+QTest.qWait(140)
+onb_cl = next((w for w in app.topLevelWindows() if w.objectName() == "onboarding-window" and w.isVisible()), None)
+assert onb_cl is not None and onb_cl.isVisible()
+assert lookup("changelog-release-0", onb_cl) is not None
+assert onb_cl.findChild(QObject, "changelog-release-1") is None, "Older changelog releases should stay collapsed initially"
+toggle_older = lookup("changelog-toggle-older", onb_cl)
+assert toggle_older is not None
+evaluate(toggle_older, "clicked()")
+QTest.qWait(60)
+assert lookup("changelog-release-1", onb_cl) is not None, "Clicking Show older versions should expand older releases"
+onb_cl.close()
+QTest.qWait(60)
 
 # Exercise AI Usage & GitHub bar widgets, popups, settings pages (24 & 25), Custom Theme Builder, and App Sync.
 for panel in [bar, bar2]:

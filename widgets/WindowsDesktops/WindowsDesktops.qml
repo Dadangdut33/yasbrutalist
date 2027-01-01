@@ -14,6 +14,7 @@ import "../BrutKit"
 import "../BrutMenu"
 import "../BrutSkin"
 import "../BrutShell"
+import "../BrutShell/Model.js" as Model
 
 Item {
     id: windowsDesktops
@@ -37,6 +38,8 @@ Item {
         // Scroll over the widget to switch desktops: down for the next one, up for the previous one
         property bool scrollSwitching: true
         property bool reverseScroll: false
+        // Automatically hide Windows virtual desktops when an external WM (Komorebi, GlazeWM, MotionWM) is connected
+        property bool hideWhenOtherWmConnected: false
         // The popup that renames a desktop
         property int popupWidth: 304
         // Global hotkeys, with the actions that need no button. Set to [] for none
@@ -72,6 +75,11 @@ Item {
         property int spacing: 7
         // The side of a desktop's square, and its colors: the desktop in use, one with windows, an empty one
         property int squareSize: 20
+        property string tileStyle: "brutal" // "brutal", "pill", "flat", "dot", "underline"
+        property string focusedTone: ""
+        property string populatedTone: ""
+        property string emptyTone: ""
+        property string borderTone: ""
         property color inkColor: theme.bar.border
         property color activeColor: Skin.current.slab
         property color populatedColor: Skin.current.yellow
@@ -138,8 +146,16 @@ Item {
     // Held so the garbage collector doesn't destroy the open menu
     property Window openedMenu: null
 
-    implicitWidth: row.implicitWidth
-    implicitHeight: row.implicitHeight
+    readonly property bool shown: !settings.hideWhenOtherWmConnected || !Shell.externalWmConnected
+    readonly property string effectiveStyle: settings.tileStyle || "brutal"
+    readonly property color effActiveColor: settings.focusedTone ? Model.resolvedColor(Skin.current, settings.focusedTone, "slab") : settings.activeColor
+    readonly property color effPopulatedColor: settings.populatedTone ? Model.resolvedColor(Skin.current, settings.populatedTone, "yellow") : settings.populatedColor
+    readonly property color effEmptyColor: settings.emptyTone ? Model.resolvedColor(Skin.current, settings.emptyTone, "face") : settings.emptyColor
+    readonly property color effInkColor: settings.borderTone ? Model.resolvedColor(Skin.current, settings.borderTone, "ink") : settings.inkColor
+
+    implicitWidth: shown ? row.implicitWidth : 0
+    implicitHeight: shown ? row.implicitHeight : 0
+    visible: shown
 
     function labelFor(desktop: var): string {
         const format = desktop.number === virtualDesktops.current ? settings.activeLabel
@@ -277,40 +293,79 @@ Item {
                 readonly property string caption: windowsDesktops.labelFor(modelData)
 
                 objectName: `desktop-${modelData.number}`
-                width: windowsDesktops.settings.squareSize + 2
-                height: windowsDesktops.bar.vertical ? windowsDesktops.settings.squareSize + 4
-                    : Math.max(windowsDesktops.height, windowsDesktops.settings.squareSize + 4)
+                readonly property string st: windowsDesktops.effectiveStyle
+                readonly property bool isDot: st === "dot"
+                readonly property bool isPill: st === "pill"
+                readonly property bool isUnderline: st === "underline"
+                readonly property bool hasShadow: st === "brutal" || st === "pill"
+                readonly property int baseSize: windowsDesktops.settings.squareSize
+                readonly property int dotSz: Math.max(8, Math.round(baseSize * 0.45))
+                readonly property int boxW: isDot
+                    ? (button.active && !windowsDesktops.bar.vertical ? dotSz * 2 + 4 : dotSz)
+                    : (isPill && button.active && !windowsDesktops.bar.vertical ? baseSize + 8 : baseSize)
+                readonly property int boxH: isDot
+                    ? (button.active && windowsDesktops.bar.vertical ? dotSz * 2 + 4 : dotSz)
+                    : (isPill && button.active && windowsDesktops.bar.vertical ? baseSize + 6 : baseSize)
+                readonly property real boxRadius: isDot || isPill ? Math.ceil(Math.min(boxW, boxH) / 2) : 6
+                readonly property color fillCol: button.active ? windowsDesktops.effActiveColor
+                    : area.containsMouse ? windowsDesktops.look.highlight
+                    : button.modelData.populated ? windowsDesktops.effPopulatedColor
+                    : windowsDesktops.effEmptyColor
+
+                width: boxW + (hasShadow ? 2 : 0)
+                height: windowsDesktops.bar.vertical ? (boxH + (hasShadow ? 4 : 2))
+                    : Math.max(windowsDesktops.height, boxH + (hasShadow ? 4 : 2))
                 Accessible.role: Accessible.Button
                 Accessible.name: `Desktop ${modelData.name || modelData.number}`
                 Accessible.onPressAction: windowsDesktops.run(windowsDesktops.settings.leftClick, modelData.number)
 
                 Item {
                     y: Math.round((parent.height - height) / 2)
-                    width: windowsDesktops.settings.squareSize
-                    height: width
+                    width: button.boxW
+                    height: button.boxH
 
                     Rectangle {
+                        visible: button.hasShadow
                         x: 2
                         y: 2
                         width: parent.width
                         height: parent.height
-                        radius: 6
-                        color: windowsDesktops.settings.inkColor
+                        radius: button.boxRadius
+                        color: windowsDesktops.effInkColor
                     }
 
                     Rectangle {
-                        // Sinks into its shadow while pressed, and stays down on the desktop in use
-                        x: area.pressed || button.active ? 1 : 0
+                        x: button.hasShadow && (area.pressed || button.active) ? 1 : 0
                         y: x
                         width: parent.width
                         height: parent.height
-                        radius: 6
-                        color: button.active ? windowsDesktops.settings.activeColor
-                            : area.containsMouse ? windowsDesktops.look.highlight
-                            : button.modelData.populated ? windowsDesktops.settings.populatedColor
-                            : windowsDesktops.settings.emptyColor
-                        border.width: 2
-                        border.color: windowsDesktops.settings.inkColor
+                        radius: button.boxRadius
+                        color: button.isUnderline ? (area.containsMouse ? windowsDesktops.look.highlight : "transparent") : button.fillCol
+                        border.width: button.isUnderline ? 0 : (button.isDot ? 1.5 : 2)
+                        border.color: windowsDesktops.effInkColor
+
+                        Text {
+                            visible: button.isUnderline
+                            anchors.centerIn: parent
+                            text: String(button.modelData.number)
+                            font.family: windowsDesktops.theme.bar.font.family
+                            font.pixelSize: Math.max(10, Math.round(button.baseSize * 0.54))
+                            font.weight: button.active ? Font.Black : Font.Bold
+                            color: windowsDesktops.settings.textColor
+                            opacity: button.active || button.modelData.populated ? 1 : 0.6
+                        }
+
+                        Rectangle {
+                            visible: button.isUnderline && (button.active || button.modelData.populated)
+                            radius: 1.5
+                            color: button.active ? windowsDesktops.effActiveColor : windowsDesktops.effPopulatedColor
+                            width: windowsDesktops.bar.vertical ? 3 : Math.max(8, parent.width - 4)
+                            height: windowsDesktops.bar.vertical ? Math.max(8, parent.height - 4) : 3
+                            anchors.horizontalCenter: windowsDesktops.bar.vertical ? undefined : parent.horizontalCenter
+                            anchors.verticalCenter: windowsDesktops.bar.vertical ? parent.verticalCenter : undefined
+                            anchors.bottom: windowsDesktops.bar.vertical ? undefined : parent.bottom
+                            anchors.right: windowsDesktops.bar.vertical ? parent.right : undefined
+                        }
                     }
                 }
 

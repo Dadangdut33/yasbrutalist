@@ -49,7 +49,7 @@ Column {
             return "system"
         if (["Media", "Lyrics", "Visualizer", "Volume", "VolumeBrightness", "Recording"].includes(name))
             return "media"
-        if (["WindowsDesktops", "KomorebiWorkspaces", "KomorebiControl", "GlazewmWorkspaces", "GlazeWmControl", "ActiveWindow"].includes(name))
+        if (["WindowsDesktops", "KomorebiWorkspaces", "KomorebiControl", "GlazewmWorkspaces", "GlazeWmControl", "MotionWmWorkspaces", "MotionWmControl", "ActiveWindow"].includes(name))
             return "workspaces"
         if (["BrutClock", "Weather", "Agenda", "Reminder", "Notes", "Tasks", "Pomodoro", "ScreenTime", "FileShelf", "Clipboard", "ClipboardPlus", "Notifications", "GitHub"].includes(name))
             return "productivity"
@@ -124,7 +124,7 @@ Column {
         if (widgetName === "ControlCenter" || widgetName === "Performance") return Skin.current.face
         const darkNeutral = ["Clipboard", "ClipboardPlus", "Notes", "Tasks", "Weather",
             "WallpaperChooser", "NetworkTraffic", "PowerPlan", "RecycleBin", "VolumeBrightness",
-            "KomorebiControl", "GlazeWmControl"]
+            "KomorebiControl", "GlazeWmControl", "MotionWmControl"]
         if (Skin.isDark && darkNeutral.includes(widgetName)) return Skin.current.face
         const tone = Model.meta(widgetName).tone
         return Skin.current[tone] ?? kit.face
@@ -1497,7 +1497,10 @@ Column {
             width: parent.width
             spacing: 14
 
-            readonly property var allKeys: page.activeWidget === "Visualizer" ? [] : Object.keys(Model.options[page.activeWidget] ?? {}).filter(k => !(page.activeWidget === "ActiveWindow" && (k === "emptyText" || k === "emptyIcon")))
+            readonly property var wsColorKeys: ["focusedTone", "activeTone", "populatedTone", "emptyTone", "borderTone"]
+            readonly property var allKeys: page.activeWidget === "Visualizer" ? [] : Object.keys(Model.options[page.activeWidget] ?? {}).filter(k =>
+                !(page.activeWidget === "ActiveWindow" && (k === "emptyText" || k === "emptyIcon"))
+                && !wsColorKeys.includes(k))
             readonly property var boolKeys: allKeys.filter(k => typeof Model.options[page.activeWidget][k][0] === "boolean")
             readonly property var choiceKeys: allKeys.filter(k => typeof Model.options[page.activeWidget][k][0] !== "boolean")
 
@@ -1509,6 +1512,7 @@ Column {
             }
             Text {
                 visible: page.activeWidget === "GlazewmWorkspaces" || page.activeWidget === "GlazeWmControl"
+                    || page.activeWidget === "MotionWmWorkspaces" || page.activeWidget === "MotionWmControl"
                 width: parent.width; wrapMode: Text.WordWrap
                 font: page.kit.smallFont; color: page.kit.secondary
                 text: "Detects GlazeWM or MotionWM on the configured WebSocket. For MotionWM, trust the full path to yasb.exe under bar_compat and restart MotionWM."
@@ -1702,6 +1706,110 @@ Column {
                             labelFormatter: v => Model.formatOptionValue(optCol.modelData, v)
                             Accessible.name: Model.optionLabel(optCol.modelData)
                             onActivated: idx => page.setWidgetOption(page.activeWidget, optCol.modelData, model[idx])
+                        }
+                    }
+                }
+            }
+        }
+
+        // Workspace tile colors (Focused, Displayed, Populated, Empty, Border) for all 4 workspace widgets
+        Column {
+            id: wsColorsSec
+            objectName: "workspace-tile-colors"
+            visible: ["WindowsDesktops", "KomorebiWorkspaces", "GlazewmWorkspaces", "MotionWmWorkspaces"].includes(page.activeWidget)
+            width: parent.width
+            spacing: 10
+
+            Rectangle { width: parent.width; height: 2; color: page.kit.ink; opacity: 0.15 }
+
+            Text {
+                text: "Workspace tile colors"
+                font: page.kit.strongFont
+                color: page.kit.text
+            }
+
+            readonly property var wsRows: {
+                const list = [
+                    { key: "focusedTone", label: "Focused / Active tile", fallback: "slab" }
+                ]
+                if (page.activeWidget === "GlazewmWorkspaces" || page.activeWidget === "MotionWmWorkspaces")
+                    list.push({ key: "activeTone", label: "Displayed (other monitor)", fallback: "sky" })
+                list.push({ key: "populatedTone", label: "Populated (has windows)", fallback: "yellow" })
+                list.push({ key: "emptyTone", label: "Empty workspace", fallback: "face" })
+                list.push({ key: "borderTone", label: "Tile outline & shadow", fallback: "ink" })
+                return list
+            }
+
+            Repeater {
+                model: wsColorsSec.wsRows
+                delegate: Column {
+                    id: wsRow
+                    required property var modelData
+                    readonly property string chosen: String(page.bar.settings[page.activeWidget]?.[modelData.key] ?? "")
+                    width: wsColorsSec.width
+                    spacing: 6
+
+                    Row {
+                        width: parent.width
+                        spacing: 8
+                        Text {
+                            width: Math.max(110, parent.width - 230)
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: wsRow.modelData.label
+                            font: page.kit.smallFont
+                            color: page.kit.secondary
+                        }
+                        Raised {
+                            look: page.kit
+                            height: 28; width: 64
+                            label: "Auto"
+                            fill: wsRow.chosen === "" ? page.kit.yellow : page.kit.paper
+                            onClicked: page.setWidgetOption(page.activeWidget, wsRow.modelData.key, "")
+                        }
+                        BrutField {
+                            objectName: "ws-tone-" + wsRow.modelData.key
+                            look: page.kit
+                            width: 96
+                            leftPadding: 8; rightPadding: 8
+                            placeholderText: "#RRGGBB"
+                            text: wsRow.chosen ? String(Model.resolvedColor(Skin.current, wsRow.chosen, wsRow.modelData.fallback)) : ""
+                            validator: RegularExpressionValidator { regularExpression: /#[0-9a-fA-F]{6}/ }
+                            onTextEdited: if (acceptableInput) page.setWidgetOption(page.activeWidget, wsRow.modelData.key, text)
+                        }
+                        ColorPickButton {
+                            look: page.kit
+                            swatchSize: 28
+                            currentColor: wsRow.chosen
+                                ? Model.resolvedColor(Skin.current, wsRow.chosen, wsRow.modelData.fallback)
+                                : Model.resolvedColor(Skin.current, wsRow.modelData.fallback, "accent")
+                            dialogTitle: "Pick " + wsRow.modelData.label.toLowerCase()
+                            onPicked: hex => page.setWidgetOption(page.activeWidget, wsRow.modelData.key, hex)
+                        }
+                    }
+
+                    Flow {
+                        width: parent.width
+                        spacing: 6
+                        Repeater {
+                            model: Model.colors
+                            delegate: Item {
+                                id: wsSw
+                                required property string modelData
+                                readonly property bool picked: wsRow.chosen === modelData
+                                width: 22; height: 22
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 5
+                                    color: Model.resolvedColor(Skin.current, wsSw.modelData, "face")
+                                    border.width: wsSw.picked ? 3 : 1.5
+                                    border.color: wsSw.picked ? page.kit.accent : page.kit.ink
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: page.setWidgetOption(page.activeWidget, wsRow.modelData.key, wsSw.modelData)
+                                }
+                            }
                         }
                     }
                 }

@@ -6,6 +6,8 @@ import Yasb
 import Yasb.Bar
 import Yasb.Themes
 import "../BrutSkin"
+import "../BrutShell"
+import "../BrutShell/Model.js" as Model
 
 // Neo-brutalist Komorebi workspaces switcher backed by YASB's native KomorebiWorkspacesModel.
 Item {
@@ -26,6 +28,11 @@ Item {
         property bool reverseScrollDirection: false
         property bool zeroBasedIndex: false
         property int squareSize: 22
+        property string tileStyle: "brutal" // "brutal", "pill", "flat", "dot", "underline"
+        property string focusedTone: ""
+        property string populatedTone: ""
+        property string emptyTone: ""
+        property string borderTone: ""
         property int spacing: 6
         property string offlineLabel: "Komorebi"
         property string pausedLabel: "Paused"
@@ -47,8 +54,17 @@ Item {
     readonly property QtObject model: workspaceModel
     readonly property bool vertical: bar.vertical
     readonly property bool online: workspaceModel.connected && !workspaceModel.paused
+    readonly property string wmReportKey: "komorebi-ws:" + (bar?.name || "bar")
+    onOnlineChanged: Shell.reportExternalWm(wmReportKey, workspaceModel.connected)
+    Component.onCompleted: Shell.reportExternalWm(wmReportKey, workspaceModel.connected)
+    Component.onDestruction: Shell.reportExternalWm(wmReportKey, false)
     readonly property string offlineText: workspaceModel.paused ? settings.pausedLabel : settings.offlineLabel
     readonly property bool shown: online || (!settings.hideIfOffline && offlineText !== "")
+    readonly property string effectiveStyle: settings.tileStyle || "brutal"
+    readonly property color effActiveColor: settings.focusedTone ? Model.resolvedColor(Skin.current, settings.focusedTone, "slab") : settings.activeColor
+    readonly property color effPopulatedColor: settings.populatedTone ? Model.resolvedColor(Skin.current, settings.populatedTone, "yellow") : settings.populatedColor
+    readonly property color effEmptyColor: settings.emptyTone ? Model.resolvedColor(Skin.current, settings.emptyTone, "face") : settings.emptyColor
+    readonly property color effInkColor: settings.borderTone ? Model.resolvedColor(Skin.current, settings.borderTone, "ink") : settings.inkColor
 
     property int switchingTo: -1
     readonly property var workspacesList: workspaceModel.workspaces && typeof workspaceModel.workspaces.length === "number"
@@ -171,21 +187,32 @@ Item {
                     ? Array.from(modelData.icons) : []
                 readonly property string caption: komorebiWorkspaces.labelFor(modelData)
                 readonly property bool showText: komorebiWorkspaces.settings.showLabels && caption !== ""
+                readonly property string st: komorebiWorkspaces.effectiveStyle
+                readonly property bool isDot: st === "dot"
+                readonly property bool isPill: st === "pill"
+                readonly property bool isUnderline: st === "underline"
+                readonly property bool hasShadow: st === "brutal" || st === "pill"
                 readonly property int baseSize: komorebiWorkspaces.settings.squareSize
-                readonly property color fillCol: active ? komorebiWorkspaces.settings.activeColor
+                readonly property int dotSz: Math.max(8, Math.round(baseSize * 0.45))
+                readonly property color fillCol: active ? komorebiWorkspaces.effActiveColor
                     : area.containsMouse ? Skin.current.highlight
-                    : populated ? komorebiWorkspaces.settings.populatedColor
-                    : komorebiWorkspaces.settings.emptyColor
-                readonly property int boxW: Math.max(baseSize,
-                    contentGrid.implicitWidth + (showText || icons.length > 0 ? 10 : 0))
-                readonly property int boxH: Math.max(baseSize,
-                    komorebiWorkspaces.vertical ? contentGrid.implicitHeight + 6 : baseSize)
+                    : populated ? komorebiWorkspaces.effPopulatedColor
+                    : komorebiWorkspaces.effEmptyColor
+                readonly property int boxW: isDot
+                    ? (active && !komorebiWorkspaces.vertical ? dotSz * 2 + 4 : dotSz)
+                    : Math.max(baseSize + (isPill && active && !komorebiWorkspaces.vertical ? 8 : 0),
+                        contentGrid.implicitWidth + (showText || icons.length > 0 ? (isPill ? 14 : 10) : 0))
+                readonly property int boxH: isDot
+                    ? (active && komorebiWorkspaces.vertical ? dotSz * 2 + 4 : dotSz)
+                    : Math.max(baseSize + (isPill && active && komorebiWorkspaces.vertical ? 6 : 0),
+                        komorebiWorkspaces.vertical ? contentGrid.implicitHeight + 6 : baseSize)
+                readonly property real boxRadius: isDot || isPill ? Math.ceil(Math.min(boxW, boxH) / 2) : 6
 
                 objectName: "komorebi-ws-" + modelData.index
                 visible: !komorebiWorkspaces.settings.hideEmptyWorkspaces || active || populated
                 Layout.alignment: Qt.AlignCenter
-                implicitWidth: visible ? boxW + 2 : 0
-                implicitHeight: visible ? boxH + 2 : 0
+                implicitWidth: visible ? boxW + (hasShadow ? 2 : 0) : 0
+                implicitHeight: visible ? boxH + (hasShadow ? 2 : 0) : 0
                 Accessible.role: Accessible.Button
                 Accessible.name: qsTr("Komorebi workspace %1").arg(caption)
                 Accessible.onPressAction: komorebiWorkspaces.switchTo(modelData.index)
@@ -195,23 +222,25 @@ Item {
                     height: tile.boxH
 
                     Rectangle {
+                        visible: tile.hasShadow
                         x: 2; y: 2
                         width: parent.width; height: parent.height
-                        radius: 6
-                        color: komorebiWorkspaces.settings.inkColor
+                        radius: tile.boxRadius
+                        color: komorebiWorkspaces.effInkColor
                     }
 
                     Rectangle {
-                        x: area.pressed || tile.active ? 1 : 0
+                        x: tile.hasShadow && (area.pressed || tile.active) ? 1 : 0
                         y: x
                         width: parent.width; height: parent.height
-                        radius: 6
-                        color: tile.fillCol
-                        border.width: 2
-                        border.color: komorebiWorkspaces.settings.inkColor
+                        radius: tile.boxRadius
+                        color: tile.isUnderline ? (area.containsMouse ? Skin.current.highlight : "transparent") : tile.fillCol
+                        border.width: tile.isUnderline ? 0 : (tile.isDot ? 1.5 : 2)
+                        border.color: komorebiWorkspaces.effInkColor
 
                         GridLayout {
                             id: contentGrid
+                            visible: !tile.isDot
                             anchors.centerIn: parent
                             flow: komorebiWorkspaces.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
                             columnSpacing: 4
@@ -225,7 +254,7 @@ Item {
                                 font.family: komorebiWorkspaces.theme.bar.font.family
                                 font.pixelSize: Math.max(10, Math.round(tile.baseSize * 0.52))
                                 font.weight: tile.active ? Font.Black : Font.Bold
-                                color: Skin.chipText(tile.fillCol)
+                                color: tile.isUnderline ? komorebiWorkspaces.settings.textColor : Skin.chipText(tile.fillCol)
                                 opacity: tile.active || tile.populated ? 1 : 0.72
                             }
 
@@ -241,6 +270,18 @@ Item {
                                     source: modelData.source ?? ""
                                 }
                             }
+                        }
+
+                        Rectangle {
+                            visible: tile.isUnderline && (tile.active || tile.populated)
+                            radius: 1.5
+                            color: tile.active ? komorebiWorkspaces.effActiveColor : komorebiWorkspaces.effPopulatedColor
+                            width: komorebiWorkspaces.vertical ? 3 : Math.max(8, parent.width - 4)
+                            height: komorebiWorkspaces.vertical ? Math.max(8, parent.height - 4) : 3
+                            anchors.horizontalCenter: komorebiWorkspaces.vertical ? undefined : parent.horizontalCenter
+                            anchors.verticalCenter: komorebiWorkspaces.vertical ? parent.verticalCenter : undefined
+                            anchors.bottom: komorebiWorkspaces.vertical ? undefined : parent.bottom
+                            anchors.right: komorebiWorkspaces.vertical ? parent.right : undefined
                         }
                     }
                 }

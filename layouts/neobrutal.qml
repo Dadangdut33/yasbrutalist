@@ -111,7 +111,7 @@ Bar {
                 const color = spec?.paint?.[name]?.foreground
                 const colorKeys = name === "BrutClock" ? ["barTextColor"]
                     : (name === "WindowsDesktops" || name === "KomorebiWorkspaces") ? ["activeColor", "inkColor"]
-                    : name === "GlazewmWorkspaces" ? ["focusedColor", "inkColor"]
+                    : (name === "GlazewmWorkspaces" || name === "MotionWmWorkspaces") ? ["focusedColor", "inkColor"]
                     : name === "Taskbar" ? ["textColor", "indicatorColor", "countTextColor"] : ["textColor"]
                 if (color) {
                     _paintedKeys[name] = true
@@ -124,7 +124,7 @@ Bar {
                         delete _paintedKeys[name]
                         loader.item.settings.textColor = Qt.binding(() => loader.item.autoColor)
                     }
-                } else if (name !== "WindowsDesktops" && name !== "KomorebiWorkspaces" && name !== "GlazewmWorkspaces" && name !== "Taskbar" && name !== "Systray") {
+                } else if (name !== "WindowsDesktops" && name !== "KomorebiWorkspaces" && name !== "GlazewmWorkspaces" && name !== "MotionWmWorkspaces" && name !== "Taskbar" && name !== "Systray") {
                     delete _paintedKeys[name]
                     for (const key of colorKeys) {
                         if (loader.item.settings[key] !== undefined)
@@ -265,7 +265,8 @@ Bar {
         KeyboardInput: Skin.isDark ? Skin.current.face : Skin.current.teal,
         ActiveKeys: Skin.isDark ? Skin.current.face : Skin.current.yellow,
         KomorebiControl: Skin.isDark ? Skin.current.face : Skin.current.purple,
-        GlazeWmControl: Skin.isDark ? Skin.current.face : Skin.current.teal
+        GlazeWmControl: Skin.isDark ? Skin.current.face : Skin.current.teal,
+        MotionWmControl: Skin.isDark ? Skin.current.face : Skin.current.teal
     })
     // Neighbors from this list share one chip, with a dot between them
     property list<string> capsule: ["Volume", "Network"]

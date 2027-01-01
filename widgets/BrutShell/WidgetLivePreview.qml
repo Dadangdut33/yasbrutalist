@@ -39,7 +39,7 @@ Item {
         if (key === "ControlCenter" || key === "Performance") return Skin.current.face
         const darkNeutral = ["Clipboard", "ClipboardPlus", "Notes", "Tasks", "Weather",
             "WallpaperChooser", "NetworkTraffic", "PowerPlan", "RecycleBin", "VolumeBrightness",
-            "KomorebiControl", "GlazeWmControl"]
+            "KomorebiControl", "GlazeWmControl", "MotionWmControl"]
         if (Skin.isDark && darkNeutral.includes(key)) return Skin.current.face
         return Skin.current[Model.meta(key).tone] ?? kit.face
     }
@@ -248,9 +248,11 @@ Item {
                 case "ActiveKeys": return lockKeysComp
                 case "WindowsDesktops":
                 case "KomorebiWorkspaces":
-                case "GlazewmWorkspaces": return workspacesComp
+                case "GlazewmWorkspaces":
+                case "MotionWmWorkspaces": return workspacesComp
                 case "KomorebiControl":
-                case "GlazeWmControl": return wmControlComp
+                case "GlazeWmControl":
+                case "MotionWmControl": return wmControlComp
                 case "ActiveWindow": return activeWinComp
                 case "Network": return networkComp
                 case "NetworkTraffic": return netTrafficComp
@@ -617,9 +619,20 @@ Item {
     Component {
         id: workspacesComp
         Grid {
+            id: wsPrevGrid
+            readonly property string st: String(root.opt("tileStyle", "brutal"))
+            readonly property bool isDot: st === "dot"
+            readonly property bool isPill: st === "pill"
+            readonly property bool isUnderline: st === "underline"
+            readonly property bool hasShadow: st === "brutal" || st === "pill"
             readonly property int sq: Math.max(15, Math.min(root.compact ? 20 : 24, Number(root.opt("squareSize", 20)) || 20))
-            readonly property bool labels: root.widgetName === "WindowsDesktops" ? true : !!root.opt("showLabels", true)
-            readonly property bool appIcons: root.widgetName !== "WindowsDesktops" && !!root.opt("showAppIcons", false)
+            readonly property int dotSz: Math.max(7, Math.round(sq * 0.45))
+            readonly property bool labels: root.widgetName === "WindowsDesktops" ? isUnderline : !!root.opt("showLabels", true)
+            readonly property bool appIcons: (root.widgetName === "KomorebiWorkspaces" || root.widgetName === "GlazewmWorkspaces") && !!root.opt("showAppIcons", false)
+            readonly property color colFocused: String(root.opt("focusedTone", "")) ? Model.resolvedColor(Skin.current, root.opt("focusedTone", ""), "slab") : Skin.current.slab
+            readonly property color colPopulated: String(root.opt("populatedTone", "")) ? Model.resolvedColor(Skin.current, root.opt("populatedTone", ""), "yellow") : Skin.current.yellow
+            readonly property color colEmpty: String(root.opt("emptyTone", "")) ? Model.resolvedColor(Skin.current, root.opt("emptyTone", ""), "face") : root.kit.inset
+            readonly property color colBorder: String(root.opt("borderTone", "")) ? Model.resolvedColor(Skin.current, root.opt("borderTone", ""), "ink") : root.kit.ink
             columns: root.vertical ? 1 : 4
             spacing: 4
             Repeater {
@@ -628,25 +641,59 @@ Item {
                     { n: "2", active: false, dot: true },
                     { n: "3", active: false, dot: false }
                 ]
-                delegate: Rectangle {
+                delegate: Item {
+                    id: wsPrevTile
                     required property var modelData
-                    width: (!root.vertical && parent.appIcons && modelData.dot) ? parent.sq + 12 : parent.sq
-                    height: parent.sq; radius: 5
-                    color: modelData.active ? root.kit.yellow : root.kit.inset
-                    border.width: 1.5; border.color: root.kit.ink
-                    Row {
-                        anchors.centerIn: parent; spacing: 3
-                        Text {
-                            visible: parent.parent.parent.labels
-                            text: modelData.n
-                            font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black
-                            color: modelData.active ? Skin.readable(root.kit.yellow, root.kit.onFill) : root.kit.text
+                    readonly property color fillCol: modelData.active ? wsPrevGrid.colFocused
+                        : modelData.dot ? wsPrevGrid.colPopulated : wsPrevGrid.colEmpty
+                    readonly property int w: wsPrevGrid.isDot
+                        ? (modelData.active && !root.vertical ? wsPrevGrid.dotSz * 2 + 4 : wsPrevGrid.dotSz)
+                        : ((!root.vertical && wsPrevGrid.appIcons && modelData.dot) ? wsPrevGrid.sq + 12 : wsPrevGrid.sq)
+                            + (wsPrevGrid.isPill && modelData.active && !root.vertical ? 6 : 0)
+                    readonly property int h: wsPrevGrid.isDot
+                        ? (modelData.active && root.vertical ? wsPrevGrid.dotSz * 2 + 4 : wsPrevGrid.dotSz)
+                        : wsPrevGrid.sq + (wsPrevGrid.isPill && modelData.active && root.vertical ? 5 : 0)
+                    readonly property real rad: (wsPrevGrid.isDot || wsPrevGrid.isPill) ? Math.ceil(Math.min(w, h) / 2) : 5
+                    width: w + (wsPrevGrid.hasShadow ? 2 : 0)
+                    height: h + (wsPrevGrid.hasShadow ? 2 : 0)
+
+                    Rectangle {
+                        visible: wsPrevGrid.hasShadow
+                        x: 2; y: 2; width: wsPrevTile.w; height: wsPrevTile.h; radius: wsPrevTile.rad
+                        color: wsPrevGrid.colBorder
+                    }
+                    Rectangle {
+                        x: wsPrevGrid.hasShadow && wsPrevTile.modelData.active ? 1 : 0; y: x
+                        width: wsPrevTile.w; height: wsPrevTile.h; radius: wsPrevTile.rad
+                        color: wsPrevGrid.isUnderline ? "transparent" : wsPrevTile.fillCol
+                        border.width: wsPrevGrid.isUnderline ? 0 : 1.5
+                        border.color: wsPrevGrid.colBorder
+                        Row {
+                            visible: !wsPrevGrid.isDot
+                            anchors.centerIn: parent; spacing: 3
+                            Text {
+                                visible: wsPrevGrid.labels
+                                text: wsPrevTile.modelData.n
+                                font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black
+                                color: wsPrevGrid.isUnderline ? root.chipFg : Skin.chipText(wsPrevTile.fillCol)
+                            }
+                            Rectangle {
+                                visible: !root.vertical && wsPrevGrid.appIcons && wsPrevTile.modelData.dot
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 6; height: 6; radius: 2
+                                color: wsPrevTile.modelData.active ? wsPrevGrid.colBorder : root.kit.accent
+                            }
                         }
                         Rectangle {
-                            visible: !root.vertical && parent.parent.parent.appIcons && modelData.dot
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 6; height: 6; radius: 2
-                            color: modelData.active ? root.kit.ink : root.kit.accent
+                            visible: wsPrevGrid.isUnderline && (wsPrevTile.modelData.active || wsPrevTile.modelData.dot)
+                            radius: 1.5
+                            color: wsPrevTile.modelData.active ? wsPrevGrid.colFocused : wsPrevGrid.colPopulated
+                            width: root.vertical ? 3 : Math.max(8, parent.width - 4)
+                            height: root.vertical ? Math.max(8, parent.height - 4) : 3
+                            anchors.horizontalCenter: root.vertical ? undefined : parent.horizontalCenter
+                            anchors.verticalCenter: root.vertical ? parent.verticalCenter : undefined
+                            anchors.bottom: root.vertical ? undefined : parent.bottom
+                            anchors.right: root.vertical ? parent.right : undefined
                         }
                     }
                 }
@@ -676,7 +723,8 @@ Item {
             Text {
                 visible: !root.vertical && !!root.opt("showLabel", false)
                 Layout.alignment: Qt.AlignCenter
-                text: root.widgetName === "KomorebiControl" ? "BSP" : "H-Split"
+                text: root.widgetName === "KomorebiControl" ? "BSP"
+                    : root.widgetName === "MotionWmControl" ? "Scroll" : "H-Split"
                 font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold; color: root.chipFg
             }
             Rectangle {

@@ -328,6 +328,15 @@ var performanceIcons = {
 }
 var spectrumStyles = ["wave", "bars", "dots", "spectrum", "steps", "ribbon", "mirror", "orbit"]
 var spectrumRates = [0, 15, 24, 30, 48, 60, 75, 90, 120, 144, 165, 180, 240]
+var workspaceTileStyles = ["brutal", "pill", "flat", "dot", "underline"]
+var workspaceTileStyleOpts = {
+    tileStyle: workspaceTileStyles,
+    focusedTone: [""],
+    activeTone: [""],
+    populatedTone: [""],
+    emptyTone: [""],
+    borderTone: [""]
+}
 var options = {
     Battery: {hideOnAC: [false, true], showEstimate: [false, true], lowThreshold: [20, 15, 25, 30]},
     KeyboardInput: {showIcon: toggles, showCountry: [false, true], showInputMethod: toggles},
@@ -342,19 +351,25 @@ var options = {
     GitHub: {viewMode: ["streak", "today", "sparkline", "notifications", "icon"], barFormat: [""], showLabel: toggles,
         iconSize: [15, 18, 20, 22]},
     PowerMenu: {iconSize: [15, 18, 20, 22]},
-    WindowsDesktops: {squareSize: [20, 16, 18, 22], scrollSwitching: toggles},
-    KomorebiWorkspaces: {squareSize: [22, 18, 20, 24, 28], showLabels: toggles, showAppIcons: [false, true],
+    WindowsDesktops: Object.assign({tileStyle: workspaceTileStyles, squareSize: [20, 16, 18, 22], scrollSwitching: toggles,
+        hideWhenOtherWmConnected: [false, true], focusedTone: [""], populatedTone: [""], emptyTone: [""], borderTone: [""]}),
+    KomorebiWorkspaces: Object.assign({tileStyle: workspaceTileStyles, squareSize: [22, 18, 20, 24, 28], showLabels: toggles, showAppIcons: [false, true],
         maxIcons: [3, 1, 2, 4, 6], hideDuplicates: toggles, hideFloating: toggles,
         hideEmptyWorkspaces: [false, true], showWorkspaceLayer: [false, true],
-        enableScrollSwitching: toggles, reverseScrollDirection: [false, true], hideIfOffline: toggles},
+        enableScrollSwitching: toggles, reverseScrollDirection: [false, true], hideIfOffline: toggles,
+        focusedTone: [""], populatedTone: [""], emptyTone: [""], borderTone: [""]}),
     KomorebiControl: {iconSize: [18, 14, 16, 20, 22], showLabel: [false, true], hideIfOffline: [false, true],
         withWhkd: toggles, withMasir: [false, true], withBar: [false, true]},
-    GlazewmWorkspaces: {serverUri: ["ws://localhost:6123"], monitorExclusive: toggles, squareSize: [22, 18, 20, 24, 28],
+    GlazewmWorkspaces: Object.assign({tileStyle: workspaceTileStyles, serverUri: ["ws://localhost:6123"], monitorExclusive: toggles, squareSize: [22, 18, 20, 24, 28],
         showLabels: toggles, showAppIcons: [false, true], maxIcons: [3, 1, 2, 4, 6],
         hideDuplicates: toggles, hideFloating: [false, true],
-        enableScrollSwitching: toggles, reverseScrollDirection: [false, true], hideIfOffline: toggles},
+        enableScrollSwitching: toggles, reverseScrollDirection: [false, true], hideIfOffline: toggles}, workspaceTileStyleOpts),
     GlazeWmControl: {motionWM: [false, true], serverUri: ["ws://localhost:6123"], iconSize: [18, 14, 16, 20, 22],
         showLabel: [false, true], showBindingMode: toggles, monitorExclusive: toggles, hideIfOffline: [false, true]},
+    MotionWmWorkspaces: Object.assign({tileStyle: workspaceTileStyles, serverUri: ["ws://localhost:6123"], monitorExclusive: toggles, squareSize: [22, 18, 20, 24, 28],
+        showLabels: toggles, enableScrollSwitching: toggles, reverseScrollDirection: [false, true], hideIfOffline: toggles}, workspaceTileStyleOpts),
+    MotionWmControl: {serverUri: ["ws://localhost:6123"], iconSize: [18, 14, 16, 20, 22],
+        showLabel: [false, true], hideIfOffline: [false, true]},
     ActiveWindow: {maxLength: [32, 16, 24, 48], monitorExclusive: [false, true],
         showEmpty: [false, true], emptyText: ["Desktop", "Workspace", "Ready", ""],
         emptyIcon: ["\ue7f4", "\ue80f", "\ue737", "\ue734"]},
@@ -422,7 +437,8 @@ var options = {
 var labels = {
     Recording: "Recording · OBS", KeyboardInput: "Keyboard input", ActiveKeys: "Lock keys", Battery: "Battery", Reminder: "Reminders", Agenda: "Calendar", ScreenTime: "Screen time", FileShelf: "File shelf", AiUsage: "AI Usage", GitHub: "GitHub",
     PowerMenu: "Power menu", WindowsDesktops: "Workspaces", KomorebiWorkspaces: "Komorebi workspaces",
-    KomorebiControl: "Komorebi control", GlazewmWorkspaces: "GlazeWM workspaces", GlazeWmControl: "GlazeWM control", ActiveWindow: "Active window",
+    KomorebiControl: "Komorebi control", GlazewmWorkspaces: "GlazeWM workspaces", GlazeWmControl: "GlazeWM control",
+    MotionWmWorkspaces: "MotionWM workspaces", MotionWmControl: "MotionWM control", ActiveWindow: "Active window",
     Media: "Media player", Lyrics: "Lyrics", Visualizer: "Audio visualizer", ControlCenter: "Control center",
     Cpu: "CPU", Memory: "Memory", Gpu: "GPU", Disk: "Storage", Performance: "System monitor",
     Systray: "System tray", Volume: "Volume", VolumeBrightness: "Volume + Brightness", Network: "Network",
@@ -446,8 +462,10 @@ var widgetMeta = {
     WindowsDesktops: {icon: "\ue7f4", tone: "face", desc: "Switch and rename virtual desktops"},
     KomorebiWorkspaces: {icon: "\ue7f4", tone: "face", desc: "Komorebi tiling workspaces with app icons, scroll switching & layer badges"},
     KomorebiControl: {icon: "\ue8a9", tone: "purple", desc: "Live Komorebi layout icon, visual layout picker, start/stop & whkd hotkeys"},
-    GlazewmWorkspaces: {icon: "\ue7f4", tone: "face", desc: "GlazeWM v3 & compatible WebSocket server workspaces with app icons"},
-    GlazeWmControl: {icon: "\ue8a9", tone: "teal", desc: "GlazeWM or MotionWM window, split and layout controls"},
+    GlazewmWorkspaces: {icon: "\ue7f4", tone: "face", desc: "GlazeWM v3 tiling workspaces with app icons"},
+    GlazeWmControl: {icon: "\ue8a9", tone: "teal", desc: "GlazeWM v3 split direction, binding mode & window controls"},
+    MotionWmWorkspaces: {icon: "\ue7f4", tone: "face", desc: "Dedicated MotionWM per-monitor workspaces over direct IPC"},
+    MotionWmControl: {icon: "\ue8a9", tone: "teal", desc: "MotionWM live layout icon, 9-layout picker, Niri/Hyprland & window controls"},
     ActiveWindow: {icon: "\ue737", tone: "face", desc: "Focused window title and quick window actions"},
     Media: {icon: "\ue8d6", tone: "pink", desc: "Now playing info, artwork and playback controls"},
     Lyrics: {icon: "\ue8d6", tone: "pink", desc: "Live synced lyric line on the bar with progress underline & search"},
@@ -508,7 +526,9 @@ var optionMeta = {
     port: {label: "Local OBS WebSocket port", control: "number", min: 1024, max: 65535},
     iconSize: {label: "Icon size", unit: "px", control: "slider", min: 12, max: 28, step: 1},
     squareSize: {label: "Tile size", unit: "px", control: "slider", min: 14, max: 32, step: 1},
+    tileStyle: {label: "Workspace style", choices: {brutal: "Brutal", pill: "Pill", flat: "Flat", dot: "Dot", underline: "Underline"}, order: ["brutal", "pill", "flat", "dot", "underline"]},
     scrollSwitching: {label: "Scroll to switch desktops"},
+    hideWhenOtherWmConnected: {label: "Hide when Komorebi, GlazeWM, or MotionWM is connected"},
     motionWM: {label: "Assume MotionWM if the server reports no version"},
     serverUri: {label: "IPC WebSocket URI", control: "text", placeholder: "ws://localhost:6123"},
     hideIfOffline: {label: "Hide when WM is offline"},
@@ -623,7 +643,7 @@ function label(name) { return labels[name] ?? name }
 // Shared by the bar and its editor. Leave the tray and app icons on their original surfaces.
 var extraTones = { ActiveWindow:"purple", Gpu:"orange", Disk:"teal", Volume:"yellow",
     Network:"green", NetworkTraffic:"teal", Weather:"sky", Lyrics:"purple", ClipboardPlus:"pink",
-    KomorebiControl:"purple", GlazeWmControl:"teal", AiUsage:"purple", GitHub:"green" }
+    KomorebiControl:"purple", GlazeWmControl:"teal", MotionWmControl:"teal", AiUsage:"purple", GitHub:"green" }
 function colorfulTone(name) {
     const tone = extraTones[name] ?? meta(name).tone
     return ["face","tray","inset","slab"].includes(tone) ? "" : tone
@@ -2563,7 +2583,7 @@ function validate(state, screens) {
             if (names.includes("Performance") && !(perf.cpu ?? true) && !(perf.memory ?? true)
                 && !perf.gpu && !perf.vram && !perf.disk)
                 return "Select at least one system monitor meter on " + title(bar) + "."
-            for (const gw of ["GlazewmWorkspaces", "GlazeWmControl"]) {
+            for (const gw of ["GlazewmWorkspaces", "GlazeWmControl", "MotionWmWorkspaces", "MotionWmControl"]) {
                 const uri = bar.settings?.[gw]?.serverUri
                 if (uri !== undefined && String(uri).trim() !== "" && !/^wss?:\/\/\S+$/.test(String(uri).trim()))
                     return "Enter a valid ws:// or wss:// server URI for " + label(gw) + " on " + title(bar) + "."
