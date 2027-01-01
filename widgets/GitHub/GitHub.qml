@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Yasb
-import Yasb.Common
+import Yasb.Bar
 import "../BrutKit"
 import "../BrutSkin"
 import "../BrutShell"
@@ -16,20 +16,24 @@ import "../BrutShell/Model.js" as Model
 //          Activity / Repos / PRs & Inbox tabs, and quick inline setup if unconfigured.
 Item {
     id: root
-    required property var theme
-    required property string screenName
-    required property bool vertical
+    required property BarBase bar
 
-    property Settings settings: Settings {
+    readonly property QtObject settings: QtObject {
         property string viewMode: "streak" // "streak", "today", "sparkline", "notifications", "icon"
         property bool showLabel: true
         property int iconSize: 15
-        property color textColor: Skin.current.text
+        property color textColor: root.kit.text
     }
 
-    readonly property Look kit: Look { theme: root.theme }
+    readonly property Look kit: Look {
+        theme: root.bar.theme
+        titleFont.family: "Segoe UI"; titleFont.weight: Font.Bold
+        strongFont.family: "Segoe UI"; strongFont.pixelSize: 14
+        smallFont.family: "Segoe UI"; smallFont.pixelSize: 12
+    }
     readonly property var svc: Shell.github
     readonly property string heading: "GitHub"
+    readonly property alias popupOpen: popup.visible
     readonly property bool hasUser: !!svc.username
 
     property int activeTab: 0 // 0=Activity, 1=Repos, 2=PRs & Inbox
@@ -39,24 +43,31 @@ Item {
         if (!hasUser) return "Setup"
         if (settings.viewMode === "today") return "+" + svc.todayCount
         if (settings.viewMode === "notifications") return svc.authenticated ? String(svc.unreadCount) : (svc.currentStreak + "d")
-        return svc.currentStreak + "d" + (settings.showLabel && !vertical && svc.todayCount > 0 ? (" · +" + svc.todayCount) : "")
+        return svc.currentStreak + "d" + (settings.showLabel && !root.bar.vertical && svc.todayCount > 0 ? (" · +" + svc.todayCount) : "")
     }
 
-    implicitWidth: vertical ? Math.max(24, vertCol.implicitWidth + 4) : (horizRow.implicitWidth + 8)
-    implicitHeight: vertical ? (vertCol.implicitHeight + 6) : Math.max(24, horizRow.implicitHeight + 4)
+    implicitWidth: root.bar.vertical ? Math.max(24, vertCol.implicitWidth + 4) : (horizRow.implicitWidth + 8)
+    implicitHeight: root.bar.vertical ? (vertCol.implicitHeight + 6) : Math.max(24, horizRow.implicitHeight + 4)
+
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: "GitHub " + barReadout
+    Accessible.onPressAction: togglePopup()
+    Keys.onReturnPressed: togglePopup()
+    Keys.onSpacePressed: togglePopup()
+    Component.onDestruction: popup.hide()
 
     function togglePopup() {
-        if (popup.visible) popup.close()
-        else {
-            if (svc.username) svc.refresh(false)
-            popup.open()
-        }
+        if (popup.visible) { popup.close(); return }
+        if (svc.username) svc.refresh(false)
+        Shell.placePopup(popup, root, bar, "center")
+        popup.open()
     }
 
     // Horizontal bar chip
     Row {
         id: horizRow
-        visible: !root.vertical
+        visible: !root.bar.vertical
         anchors.centerIn: parent
         spacing: 6
 
@@ -108,7 +119,7 @@ Item {
     // Vertical bar chip
     Column {
         id: vertCol
-        visible: root.vertical
+        visible: root.bar.vertical
         anchors.centerIn: parent
         spacing: 2
 
@@ -162,14 +173,20 @@ Item {
 
     MotionPopup {
         id: popup
-        theme: root.theme
-        anchorItem: root
-        screenName: root.screenName
+        objectName: "github-popup"
         title: root.heading
+        anchor: root
+        theme: root.bar.theme
+        backdropItem: ghCard.backdropTarget
+        width: 404 + (Skin.popupConnected ? 0 : root.kit.shadow)
+        height: ghCard.implicitHeight + (Skin.popupConnected ? 0 : root.kit.shadow)
+        onHeightChanged: if (visible) Shell.placePopup(popup, root, root.bar, "center")
 
         Card {
+            id: ghCard
+            width: popup.width - (Skin.popupConnected ? 0 : root.kit.shadow)
             look: root.kit
-            width: 396
+            attachEdge: root.bar.edge
 
             Column {
                 width: parent.width
@@ -370,6 +387,7 @@ Item {
 
                         // 16 columns x 7 rows (flow TopToBottom so columns are calendar weeks!)
                         Grid {
+                            id: ghHeatGrid
                             width: parent.width
                             rows: 7
                             flow: Grid.TopToBottom
@@ -385,8 +403,8 @@ Item {
                                     readonly property int lv: hasObj ? (Number(modelData.level) || 0) : 0
                                     readonly property int cnt: hasObj ? (Number(modelData.count) || 0) : 0
                                     readonly property string dt: hasObj ? String(modelData.date || "") : ""
-                                    width: parent.cellSize
-                                    height: parent.cellSize
+                                    width: ghHeatGrid.cellSize
+                                    height: ghHeatGrid.cellSize
                                     radius: 3
                                     color: root.svc.levelColor(lv, root.kit)
                                     border.width: cellHover.hovered ? 2 : 1

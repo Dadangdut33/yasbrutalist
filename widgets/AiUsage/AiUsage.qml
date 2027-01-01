@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import Yasb
-import Yasb.Common
+import Yasb.Bar
 import "../BrutKit"
 import "../BrutSkin"
 import "../BrutShell"
@@ -12,27 +12,31 @@ import "../BrutShell/Model.js" as Model
 // Neo-brutalist centralized AI Usage bar widget (Codex, Claude Code, Antigravity).
 Item {
     id: root
-    required property var theme
-    required property string screenName
-    required property bool vertical
+    required property BarBase bar
 
-    property Settings settings: Settings {
+    readonly property QtObject settings: QtObject {
         property string viewMode: "bars" // "bars", "summary", "compact", "icon"
         property bool showCodex: true
         property bool showClaude: true
         property bool showAntigravity: true
         property bool showResetTime: true
         property int iconSize: 15
-        property color textColor: Skin.current.text
+        property color textColor: root.kit.text
     }
 
-    readonly property Look kit: Look { theme: root.theme }
+    readonly property Look kit: Look {
+        theme: root.bar.theme
+        titleFont.family: "Segoe UI"; titleFont.weight: Font.Bold
+        strongFont.family: "Segoe UI"; strongFont.pixelSize: 14
+        smallFont.family: "Segoe UI"; smallFont.pixelSize: 12
+    }
     readonly property var svc: Shell.aiUsage
     readonly property var cfg: Model.aiUsageSettings(Shell.state)
     readonly property bool useCodex: settings.showCodex && cfg.codex !== false
     readonly property bool useClaude: settings.showClaude && cfg.claude !== false
     readonly property bool useAntigravity: settings.showAntigravity && cfg.antigravity !== false
     readonly property string heading: "AI Usage"
+    readonly property alias popupOpen: popup.visible
     readonly property int peakCodexPct: {
         const p = svc.codexPrimaryPct
         const s = svc.codexSecondaryPct
@@ -46,21 +50,28 @@ Item {
         return "AI"
     }
 
-    implicitWidth: vertical ? Math.max(24, vertCol.implicitWidth + 4) : (horizRow.implicitWidth + 8)
-    implicitHeight: vertical ? (vertCol.implicitHeight + 6) : Math.max(24, horizRow.implicitHeight + 4)
+    implicitWidth: root.bar.vertical ? Math.max(24, vertCol.implicitWidth + 4) : (horizRow.implicitWidth + 8)
+    implicitHeight: root.bar.vertical ? (vertCol.implicitHeight + 6) : Math.max(24, horizRow.implicitHeight + 4)
+
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: "AI Usage " + compactLabel
+    Accessible.onPressAction: togglePopup()
+    Keys.onReturnPressed: togglePopup()
+    Keys.onSpacePressed: togglePopup()
+    Component.onDestruction: popup.hide()
 
     function togglePopup() {
-        if (popup.visible) popup.close()
-        else {
-            svc.refresh(false)
-            popup.open()
-        }
+        if (popup.visible) { popup.close(); return }
+        svc.refresh(false)
+        Shell.placePopup(popup, root, bar, "center")
+        popup.open()
     }
 
     // Horizontal bar chip
     Row {
         id: horizRow
-        visible: !root.vertical
+        visible: !root.bar.vertical
         anchors.centerIn: parent
         spacing: 6
 
@@ -78,7 +89,6 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 6
 
-            // Codex quota pill
             Row {
                 visible: root.useCodex && root.svc.codex.installed
                 anchors.verticalCenter: parent.verticalCenter
@@ -110,7 +120,6 @@ Item {
                 }
             }
 
-            // Antigravity turns pill
             Row {
                 visible: root.useAntigravity && root.svc.antigravity.installed
                 anchors.verticalCenter: parent.verticalCenter
@@ -129,7 +138,6 @@ Item {
                 }
             }
 
-            // Claude pill (only shown on bar if tokens > 0 or Codex & AGY hidden)
             Row {
                 visible: root.useClaude && root.svc.claude.installed && (root.svc.claude.tokens7d > 0 || (!root.useCodex && !root.useAntigravity))
                 anchors.verticalCenter: parent.verticalCenter
@@ -149,19 +157,17 @@ Item {
             }
         }
 
-        // "summary" mode: single crisp label
         Text {
             visible: root.settings.viewMode === "summary"
             anchors.verticalCenter: parent.verticalCenter
-            text: (root.useCodex && root.peakCodexPct >= 0 ? ("CDX " + root.peakCodexPct + "%") : "")
+            text: ((root.useCodex && root.peakCodexPct >= 0 ? ("CDX " + root.peakCodexPct + "%") : "")
                 + ((root.useCodex && root.peakCodexPct >= 0 && root.useAntigravity && root.svc.antigravity.turnsToday > 0) ? " · " : "")
-                + (root.useAntigravity && root.svc.antigravity.turnsToday > 0 ? ("AGY " + root.svc.antigravity.turnsToday) : "")
+                + (root.useAntigravity && root.svc.antigravity.turnsToday > 0 ? ("AGY " + root.svc.antigravity.turnsToday) : ""))
                 || "AI"
             font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
             color: root.settings.textColor
         }
 
-        // "compact" mode
         Text {
             visible: root.settings.viewMode === "compact"
             anchors.verticalCenter: parent.verticalCenter
@@ -174,7 +180,7 @@ Item {
     // Vertical bar chip
     Column {
         id: vertCol
-        visible: root.vertical
+        visible: root.bar.vertical
         anchors.centerIn: parent
         spacing: 2
 
@@ -222,14 +228,20 @@ Item {
 
     MotionPopup {
         id: popup
-        theme: root.theme
-        anchorItem: root
-        screenName: root.screenName
+        objectName: "aiusage-popup"
         title: root.heading
+        anchor: root
+        theme: root.bar.theme
+        backdropItem: card.backdropTarget
+        width: 368 + (Skin.popupConnected ? 0 : root.kit.shadow)
+        height: card.implicitHeight + (Skin.popupConnected ? 0 : root.kit.shadow)
+        onHeightChanged: if (visible) Shell.placePopup(popup, root, root.bar, "center")
 
         Card {
+            id: card
+            width: popup.width - (Skin.popupConnected ? 0 : root.kit.shadow)
             look: root.kit
-            width: 356
+            attachEdge: root.bar.edge
 
             AiUsagePanel {
                 width: parent.width

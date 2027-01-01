@@ -3385,10 +3385,19 @@ for step, setting in enumerate(("colorfulWidgets", "pasteOnSelect", "dashboardCo
     if step == 1:
         preview = lookup("welcome-bar-preview", ob_win)
         assert preview.width() > 200
+        assert lookup("welcome-bar-preview-frame", ob_win).isVisible()
+        assert lookup("welcome-frame-notice", ob_win).isVisible()
         original = preview.property("attached")
         for connected in (not original, original):
             evaluate(lookup("welcome-popup-" + ("connected" if connected else "floating"), ob_win), "clicked()")
             assert preview.property("attached") == connected
+        # Clicking Frame style shows inline reload confirmation notice without forcing immediate reload
+        evaluate(lookup("welcome-style-frame", ob_win), "clicked(null)")
+        QTest.qWait(50)
+        assert lookup("welcome-frame-confirm", ob_win).isVisible()
+        evaluate(lookup("welcome-frame-cancel", ob_win), "clicked()")
+        QTest.qWait(40)
+        assert not ob_win.findChild(QObject, "welcome-frame-confirm").isVisible()
     if step == 3:
         tab = lookup("welcome-tab-1", ob_win)
         evaluate(tab, "clicked()")
@@ -4521,6 +4530,69 @@ for panel in [bar, bar2]:
         assert not gc.property("modeLabel")
         gc.togglePopup()
         QTest.qWait(80)
+
+# Exercise AI Usage & GitHub bar widgets, popups, settings pages (24 & 25), Custom Theme Builder, and App Sync.
+for panel in [bar, bar2]:
+    ai_w = create("widgets/AiUsage/AiUsage.qml", bar=panel)
+    gh_w = create("widgets/GitHub/GitHub.qml", bar=panel)
+    for w_item in (ai_w, gh_w):
+        items.append(w_item)
+        w_item.setParentItem(surface.contentItem())
+    QTest.qWait(60)
+    assert ai_w.implicitWidth() > 0 and gh_w.implicitWidth() > 0
+    if panel is bar:
+        ai_w.togglePopup()
+        QTest.qWait(220)
+        ai_pop = next(w for w in app.topLevelWindows() if w.title() == "AI Usage" and w.isVisible())
+        assert lookup("aiusage-card-codex", ai_pop) is not None
+        assert lookup("aiusage-card-claude", ai_pop) is not None
+        assert lookup("aiusage-card-antigravity", ai_pop) is not None
+        if os.environ.get("SHELL_PREVIEWS"):
+            ai_pop.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "aiusage-popup.png"))
+        ai_w.togglePopup()
+        QTest.qWait(80)
+
+        gh_w.togglePopup()
+        QTest.qWait(220)
+        gh_pop = next(w for w in app.topLevelWindows() if w.title() == "GitHub" and w.isVisible())
+        assert lookup("github-settings-btn", gh_pop) is not None
+        if os.environ.get("SHELL_PREVIEWS"):
+            gh_pop.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "github-popup.png"))
+        gh_w.togglePopup()
+        QTest.qWait(80)
+
+# Settings pages 24 (AI Usage), 25 (GitHub), Appearance Custom Theme Builder & App Sync
+host2.reopen()
+QTest.qWait(120)
+ed2 = host2.property("editor")
+assert ed2 is not None and ed2.isVisible()
+ed2.setProperty("page", 24)
+QTest.qWait(100)
+assert lookup("aiusage-settings-card", ed2).isVisible()
+ed2.setProperty("page", 25)
+QTest.qWait(100)
+assert lookup("github-settings-card", ed2).isVisible()
+ed2.setProperty("page", 4)
+QTest.qWait(100)
+evaluate(lookup("create-custom-theme-btn", ed2), "clicked()")
+QTest.qWait(80)
+assert lookup("custom-theme-studio", ed2).isVisible()
+evaluate(lookup("custom-theme-save-btn", ed2), "clicked()")
+QTest.qWait(80)
+assert not ed2.findChild(QObject, "custom-theme-studio").isVisible()
+# Verify custom theme was saved and clean it up
+skin_obj = host2.property("skin")
+custom_list = skin_obj.property("customThemes").toVariant() if hasattr(skin_obj.property("customThemes"), "toVariant") else skin_obj.property("customThemes")
+assert custom_list and len(custom_list) >= 1
+skin_obj.deleteCustomTheme(custom_list[-1]["id"])
+evaluate(lookup("appearance-subtab-4", ed2), "clicked()")
+QTest.qWait(100)
+assert lookup("appearance-appsync-panel", ed2).isVisible()
+if os.environ.get("SHELL_PREVIEWS"):
+    ed2.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "appearance-appsync.png"))
+ed2.setProperty("forceClose", True)
+ed2.close()
+QTest.qWait(60)
 
 assert not errors, errors
 print("QML smoke test passed", flush=True)

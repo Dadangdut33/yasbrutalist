@@ -1851,7 +1851,7 @@ var dashboardChoices = [
     {id:"wellbeing", tab:5, icon:"\ue916", label:"Screen time"},
     {id:"network", tab:6, icon:"\ueda3", label:"Network"},
     {id:"files", tab:7, icon:"\ue8b7", label:"Files"},
-    {id:"aiUsage", tab:8, icon:"\ue99a", label:"AI Usage"}
+    {id:"aiUsage", tab:8, icon:"\ue99a", label:"AI"}
 ]
 function aiUsageSettings(state) {
     const cfg = state?.aiUsage ?? {}

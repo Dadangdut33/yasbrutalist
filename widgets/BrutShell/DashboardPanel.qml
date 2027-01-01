@@ -137,10 +137,11 @@ Item {
     property bool compactTabs: Shell.state?.dashboardCompactTabs !== false
     FontMetrics { id: tabMetrics; font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black }
     // Account for each icon, label, padding and gap before the right-hand actions.
-    readonly property real expandedWidth: 8 + tabItems.reduce((w,t) => w + 43 + tabMetrics.advanceWidth(t.label), 0)
-    readonly property real tabSpace: cardWidth - headerActions.width - 46
+    readonly property int tabGap: tabItems.length >= 8 && !compactTabs ? 2 : 4
+    readonly property real expandedWidth: 6 + tabItems.reduce((w,t) => w + 38 + tabGap + tabMetrics.advanceWidth(t.label), 0)
+    readonly property real tabSpace: cardWidth - headerActions.width - 36
     readonly property int paddingCut: Math.max(0, Math.ceil((expandedWidth - tabSpace) / tabItems.length))
-    readonly property bool narrowTabs: compactTabs || paddingCut > 8 || (reorderingTabs && tabItems.length > 4)
+    readonly property bool narrowTabs: compactTabs || paddingCut > 12 || (reorderingTabs && tabItems.length > 4)
     property bool reorderingTabs: false
     function moveDashboardTab(index, delta) {
         const ids = tabItems.map(t => t.id)
@@ -420,7 +421,7 @@ Item {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     objectName: "dash-label-" + tWrap.modelData.id
                                                     width: implicitWidth * tBtn.progress
-                                                    leftPadding: 5; clip: true
+                                                    leftPadding: 4; clip: true
                                                     opacity: tBtn.progress
                                                     text: tWrap.modelData.label
                                                     font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black

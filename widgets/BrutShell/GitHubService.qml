@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Yasb
+import "../BrutSkin"
 import "Model.js" as Model
 
 // Shared GitHub service powering the GitHub bar widget, GitHub desktop widget, and Settings -> GitHub.

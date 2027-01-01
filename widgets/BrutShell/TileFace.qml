@@ -415,6 +415,7 @@ Item {
 
             // Full 16-week contribution heatmap grid
             Grid {
+                id: ghGrid
                 visible: !githubRoot.compactLook
                 anchors { top: ghHead.bottom; topMargin: Math.round(8 * tile.factor); left: parent.left; right: parent.right }
                 rows: 7
@@ -428,7 +429,7 @@ Item {
                     delegate: Rectangle {
                         required property var modelData
                         readonly property int lv: typeof modelData === "object" ? (Number(modelData.level) || 0) : Number(modelData)
-                        width: parent.cell; height: parent.cell
+                        width: ghGrid.cell; height: ghGrid.cell
                         radius: Math.max(2, Math.round(2.5 * tile.factor))
                         color: githubRoot.cellFill(lv)
                         border.width: 1; border.color: tile.paletteSet.ink
