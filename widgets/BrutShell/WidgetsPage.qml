@@ -1548,10 +1548,11 @@ Column {
 
             readonly property string activeType: Model.widgetType(page.activeWidget)
             readonly property var wsColorKeys: ["focusedTone", "activeTone", "populatedTone", "emptyTone", "borderTone"]
+            readonly property var ntColorKeys: ["downloadColor", "uploadColor"]
             readonly property var allKeys: activeType === "Visualizer" ? [] : Object.keys(Model.options[activeType] ?? {}).filter(k =>
                 !(activeType === "GitHub" && k === "heatmapDays" && (page.bar.settings.GitHub?.viewMode ?? "sparkline") !== "sparkline") &&
                 !(activeType === "ActiveWindow" && (k === "emptyText" || k === "emptyIcon"))
-                && !wsColorKeys.includes(k))
+                && !wsColorKeys.includes(k) && !ntColorKeys.includes(k))
             readonly property var boolKeys: allKeys.filter(k => typeof Model.options[activeType][k][0] === "boolean")
             readonly property var choiceKeys: allKeys.filter(k => typeof Model.options[activeType][k][0] !== "boolean")
 
@@ -1768,6 +1769,103 @@ Column {
                             labelFormatter: v => Model.formatOptionValue(optCol.modelData, v)
                             Accessible.name: Model.optionLabel(optCol.modelData)
                             onActivated: idx => page.setWidgetOption(page.activeWidget, optCol.modelData, model[idx])
+                        }
+                    }
+                }
+            }
+        }
+
+        // Network traffic per-direction speed colors (Download / Upload)
+        Column {
+            id: ntColorsSec
+            objectName: "network-speed-colors"
+            visible: Model.widgetType(page.activeWidget) === "NetworkTraffic"
+            width: parent.width
+            spacing: 10
+
+            Rectangle { width: parent.width; height: 2; color: page.kit.ink; opacity: 0.15 }
+
+            Text {
+                text: "Speed colors"
+                font: page.kit.strongFont
+                color: page.kit.text
+            }
+
+            Repeater {
+                model: [
+                    { key: "downloadColor", label: "Download speed (↓)", fallback: "green" },
+                    { key: "uploadColor", label: "Upload speed (↑)", fallback: "coral" }
+                ]
+                delegate: Column {
+                    id: ntRow
+                    required property var modelData
+                    readonly property string chosen: String(page.bar.settings[page.activeWidget]?.[modelData.key] ?? "")
+                    width: ntColorsSec.width
+                    spacing: 6
+
+                    Row {
+                        width: parent.width
+                        spacing: 8
+                        Text {
+                            width: Math.max(110, parent.width - 230)
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: ntRow.modelData.label
+                            font: page.kit.smallFont
+                            color: page.kit.secondary
+                        }
+                        Raised {
+                            objectName: "nt-auto-" + ntRow.modelData.key
+                            look: page.kit
+                            height: 28; width: 64
+                            label: "Auto"
+                            fill: ntRow.chosen === "" ? page.kit.yellow : page.kit.paper
+                            onClicked: page.setWidgetOption(page.activeWidget, ntRow.modelData.key, "")
+                        }
+                        BrutField {
+                            objectName: "nt-color-" + ntRow.modelData.key
+                            look: page.kit
+                            width: 96
+                            leftPadding: 8; rightPadding: 8
+                            placeholderText: "#RRGGBB"
+                            Accessible.name: ntRow.modelData.label + " hex"
+                            text: ntRow.chosen ? String(Model.resolvedColor(Skin.current, ntRow.chosen, ntRow.modelData.fallback)) : ""
+                            validator: RegularExpressionValidator { regularExpression: /#[0-9a-fA-F]{6}/ }
+                            onTextEdited: if (acceptableInput) page.setWidgetOption(page.activeWidget, ntRow.modelData.key, text)
+                        }
+                        ColorPickButton {
+                            look: page.kit
+                            swatchSize: 28
+                            currentColor: ntRow.chosen
+                                ? Model.resolvedColor(Skin.current, ntRow.chosen, ntRow.modelData.fallback)
+                                : Model.resolvedColor(Skin.current, ntRow.modelData.fallback, "text")
+                            dialogTitle: "Pick " + ntRow.modelData.label.toLowerCase()
+                            onPicked: hex => page.setWidgetOption(page.activeWidget, ntRow.modelData.key, hex)
+                        }
+                    }
+
+                    Flow {
+                        width: parent.width
+                        spacing: 6
+                        Repeater {
+                            model: Model.colors
+                            delegate: Item {
+                                id: ntSw
+                                required property string modelData
+                                readonly property bool picked: ntRow.chosen === modelData
+                                width: 22; height: 22
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 5
+                                    color: Model.resolvedColor(Skin.current, ntSw.modelData, "face")
+                                    border.width: ntSw.picked ? 3 : 1.5
+                                    border.color: ntSw.picked ? page.kit.accent : page.kit.ink
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: page.setWidgetOption(page.activeWidget, ntRow.modelData.key, ntSw.modelData)
+                                }
+                            }
                         }
                     }
                 }

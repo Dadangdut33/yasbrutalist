@@ -783,6 +783,10 @@ Item {
             readonly property bool bits: !!root.opt("unitBits", false)
             readonly property bool showIcon: !!root.opt("showIcon", true)
             readonly property bool showUp: !!root.opt("showUpload", true)
+            readonly property string downTok: String(root.opt("downloadColor", ""))
+            readonly property string upTok: String(root.opt("uploadColor", ""))
+            readonly property color downColor: downTok ? Model.resolvedColor(Skin.current, downTok, "text") : root.chipFg
+            readonly property color upColor: upTok ? Model.resolvedColor(Skin.current, upTok, "text") : root.chipFg
 
             Text {
                 visible: !root.vertical && ntGrid.showIcon
@@ -800,14 +804,14 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "↓"
                     font.family: "Segoe UI Symbol"; font.pixelSize: 10; font.bold: true
-                    color: root.chipFg
+                    color: ntGrid.downColor
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: root.vertical ? (ntGrid.bits ? "12M" : "1.6M") : (ntGrid.bits ? "↓12.4 Mbps" : "↓1.6 MB/s")
                     font.family: ntGrid.showIcon && root.vertical ? "Segoe UI" : "Cascadia Mono"
                     font.pixelSize: root.vertical ? 9 : 11; font.weight: Font.Bold
-                    color: root.chipFg
+                    color: ntGrid.downColor
                 }
             }
             Rectangle {
@@ -825,14 +829,14 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "↑"
                     font.family: "Segoe UI Symbol"; font.pixelSize: 10; font.bold: true
-                    color: root.chipFg
+                    color: ntGrid.upColor
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: root.vertical ? (ntGrid.bits ? "3.4M" : "420K") : (ntGrid.bits ? "↑3.4 Mbps" : "↑420 KB/s")
                     font.family: ntGrid.showIcon && root.vertical ? "Segoe UI" : "Cascadia Mono"
                     font.pixelSize: root.vertical ? 9 : 11; font.weight: Font.Bold
-                    color: root.chipFg; opacity: ntGrid.showIcon && root.vertical ? 1 : 0.78
+                    color: ntGrid.upColor; opacity: (ntGrid.upTok || (ntGrid.showIcon && root.vertical)) ? 1 : 0.78
                 }
             }
         }

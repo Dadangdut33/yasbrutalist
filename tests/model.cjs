@@ -1384,4 +1384,13 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
     badIdx.bars[0].right.push("Divider#1")
     assert.match(m.validate(badIdx), /distinct widgets/i)
 }
+// NetworkTraffic independent download/upload speed colors round-trip cleanly.
+{
+    const state = m.defaults()
+    state.bars[0].settings.NetworkTraffic = { downloadColor: "green", uploadColor: "#ff6688" }
+    assert.equal(m.validate(state), "")
+    const parsed = m.parse(m.render(state))
+    assert.equal(parsed.bars[0].settings.NetworkTraffic.downloadColor, "green")
+    assert.equal(parsed.bars[0].settings.NetworkTraffic.uploadColor, "#ff6688")
+}
 console.log("Shell model tests passed")

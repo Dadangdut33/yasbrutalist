@@ -9,6 +9,7 @@ import Yasb.Themes
 import "../BrutKit"
 import "../BrutSkin"
 import "../BrutShell"
+import "../BrutShell/Model.js" as Model
 import "../BrutShell/NetworkLog.js" as Log
 
 // Neo-brutalist live Network Traffic monitor widget using native Yasb NetworkTrafficMonitor.
@@ -34,7 +35,16 @@ Item {
         property int minWidth: 148
         property int iconSize: root.theme.bar.iconFont.pixelSize
         property color textColor: root.look.text
+        property string downloadColor: ""
+        property string uploadColor: ""
     }
+
+    readonly property color resolvedDownloadColor: settings.downloadColor
+        ? Model.resolvedColor(Skin.current, settings.downloadColor, "text")
+        : settings.textColor
+    readonly property color resolvedUploadColor: settings.uploadColor
+        ? Model.resolvedColor(Skin.current, settings.uploadColor, "text")
+        : settings.textColor
 
     property var downSamples: []
     property var upSamples: []
@@ -154,7 +164,7 @@ Item {
             elide: Text.ElideRight
             text: "↓" + root.formatSpeed(root.downRate, false)
             font: root.theme.bar.font
-            color: root.settings.textColor
+            color: root.resolvedDownloadColor
         }
 
         Text {
@@ -166,8 +176,8 @@ Item {
             elide: Text.ElideRight
             text: "↑" + root.formatSpeed(root.upRate, false)
             font: root.theme.bar.font
-            color: root.settings.textColor
-            opacity: 0.85
+            color: root.resolvedUploadColor
+            opacity: root.settings.uploadColor ? 1 : 0.85
         }
     }
 
@@ -177,6 +187,7 @@ Item {
         required property string arrow
         required property real speed
         required property string direction
+        readonly property color rateColor: rate.direction === "up" ? root.resolvedUploadColor : root.resolvedDownloadColor
         width: vertContent.width
         Text {
             visible: root.settings.showIcon
@@ -186,7 +197,7 @@ Item {
             font.family: "Segoe UI Symbol"
             font.pixelSize: 12
             font.bold: true
-            color: root.settings.textColor
+            color: rate.rateColor
         }
         Text {
             objectName: "net-rate-" + rate.direction
@@ -199,8 +210,8 @@ Item {
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 7
             scale: Math.min(1, width / Math.max(1, contentWidth))
-            color: root.settings.textColor
-            opacity: !root.settings.showIcon && rate.direction === "up" ? 0.78 : 1
+            color: rate.rateColor
+            opacity: !root.settings.showIcon && rate.direction === "up" && !root.settings.uploadColor ? 0.78 : 1
         }
     }
 
