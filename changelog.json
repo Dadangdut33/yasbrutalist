@@ -1,6 +1,39 @@
 {
-  "current": "0.4.2",
+  "current": "0.5.0",
   "releases": [
+    {
+      "version": "0.5.0",
+      "tag": "v0.5.0",
+      "date": "2027-01-01",
+      "title": "What’s new in v0.5.0",
+      "highlights": [
+        {
+          "category": "System monitor",
+          "items": [
+            "New temperature and power meters bring supported hardware readings to the bar. Each meter has its own color, icon and display style.",
+            "The Processes tab now helps you find resource-heavy apps with live CPU and memory readings, search and grouping. You can pause the list and end a task after confirmation."
+          ]
+        },
+        {
+          "category": "App Sync",
+          "items": [
+            "Added per-app export colors. Each color can follow your active palette or stay fixed when you switch themes."
+          ]
+        },
+        {
+          "category": "On-screen display",
+          "items": [
+            "Added separate positions for volume, brightness, media, Do Not Disturb and lock keys. Events without an override follow your default position."
+          ]
+        },
+        {
+          "category": "Wallpapers",
+          "items": [
+            "Improved the wallpaper chooser with paged browsing and reusable thumbnails. Search still covers the entire collection."
+          ]
+        }
+      ]
+    },
     {
       "version": "0.4.2",
       "tag": "v0.4.2",
