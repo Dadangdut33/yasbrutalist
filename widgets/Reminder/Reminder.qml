@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "../BrutKit"
+import "../../shell/BrutKit"
 import "../Agenda"
 
 StatusChip {

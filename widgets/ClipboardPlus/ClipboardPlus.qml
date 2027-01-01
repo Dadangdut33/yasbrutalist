@@ -4,8 +4,8 @@ import QtQuick
 import QtQuick.Layouts
 import Yasb.Bar
 import Yasb.Themes
-import "../BrutKit"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutShell"
 import "../Clipboard"
 
 // Dedicated bar widget that launches the full-screen neo-brutalist Clipboard+ Workspace.

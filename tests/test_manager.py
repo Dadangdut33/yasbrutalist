@@ -103,7 +103,7 @@ class ManagerTests(unittest.TestCase):
         package.write_bytes(archive(**{
             "manifest.json": json.dumps({"id": SHELL_ID, "shellVersion": tag[1:]}),
             "config.yaml": "starter",
-            "widgets/BrutShell/Shell.qml": "new",
+            "shell/BrutShell/Shell.qml": "new",
             "layouts/neobrutal.qml": "new",
             "themes/neobrutal.qml": "new",
         }))

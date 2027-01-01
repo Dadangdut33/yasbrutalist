@@ -4,8 +4,8 @@ import QtQuick
 import QtQuick.Layouts
 import Yasb.Bar
 import Yasb.Themes
-import "../BrutKit"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutShell"
 
 // Optional bar widget that opens the Yasbelestia-style Top Dashboard on hover or click.
 Item {

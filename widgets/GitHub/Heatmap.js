@@ -1,4 +1,4 @@
-.import "../BrutShell/Model.js" as Model
+.import "../../shell/BrutShell/Model.js" as Model
 
 function colors(settings, palette, dark) {
     if (settings.heatmapPalette === "custom") return settings.heatmapColors

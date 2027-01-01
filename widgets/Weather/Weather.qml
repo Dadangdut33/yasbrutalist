@@ -7,9 +7,9 @@ import Yasb
 import Yasb.Bar
 import Yasb.Common
 import Yasb.Themes
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
 import "WeatherIcons.js" as WeatherIcons
 
 // Standalone neo-brutalist weather widget sharing locationId "weather" with Clock,

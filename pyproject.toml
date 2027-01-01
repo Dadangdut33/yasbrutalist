@@ -31,6 +31,7 @@ packages = ["yasbrutalist"]
 "scripts/bar-health.ps1" = "yasbrutalist/tools/bar-health.ps1"
 "scripts/kill-bar.ps1" = "yasbrutalist/tools/kill-bar.ps1"
 "scripts/restart-bar.ps1" = "yasbrutalist/tools/restart-bar.ps1"
+"shell" = "yasbrutalist/shell/shell"
 "layouts" = "yasbrutalist/shell/layouts"
 "themes" = "yasbrutalist/shell/themes"
 "widgets" = "yasbrutalist/shell/widgets"
@@ -42,6 +43,7 @@ packages = ["yasbrutalist"]
 [tool.hatch.build.targets.sdist]
 include = [
   "/yasbrutalist",
+  "/shell",
   "/layouts",
   "/themes",
   "/widgets",

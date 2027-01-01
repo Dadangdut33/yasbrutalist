@@ -1,8 +1,8 @@
 import QtQuick
 import Yasb.Themes
-import "../widgets/BrutSkin"
+import "../shell/BrutSkin"
 
-// Neo-brutalism: paper, ink and flat colors. The colors come from widgets\BrutSkin\Skin.qml, where the
+// Neo-brutalism: paper, ink and flat colors. The colors come from shell\BrutSkin\Skin.qml, where the
 // set in use is switched from the bar.
 Theme {
     // JetBrains Mono if it is installed, otherwise the monospace font that comes with Windows 11

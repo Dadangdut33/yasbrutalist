@@ -6,9 +6,9 @@ import Yasb
 import Yasb.Bar
 import Yasb.Common
 import Yasb.Themes
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
 import "Profiles.js" as Profiles
 
 // Neo-brutalist GlazeWM v3 control widget & workspace/window controller.

@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
-import "../BrutKit"
-import "../BrutSkin"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
 import "agenda.js" as Cal
 
 Column {

@@ -1,11 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
-import "../BrutKit"
-import "../BrutSkin"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
 import Yasb
-import "../BrutShell"
-import "../BrutShell/Model.js" as Model
+import "../../shell/BrutShell"
+import "../../shell/BrutShell/Model.js" as Model
 
 // Shared lyrics viewer with persistent cache, session negative caching, collapse toggle,
 // compact/hide empty states, auto-wrapping, per-word underline progress, provider switcher, and manual search.

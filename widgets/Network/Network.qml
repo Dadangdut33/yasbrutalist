@@ -9,10 +9,10 @@ import Yasb
 import Yasb.Bar
 import Yasb.Common
 import Yasb.Themes
-import "../BrutKit"
-import "../BrutMenu"
-import "../BrutSkin"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutMenu"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
 
 Item {
     id: network

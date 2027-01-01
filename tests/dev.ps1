@@ -5,7 +5,7 @@ $dev = Join-Path $PSScriptRoot '..\scripts\dev.ps1'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('yasbrutalist-test-' + [guid]::NewGuid().ToString('N'))
 $target = Join-Path $root 'config'
 $config = Join-Path $target 'config.yaml'
-$model = Join-Path $target 'widgets\BrutShell\Model.js'
+$model = Join-Path $target 'shell\BrutShell\Model.js'
 $backupRoot = Join-Path $root 'yasb-backups'
 try {
     & $dev sync -Destination $target -WhatIf 6>$null | Out-Null
@@ -22,12 +22,12 @@ try {
     [IO.File]::SetLastWriteTimeUtc($model, $timestamp)
     $oldHash = (Get-FileHash -LiteralPath $model).Hash
     $report = & $dev sync -Destination $target
-    if (!($report -match '1 modified, 0 new') -or $report -notcontains '  [modified] widgets\BrutShell\Model.js') {
+    if (!($report -match '1 modified, 0 new') -or $report -notcontains '  [modified] shell\BrutShell\Model.js') {
         throw "Same-version edit was not detected. $report"
     }
     if ((Get-FileHash -LiteralPath $config).Hash -ne $custom) { throw 'Overwrote live config' }
     $backup = Get-ChildItem -LiteralPath $backupRoot -Directory
-    if ((Get-FileHash -LiteralPath "$($backup.FullName)\widgets\BrutShell\Model.js").Hash -ne $oldHash) {
+    if ((Get-FileHash -LiteralPath "$($backup.FullName)\shell\BrutShell\Model.js").Hash -ne $oldHash) {
         throw 'Missing original shell file in backup'
     }
     $report = & $dev sync -Destination $target

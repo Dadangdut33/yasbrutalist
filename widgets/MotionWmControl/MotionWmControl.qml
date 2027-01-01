@@ -6,9 +6,9 @@ import Yasb
 import Yasb.Bar
 import Yasb.Common
 import Yasb.Themes
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
 import "../GlazeWmControl"
 import "../GlazeWmControl/Profiles.js" as Profiles
 

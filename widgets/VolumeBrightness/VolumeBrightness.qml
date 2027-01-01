@@ -6,9 +6,9 @@ import Yasb
 import Yasb.Bar
 import Yasb.Common
 import Yasb.Themes
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
 
 // Combined Neo-Brutalist Volume + Brightness widget with independent scroll steps
 // (scroll the speaker side for volume, scroll the sun side for brightness; right-click speaker to mute).

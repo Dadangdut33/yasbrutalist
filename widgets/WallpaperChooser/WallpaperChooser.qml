@@ -4,8 +4,8 @@ import QtQuick
 import QtQuick.Layouts
 import Yasb.Bar
 import Yasb.Themes
-import "../BrutKit"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutShell"
 
 // Bar widget that opens the visual Wallpaper Chooser overlay on this display.
 Item {

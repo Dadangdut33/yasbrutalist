@@ -6,9 +6,9 @@ import QtQuick.Layouts
 import Yasb
 import Yasb.Bar
 import Yasb.Common
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
 
 // Neo-brutalist keyboard layout & Windows IME input method widget.
 // Sits directly on the bar's raised chip (no nested inner box) and stacks cleanly

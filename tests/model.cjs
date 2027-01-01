@@ -2,7 +2,7 @@ const fs = require("node:fs")
 const vm = require("node:vm")
 const assert = require("node:assert/strict")
 const m = vm.createContext({})
-vm.runInContext(fs.readFileSync("widgets/BrutShell/Model.js", "utf8"), m)
+vm.runInContext(fs.readFileSync("shell/BrutShell/Model.js", "utf8"), m)
 const state = m.defaults()
 const yaml = m.render(state)
 if (process.argv.includes("--defaults")) fs.writeFileSync("config.yaml", yaml)
@@ -58,7 +58,7 @@ assert.ok(m.validate(state))
 b.settings.Performance.gpu = true
 assert.equal(m.validate(state), "")
 const release = vm.createContext({})
-vm.runInContext(fs.readFileSync("widgets/BrutShell/Release.js","utf8"), release)
+vm.runInContext(fs.readFileSync("shell/BrutShell/Release.js","utf8"), release)
 assert.equal(release.compare("v1.10.0", "1.9.9"), 1)
 assert.equal(release.compare("1.0.0", "1.0.1"), -1)
 assert.equal(release.compare("v1.0.0-beta", "1.0.0"), null)
@@ -996,7 +996,7 @@ assert.ok(cal.parseIcs("invalid").error)
 }
 {
     const log = vm.createContext({})
-    vm.runInContext(fs.readFileSync("widgets/BrutShell/NetworkLog.js","utf8"),log)
+    vm.runInContext(fs.readFileSync("shell/BrutShell/NetworkLog.js","utf8"),log)
     const now = +new Date(2026,11,31,15,14)
     const hour = log.hour(now)
     const start = log.snapshot({adapterName:"A", sessionDownloaded:200, sessionUploaded:100},now-5000)
@@ -1051,7 +1051,7 @@ assert.ok(cal.parseIcs("invalid").error)
     state.desktop[0].minInterval=10
     assert.ok(m.validate(state))
     const activity=vm.createContext({})
-    vm.runInContext(fs.readFileSync("widgets/BrutShell/Activity.js","utf8"),activity)
+    vm.runInContext(fs.readFileSync("shell/BrutShell/Activity.js","utf8"),activity)
     const midnight=+new Date(2026,11,31)
     const split=activity.add([],midnight+1000,5000)
     assert.equal(split[0][1],4000)
@@ -1118,7 +1118,7 @@ assert.ok(cal.parseIcs("invalid").error)
 
     // NetworkLog unlimited (days=0, kib=0) retains ancient rows without byte cap
     const netLog = vm.createContext({})
-    vm.runInContext(fs.readFileSync("widgets/BrutShell/NetworkLog.js","utf8"), netLog)
+    vm.runInContext(fs.readFileSync("shell/BrutShell/NetworkLog.js","utf8"), netLog)
     const oldRows = [[midnight - 900 * 86400000, 1000, 500, 100, 50], [midnight, 2000, 800, 200, 80]]
     assert.equal(netLog.encode(oldRows, midnight + 1000, 0, 0).rows.length, 2)
     assert.equal(netLog.encode(oldRows, midnight + 1000, 30, 256).rows.length, 1)
@@ -1259,7 +1259,7 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
 // Both workspace widgets consume the same monitor snapshots. Keep the geometry independent of Qt.
 {
     const map = vm.createContext({})
-    vm.runInContext(fs.readFileSync("widgets/BrutKit/workspaces/WorkspaceMap.js", "utf8"), map)
+    vm.runInContext(fs.readFileSync("shell/BrutKit/workspaces/WorkspaceMap.js", "utf8"), map)
     const left = { name: "Left", virtualX: -1280, virtualY: 0, width: 1280, height: 720, devicePixelRatio: 1.5 }
     const primary = { id: "main", x: 0, y: 0, isPrimary: true }
     const side = { id: "side", rect: { left: -1920, top: 0, right: 0, bottom: 1080 },

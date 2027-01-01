@@ -4,10 +4,10 @@ import QtQuick
 import QtQml.Models
 import Yasb
 import Yasb.Bar
-import "../widgets/BrutSkin"
-import "../widgets/BrutShell"
-import "../widgets/BrutShell/Model.js" as Model
-import "../widgets/BrutMenu"
+import "../shell/BrutSkin"
+import "../shell/BrutShell"
+import "../shell/BrutShell/Model.js" as Model
+import "../shell/BrutMenu"
 
 // Neo-brutalism: no bar strip. Each slot is a paper island with a thick outline and a hard shadow, and each
 // widget in it sits on a raised chip.

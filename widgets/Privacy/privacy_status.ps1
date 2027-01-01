@@ -74,15 +74,7 @@ function Send-PrivacySnapshot {
 
 if (!$Watch) { Send-PrivacySnapshot; exit }
 $ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition @'
-using System.Runtime.InteropServices;
-using Microsoft.Win32.SafeHandles;
-public static class ConsentWatch {
-    [DllImport("advapi32.dll")]
-    public static extern int RegNotifyChangeKeyValue(SafeRegistryHandle key, bool subtree,
-        int flags, SafeWaitHandle signal, bool async);
-}
-'@
+Add-Type -Path (Join-Path $PSScriptRoot 'ConsentWatch.cs')
 $roots = @([Microsoft.Win32.Registry]::CurrentUser, [Microsoft.Win32.Registry]::LocalMachine)
 $signals = @([Threading.AutoResetEvent]::new($false), [Threading.AutoResetEvent]::new($false))
 if ($native) { $signals += $native::Changed }

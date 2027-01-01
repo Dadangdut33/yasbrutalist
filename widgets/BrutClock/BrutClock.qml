@@ -7,10 +7,10 @@ import Yasb
 import Yasb.Bar
 import Yasb.Common
 import Yasb.Themes
-import "../BrutKit"
+import "../../shell/BrutKit"
 import "../Agenda"
-import "../BrutSkin"
-import "../BrutShell"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
 import "../Weather/WeatherIcons.js" as WeatherIcons
 
 // Neo-brutalist Clock widget:

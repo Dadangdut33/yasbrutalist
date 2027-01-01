@@ -2,9 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Yasb.Bar
-import "../BrutSkin"
-import "../BrutShell"
-import "../BrutShell/Model.js" as Model
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
+import "../../shell/BrutShell/Model.js" as Model
 
 // Bar-background-aware visual divider/spacer between bar widgets (renders without a raised button chip).
 // Automatically computes luminance of the actual bar or frame surface behind it so it remains crisp

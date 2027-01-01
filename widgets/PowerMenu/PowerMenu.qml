@@ -3,13 +3,13 @@ pragma ComponentBehavior: Bound
 // A copy of YASB's PowerMenu widget with a neo-brutalist menu. Delete this folder to get YASB's own back.
 
 import QtQuick
-import "../BrutSkin"
+import "../../shell/BrutSkin"
 import QtQuick.Effects
 import QtQuick.Templates as T
 import Yasb
 import Yasb.Bar
 import Yasb.Themes
-import "../BrutKit"
+import "../../shell/BrutKit"
 
 Item {
     id: powerMenu

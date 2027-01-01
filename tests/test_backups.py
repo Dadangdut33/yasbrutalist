@@ -8,7 +8,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-SHELL = Path(__file__).resolve().parents[1] / "widgets" / "BrutShell"
+SHELL = Path(__file__).resolve().parents[1] / "shell" / "BrutShell"
 PS = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"]
 CONFIG = '# Yasbrutalist v1 {"label":"東京"}\r\nbars: {}\r\n'
 

@@ -4,9 +4,9 @@ import QtQuick
 import Yasb
 import Yasb.Bar
 import Yasb.Common
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
 
 Item {
     id: root

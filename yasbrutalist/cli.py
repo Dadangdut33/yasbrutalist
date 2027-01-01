@@ -19,8 +19,9 @@ from typing import Any
 
 from . import CONFIG_PREFIX, REPO, SHELL_ID, __version__
 
-SHELL_COMPONENTS = ("widgets", "layouts", "themes", "manifest.json", "changelog.json", ".github/FUNDING.yml")
-OLD_SHELL_REMOVABLE = ("widgets", "layouts", "themes", "manifest.json", "changelog.json", "config.yaml", "styles.css")
+SHELL_COMPONENTS = ("shell", "widgets", "layouts", "themes", "manifest.json", "changelog.json", ".github/FUNDING.yml")
+OLD_SHELL_REMOVABLE = ("shell", "widgets", "layouts", "themes", "manifest.json", "changelog.json", "config.yaml", "styles.css")
+LEGACY_WIDGET_SHELL_DIRS = ("BrutShell", "BrutKit", "BrutSkin", "BrutMenu")
 BACKUP_SKIP_NAMES = {"yasb.log", "__pycache__", ".git", ".DS_Store", "Thumbs.db"}
 BACKUP_SKIP_SUFFIXES = (".log", ".lock", ".tmp")
 SEMVER_RE = re.compile(r"^v?(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$")
@@ -55,7 +56,7 @@ def bundled_version(source: Path | None = None) -> str:
 
 
 def compare_versions(tag: str, current: str) -> int | None:
-    """Compare stable semver tags (matches widgets/BrutShell/Release.js). Ignore prereleases."""
+    """Compare stable semver tags (matches shell/BrutShell/Release.js). Ignore prereleases."""
     remote = SEMVER_RE.match((tag or "").strip())
     local = SEMVER_RE.match((current or "").strip())
     if not remote or not local:
@@ -122,7 +123,7 @@ def inspect_target(target: Path) -> dict[str, Any]:
     config_file = target / "config.yaml"
     manifest = read_manifest(target)
     has_config = config_file.is_file()
-    has_assets = any((target / name).exists() for name in ("widgets", "layouts", "themes", "styles.css", "manifest.json"))
+    has_assets = any((target / name).exists() for name in ("shell", "widgets", "layouts", "themes", "styles.css", "manifest.json"))
 
     if not target.exists() or (not has_config and not has_assets):
         return {"kind": "empty", "manifest": {}, "version": None, "title": None}
@@ -304,11 +305,11 @@ def write_install_meta(target: Path, version: str) -> None:
 
 def _copy_priority(relative: Path | str) -> tuple[int, str]:
     rel = str(relative).replace("\\", "/").lower()
-    if rel.startswith("widgets/brutskin/"):
+    if rel.startswith("shell/brutskin/"):
         return (0, rel)
-    if rel.startswith("widgets/brutkit/"):
+    if rel.startswith("shell/brutkit/"):
         return (1, rel)
-    if rel.startswith("widgets/brutshell/"):
+    if rel.startswith("shell/brutshell/") or rel.startswith("shell/brutmenu/"):
         return (2, rel)
     if rel.startswith("themes/"):
         return (3, rel)
@@ -565,12 +566,24 @@ def cmd_install(args: argparse.Namespace, source: Path | None = None) -> int:
             print(f"[dry-run] Would sync {len(changes)} files for Yasbrutalist v{version} into {target}.")
             return 0
         replaced = [c["relative"] for c in changes if c["exists"]]
-        if replaced:
-            backup_dir = make_backup(target, backup_root, "update", replaced, info)
+        legacy_files: list[Path] = []
+        for mod in LEGACY_WIDGET_SHELL_DIRS:
+            legacy_dir = target / "widgets" / mod
+            if legacy_dir.is_dir():
+                for item in legacy_dir.rglob("*"):
+                    if item.is_file():
+                        legacy_files.append(item.relative_to(target))
+        to_backup = replaced + legacy_files
+        if to_backup:
+            backup_dir = make_backup(target, backup_root, "update", to_backup, info)
             if backup_dir:
                 print(f"Backup saved to {backup_dir}")
         target.mkdir(parents=True, exist_ok=True)
         copy_changes(changes)
+        for mod in LEGACY_WIDGET_SHELL_DIRS:
+            legacy_dir = target / "widgets" / mod
+            if legacy_dir.is_dir():
+                shutil.rmtree(legacy_dir)
         write_install_meta(target, version)
         verb = "Installed" if info["kind"] == "empty" else "Updated"
         print(f"{verb} Yasbrutalist v{version} at {target} ({len(changes)} files).")

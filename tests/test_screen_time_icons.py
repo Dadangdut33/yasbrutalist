@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "widgets" / "BrutShell" / "screen_time_icons.ps1"
+SCRIPT = Path(__file__).resolve().parents[1] / "shell" / "BrutShell" / "screen_time_icons.ps1"
 
 
 @unittest.skipUnless(os.name == "nt", "Uses Windows executable icons")

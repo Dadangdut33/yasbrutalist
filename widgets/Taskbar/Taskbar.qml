@@ -6,10 +6,10 @@ import QtQuick.Layouts
 import Yasb
 import Yasb.Bar
 import Yasb.Themes
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
-import "../BrutMenu"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
+import "../../shell/BrutMenu"
 
 // Revamped Neo-Brutalist Dock / Taskbar widget:
 // - Keyed ListModel so live window updates NEVER destroy hovered dock buttons mid-preview

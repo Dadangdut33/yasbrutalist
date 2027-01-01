@@ -5,9 +5,9 @@ import QtQuick.Controls
 import Yasb.Bar
 import Yasb.Common
 import Yasb.Themes
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
 
 // Switches the color set: click for the list, right-click for the next one
 Item {

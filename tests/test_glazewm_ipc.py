@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRIPT = ROOT / "widgets" / "BrutShell" / "glazewm_ipc.ps1"
+SCRIPT = ROOT / "shell" / "BrutShell" / "glazewm_ipc.ps1"
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 
