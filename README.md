@@ -234,6 +234,15 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 | OBS Recording | Enable the WebSocket server in OBS Studio. The widget connects to localhost on port 4455 by default. Set the `OBS_PASSWORD` environment variable before starting YASB if authentication is enabled. |
 | Lyrics Integration | Enable lyrics per bar, desktop tile or dashboard. Searches for lyrics using the enabled providers in settings. |
 
+### Apply the Spotify theme with Spicetify
+
+In **Settings → Appearance → App Sync**, select **Spicetify (Spotify)** and export the theme. Then run both commands in PowerShell.
+
+```powershell
+spicetify config current_theme Yasbrutalist
+spicetify apply
+```
+
 ---
 
 ## Install

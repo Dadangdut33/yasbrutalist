@@ -167,6 +167,11 @@ QtObject {
     signal failed(string error)
     function start() { run() }
     function run() {
+        if (String(command).includes("theme_export.ps1") && command.includes("detect")) {
+            data = {ok: true, apps: [{id: "spicetify", name: "Spicetify (Spotify)", category: "Music",
+                    detected: true, desc: "Spotify theme", path: "Themes/Yasbrutalist/color.ini"}]}
+            finished(0)
+        }
         if (Array.isArray(command) && command[0] === "powershell.exe"
                 && String(command).includes("repo_community.ps1") && format === "json") {
             const forced = command.includes("-Force")
@@ -5144,10 +5149,37 @@ skin_obj = host2.property("skin")
 custom_list = skin_obj.property("customThemes").toVariant() if hasattr(skin_obj.property("customThemes"), "toVariant") else skin_obj.property("customThemes")
 assert custom_list and len(custom_list) >= 1
 skin_obj.deleteCustomTheme(custom_list[-1]["id"])
+# Deleting the active custom theme falls back to Paper.
+skin_obj.select(os.environ.get("SHELL_PALETTE", "paper"))
 evaluate(lookup("appearance-subtab-4", ed2), "clicked()")
 QTest.qWait(100)
 assert lookup("appearance-appsync-panel", ed2).isVisible()
+spice_settings = lookup("appsync-config-spicetify", ed2)
+evaluate(spice_settings, "clicked()")
+commands = lookup("spicetify-commands", ed2)
+expected_commands = "spicetify config current_theme Yasbrutalist\nspicetify apply"
+assert commands.property("text") == expected_commands
+assert commands.property("readOnly")
+evaluate(lookup("spicetify-copy-commands", ed2), "clicked()")
+assert app.clipboard().text() == expected_commands
+evaluate(spice_settings, "clicked()")
+deadline = time.monotonic() + 1
+while ed2.findChild(QObject, "spicetify-commands") is not None and time.monotonic() < deadline:
+    QTest.qWait(10)
+assert ed2.findChild(QObject, "spicetify-commands") is None
+evaluate(lookup("appsync-target-spicetify", ed2), "clicked()")
+assert lookup("spicetify-commands", ed2).property("text") == expected_commands
 if os.environ.get("SHELL_PREVIEWS"):
+    scroll = lookup("settings-scroll", ed2)
+    button = lookup("spicetify-copy-commands", ed2)
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        QTest.qWait(20)
+        scroll.setProperty("contentY", max(0, scroll.property("contentHeight") - scroll.height()))
+        if button.mapToItem(scroll, QPoint(0, 0)).y() + button.height() <= scroll.height():
+            break
+    assert button.mapToItem(scroll, QPoint(0, 0)).y() + button.height() <= scroll.height()
+    QTest.qWait(60)
     ed2.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "appearance-appsync.png"))
 ed2.setProperty("forceClose", True)
 ed2.close()

@@ -1530,6 +1530,13 @@ Column {
                                 }
                             }
 
+                            Loader {
+                                width: parent.width
+                                active: appRow.appId === "spicetify" && (appRow.selected || appRow.expanded)
+                                visible: active
+                                sourceComponent: SpicetifyInstructions { kit: page.kit }
+                            }
+
                             // Per-app expandable settings drawer
                             Rectangle {
                                 visible: appRow.expanded
