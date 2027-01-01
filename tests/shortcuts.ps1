@@ -154,7 +154,7 @@ try {
 } finally {
     $ignoreField.SetValue($null, $false)
 }
-$daemonSrc = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $shell 'BrutShell\hotkey_daemon.ps1')
+$daemonSrc = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $shell 'BrutShell\scripts\hotkey_daemon.ps1')
 $daemonCs = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $nativeDir 'HotkeyDaemon.cs')
 if ($daemonSrc -notmatch '\[switch\]\$IgnoreAdminPrompts' -or $daemonCs -notmatch 'if \(!_ignoreAdminPrompts\)') {
     throw 'hotkey_daemon.ps1 / HotkeyDaemon.cs missing -IgnoreAdminPrompts hook guard'
@@ -163,7 +163,7 @@ if ($daemonSrc -notmatch '\[switch\]\$IgnoreAdminPrompts' -or $daemonCs -notmatc
 $null = [YbHotkeyDaemon]::Configure(@(), @())
 if ($adminKeysField.GetValue($null).Count -ne 0) { throw 'Configure did not clear _adminKeys' }
 
-$helperPath = Join-Path $shell 'BrutShell\win_v_admin.ps1'
+$helperPath = Join-Path $shell 'BrutShell\scripts\win_v_admin.ps1'
 # Use an owner with no active channel so a regression can never request elevation.
 foreach ($bad in @('bad', '0', '99999999', '65537', '524374,0')) {
     $rejected = $false
@@ -179,7 +179,7 @@ foreach ($bad in @('bad', '0', '99999999', '65537', '524374,0')) {
     if (-not $rejected) { throw "win_v_admin.ps1 accepted invalid -Keys '$bad'" }
 }
 
-foreach ($overlayPath in @((Join-Path $widgets 'ClipboardPlus\ClipboardPlusOverlay.qml'), (Join-Path $shell 'BrutShell\ShortcutAdminWindow.qml'))) {
+foreach ($overlayPath in @((Join-Path $widgets 'ClipboardPlus\ClipboardPlusOverlay.qml'), (Join-Path $shell 'BrutShell\overlays\ShortcutAdminWindow.qml'))) {
     $overlay = Get-Content -LiteralPath $overlayPath -Raw
     if ($overlay -notmatch '(?m)^\s*title: "([^"]+)"' -or ![YbBackdropDaemon]::IsShellOverlay($Matches[1])) {
         throw "$overlayPath would be treated as a fullscreen application"

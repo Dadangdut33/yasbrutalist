@@ -38,7 +38,7 @@ class TestYasbrutalistCLI(unittest.TestCase):
         self.assertTrue((self.target / "config.yaml").is_file())
         self.assertTrue((self.target / "manifest.json").is_file())
         self.assertTrue((self.target / "layouts" / "neobrutal.qml").is_file())
-        self.assertTrue((self.target / "shell" / "BrutShell" / "WidgetsPage.qml").is_file())
+        self.assertTrue((self.target / "shell" / "BrutShell" / "pages" / "WidgetsPage.qml").is_file())
 
         # Repeat run should report already up to date with no backups needed
         rc2 = cli.main(["update", "--target", str(self.target), "--backup-dir", str(self.backups)])
@@ -130,9 +130,9 @@ class TestYasbrutalistCLI(unittest.TestCase):
             check=False,
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + "\n" + proc.stderr)
-        self.assertTrue((self.target / "shell" / "BrutShell" / "WidgetsPage.qml").is_file())
+        self.assertTrue((self.target / "shell" / "BrutShell" / "pages" / "WidgetsPage.qml").is_file())
         self.assertTrue((self.target / "shell" / "BrutKit" / "ConfirmDialog.qml").is_file())
-        self.assertTrue((self.target / "shell" / "BrutShell" / "DesktopGrid.qml").is_file())
+        self.assertTrue((self.target / "shell" / "BrutShell" / "desktop" / "DesktopGrid.qml").is_file())
 
 
 if __name__ == "__main__":

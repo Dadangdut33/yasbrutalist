@@ -1041,6 +1041,57 @@ for page in range(page_count):
         paypal_btn = lookup("about-funding-open-1")
         assert "Ko-fi" in kofi_btn.property("label"), "About page must load Ko-fi from FUNDING.yml"
         assert "PayPal" in paypal_btn.property("label"), "About page must load PayPal from FUNDING.yml"
+        # Verify cached contributors, stargazers, star CTA, and offline fallback
+        about_view = lookup("about-community-card").parentItem()
+        assert lookup("about-hero-star") is not None
+        assert lookup("about-star-cta") is not None
+        evaluate(about_view, """applyCommunity({
+            ok: true, cached: true, offline: false, error: '',
+            fetchedAt: Date.now(), starCount: 35, forkCount: 4,
+            stargazersAuthRequired: false,
+            contributors: [
+                { login: 'Dadangdut33', avatarUrl: '', contributions: 151, url: 'https://github.com/Dadangdut33' },
+                { login: 'contributor2', avatarUrl: '', contributions: 12, url: 'https://github.com/contributor2' }
+            ],
+            stargazers: [
+                { login: 'fan1', avatarUrl: '', url: 'https://github.com/fan1' },
+                { login: 'fan2', avatarUrl: '', url: 'https://github.com/fan2' }
+            ]
+        })""")
+        QTest.qWait(40)
+        assert "35" in lookup("about-hero-star").property("label")
+        assert lookup("about-contributor-0") is not None
+        assert lookup("about-contributor-1") is not None
+        assert lookup("about-stargazer-0") is not None
+        # Auth-required stargazers note
+        evaluate(about_view, """applyCommunity({
+            ok: true, cached: false, offline: false, error: '',
+            fetchedAt: Date.now(), starCount: 5, forkCount: 1,
+            stargazersAuthRequired: true,
+            contributors: [{ login: 'Dadangdut33', avatarUrl: '', contributions: 151, url: 'https://github.com/Dadangdut33' }],
+            stargazers: []
+        })""")
+        QTest.qWait(30)
+        assert lookup("about-stargazers-auth-note").isVisible()
+        # Offline fallback with cached data stays clean
+        evaluate(about_view, "applyCommunity({ ok: false, offline: true, error: 'Offline test' })")
+        QTest.qWait(30)
+        assert lookup("about-community-status").isVisible()
+        # Restore populated state for preview capture
+        evaluate(about_view, """applyCommunity({
+            ok: true, cached: true, offline: false, error: '',
+            fetchedAt: Date.now(), starCount: 35, forkCount: 4,
+            stargazersAuthRequired: false,
+            contributors: [
+                { login: 'Dadangdut33', avatarUrl: '', contributions: 151, url: 'https://github.com/Dadangdut33' },
+                { login: 'contributor2', avatarUrl: '', contributions: 12, url: 'https://github.com/contributor2' }
+            ],
+            stargazers: [
+                { login: 'fan1', avatarUrl: '', url: 'https://github.com/fan1' },
+                { login: 'fan2', avatarUrl: '', url: 'https://github.com/fan2' }
+            ]
+        })""")
+        QTest.qWait(30)
     image = editor.grabWindow()
     assert not image.isNull()
     if os.environ.get("SHELL_PREVIEWS"):
@@ -1976,7 +2027,7 @@ free_box = lookup("hz-free-box-1")
 screen_map = lookup("hz-screen-map")
 assert abs((free_box.x() + free_box.width()) - screen_map.width()) <= 1, (free_box.x(), free_box.width(), screen_map.width())
 # Verify real HotzoneTrigger places a flush right-edge Free zone right at display.virtualX + display.width - width
-hz_trig_sample = create("shell/BrutShell/HotzoneTrigger.qml", modelData={
+hz_trig_sample = create("shell/BrutShell/overlays/HotzoneTrigger.qml", modelData={
     "zone": {"id": "hz-right-test", "enabled": True, "popup": "volume", "edge": "free", "fx": 0.99, "fy": 0.25, "fw": 0.01, "fh": 0.35, "screen": "**"}
 })
 QTest.qWait(40)
@@ -4422,7 +4473,7 @@ assert icons.picture("unknown").fileName() == "sunny-day.svg"
 assert icons.picture("clearNight").fileName() == "clear-night.svg"
 
 # Reuse the editor's tile instance across kinds. Hidden views must release timers and services.
-switching_tile = create("shell/BrutShell/TileFace.qml", width=344, height=256,
+switching_tile = create("shell/BrutShell/desktop/TileFace.qml", width=344, height=256,
                         spec={"kind": "Clock", "size": 100, "format": "HH:mm"})
 tile_objects = {"Clock": "desktop-text-clock", "Weather": "desktop-weather-graph",
                 "GitHub": "desktop-github", "Gallery": "desktop-gallery",
@@ -4443,7 +4494,7 @@ for kind in ("Gallery", "Collage"):
     window.resize(344, 256)
     spec = dict(kind=kind, size=100, folder=f'"{photo_folder}"', frameless=True, transition="none",
                 interval=2, preset="custom", customBands=[1, 3, 2], customWeights=[2, 1, 1], photoLimit=5)
-    face = create("shell/BrutShell/TileFace.qml", width=344, height=256, spec=spec)
+    face = create("shell/BrutShell/desktop/TileFace.qml", width=344, height=256, spec=spec)
     face.setParentItem(window.contentItem())
     window.show()
     photo_windows.append((window, face, spec))
@@ -4490,7 +4541,7 @@ QTest.qWait(30)
 for kind in ("Gallery","Collage"):
     spec = dict(kind=kind, images=[str(p) for p in sorted(photo_folder.glob("*.png"))],
                 random=True, interval=0, transition="none",x=0,y=0,size=100,frameless=True)
-    tile = create("shell/BrutShell/DesktopTile.qml",modelData=dict(tile=spec,index=-1))
+    tile = create("shell/BrutShell/desktop/DesktopTile.qml",modelData=dict(tile=spec,index=-1))
     QTest.qWait(80)
     face = tile.findChild(QObject,"desktop-tile-face")
     assert evaluate(face, "mediaImages.length").toInt() == 6
@@ -4545,7 +4596,7 @@ for wstyle, w_w, w_h in [("graph", 344, 216), ("forecast", 336, 224), ("minimal"
     wf_win = QQuickWindow()
     wf_win.setColor(Qt.transparent)
     wf_win.resize(w_w, w_h)
-    wf_item = create("shell/BrutShell/TileFace.qml", width=w_w, height=w_h, spec={
+    wf_item = create("shell/BrutShell/desktop/TileFace.qml", width=w_w, height=w_h, spec={
         "kind": "Weather", "size": 100, "fill": "#004965" if wstyle == "graph" else "sky", "foreground": "#101010", "units": "metric", "weatherStyle": wstyle
     })
     if wstyle == "graph":
@@ -4567,7 +4618,7 @@ for style in ("bars", "spectrum", "wave", "dots", "steps", "mirror", "ribbon", "
     vw = QQuickWindow()
     vw.setColor(Qt.transparent)
     vw.resize(356, 152)
-    vi = create("shell/BrutShell/TileFace.qml", width=356, height=152, spec={
+    vi = create("shell/BrutShell/desktop/TileFace.qml", width=356, height=152, spec={
         "kind": "Visualizer", "size": 100, "fill": "yellow", "style": style, "barCount": 36,
         "framerate": 120, "frameless": style == "mirror"
     })
@@ -4601,7 +4652,7 @@ mw = QQuickWindow()
 mw.setColor(Qt.transparent)
 mw.resize(398,300)
 music_spec = {"kind":"Music","size":100,"fill":"paper","foreground":"text","showLyrics":False}
-music = create("shell/BrutShell/TileFace.qml", width=398, height=158, spec=music_spec)
+music = create("shell/BrutShell/desktop/TileFace.qml", width=398, height=158, spec=music_spec)
 music.setParentItem(mw.contentItem())
 mw.show()
 QTest.qWait(80)
@@ -4666,7 +4717,7 @@ grid_win.setColor(Qt.transparent)
 grid_win.resize(344, 256)
 grid_spec = {"kind": "Collage", "size": 100, "fill": "yellow", "foreground": "onFill",
              "images": [str(wp_a), str(wp_b)], "gap": 12, "preset": "grid-2x2"}
-grid_face = create("shell/BrutShell/TileFace.qml", width=344, height=256, spec=grid_spec)
+grid_face = create("shell/BrutShell/desktop/TileFace.qml", width=344, height=256, spec=grid_spec)
 grid_face.setParentItem(grid_win.contentItem())
 grid_win.show()
 QTest.qWait(80)
@@ -4682,7 +4733,7 @@ grid_win.deleteLater()
 gf_win = QQuickWindow()
 gf_win.setColor(Qt.transparent)
 gf_win.resize(276, 236)
-gf_item = create("shell/BrutShell/TileFace.qml", width=276, height=236, spec={
+gf_item = create("shell/BrutShell/desktop/TileFace.qml", width=276, height=236, spec={
     "kind": "Gallery", "size": 100, "fill": "paper", "foreground": "text",
     "images": [str(wp_a)], "fit": "cover", "frameless": True, "caption": "Frameless Shot"
 })
@@ -4703,7 +4754,7 @@ for pomo_h in (136, 172):
     pm_win = QQuickWindow()
     pm_win.setColor(Qt.transparent)
     pm_win.resize(320, pomo_h)
-    pm_item = create("shell/BrutShell/TileFace.qml", width=320, height=pomo_h, spec={
+    pm_item = create("shell/BrutShell/desktop/TileFace.qml", width=320, height=pomo_h, spec={
         "kind": "Pomodoro", "size": 100, "fill": "coral", "foreground": "onFill"
     })
     pm_item.setParentItem(pm_win.contentItem())
@@ -4857,7 +4908,7 @@ for panel in [bar, bar2]:
         QTest.qWait(240)
         assert not m_pop.isVisible()
         clients = wm_service.property("consumers")
-        command_zone = create("shell/BrutShell/HotzoneTrigger.qml", modelData={"zone": {
+        command_zone = create("shell/BrutShell/overlays/HotzoneTrigger.qml", modelData={"zone": {
             "id": "hz-wm", "edge": "top-left", "motionCommand": "switcher --next --scope monitor"
         }})
         assert wm_service.property("consumers") == clients + 1

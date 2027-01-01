@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "../pages"
 import QtQml.Models
 import Yasb
 import "../../BrutSkin"

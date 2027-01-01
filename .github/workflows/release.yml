@@ -63,7 +63,7 @@ jobs:
           node tests/model.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\tests\shortcuts.ps1
-          uv run --no-project --python 3.12 --with pyyaml --with pyqt6 python -m unittest tests/test_cli.py tests/test_release.py tests/test_manager.py tests/test_backups.py tests/test_reload_guard.py -v
+          uv run --no-project --python 3.12 --with pyyaml --with pyqt6 python -m unittest tests/test_cli.py tests/test_release.py tests/test_manager.py tests/test_backups.py tests/test_reload_guard.py tests/test_repo_community.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package YASB shell bundle (yasbrutalist.zip)

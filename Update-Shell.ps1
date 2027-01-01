@@ -142,6 +142,25 @@ foreach ($legacyMod in @('BrutShell', 'BrutKit', 'BrutSkin', 'BrutMenu')) {
         Remove-Item -LiteralPath $legacyDir -Recurse -Force
     }
 }
+# Prune stale flat files in shell/BrutShell/ that moved into pages/, overlays/, desktop/, services/, scripts/.
+$bsLive = Join-Path $target 'shell\BrutShell'
+if (Test-Path -LiteralPath $bsLive -PathType Container) {
+    $keepRoot = @('qmldir', 'Shell.qml', 'ShellData.qml', 'Model.js', 'ProcessData.js', 'Release.js', 'Activity.js', 'NetworkLog.js')
+    foreach ($staleFile in @(Get-ChildItem -LiteralPath $bsLive -File -Force)) {
+        if ($keepRoot -contains $staleFile.Name) { continue }
+        $staleDst = Join-Path $backup "shell\BrutShell\$($staleFile.Name)"
+        New-Item -ItemType Directory -Path (Split-Path -Parent $staleDst) -Force | Out-Null
+        Copy-Item -LiteralPath $staleFile.FullName -Destination $staleDst -Force
+        Remove-Item -LiteralPath $staleFile.FullName -Force
+    }
+    $legacySettings = Join-Path $bsLive 'settings'
+    if (Test-Path -LiteralPath $legacySettings -PathType Container) {
+        $staleDst = Join-Path $backup 'shell\BrutShell\settings'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $staleDst) -Force | Out-Null
+        Copy-Item -LiteralPath $legacySettings -Destination $staleDst -Recurse -Force
+        Remove-Item -LiteralPath $legacySettings -Recurse -Force
+    }
+}
 $srcKind = if (Test-Path -LiteralPath (Join-Path $source '.git')) { 'Local checkout (Update-Shell.ps1)' } else { 'Release ZIP (Update-Shell.ps1)' }
 $installMeta = @{ source = $srcKind; version = $version; installedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') }
 Set-Content -LiteralPath $metadata -Value (ConvertTo-Json -InputObject $installMeta -Compress) -Encoding UTF8

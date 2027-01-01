@@ -2,6 +2,10 @@ pragma Singleton
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "pages"
+import "desktop"
+import "overlays"
+import "services"
 import QtQml.Models
 import Yasb
 import Yasb.Common
@@ -151,7 +155,7 @@ QtObject {
     // Only the launcher belongs to QML. Recovery must survive the outgoing process.
     readonly property Process guardLauncher: Process {
         command: ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-File", shell.configDir + "/shell/BrutShell/reload_guard.ps1"]
+            "-File", shell.configDir + "/shell/BrutShell/scripts/reload_guard.ps1"]
         format: "lines"
         timeout: 10000
     }
@@ -258,7 +262,7 @@ QtObject {
         startupStage1.start()
     }
     Component.onDestruction: teardown()
-    readonly property string taskbarScript: decodeURIComponent(Qt.resolvedUrl("taskbar_visibility.ps1").toString().replace("file:///", ""))
+    readonly property string taskbarScript: decodeURIComponent(Qt.resolvedUrl("scripts/taskbar_visibility.ps1").toString().replace("file:///", ""))
     readonly property Process taskbarKeeper: Process {
         id: taskbarKeeper
         format: "lines"
@@ -306,8 +310,8 @@ QtObject {
     readonly property var liveOsd: Model.osdSettings(shell.editor ? shell.editor.draft : shell.state)
     readonly property var liveNotifications: Model.notificationSettings(shell.editor ? shell.editor.draft : shell.state)
     readonly property var liveBackdrop: Model.backdropSettings(shell.editor ? shell.editor.draft : shell.state)
-    readonly property string backdropScript: decodeURIComponent(Qt.resolvedUrl("backdrop.ps1").toString().replace("file:///", ""))
-    readonly property string backdropDaemonScript: decodeURIComponent(Qt.resolvedUrl("backdrop_daemon.ps1").toString().replace("file:///", ""))
+    readonly property string backdropScript: decodeURIComponent(Qt.resolvedUrl("scripts/backdrop.ps1").toString().replace("file:///", ""))
+    readonly property string backdropDaemonScript: decodeURIComponent(Qt.resolvedUrl("scripts/backdrop_daemon.ps1").toString().replace("file:///", ""))
     readonly property string backdropCmdFile: shellData.file("backdrop_cmd.json")
     property bool backdropDaemonReady: false
     property var everythingInfo: ({ state: "unknown", connected: false, instance: "", version: "", dbLoaded: false })
@@ -480,7 +484,7 @@ QtObject {
     }
 
     // Zero-CPU Win32 keyboard hook watching Caps Lock, Num Lock, Scroll Lock, and Insert for OSD
-    readonly property string lockKeysScript: decodeURIComponent(Qt.resolvedUrl("lockkeys_daemon.ps1").toString().replace("file:///", ""))
+    readonly property string lockKeysScript: decodeURIComponent(Qt.resolvedUrl("scripts/lockkeys_daemon.ps1").toString().replace("file:///", ""))
     property string lastBatteryMode: ""
     property double lastBatteryNotice: 0
     function batteryStatus(mode, level) {
@@ -651,7 +655,7 @@ QtObject {
     }
     readonly property string hotkeySpec: activeHotkeys.map(a => a.id + "=" + a.keys).join(";")
     readonly property string blockedHotkeySpec: blockedHotkeys.join(";")
-    readonly property string hotkeyScript: decodeURIComponent(Qt.resolvedUrl("hotkey_daemon.ps1").toString().replace("file:///", ""))
+    readonly property string hotkeyScript: decodeURIComponent(Qt.resolvedUrl("scripts/hotkey_daemon.ps1").toString().replace("file:///", ""))
     property string _activeHotkeySig: ""
 
     property int clipboardOwner: 0
@@ -690,7 +694,7 @@ QtObject {
         const isWindowPrompt = action === "*"
         const shortcut = isWindowPrompt ? "" : hotkeyFor(action)
         if (!isWindowPrompt && !shortcut) return
-        const comp = Qt.createComponent(Qt.resolvedUrl("ShortcutAdminWindow.qml"))
+        const comp = Qt.createComponent(Qt.resolvedUrl("overlays/ShortcutAdminWindow.qml"))
         if (comp.status !== Component.Ready) { console.error(comp.errorString()); return }
         adminWindow = comp.createObject(null, {
             theme: activeTheme,
@@ -758,7 +762,7 @@ QtObject {
         clipboardHelperState = start ? "requesting" : "stopping"
         clipboardHelper.command = [
             "powershell.exe", "-NoProfile", "-NonInteractive", "-File",
-            shell.configDir + "/shell/BrutShell/win_v_admin.ps1",
+            shell.configDir + "/shell/BrutShell/scripts/win_v_admin.ps1",
             "-Keys", adminKeys,
             "-OwnerId", String(clipboardOwner), "-Mode", start ? "Start" : "Stop"
         ]
@@ -853,7 +857,7 @@ QtObject {
     }
 
     // Opt-in Win32 suppressor for native Windows OSD and Notification Toast popups (OFF by default).
-    readonly property string suppressScript: decodeURIComponent(Qt.resolvedUrl("native_suppress.ps1").toString().replace("file:///", ""))
+    readonly property string suppressScript: decodeURIComponent(Qt.resolvedUrl("scripts/native_suppress.ps1").toString().replace("file:///", ""))
     readonly property bool wantHideWindowsOsd: !!(liveOsd.enabled && liveOsd.hideWindowsOsd)
     readonly property bool wantHideWindowsToasts: !!(liveNotifications.enabled && liveNotifications.hideWindowsToasts)
     readonly property bool routeVolumeKeys: wantHideWindowsOsd && !!osdOverlay?.armed && !!osdOverlay?.audio?.available
@@ -1060,7 +1064,7 @@ QtObject {
         if (osdOverlay || shuttingDown) return osdOverlay
         const themeObj = activeTheme
         if (!themeObj) return null
-        const comp = Qt.createComponent(Qt.resolvedUrl("OsdOverlay.qml"))
+        const comp = Qt.createComponent(Qt.resolvedUrl("overlays/OsdOverlay.qml"))
         if (comp.status !== Component.Ready) { console.error(comp.errorString()); return null }
         osdOverlay = comp.createObject(null, { theme: themeObj })
         return osdOverlay
@@ -1070,7 +1074,7 @@ QtObject {
         if (toastStack || shuttingDown) return toastStack
         const themeObj = activeTheme
         if (!themeObj) return null
-        const comp = Qt.createComponent(Qt.resolvedUrl("NotificationToastStack.qml"))
+        const comp = Qt.createComponent(Qt.resolvedUrl("overlays/NotificationToastStack.qml"))
         if (comp.status !== Component.Ready) { console.error(comp.errorString()); return null }
         toastStack = comp.createObject(null, { theme: themeObj })
         return toastStack
@@ -1104,7 +1108,7 @@ QtObject {
             onboarding.requestActivate()
             return
         }
-        const comp = Qt.createComponent(Qt.resolvedUrl("OnboardingWindow.qml"))
+        const comp = Qt.createComponent(Qt.resolvedUrl("overlays/OnboardingWindow.qml"))
         if (comp.status !== Component.Ready) { console.error(comp.errorString()); return }
         onboarding = comp.createObject(null, { theme: themeObj, tab: startTab ?? 0 })
         onboarding?.showNormal()
@@ -1139,12 +1143,13 @@ QtObject {
         return true
     }
     readonly property string updateCheckFile: shellData.file("update_check.json")
-    readonly property string updaterScript: decodeURIComponent(Qt.resolvedUrl("updater.ps1").toString().replace("file:///", ""))
+    readonly property string updaterScript: decodeURIComponent(Qt.resolvedUrl("scripts/updater.ps1").toString().replace("file:///", ""))
 
     readonly property Process autoUpdateProc: Process {
         id: autoUpdateProc
         format: "json"
         timeout: 20000
+        onFailed: {}
         onFinished: {
             if (shell.shuttingDown || !data?.ok || !data.revision) return
             let curVer = ""
@@ -1272,7 +1277,7 @@ QtObject {
         const themeObj = activeTheme
         if (!themeObj) return
         if (!dashboardDrawer) {
-            const comp = Qt.createComponent(Qt.resolvedUrl("DashboardDrawer.qml"))
+            const comp = Qt.createComponent(Qt.resolvedUrl("overlays/DashboardDrawer.qml"))
             if (comp.status !== Component.Ready) { console.error(comp.errorString()); return }
             dashboardDrawer = comp.createObject(null, { theme: themeObj })
         }
@@ -1316,7 +1321,7 @@ QtObject {
         const themeObj = activeTheme
         if (!themeObj) return
         if (!quickDrawer) {
-            const comp = Qt.createComponent(Qt.resolvedUrl("QuickOverlayDrawer.qml"))
+            const comp = Qt.createComponent(Qt.resolvedUrl("overlays/QuickOverlayDrawer.qml"))
             if (comp.status !== Component.Ready) { console.error(comp.errorString()); return }
             quickDrawer = comp.createObject(null, { theme: themeObj })
         }
@@ -1340,7 +1345,7 @@ QtObject {
         const themeObj = activeTheme
         if (!themeObj) return
         if (!wallpaperPicker) {
-            const comp = Qt.createComponent(Qt.resolvedUrl("WallpaperPickerOverlay.qml"))
+            const comp = Qt.createComponent(Qt.resolvedUrl("overlays/WallpaperPickerOverlay.qml"))
             if (comp.status !== Component.Ready) { console.error(comp.errorString()); return }
             wallpaperPicker = comp.createObject(null, { theme: themeObj })
         }
@@ -1356,7 +1361,7 @@ QtObject {
         const themeObj = activeTheme
         if (!themeObj) return
         if (!launcherOverlay) {
-            const comp = Qt.createComponent(Qt.resolvedUrl("LauncherOverlay.qml"))
+            const comp = Qt.createComponent(Qt.resolvedUrl("overlays/LauncherOverlay.qml"))
             if (comp.status !== Component.Ready) { console.error(comp.errorString()); return }
             launcherOverlay = comp.createObject(null, { theme: themeObj })
         }
@@ -1372,7 +1377,7 @@ QtObject {
         const themeObj = activeTheme
         if (!themeObj) return
         if (!quickDeckOverlay) {
-            const comp = Qt.createComponent(Qt.resolvedUrl("QuickDeckOverlay.qml"))
+            const comp = Qt.createComponent(Qt.resolvedUrl("overlays/QuickDeckOverlay.qml"))
             if (comp.status !== Component.Ready) { console.error(comp.errorString()); return }
             quickDeckOverlay = comp.createObject(null, { theme: themeObj })
         }
@@ -1391,7 +1396,7 @@ QtObject {
         const useDialog = forceDialog === true || (forceDialog !== false && Model.screenTimeSettings(shell.state).reminderDialog)
         if (useDialog) {
             if (!screenTimeReminderWin) {
-                const comp = Qt.createComponent(Qt.resolvedUrl("ScreenTimeReminderDialog.qml"))
+                const comp = Qt.createComponent(Qt.resolvedUrl("overlays/ScreenTimeReminderDialog.qml"))
                 if (comp.status === Component.Ready)
                     screenTimeReminderWin = comp.createObject(null, { theme: shell.shellTheme })
             }
@@ -1429,7 +1434,7 @@ QtObject {
         if (refBar) open(refBar)
         else if (!editor && themeObj) {
             refreshSource()
-            const comp = Qt.createComponent(Qt.resolvedUrl("SettingsWindow.qml"))
+            const comp = Qt.createComponent(Qt.resolvedUrl("pages/SettingsWindow.qml"))
             if (comp.status === Component.Ready) {
                 editor = comp.createObject(null, { theme: themeObj, initialBar: state?.bars?.[0]?.id ?? "yasb-bar", baseline: source })
                 editor?.showNormal()
@@ -1543,7 +1548,7 @@ QtObject {
         // Pass a single argument through QProcess. cmd.exe interprets escaped
         // empty quotes as a literal backslash when used with start.
         customCmdRunner.command = ["powershell.exe", "-NoProfile", "-NonInteractive",
-            "-ExecutionPolicy", "Bypass", "-File", configDir + "/shell/BrutShell/launch.ps1",
+            "-ExecutionPolicy", "Bypass", "-File", configDir + "/shell/BrutShell/scripts/launch.ps1",
             "-CommandText", encodeURIComponent(cmd)]
         customCmdRunner.run()
     }
@@ -1612,7 +1617,7 @@ QtObject {
             if (barObj?.context) {
                 const check = screenshotCheck.createObject(shell, {
                     command: ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                        "-File", shell.configDir + "/shell/BrutShell/check_screenshot.ps1",
+                        "-File", shell.configDir + "/shell/BrutShell/scripts/check_screenshot.ps1",
                         "-Bar", barObj.name, "-Since", String(Date.now())]
                 })
                 barObj.context.screenshot()
@@ -1866,7 +1871,7 @@ QtObject {
             else if (display !== Qt.application.screens[0]) spec.screen = display.name
             spec.y += state.desktop.length * 48
         }
-        const component = Qt.createComponent(Qt.resolvedUrl("DesktopEditor.qml"))
+        const component = Qt.createComponent(Qt.resolvedUrl("desktop/DesktopEditor.qml"))
         if (component.status !== Component.Ready) { console.error(component.errorString()); return }
         desktopEditor = component.createObject(null, { theme: themeObj, widgetIndex: index,
             draft: spec, baseline: source, display: display })
@@ -1914,7 +1919,7 @@ QtObject {
     function open(bar) {
         if (!editor) {
             refreshSource()
-            const component = Qt.createComponent(Qt.resolvedUrl("SettingsWindow.qml"))
+            const component = Qt.createComponent(Qt.resolvedUrl("pages/SettingsWindow.qml"))
             if (component.status !== Component.Ready) {
                 console.error(component.errorString())
                 return

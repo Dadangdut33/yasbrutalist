@@ -22,6 +22,10 @@ from . import CONFIG_PREFIX, REPO, SHELL_ID, __version__
 SHELL_COMPONENTS = ("shell", "widgets", "layouts", "themes", "manifest.json", "changelog.json", ".github/FUNDING.yml")
 OLD_SHELL_REMOVABLE = ("shell", "widgets", "layouts", "themes", "manifest.json", "changelog.json", "config.yaml", "styles.css")
 LEGACY_WIDGET_SHELL_DIRS = ("BrutShell", "BrutKit", "BrutSkin", "BrutMenu")
+BRUTSHELL_ROOT_FILES = {
+    "qmldir", "Shell.qml", "ShellData.qml", "Model.js",
+    "ProcessData.js", "Release.js", "Activity.js", "NetworkLog.js",
+}
 BACKUP_SKIP_NAMES = {"yasb.log", "__pycache__", ".git", ".DS_Store", "Thumbs.db"}
 BACKUP_SKIP_SUFFIXES = (".log", ".lock", ".tmp")
 SEMVER_RE = re.compile(r"^v?(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$")
@@ -573,6 +577,16 @@ def cmd_install(args: argparse.Namespace, source: Path | None = None) -> int:
                 for item in legacy_dir.rglob("*"):
                     if item.is_file():
                         legacy_files.append(item.relative_to(target))
+        bs_root = target / "shell" / "BrutShell"
+        if bs_root.is_dir():
+            for item in bs_root.iterdir():
+                if item.is_file() and item.name not in BRUTSHELL_ROOT_FILES:
+                    legacy_files.append(item.relative_to(target))
+            legacy_settings = bs_root / "settings"
+            if legacy_settings.is_dir():
+                for item in legacy_settings.rglob("*"):
+                    if item.is_file():
+                        legacy_files.append(item.relative_to(target))
         to_backup = replaced + legacy_files
         if to_backup:
             backup_dir = make_backup(target, backup_root, "update", to_backup, info)
@@ -584,6 +598,13 @@ def cmd_install(args: argparse.Namespace, source: Path | None = None) -> int:
             legacy_dir = target / "widgets" / mod
             if legacy_dir.is_dir():
                 shutil.rmtree(legacy_dir)
+        if bs_root.is_dir():
+            for item in bs_root.iterdir():
+                if item.is_file() and item.name not in BRUTSHELL_ROOT_FILES:
+                    item.unlink()
+            legacy_settings = bs_root / "settings"
+            if legacy_settings.is_dir():
+                shutil.rmtree(legacy_settings)
         write_install_meta(target, version)
         verb = "Installed" if info["kind"] == "empty" else "Updated"
         print(f"{verb} Yasbrutalist v{version} at {target} ({len(changes)} files).")

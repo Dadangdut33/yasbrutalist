@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRIPT = ROOT / "shell" / "BrutShell" / "fileshelf_scan.ps1"
+SCRIPT = ROOT / "shell" / "BrutShell" / "scripts" / "fileshelf_scan.ps1"
 
 
 def run_scan(cfg: dict, cache_path: Path | None = None, have_cached: bool = False, force: bool = False) -> dict:
