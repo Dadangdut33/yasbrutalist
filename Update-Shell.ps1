@@ -20,7 +20,7 @@ if ($Package) {
         $defaults = Join-Path $source 'config.yaml'
         $original = Get-Content -LiteralPath $defaults -Raw
         # Only distribute the checked-in starter config. Personal notes can live in the header.
-        $generated = & node -e "const fs=require('fs'),vm=require('vm'),m=vm.createContext({});vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),m);process.stdout.write(m.render(m.defaults()))" (Join-Path $source 'shell/BrutShell/Model.js')
+        $generated = & node -e "const m=require(process.argv[1]);process.stdout.write(m.render(m.defaults()))" (Join-Path $source 'shell/BrutShell/model/load.cjs')
         if ($LASTEXITCODE -ne 0 -or ($generated -join "`n").Trim() -cne $original.Replace("`r","").Trim()) {
             throw 'Packaging needs Node and an unchanged starter config.yaml.'
         }

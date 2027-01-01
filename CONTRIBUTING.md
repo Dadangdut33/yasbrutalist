@@ -18,7 +18,8 @@ Keep clear boundaries between shell internals, real YASB widgets, layouts, and t
 
 ```text
 shell/
-  BrutShell/           Core singleton (Shell.qml), ShellData.qml, and JS modules (Model.js, ProcessData.js, …)
+  BrutShell/           Core singleton (Shell.qml), ShellData.qml, and shared JS helpers
+    model/             Feature settings, validation and config generation, exported through Model.js
     pages/             SettingsWindow, SettingsCatalog, all Settings *Page.qml views & sub-editors
     overlays/          Dashboard, Launcher, Quick Control, Onboarding, OSD, Notifications & pickers
     desktop/           DesktopGrid, DesktopTile, TileFace, DesktopEditor & on-demand *Tile.qml views
@@ -56,7 +57,8 @@ tests/                 Model tests, PowerShell sync/shortcut tests, Python unit 
 - Use `Loader` for expensive, mutually exclusive views so hidden tabs/views do not keep timers or service subscriptions alive. Release timers, listeners, and helper processes in `Component.onDestruction`.
 - Prefer service change signals over polling. Share a single singleton/service subscription only for truly global state; keep monitor filtering and per-bar settings local to each bar instance.
 - **Persistent shell data & offline resilience:** YASB’s `DataFolder` only allows callers inside `widgets/`, `themes/`, or `layouts/`. Code inside `shell/` must use `ShellData` (`shell/BrutShell/ShellData.qml`) or `FileStore.resolve()` so user data stays under `%LOCALAPPDATA%\YASB\data\<config-id>\`. Every online feature (GitHub, About community stats, Calendar ICS, Lyrics, Updater) must cache results on disk and degrade cleanly offline without blocking UI or crashing.
-- **Settings & `Model.js`:** Register all editable settings in `shell/BrutShell/Model.js` and preserve existing `SettingsWindow.pages` indices (append new pages to the end and list each index once in `SettingsCatalog.navGroups`). Only regenerate starter `config.yaml` with `node tests/model.cjs --defaults` in a clean checkout.
+- Register editable settings and validation together in the relevant module under `shell/BrutShell/model/`. Expose public settings through `shell/BrutShell/Model.js`. Use Qt JavaScript libraries with `.pragma library` and relative `.import` directives. The Node tests and packaging load the same files through `model/load.cjs`. Feature modules should import each other directly to avoid cycles.
+- Preserve existing `SettingsWindow.pages` indices (append new pages to the end and list each index once in `SettingsCatalog.navGroups`). Only regenerate starter `config.yaml` with `node tests/model.cjs --defaults` in a clean checkout.
 
 ### PowerShell & C# Interop
 - **Keep C# out of `.ps1` files:** Place shell-level native C# helpers in `shell/BrutShell/native/*.cs` (loaded via `Add-Type -Path (Join-Path $PSScriptRoot '..\native\...')` from `shell/BrutShell/scripts/*.ps1`) and widget-specific C# helpers beside their owning `.ps1` script. Avoid inline `Add-Type -TypeDefinition` blocks.

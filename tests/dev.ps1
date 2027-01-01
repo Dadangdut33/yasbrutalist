@@ -11,6 +11,10 @@ try {
     & $dev sync -Destination $target -WhatIf 6>$null | Out-Null
     if (Test-Path -LiteralPath $target) { throw 'Dry run wrote files' }
     & $dev sync -Destination $target | Out-Null
+    # Resolve every model import from the staged tree, without the checkout.
+    $loader = Join-Path $target 'shell\BrutShell\model\load.cjs'
+    & node -e "const m=require(process.argv[1]); if(!m.parse(require('fs').readFileSync(process.argv[2],'utf8'))) process.exit(1)" $loader $config
+    if ($LASTEXITCODE -ne 0) { throw 'Staged model could not parse the starter layout' }
     $original = (Get-FileHash -LiteralPath $config).Hash
     Add-Content -LiteralPath $config -Value '# local change'
     $custom = (Get-FileHash -LiteralPath $config).Hash

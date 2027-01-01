@@ -414,7 +414,7 @@ Stage or package locally:
 python tests/windows_bundle.py                                   # Check the portable package in a temporary folder
 ```
 
-> `shell/BrutShell/Model.js` owns editable settings and generates `config.yaml`. Keep the first `# Yasbrutalist v1 ...` header comment paired with the generated bars.
+> The [settings modules](shell/BrutShell/model) share one [public API](shell/BrutShell/Model.js) for editing settings and generating `config.yaml`. Keep the first `# Yasbrutalist v1 ...` header comment paired with the generated bars.
 
 ---
 

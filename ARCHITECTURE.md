@@ -4,7 +4,7 @@ YASB 3 reads `config.yaml` and creates a Qt Quick window for each bar on each ma
 
 | Where to make a change | What the code owns |
 | --- | --- |
-| [Model.js](shell/BrutShell/Model.js) | Settings, validation and the translation from the editor’s layout to YASB windows |
+| [Model.js](shell/BrutShell/Model.js) | Public exports for the [feature modules](shell/BrutShell/model). Each feature owns its settings and checks. `Validation.js` orders the checks and `Config.js` reads and generates YAML. |
 | [neobrutal.qml](layouts/neobrutal.qml) | Bar geometry, widget slots and per-bar overrides |
 | [Skin](shell/BrutSkin/Skin.qml) and [BrutKit](shell/BrutKit) | Colors, type and shared controls |
 | `widgets/<name>/<name>.qml` | A widget’s service bindings, appearance and interactions |
