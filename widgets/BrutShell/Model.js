@@ -370,6 +370,8 @@ var options = {
         showLabels: toggles, enableScrollSwitching: toggles, reverseScrollDirection: [false, true], hideIfOffline: toggles}, workspaceTileStyleOpts),
     MotionWmControl: {serverUri: ["ws://localhost:6123"], iconSize: [18, 14, 16, 20, 22],
         showLabel: [false, true], hideIfOffline: [false, true]},
+    MotionWmKeybinds: {configPath: [""], showDefaults: toggles, showLabel: [false, true],
+        hideIfOffline: [false, true], iconSize: [16, 14, 18, 20, 22]},
     ActiveWindow: {maxLength: [32, 16, 24, 48], monitorExclusive: [false, true],
         showEmpty: [false, true], emptyText: ["Desktop", "Workspace", "Ready", ""],
         emptyIcon: ["\ue7f4", "\ue80f", "\ue737", "\ue734"]},
@@ -438,7 +440,8 @@ var labels = {
     Recording: "Recording · OBS", KeyboardInput: "Keyboard input", ActiveKeys: "Lock keys", Battery: "Battery", Reminder: "Reminders", Agenda: "Calendar", ScreenTime: "Screen time", FileShelf: "File shelf", AiUsage: "AI Usage", GitHub: "GitHub",
     PowerMenu: "Power menu", WindowsDesktops: "Workspaces", KomorebiWorkspaces: "Komorebi workspaces",
     KomorebiControl: "Komorebi control", GlazewmWorkspaces: "GlazeWM workspaces", GlazeWmControl: "GlazeWM control",
-    MotionWmWorkspaces: "MotionWM workspaces", MotionWmControl: "MotionWM control", ActiveWindow: "Active window",
+    MotionWmWorkspaces: "MotionWM workspaces", MotionWmControl: "MotionWM control",
+    MotionWmKeybinds: "MotionWM keybinds", ActiveWindow: "Active window",
     Media: "Media player", Lyrics: "Lyrics", Visualizer: "Audio visualizer", ControlCenter: "Control center",
     Cpu: "CPU", Memory: "Memory", Gpu: "GPU", Disk: "Storage", Performance: "System monitor",
     Systray: "System tray", Volume: "Volume", VolumeBrightness: "Volume + Brightness", Network: "Network",
@@ -466,6 +469,7 @@ var widgetMeta = {
     GlazeWmControl: {icon: "\ue8a9", tone: "teal", desc: "GlazeWM v3 split direction, binding mode & window controls"},
     MotionWmWorkspaces: {icon: "\ue7f4", tone: "face", desc: "Dedicated MotionWM per-monitor workspaces over direct IPC"},
     MotionWmControl: {icon: "\ue8a9", tone: "teal", desc: "MotionWM live layout icon, 9-layout picker, Niri/Hyprland & window controls"},
+    MotionWmKeybinds: {icon: "\ue765", tone: "yellow", desc: "Searchable MotionWM keybind cheat sheet read directly from config.toml"},
     ActiveWindow: {icon: "\ue737", tone: "face", desc: "Focused window title and quick window actions"},
     Media: {icon: "\ue8d6", tone: "pink", desc: "Now playing info, artwork and playback controls"},
     Lyrics: {icon: "\ue8d6", tone: "pink", desc: "Live synced lyric line on the bar with progress underline & search"},
@@ -531,6 +535,8 @@ var optionMeta = {
     hideWhenOtherWmConnected: {label: "Hide when Komorebi, GlazeWM, or MotionWM is connected"},
     motionWM: {label: "Assume MotionWM if the server reports no version"},
     serverUri: {label: "IPC WebSocket URI", control: "text", placeholder: "ws://localhost:6123"},
+    configPath: {label: "MotionWM config.toml path", control: "text", placeholder: "Auto (%APPDATA%\\MotionWM\\config.toml)"},
+    showDefaults: {label: "Include built-in default shortcuts"},
     hideIfOffline: {label: "Hide when WM is offline"},
     hideEmptyWorkspaces: {label: "Hide empty workspaces"},
     showLabels: {label: "Show workspace numbers / names"},
@@ -643,7 +649,7 @@ function label(name) { return labels[name] ?? name }
 // Shared by the bar and its editor. Leave the tray and app icons on their original surfaces.
 var extraTones = { ActiveWindow:"purple", Gpu:"orange", Disk:"teal", Volume:"yellow",
     Network:"green", NetworkTraffic:"teal", Weather:"sky", Lyrics:"purple", ClipboardPlus:"pink",
-    KomorebiControl:"purple", GlazeWmControl:"teal", MotionWmControl:"teal", AiUsage:"purple", GitHub:"green" }
+    KomorebiControl:"purple", GlazeWmControl:"teal", MotionWmControl:"teal", MotionWmKeybinds:"yellow", AiUsage:"purple", GitHub:"green" }
 function colorfulTone(name) {
     const tone = extraTones[name] ?? meta(name).tone
     return ["face","tray","inset","slab"].includes(tone) ? "" : tone

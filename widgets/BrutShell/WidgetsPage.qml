@@ -49,7 +49,7 @@ Column {
             return "system"
         if (["Media", "Lyrics", "Visualizer", "Volume", "VolumeBrightness", "Recording"].includes(name))
             return "media"
-        if (["WindowsDesktops", "KomorebiWorkspaces", "KomorebiControl", "GlazewmWorkspaces", "GlazeWmControl", "MotionWmWorkspaces", "MotionWmControl", "ActiveWindow"].includes(name))
+        if (["WindowsDesktops", "KomorebiWorkspaces", "KomorebiControl", "GlazewmWorkspaces", "GlazeWmControl", "MotionWmWorkspaces", "MotionWmControl", "MotionWmKeybinds", "ActiveWindow"].includes(name))
             return "workspaces"
         if (["BrutClock", "Weather", "Agenda", "Reminder", "Notes", "Tasks", "Pomodoro", "ScreenTime", "FileShelf", "Clipboard", "ClipboardPlus", "Notifications", "GitHub"].includes(name))
             return "productivity"
@@ -124,7 +124,7 @@ Column {
         if (widgetName === "ControlCenter" || widgetName === "Performance") return Skin.current.face
         const darkNeutral = ["Clipboard", "ClipboardPlus", "Notes", "Tasks", "Weather",
             "WallpaperChooser", "NetworkTraffic", "PowerPlan", "RecycleBin", "VolumeBrightness",
-            "KomorebiControl", "GlazeWmControl", "MotionWmControl"]
+            "KomorebiControl", "GlazeWmControl", "MotionWmControl", "MotionWmKeybinds"]
         if (Skin.isDark && darkNeutral.includes(widgetName)) return Skin.current.face
         const tone = Model.meta(widgetName).tone
         return Skin.current[tone] ?? kit.face

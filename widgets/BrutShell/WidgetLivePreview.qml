@@ -39,7 +39,7 @@ Item {
         if (key === "ControlCenter" || key === "Performance") return Skin.current.face
         const darkNeutral = ["Clipboard", "ClipboardPlus", "Notes", "Tasks", "Weather",
             "WallpaperChooser", "NetworkTraffic", "PowerPlan", "RecycleBin", "VolumeBrightness",
-            "KomorebiControl", "GlazeWmControl", "MotionWmControl"]
+            "KomorebiControl", "GlazeWmControl", "MotionWmControl", "MotionWmKeybinds"]
         if (Skin.isDark && darkNeutral.includes(key)) return Skin.current.face
         return Skin.current[Model.meta(key).tone] ?? kit.face
     }
@@ -1122,6 +1122,7 @@ Item {
                 : root.widgetName === "Dashboard" ? "Dashboard"
                 : root.widgetName === "Launcher" ? "Search"
                 : root.widgetName === "WallpaperChooser" ? "Walls"
+                : root.widgetName === "MotionWmKeybinds" ? "Keys"
                 : Model.label(root.widgetName)
 
             Text {

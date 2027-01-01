@@ -266,7 +266,8 @@ Bar {
         ActiveKeys: Skin.isDark ? Skin.current.face : Skin.current.yellow,
         KomorebiControl: Skin.isDark ? Skin.current.face : Skin.current.purple,
         GlazeWmControl: Skin.isDark ? Skin.current.face : Skin.current.teal,
-        MotionWmControl: Skin.isDark ? Skin.current.face : Skin.current.teal
+        MotionWmControl: Skin.isDark ? Skin.current.face : Skin.current.teal,
+        MotionWmKeybinds: Skin.isDark ? Skin.current.face : Skin.current.yellow
     })
     // Neighbors from this list share one chip, with a dot between them
     property list<string> capsule: ["Volume", "Network"]

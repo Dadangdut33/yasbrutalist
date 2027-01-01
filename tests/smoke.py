@@ -4594,6 +4594,33 @@ for panel in [bar, bar2]:
         mc.togglePopup()
         QTest.qWait(60)
 
+    # Exercise dedicated MotionWM Keybinds helper widget
+    mkb = create("widgets/MotionWmKeybinds/MotionWmKeybinds.qml", bar=panel)
+    items.append(mkb)
+    mkb.setParentItem(surface.contentItem())
+    QTest.qWait(40)
+    assert mkb.implicitWidth() > 0
+    if panel is bar:
+        mkb.togglePopup()
+        QTest.qWait(220)
+        kb_pop = next(w for w in app.topLevelWindows() if w.title() == "MotionWM keybinds" and w.isVisible())
+        evaluate(mkb, "loadKeybinds('[layout]\\nstyle = \"niri\"\\n[bindings]\\n\"Win+Alt+T\" = \"focus --workspace dev ; launch wt.exe\"\\n[niri.bindings]\\n\"Win+Z\" = \"toggle-overview\"\\n\"Win+O\" = \"unbind\"\\n[modes.panes]\\nh = \"stack --direction left\"\\n')")
+        QTest.qWait(40)
+        assert evaluate(mkb, "activeStyle").toString() == "niri"
+        assert evaluate(mkb, "customCount").toInt() == 3, evaluate(mkb, "customCount").toInt()
+        assert evaluate(mkb, "unboundKeys.length").toInt() == 1
+        assert lookup("motionwm-kb-search", kb_pop) is not None
+        assert lookup("motionwm-kb-cat-custom", kb_pop) is not None
+        if os.environ.get("SHELL_PREVIEWS"):
+            kb_pop.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "motionwm-keybinds.png"))
+        evaluate(mkb, "searchQuery = 'overview'")
+        QTest.qWait(30)
+        assert evaluate(mkb, "filteredEntries.length").toInt() == 1
+        assert evaluate(mkb, "filteredEntries[0].combo").toString() == "Win+Z"
+        evaluate(mkb, "searchQuery = ''")
+        mkb.togglePopup()
+        QTest.qWait(60)
+
         # Verify WindowsDesktops auto-hide when another WM is connected + tileStyle & custom colors
         wd_test = create("widgets/WindowsDesktops/WindowsDesktops.qml", bar=panel)
         items.append(wd_test)
