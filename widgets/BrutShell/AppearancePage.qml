@@ -70,16 +70,28 @@ Column {
         }
     }
     function consumePendingSubTab() {
-        if (win.pendingSubTab >= 0 && win.pendingSubTab <= 3) {
+        if (win.pendingSubTab >= 0 && win.pendingSubTab <= 4) {
             subTab = win.pendingSubTab
             win.pendingSubTab = -1
         }
     }
     Component.onCompleted: consumePendingSubTab()
+    onSubTabChanged: if (subTab === 4 && !Shell.themeSync.detectedOnce) Shell.themeSync.detect(tsCfg.obsidianVault)
     Connections { target: page.win; function onPendingSubTabChanged() { if (page.win.page === 4) page.consumePendingSubTab() } }
 
     readonly property var mCfg: Model.matugenSettings(win.draft)
     readonly property var bCfg: Model.backdropSettings(win.draft)
+    readonly property var tsCfg: Model.themeSyncSettings(win.draft)
+    function setThemeSync(patch) {
+        win.setValue(win.draft, "themeSync", Object.assign({}, tsCfg, patch))
+    }
+    function toggleSyncTarget(id) {
+        const cur = tsCfg.targets.slice()
+        const idx = cur.indexOf(id)
+        if (idx >= 0) cur.splice(idx, 1)
+        else cur.push(id)
+        setThemeSync({ targets: cur })
+    }
     readonly property var monitorChoices: {
         const list = [{ id: "primary", label: "Primary" }]
         const screens = Qt.application.screens
@@ -181,8 +193,9 @@ Column {
                 model: [
                     { icon: "\ue790", label: "Themes" },
                     { icon: "\ue91b", label: "Matugen" },
-                    { icon: "\ue74c", label: "Backdrop & Popups" },
-                    { icon: "\ue945", label: "Motion" }
+                    { icon: "\ue74c", label: "Backdrop" },
+                    { icon: "\ue945", label: "Motion" },
+                    { icon: "\ue895", label: "App Sync" }
                 ]
                 delegate: AbstractButton {
                     id: aTab
@@ -190,7 +203,7 @@ Column {
                     required property int index
                     readonly property bool active: page.subTab === index
                     objectName: "appearance-subtab-" + index
-                    width: Math.floor((parent.width - 18) / 4)
+                    width: Math.floor((parent.width - 24) / 5)
                     height: parent.height
                     onClicked: page.subTab = index
                     background: Rectangle {
@@ -1185,6 +1198,206 @@ Column {
                             anchors.centerIn: parent; spacing: 3
                             Text { anchors.horizontalCenter: parent.horizontalCenter; text: spCard.modelData.id; font: page.kit.strongFont; color: spCard.active ? page.kit.onFill : page.kit.text }
                             Text { anchors.horizontalCenter: parent.horizontalCenter; text: spCard.modelData.desc; font: page.kit.smallFont; color: spCard.active ? page.kit.onFill : page.kit.secondary }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ==================== SUB-TAB 4: WINDOWS APP THEME SYNC ====================
+    Column {
+        id: appSyncCol
+        objectName: "appearance-appsync-panel"
+        visible: page.subTab === 4
+        width: parent.width
+        spacing: 16
+
+        FolderDialog {
+            id: obsidianVaultPicker
+            title: "Choose your Obsidian vault folder"
+            onAccepted: {
+                const p = Model.photoPath(selectedFolder).replace(/\//g, "\\")
+                page.setThemeSync({ obsidianVault: p })
+                Shell.themeSync.detect(p)
+            }
+        }
+
+        CardBox {
+            heading: "Export theme to Windows apps"
+            subtitle: "Syncs your active Yasbrutalist theme (built-in, Custom, or Matugen wallpaper palette) to Windows Terminal, Discord mods, VS Code, Cursor, Spicetify, WezTerm, Alacritty, Obsidian & universal CSS/JSON."
+
+            Row {
+                width: parent.width; spacing: 12
+                Column {
+                    width: parent.width - 66; spacing: 2
+                    Text { text: "Auto-sync whenever theme changes"; font: page.kit.strongFont; color: page.kit.text }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Automatically re-exports selected apps whenever you switch palettes or Matugen extracts new wallpaper colors."
+                        font: page.kit.smallFont; color: page.kit.secondary
+                    }
+                }
+                BrutSwitch {
+                    objectName: "appsync-auto-switch"
+                    look: page.kit
+                    anchors.verticalCenter: parent.verticalCenter
+                    checked: page.tsCfg.autoSync
+                    onClicked: page.setThemeSync({ autoSync: !checked })
+                }
+            }
+
+            Row {
+                width: parent.width; spacing: 12
+                Column {
+                    width: parent.width - 66; spacing: 2
+                    Text { text: "Set 'Yasbrutalist' as default Windows Terminal scheme"; font: page.kit.strongFont; color: page.kit.text }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Updates profiles.defaults.colorScheme in addition to adding the scheme. A .yasbrutalist.bak backup is saved first."
+                        font: page.kit.smallFont; color: page.kit.secondary
+                    }
+                }
+                BrutSwitch {
+                    look: page.kit
+                    anchors.verticalCenter: parent.verticalCenter
+                    checked: page.tsCfg.setTerminalDefault
+                    onClicked: page.setThemeSync({ setTerminalDefault: !checked })
+                }
+            }
+
+            // Status banner
+            Rectangle {
+                visible: Shell.themeSync.statusMessage !== ""
+                width: parent.width
+                height: syncStatusTxt.implicitHeight + 20
+                radius: 10
+                color: Shell.themeSync.statusError ? page.kit.coral : page.kit.inset
+                border.width: 2; border.color: page.kit.ink
+                Text {
+                    id: syncStatusTxt
+                    x: 12; y: 10; width: parent.width - 24
+                    wrapMode: Text.WordWrap
+                    text: Shell.themeSync.statusMessage
+                    font: page.kit.strongFont
+                    color: Shell.themeSync.statusError ? page.kit.onFill : page.kit.text
+                }
+            }
+
+            Flow {
+                width: parent.width; spacing: 10
+                Raised {
+                    objectName: "appsync-export-btn"
+                    look: page.kit; height: 34
+                    label: Shell.themeSync.busy ? "Working…" : ("Export '" + Skin.current.name + "' now (" + page.tsCfg.targets.length + ")")
+                    fill: page.kit.green
+                    enabled: !Shell.themeSync.busy && page.tsCfg.targets.length > 0
+                    onClicked: Shell.themeSync.exportTheme(Skin.current, page.tsCfg.targets, page.tsCfg.setTerminalDefault, page.tsCfg.obsidianVault)
+                }
+                Raised {
+                    objectName: "appsync-revert-btn"
+                    look: page.kit; height: 34
+                    label: "Revert selected"
+                    fill: page.kit.coral
+                    enabled: !Shell.themeSync.busy && page.tsCfg.targets.length > 0
+                    onClicked: page.win.askConfirm(
+                        "Revert exported app themes?",
+                        "Remove Yasbrutalist theme files and customizations from the " + page.tsCfg.targets.length + " selected target(s)?",
+                        "Revert",
+                        () => Shell.themeSync.revertTargets(page.tsCfg.targets, page.tsCfg.obsidianVault)
+                    )
+                }
+                Raised {
+                    look: page.kit; height: 34
+                    label: "Re-scan apps"
+                    fill: page.kit.paper
+                    enabled: !Shell.themeSync.busy
+                    onClicked: Shell.themeSync.detect(page.tsCfg.obsidianVault)
+                }
+                Raised {
+                    visible: Shell.themeSync.exportDir !== ""
+                    look: page.kit; height: 34
+                    label: "Open exports folder"
+                    fill: page.kit.paper
+                    onClicked: Shell.openLocalPath(Shell.themeSync.exportDir)
+                }
+            }
+        }
+
+        CardBox {
+            heading: "Supported Windows apps"
+            subtitle: "Detected apps are listed first. For Discord mods (Vencord/Equicord/Vesktop/BetterDiscord), enable 'Yasbrutalist' once in Discord Settings → Themes — future syncs update live!"
+
+            // Optional Obsidian vault folder row
+            Row {
+                width: parent.width; spacing: 8
+                BrutField {
+                    look: page.kit
+                    width: parent.width - 140
+                    placeholderText: "Optional: Obsidian vault path (for Obsidian CSS snippet)"
+                    text: page.tsCfg.obsidianVault
+                    onTextEdited: page.setThemeSync({ obsidianVault: text.trim() })
+                }
+                Raised {
+                    look: page.kit; height: 36; label: "Pick vault…"
+                    fill: page.kit.paper
+                    onClicked: obsidianVaultPicker.open()
+                }
+            }
+
+            Column {
+                width: parent.width; spacing: 8
+                readonly property var sortedApps: {
+                    const list = Shell.themeSync.apps || []
+                    return list.slice().sort((a, b) => (b.detected ? 1 : 0) - (a.detected ? 1 : 0))
+                }
+                Repeater {
+                    model: parent.sortedApps
+                    delegate: Rectangle {
+                        id: appRow
+                        required property var modelData
+                        readonly property bool selected: page.tsCfg.targets.includes(modelData.id)
+                        readonly property var resEntry: (Shell.themeSync.lastResults || []).find(r => r && r.id === modelData.id) ?? null
+                        width: parent.width
+                        height: appRowCol.implicitHeight + 20
+                        radius: 10
+                        color: selected ? page.kit.highlight : page.kit.inset
+                        border.width: selected ? 2 : 1.5; border.color: page.kit.ink
+
+                        Row {
+                            x: 12; anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - 80
+                            spacing: 10
+
+                            Column {
+                                id: appRowCol
+                                width: parent.width
+                                spacing: 2
+                                Row {
+                                    spacing: 6
+                                    Text { text: appRow.modelData.name; font: page.kit.strongFont; color: page.kit.text }
+                                    Tag { look: page.kit; fill: page.kit.paper; label: appRow.modelData.category || "App" }
+                                    Tag {
+                                        look: page.kit
+                                        fill: appRow.modelData.detected ? page.kit.green : page.kit.inset
+                                        label: appRow.modelData.detected ? "Detected" : "Not found"
+                                    }
+                                }
+                                Text {
+                                    width: parent.width; wrapMode: Text.WordWrap
+                                    text: appRow.resEntry ? ((appRow.resEntry.ok ? "✓ " : "✕ ") + appRow.resEntry.message) : (appRow.modelData.desc || "")
+                                    font: page.kit.smallFont
+                                    color: appRow.resEntry && !appRow.resEntry.ok ? page.kit.coral : page.kit.secondary
+                                }
+                            }
+                        }
+
+                        BrutSwitch {
+                            objectName: "appsync-target-" + appRow.modelData.id
+                            look: page.kit
+                            anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                            checked: appRow.selected
+                            onClicked: page.toggleSyncTarget(appRow.modelData.id)
                         }
                     }
                 }

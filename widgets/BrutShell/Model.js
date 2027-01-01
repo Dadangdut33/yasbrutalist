@@ -1873,6 +1873,19 @@ function githubSettings(state) {
         useGhCli: cfg.useGhCli !== false
     }
 }
+var themeSyncAppIds = ["windowsTerminal", "vencord", "equicord", "vesktop", "betterDiscord", "vscode", "cursor", "spicetify", "wezterm", "alacritty", "obsidian", "universal"]
+function themeSyncSettings(state) {
+    const cfg = state?.themeSync ?? {}
+    const targets = Array.isArray(cfg.targets)
+        ? cfg.targets.filter((id, i, arr) => themeSyncAppIds.includes(id) && arr.indexOf(id) === i)
+        : ["universal"]
+    return {
+        autoSync: !!cfg.autoSync,
+        targets: targets,
+        setTerminalDefault: cfg.setTerminalDefault !== false,
+        obsidianVault: typeof cfg.obsidianVault === "string" ? cfg.obsidianVault.trim() : ""
+    }
+}
 function dashboardTabs(state) {
     const ids = state?.dashboardTabs
     if (!Array.isArray(ids)) return dashboardChoices
