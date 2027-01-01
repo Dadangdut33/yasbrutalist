@@ -2551,8 +2551,9 @@ function validate(state, screens) {
             if (names.some((n,i) => !options[n] || names.indexOf(n) !== i))
                 return "Choose distinct widgets for " + bar.id + "."
         }
+        if (bar.enabled === false) continue
         for (const other of list) {
-            if (other === bar) continue
+            if (other === bar || other.enabled === false) continue
             const resolve = s => s === "primary" && screens ? screens[0] : s
             const same = bar.screen === other.screen
             const overlap = same || [bar.screen, other.screen].includes("**")
@@ -2563,12 +2564,28 @@ function validate(state, screens) {
                 return "Use the same display target for all edges of a frame."
         }
     }
+    if (!state.bars.some(b => b.enabled !== false) && !state.dock?.enabled)
+        return "Keep at least one bar or dock enabled."
     return ""
+}
+
+function isBarEnabled(bar) {
+    return bar?.enabled !== false
+}
+function isWidgetDisabled(bar, name) {
+    return Array.isArray(bar?.disabled) && bar.disabled.includes(name)
+}
+function setWidgetDisabled(bar, name, disabled) {
+    if (!bar || !name) return
+    const cur = Array.isArray(bar.disabled) ? bar.disabled.filter(n => n !== name) : []
+    if (disabled) cur.push(name)
+    if (cur.length) bar.disabled = cur
+    else delete bar.disabled
 }
 
 // Array order is the corner priority. A frame has one leader per display target.
 function frameLeader(state, bar) {
-    return state.bars.find(b => b.screen === bar.screen && b.style === "frame")
+    return state.bars.find(b => b.enabled !== false && b.screen === bar.screen && b.style === "frame")
 }
 
 function setBarStyle(state, bar, style) {
@@ -2636,12 +2653,13 @@ function extraTrim(list, bar, side, display, primary) {
 
 // Fill only unoccupied edges. Several frame bars share one perimeter.
 function surfaces(state, legacy) {
-    const list = state.bars.map(bar => Object.assign({}, bar))
+    const enabledBars = state.bars.filter(b => b.enabled !== false)
+    const list = enabledBars.map(bar => Object.assign({}, bar))
     if (state.dock.enabled) list.push(Object.assign({}, state.dock, {
         id: "dock", style: "island", gap: state.dock.gap ?? 6, reserve: state.dock.autoHide === "never",
         left: [], center: ["Taskbar"], right: []
     }))
-    for (const bar of state.bars.filter(b => b.style === "frame")) {
+    for (const bar of enabledBars.filter(b => b.style === "frame")) {
         for (const edge of edges) {
             let surface = list.find(b => b.screen === bar.screen && b.edge === edge)
             if (!surface) {
@@ -2727,7 +2745,8 @@ function render(state, legacy) {
         const addHost = injectHotkeys && !injectedHotkeys && b.style !== "border" && b.id !== "dock"
         if (addHost) injectedHotkeys = true
         for (const slot of slots) {
-            const items = addHost && slot === "left" ? ["BrutHotkeys"].concat(b[slot]) : b[slot]
+            const visibleSlot = b[slot].filter(w => !isWidgetDisabled(b, w))
+            const items = addHost && slot === "left" ? ["BrutHotkeys"].concat(visibleSlot) : visibleSlot
             lines.push("      " + slot + ": " + JSON.stringify(items))
         }
     }

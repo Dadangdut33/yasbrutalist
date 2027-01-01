@@ -2,13 +2,16 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import QtWebSockets
 import Yasb
 import Yasb.Bar
 import Yasb.Themes
 import "../BrutSkin"
 
-// Neo-brutalist GlazeWM v3 workspaces switcher backed by YASB's native GlazewmWorkspaceList.
-// Connects to any GlazeWM v3-compatible WebSocket IPC server (default ws://localhost:6123).
+// Neo-brutalist GlazeWM v3 & MotionWM workspaces switcher.
+// Uses YASB's native GlazewmWorkspaceList when it provides workspaces (including app icons),
+// and seamlessly falls back to an in-process Qt WebSocket IPC bridge for MotionWM and
+// GlazeWM v3-compatible servers when native workspace matching yields no items.
 Item {
     id: glazewmWorkspaces
 
@@ -45,17 +48,83 @@ Item {
 
     readonly property QtObject model: workspaceList
     readonly property bool vertical: bar.vertical
-    readonly property bool shown: workspaceList.connected || (!settings.hideIfOffline && settings.offlineLabel !== "")
-    readonly property var workspacesList: workspaceList.workspaces && typeof workspaceList.workspaces.length === "number"
+    readonly property var nativeWorkspaces: workspaceList.workspaces && typeof workspaceList.workspaces.length === "number"
         ? Array.from(workspaceList.workspaces) : []
+    readonly property bool useDirect: directOnline && (!workspaceList.connected || nativeWorkspaces.length === 0)
+    readonly property bool isConnected: workspaceList.connected || directOnline
+    readonly property bool shown: isConnected || (!settings.hideIfOffline && settings.offlineLabel !== "")
+    readonly property var workspacesList: useDirect ? directWorkspaces : nativeWorkspaces
     property real scrolled: 0
 
-    implicitWidth: !shown ? 0 : workspaceList.connected ? buttons.implicitWidth : offlineBox.implicitWidth
-    implicitHeight: !shown ? 0 : workspaceList.connected ? buttons.implicitHeight : offlineBox.implicitHeight
+    // Direct WebSocket state (authorizes cleanly as the YASB executable for MotionWM)
+    property bool directOnline: directSocket.status === WebSocket.Open
+    property var rawDirectWorkspaces: []
+    property var rawDirectMonitors: []
+    property bool directSubscribed: false
+    readonly property var directWorkspaces: {
+        const all = rawDirectWorkspaces || []
+        if (!all.length) return []
+        const scrName = String(bar?.screenName || "").trim().toLowerCase()
+        let filtered = all
+        if (settings.monitorExclusive && scrName && rawDirectMonitors.length > 1) {
+            const matchedMon = rawDirectMonitors.find(m => {
+                const dn = String(m.deviceName ?? m.device_name ?? m.name ?? m.hardwareId ?? "").toLowerCase()
+                if (!dn) return false
+                return dn === scrName || dn.endsWith(scrName) || scrName.endsWith(dn)
+            })
+            if (matchedMon) {
+                const monId = String(matchedMon.id ?? "")
+                const byMon = all.filter(w => {
+                    const pid = String(w.parentId ?? w.parent_id ?? w.monitorId ?? w.monitor_id ?? "")
+                    const mName = String(w.monitorName ?? w.monitor_name ?? "").toLowerCase()
+                    return (monId && pid === monId) || (mName && (mName === scrName || mName.endsWith(scrName)))
+                })
+                if (byMon.length > 0) filtered = byMon
+            }
+        }
+        return filtered.map(w => {
+            const kids = Array.isArray(w.children) ? w.children : []
+            const wCount = typeof w.windowCount === "number" ? w.windowCount
+                : typeof w.window_count === "number" ? w.window_count
+                : kids.length
+            return {
+                name: String(w.name ?? ""),
+                displayName: String(w.displayName ?? w.display_name ?? w.name ?? ""),
+                focused: !!(w.hasFocus ?? w.has_focus ?? w.focused),
+                displayed: !!(w.isDisplayed ?? w.is_displayed ?? w.displayed),
+                windowCount: wCount,
+                status: wCount > 0 ? "populated" : "empty",
+                icons: []
+            }
+        })
+    }
+
+    implicitWidth: !shown ? 0 : isConnected ? buttons.implicitWidth : offlineBox.implicitWidth
+    implicitHeight: !shown ? 0 : isConnected ? buttons.implicitHeight : offlineBox.implicitHeight
     visible: shown
 
     function labelFor(workspace: var): string {
         return String(workspace?.displayName || workspace?.name || "")
+    }
+
+    function activateWorkspaceByName(name) {
+        const target = String(name ?? "").trim()
+        if (!target) return
+        if (useDirect) {
+            if (directSocket.status === WebSocket.Open)
+                directSocket.sendTextMessage("command focus --workspace " + target)
+        } else {
+            workspaceList.activateWorkspace(target)
+        }
+    }
+
+    function stepWorkspace(direction) {
+        if (useDirect) {
+            if (directSocket.status === WebSocket.Open)
+                directSocket.sendTextMessage(direction < 0 ? "command focus --prev-workspace" : "command focus --next-workspace")
+        } else {
+            workspaceList.switchWorkspace(direction)
+        }
     }
 
     GlazewmWorkspaceList {
@@ -73,8 +142,98 @@ Item {
         })
     }
 
+    readonly property bool needDirectSocket: !workspaceList.connected || nativeWorkspaces.length === 0
+    onNeedDirectSocketChanged: {
+        if (needDirectSocket && directSocket.status !== WebSocket.Open) directRetry.restart()
+    }
+
+    Timer {
+        id: directRetry
+        interval: 4000
+        repeat: false
+        onTriggered: {
+            if (glazewmWorkspaces.needDirectSocket && directSocket.status !== WebSocket.Open) {
+                directSocket.active = false
+                directSocket.active = true
+            }
+        }
+    }
+
+    Timer {
+        id: directRefreshDebounce
+        interval: 60
+        repeat: false
+        onTriggered: {
+            if (directSocket.status === WebSocket.Open) {
+                directSocket.sendTextMessage("query workspaces")
+            }
+        }
+    }
+
+    WebSocket {
+        id: directSocket
+        objectName: "glazewm-ws-direct"
+        url: glazewmWorkspaces.settings.serverUri || "ws://localhost:6123"
+        active: glazewmWorkspaces.needDirectSocket
+
+        function queryAll() {
+            if (status !== WebSocket.Open) return
+            if (!glazewmWorkspaces.directSubscribed) {
+                sendTextMessage("sub -e workspace_updated workspace_activated workspace_deactivated focus_changed window_managed window_unmanaged")
+                glazewmWorkspaces.directSubscribed = true
+            }
+            sendTextMessage("query monitors")
+            sendTextMessage("query workspaces")
+        }
+
+        function handleRaw(raw) {
+            let reply
+            try { reply = JSON.parse(raw) } catch (_) { return }
+            if (!reply || typeof reply !== "object") return
+            if (reply.messageType === "event_subscription") {
+                if (!directRefreshDebounce.running) directRefreshDebounce.start()
+                return
+            }
+            const req = String(reply.clientMessage ?? reply.client_message ?? "")
+            const data = reply.data ?? {}
+            if (reply.success === false) return
+            if (req === "query monitors") {
+                const mons = Array.isArray(data.monitors) ? data.monitors : (Array.isArray(data) ? data : [])
+                glazewmWorkspaces.rawDirectMonitors = mons
+                // Also extract nested workspaces from monitors if top-level query workspaces is empty
+                if (!glazewmWorkspaces.rawDirectWorkspaces.length && mons.length) {
+                    const nested = []
+                    for (const m of mons) {
+                        for (const c of (m.children ?? [])) {
+                            if (c.type === "workspace" || c.name !== undefined) {
+                                nested.push(Object.assign({ monitorId: m.id, monitorName: m.deviceName ?? m.name ?? "" }, c))
+                            }
+                        }
+                    }
+                    if (nested.length) glazewmWorkspaces.rawDirectWorkspaces = nested
+                }
+            } else if (req === "query workspaces") {
+                const ws = Array.isArray(data.workspaces) ? data.workspaces : (Array.isArray(data) ? data : [])
+                glazewmWorkspaces.rawDirectWorkspaces = ws
+            } else if (/^(command|c) /.test(req)) {
+                directRefreshDebounce.restart()
+            }
+        }
+
+        onTextMessageReceived: message => handleRaw(message)
+        onStatusChanged: {
+            if (status === WebSocket.Open) {
+                directRetry.stop()
+                queryAll()
+            } else if (status === WebSocket.Closed || status === WebSocket.Error) {
+                glazewmWorkspaces.directSubscribed = false
+                if (glazewmWorkspaces.needDirectSocket) directRetry.restart()
+            }
+        }
+    }
+
     WheelHandler {
-        enabled: glazewmWorkspaces.settings.enableScrollSwitching && workspaceList.connected
+        enabled: glazewmWorkspaces.settings.enableScrollSwitching && glazewmWorkspaces.isConnected
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onWheel: event => {
             glazewmWorkspaces.scrolled += event.angleDelta.y || event.angleDelta.x
@@ -82,7 +241,7 @@ Item {
             const delta = glazewmWorkspaces.settings.reverseScrollDirection
                 ? -glazewmWorkspaces.scrolled : glazewmWorkspaces.scrolled
             glazewmWorkspaces.scrolled = 0
-            workspaceList.switchWorkspace(delta > 0 ? -1 : 1)
+            glazewmWorkspaces.stepWorkspace(delta > 0 ? -1 : 1)
             event.accepted = true
         }
     }
@@ -90,7 +249,7 @@ Item {
     Item {
         id: offlineBox
         objectName: "glazewm-offline"
-        visible: !workspaceList.connected && glazewmWorkspaces.shown
+        visible: !glazewmWorkspaces.isConnected && glazewmWorkspaces.shown
         anchors.centerIn: parent
         implicitWidth: offlineRow.implicitWidth
         implicitHeight: offlineRow.implicitHeight
@@ -118,7 +277,7 @@ Item {
     GridLayout {
         id: buttons
         anchors.centerIn: parent
-        visible: workspaceList.connected
+        visible: glazewmWorkspaces.isConnected
         flow: glazewmWorkspaces.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
         columnSpacing: glazewmWorkspaces.settings.spacing
         rowSpacing: glazewmWorkspaces.settings.spacing
@@ -154,7 +313,7 @@ Item {
                 implicitHeight: boxH + 2
                 Accessible.role: Accessible.Button
                 Accessible.name: qsTr("GlazeWM workspace %1").arg(caption)
-                Accessible.onPressAction: workspaceList.activateWorkspace(String(modelData.name ?? ""))
+                Accessible.onPressAction: glazewmWorkspaces.activateWorkspaceByName(modelData.name)
 
                 Item {
                     width: tile.boxW
@@ -216,7 +375,7 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: workspaceList.activateWorkspace(String(tile.modelData.name ?? ""))
+                    onClicked: glazewmWorkspaces.activateWorkspaceByName(tile.modelData.name)
                 }
             }
         }

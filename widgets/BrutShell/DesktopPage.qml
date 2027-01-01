@@ -317,6 +317,7 @@ Column {
                                     height: Math.max(18, Math.round(Model.tileBaseHeight(t.kind, t) * sc * sy))
                                     radius: 4
                                     color: Model.resolvedColor(Skin.current, t.fill, "accent")
+                                    opacity: t.enabled === false ? 0.35 : 1
                                     border.width: miniArea.containsMouse ? 2 : 1.5
                                     border.color: page.kit.ink
 
@@ -379,9 +380,11 @@ Column {
                                 required property var modelData
                                 readonly property var t: modelData.tile
                                 readonly property int wIdx: modelData.index
+                                readonly property bool wEnabled: t.enabled !== false
                                 width: parent.width
                                 height: 74; radius: 10
                                 color: page.kit.inset
+                                opacity: wEnabled ? 1 : 0.62
                                 border.width: 2; border.color: page.kit.ink
 
                                 // Swatch + Icon
@@ -401,7 +404,7 @@ Column {
                                 // Details
                                 Column {
                                     x: 66; anchors.verticalCenter: parent.verticalCenter
-                                    width: Math.max(90, parent.width - 284)
+                                    width: Math.max(90, parent.width - 338)
                                     spacing: 2
                                     Row {
                                         spacing: 6
@@ -409,6 +412,11 @@ Column {
                                             text: wRow.t.kind
                                             font: page.kit.strongFont; color: page.kit.text
                                             anchors.verticalCenter: parent.verticalCenter
+                                        }
+                                        Tag {
+                                            visible: !wRow.wEnabled
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            look: page.kit; fill: page.kit.coral; label: "Disabled"
                                         }
                                         Tag {
                                             visible: wRow.modelData.shared
@@ -438,6 +446,21 @@ Column {
                                 Row {
                                     anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                                     spacing: 8
+
+                                    BrutSwitch {
+                                        objectName: "desktop-enabled-" + wRow.wIdx
+                                        look: page.kit; anchors.verticalCenter: parent.verticalCenter
+                                        checked: wRow.wEnabled
+                                        Accessible.name: "Enable " + wRow.t.kind
+                                        ToolTip.visible: hovered
+                                        ToolTip.text: checked ? "Shown on desktop (click to disable)" : "Hidden from desktop (click to enable)"
+                                        ToolTip.delay: 200
+                                        onClicked: {
+                                            const nextOn = !checked
+                                            const err = Shell.patchWidget(wRow.wIdx, nextOn ? { enabled: undefined } : { enabled: false })
+                                            if (err) page.win.message = err
+                                        }
+                                    }
 
                                     BrutSwitch {
                                         objectName: "desktop-lock-" + wRow.wIdx

@@ -238,10 +238,12 @@ Column {
                         required property int index
                         readonly property var entry: page.win.draft.bars[index] ?? page.bar
                         readonly property bool active: page.win.selected === index
+                        readonly property bool barOn: entry.enabled !== false
                         objectName: "select-" + entry.id
                         width: barListCol.width
                         height: 46; radius: 10
                         color: active ? page.kit.yellow : bArea.containsMouse ? page.kit.highlight : page.kit.paper
+                        opacity: barOn ? 1 : 0.62
                         border.width: active ? 3 : 2; border.color: page.kit.ink
 
                         MouseArea {
@@ -284,11 +286,42 @@ Column {
                             }
                         }
 
-                        Tag {
-                            visible: bRow.index === 0 && page.win.draft.bars.length > 1
+                        Row {
                             anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                            look: page.kit; fill: page.kit.green
-                            label: "Owns corners"
+                            spacing: 8
+
+                            Tag {
+                                visible: !bRow.barOn
+                                anchors.verticalCenter: parent.verticalCenter
+                                look: page.kit; fill: page.kit.coral
+                                label: "Disabled"
+                            }
+                            Tag {
+                                visible: bRow.barOn && bRow.index === 0 && page.win.draft.bars.length > 1
+                                anchors.verticalCenter: parent.verticalCenter
+                                look: page.kit; fill: page.kit.green
+                                label: "Owns corners"
+                            }
+                            BrutSwitch {
+                                objectName: "bar-enabled-" + bRow.entry.id
+                                look: page.kit
+                                anchors.verticalCenter: parent.verticalCenter
+                                checked: bRow.barOn
+                                Accessible.name: "Enable " + Model.title(bRow.entry)
+                                ToolTip.visible: hovered
+                                ToolTip.text: checked ? "Bar enabled (click to disable)" : "Bar disabled (click to enable)"
+                                ToolTip.delay: 200
+                                onClicked: {
+                                    const nextOn = !checked
+                                    if (!nextOn) {
+                                        delete bRow.entry.enabled
+                                        bRow.entry.enabled = false
+                                    } else {
+                                        delete bRow.entry.enabled
+                                    }
+                                    page.win.refresh()
+                                }
+                            }
                         }
                     }
                 }

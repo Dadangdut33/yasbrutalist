@@ -206,6 +206,7 @@ Column {
             "Remove",
             () => {
                 Model.detach(bar, widgetName)
+                Model.setWidgetDisabled(bar, widgetName, false)
                 bar[slotName].splice(idx, 1)
                 if (win.openWidget === widgetName) win.openWidget = Model.placed(bar)[0] ?? ""
                 win.refresh()
@@ -598,13 +599,14 @@ Column {
                                 readonly property var grp: Model.groupOf(page.bar, modelData)
                                 readonly property bool groupedNext: !!grp && index + 1 < page.bar[lane.slotName].length
                                     && grp.includes(page.bar[lane.slotName][index + 1])
+                                readonly property bool isDisabled: Model.isWidgetDisabled(page.bar, modelData)
                                 readonly property bool isDragging: page.dragWidget === modelData
                                 readonly property bool isDropSlot: page.dragWidget !== "" && page.dragWidget !== modelData
                                     && page.dropSlot === lane.slotName && page.dropIndex === index
 
                                 width: chipRow.implicitWidth + 24 + (groupedNext ? 14 : 0)
                                 height: 36
-                                opacity: isDragging ? 0.45 : 1
+                                opacity: isDragging ? 0.35 : isDisabled ? 0.48 : 1
                                 scale: chipArea.pressed ? 0.96 : chipArea.containsMouse ? 1.02 : 1
                                 Behavior on scale { NumberAnimation { duration: Motion.ms(85); easing.type: Easing.OutCubic } }
 
@@ -1095,13 +1097,23 @@ Column {
 
                     Column {
                         id: inspectorMeta
-                        width: Math.max(120, parent.width - removeActiveBtn.width - 16)
+                        width: Math.max(120, parent.width - inspectorActions.width - 16)
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 3
-                        Text {
-                            text: Model.label(page.activeWidget)
-                            font: page.kit.titleFont
-                            color: page.kit.text
+                        Row {
+                            spacing: 8
+                            Text {
+                                text: Model.label(page.activeWidget)
+                                font: page.kit.titleFont
+                                color: page.kit.text
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Tag {
+                                visible: Model.isWidgetDisabled(page.bar, page.activeWidget)
+                                anchors.verticalCenter: parent.verticalCenter
+                                look: page.kit; fill: page.kit.coral
+                                label: "Disabled"
+                            }
                         }
                         Text {
                             width: parent.width
@@ -1112,16 +1124,36 @@ Column {
                         }
                     }
 
-                    Raised {
-                        id: removeActiveBtn
-                        objectName: "remove-active-widget"
-                        look: page.kit
-                        height: 34
-                        width: 92
+                    Row {
+                        id: inspectorActions
                         anchors { right: parent.right; rightMargin: 3; verticalCenter: parent.verticalCenter }
-                        label: "Remove"
-                        fill: page.kit.coral
-                        onClicked: page.requestRemove(page.activeWidget, page.activeSlot, page.activeIndex)
+                        spacing: 10
+
+                        BrutSwitch {
+                            objectName: "widget-enabled-" + page.activeWidget
+                            look: page.kit
+                            anchors.verticalCenter: parent.verticalCenter
+                            checked: !Model.isWidgetDisabled(page.bar, page.activeWidget)
+                            Accessible.name: "Enable " + Model.label(page.activeWidget)
+                            ToolTip.visible: hovered
+                            ToolTip.text: checked ? "Shown on bar (click to disable without losing settings)" : "Hidden from bar (click to re-enable)"
+                            ToolTip.delay: 200
+                            onClicked: {
+                                Model.setWidgetDisabled(page.bar, page.activeWidget, checked)
+                                win.refresh()
+                            }
+                        }
+
+                        Raised {
+                            id: removeActiveBtn
+                            objectName: "remove-active-widget"
+                            look: page.kit
+                            height: 34
+                            width: 92
+                            label: "Remove"
+                            fill: page.kit.coral
+                            onClicked: page.requestRemove(page.activeWidget, page.activeSlot, page.activeIndex)
+                        }
                     }
                 }
 

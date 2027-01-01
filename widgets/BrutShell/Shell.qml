@@ -1889,6 +1889,7 @@ QtObject {
         const items = shell.state?.desktop ?? []
         for (let index = 0; index < items.length; index++) {
             const tile = items[index]
+            if (tile.enabled === false) continue
             for (const display of screens) {
                 if (tile.screen === "**" || tile.screen === display.name ||
                     (tile.screen === "primary" && display === screens[0]))
