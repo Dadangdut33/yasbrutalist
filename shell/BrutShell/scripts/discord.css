@@ -92,7 +92,7 @@ nav[class*="guilds_"] {
 }
 
 /* Channel Sidebar & User Control Card */
-[class*="sidebar_"], [class*="sidebarList_"] {
+[class*="sidebar_"]:has(> [class*="sidebarList_"]), [class*="sidebarList_"] {
   background: var(--yb-face) !important;
   border-right: var(--yb-border) !important;
 }
@@ -100,8 +100,14 @@ section[class*="panels_"] {
   background: var(--yb-face) !important;
   border: var(--yb-border) !important;
   border-radius: var(--yb-radius) !important;
-  box-shadow: var(--yb-shadow) !important;
-  margin: 8px !important;
+  box-shadow: 0 3px 0 var(--yb-ink) !important;
+  /* Discord gives this absolute panel an explicit width. Let the two
+     insets determine its width so the extra gap fits on both sides. */
+  --yb-panel-gap: calc(var(--custom-panels-spacing, 8px) + 8px);
+  inset-inline: var(--yb-panel-gap) !important;
+  bottom: var(--yb-panel-gap) !important;
+  width: auto !important;
+  margin: 0 !important;
   overflow: hidden !important;
 }
 
@@ -157,9 +163,40 @@ header[class*="header_"] {
 [class*="chat_"], [class*="chatContent_"] {
   background: var(--yb-paper) !important;
 }
-[class*="membersWrap_"], [class*="members_"] {
+
+/* Member activity cards. Keep the virtual list's row dimensions intact. */
+[class*="membersWrap_"] {
   background: var(--yb-face) !important;
-  border-left: var(--yb-border) !important;
+  border-inline-start: var(--yb-border) !important;
+}
+[class*="membersWrap_"] [class*="members_"] {
+  background: transparent !important;
+}
+[class*="membersWrap_"] [class*="container_"]:has(> :is([class*="infoSection_"], [class*="cardRow_"])) {
+  --channels-default: var(--yb-secondary);
+  --text-strong: var(--yb-text);
+  --text-subtle: var(--yb-secondary);
+  --interactive-text-hover: var(--yb-text);
+  background: var(--yb-paper) !important;
+  border-color: var(--yb-ink) !important;
+  border-radius: var(--yb-radius) !important;
+  box-shadow: inset 0 0 0 1px var(--yb-ink), inset 4px 0 0 var(--yb-accent), var(--yb-shadow-sm) !important;
+
+  &:is(:hover, :focus-within, [class*="selected_"]) {
+    border-color: var(--yb-link) !important;
+  }
+  & [class*="userName_"] {
+    color: var(--yb-secondary) !important;
+    opacity: 1 !important;
+  }
+  & [class*="contentTitle_"] {
+    color: var(--yb-text) !important;
+    font-weight: 700 !important;
+  }
+  & [class*="thumbnail_"] {
+    border-radius: var(--yb-radius-sm) !important;
+    box-shadow: 0 0 0 2px var(--yb-ink) !important;
+  }
 }
 
 /* Floating Raised Message Composer */
@@ -237,6 +274,73 @@ header[class*="header_"] {
   color: var(--yb-on-coral) !important;
   border: 1.5px solid var(--yb-ink) !important;
   font-weight: 800 !important;
+}
+
+/* Server settings. Paint the whole navigation region, including the wide
+   gutter outside the fixed-width list, and leave destructive actions red. */
+[class*="standardSidebarView_"] {
+  --text-strong: var(--yb-text);
+  --input-background-default: var(--yb-face);
+  --input-text-default: var(--yb-text);
+  --input-placeholder-text-default: var(--yb-secondary);
+  --input-border-default: var(--yb-ink);
+  --text-subtle: var(--yb-secondary);
+  --interactive-text-default: var(--yb-secondary);
+  --interactive-text-hover: var(--yb-text);
+
+  & [class*="sidebarRegion_"] {
+    background: var(--yb-face) !important;
+    border-inline-end: var(--yb-border);
+  }
+  & [class*="contentRegion_"], & [class*="contentRegionScroller_"] {
+    background: var(--yb-paper) !important;
+  }
+  & [class*="sidebarRegionScroller_"] {
+    background: transparent !important;
+  }
+  & [class*="sidebar_"] [class*="item_"][class*="themed_"]:not([class*="destructive_"], [class*="disabled_"]) {
+    border-radius: var(--yb-radius-sm) !important;
+    color: var(--yb-text) !important;
+
+    &:hover {
+      background: var(--yb-paper) !important;
+    }
+    &:is([class*="selected_"], [aria-selected="true"]) {
+      background: var(--yb-accent) !important;
+      color: var(--yb-on-accent) !important;
+      box-shadow: inset 0 0 0 2px var(--yb-ink), var(--yb-shadow-sm) !important;
+      font-weight: 700;
+
+      & :is(svg, [class*="label_"]) {
+        color: inherit !important;
+      }
+    }
+  }
+  & :is([class*="inputWrapper_"], [class*="gamesSearchableSelect_"]) {
+    border-radius: var(--yb-radius-sm);
+    box-shadow: var(--yb-shadow-sm);
+
+    &:focus-within {
+      outline: 2px solid var(--yb-link);
+    }
+  }
+  & [class*="selectedGames_"] [class*="gameImageBackground_"] {
+    border-radius: var(--yb-radius-sm) !important;
+    box-shadow: 0 0 0 2px var(--yb-ink), var(--yb-shadow-sm);
+
+    &:has([class*="selectedGameCheck_"]) {
+      box-shadow: 0 0 0 2px var(--yb-accent), var(--yb-shadow);
+    }
+  }
+  & [class*="selectedGameCheck_"] {
+    color: var(--yb-accent) !important;
+    --white: var(--yb-on-accent);
+  }
+  & [class*="guildInviteContainer_"] {
+    border: var(--yb-border) !important;
+    border-radius: var(--yb-radius-lg) !important;
+    box-shadow: var(--yb-shadow-lg);
+  }
 }
 
 /* ==================== BUTTONS, INPUTS, MODALS & POPOUTS ==================== */

@@ -42,6 +42,18 @@ class DiscordExportTests(unittest.TestCase):
                 title = css.split('section[class*="title_"][class*="themed_"]', 1)[1].split("}", 1)[0]
                 self.assertIn("--__header-bar-background: var(--yb-face) !important;", title)
                 self.assertIn("background: var(--yb-face) !important;", title)
+                panel = css.split('section[class*="panels_"]', 1)[1].split("}", 1)[0]
+                self.assertIn("inset-inline: var(--yb-panel-gap) !important;", panel)
+                self.assertIn("width: auto !important;", panel)
+                self.assertIn("margin: 0 !important;", panel)
+                self.assertIn('[class*="membersWrap_"] [class*="container_"]:has(> :is([class*="infoSection_"]', css)
+                self.assertNotIn('[class*="membersWrap_"], [class*="members_"]', css)
+                settings = css.split('[class*="standardSidebarView_"]', 1)[1].split("\n}", 1)[0]
+                self.assertIn('[class*="sidebarRegion_"]', settings)
+                self.assertIn('[aria-selected="true"]', settings)
+                self.assertIn("color: var(--yb-on-accent)", settings)
+                self.assertIn('[class*="selectedGameCheck_"]', settings)
+                self.assertIn('[class*="guildInviteContainer_"]', settings)
                 colors = dict(re.findall(r"--yb-([a-z-]+): (#[0-9A-F]{6});", css))
                 for fill in ("yellow", "accent", "green", "coral", "paper"):
                     fg = "link" if fill == "paper" else "on-" + fill
