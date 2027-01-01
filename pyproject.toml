@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "yasbrutalist"
-version = "0.4.1"
+version = "0.4.2"
 description = "Modular neo-brutalist Windows shell installer, updater and backup manager for YASB 3"
 readme = "README.md"
 requires-python = ">=3.10"

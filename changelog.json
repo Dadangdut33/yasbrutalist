@@ -1,6 +1,47 @@
 {
-  "current": "0.4.1",
+  "current": "0.4.2",
   "releases": [
+    {
+      "version": "0.4.2",
+      "tag": "v0.4.2",
+      "date": "2027-01-01",
+      "title": "What’s new in v0.4.2",
+      "highlights": [
+        {
+          "category": "MotionWM",
+          "items": [
+            "Added a MotionWM toggle for switching between Niri and Hyprland styles without editing your configuration."
+          ]
+        },
+        {
+          "category": "GitHub & community",
+          "items": [
+            "Added contributor profiles, contribution counts, and the project’s star total to About, with a link to star the project on GitHub.",
+            "Improved offline support keeps the last saved GitHub data visible when a refresh fails."
+          ]
+        },
+        {
+          "category": "App themes",
+          "items": [
+            "Improved Discord activity cards and server settings with clearer labels, stronger outlines, and more visible selections.",
+            "Added copyable Spicetify commands in App Sync so you can activate the exported Spotify theme."
+          ]
+        },
+        {
+          "category": "Updates",
+          "items": [
+            "Nightly updates now follow the nightly branch, so you can try changes before the next stable release."
+          ]
+        },
+        {
+          "category": "Fixes",
+          "items": [
+            "Fixed bars briefly disappearing when taking screenshots with Snipping Tool or ShareX.",
+            "Fixed discord theme: low-contrast Discord tooltips, stray unread bars, and uneven spacing around the profile panel."
+          ]
+        }
+      ]
+    },
     {
       "version": "0.4.1",
       "tag": "v0.4.1",
