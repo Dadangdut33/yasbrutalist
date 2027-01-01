@@ -1417,4 +1417,9 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
 }
 assert.deepEqual(m.themeSyncSettings({themeSync:{colors:{vencord:{accent:"pink", ink:"#112233", face:"face", text:"oops", bad:"ink"}, fake:{ink:"text"}}}}).colors,
     {vencord:{accent:"pink", ink:"#112233"}})
+const positioned = m.osdSettings({osd:{position:"bottom-left",positions:{volume:"top-right",locks:"top-center",media:"wrong"}}})
+assert.equal(m.osdPosition(positioned,"volume"), "top-right")
+assert.equal(m.osdPosition(positioned,"lock-off"), "top-center")
+assert.equal(m.osdPosition(positioned,"brightness"), "bottom-left")
+assert.equal(m.osdPosition(positioned,"media"), "bottom-left")
 console.log("Shell model tests passed")

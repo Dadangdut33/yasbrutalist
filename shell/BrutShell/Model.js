@@ -182,6 +182,8 @@ var lyricsEmptyModes = Lyrics.lyricsEmptyModes
 var normalizeLyricsProviders = Lyrics.normalizeLyricsProviders
 var lyricsSettings = Lyrics.lyricsSettings
 
+var osdKinds = Notifications.osdKinds
+var osdPosition = Notifications.osdPosition
 var osdPositions = Notifications.osdPositions
 var osdPositionIds = Notifications.osdPositionIds
 var osdStyles = Notifications.osdStyles

@@ -12,6 +12,13 @@ var osdPositions = [
     { id: "right-center", name: "Right Center" }
 ]
 var osdPositionIds = osdPositions.map(p => p.id)
+var osdKinds = ["volume", "brightness", "media", "dnd", "locks"]
+
+function osdPosition(cfg, kind) {
+    const key = kind === "lock-on" || kind === "lock-off" ? "locks" : kind
+    return cfg.positions?.[key] ?? cfg.position ?? "bottom-center"
+}
+
 var osdStyles = [
     { id: "pill", name: "Pill" },
     { id: "card", name: "Card" },
@@ -44,7 +51,12 @@ var notificationSoundIds = notificationSounds.map(s => s.id)
 
 function osdSettings(state) {
     const o = state?.osd ?? {}
+    const positions = {}
+    for (const key of osdKinds) {
+        if (osdPositionIds.includes(o.positions?.[key])) positions[key] = o.positions[key]
+    }
     return {
+        positions: positions,
         enabled: o.enabled !== false,
         screen: typeof o.screen === "string" && o.screen.trim() !== "" ? o.screen : "cursor",
         position: osdPositionIds.includes(o.position) ? o.position : "bottom-center",
@@ -102,6 +114,9 @@ function validateNotifications(state) {
     if (state.osd !== undefined) {
         const o = state.osd
         if (o.position !== undefined && !osdPositionIds.includes(o.position)) return "Choose a valid OSD position."
+        if (o.positions !== undefined && (!o.positions || typeof o.positions !== "object" || Array.isArray(o.positions)
+                || Object.keys(o.positions).some(k => !osdKinds.includes(k) || !osdPositionIds.includes(o.positions[k]))))
+            return "Choose a valid position for each OSD event."
         if (o.style !== undefined && !osdStyleIds.includes(o.style)) return "Choose a valid OSD style."
         if (o.duration !== undefined && (!Number.isInteger(o.duration) || o.duration < 600 || o.duration > 8000))
             return "OSD duration must be between 600 and 8000 ms."

@@ -2226,10 +2226,16 @@ lookup("settings-scroll").setProperty("contentY", 0)
 QTest.qWait(50)
 hit("osd-style-card")
 hit("osd-pos-top-center")
+evaluate(lookup("osd-placement-kind"), "activated(1)")
+hit("osd-pos-top-right")
 hit("osd-test-volume")
 QTest.qWait(220)
 osd_win = next((w for w in app.topLevelWindows() if w.objectName() == "yasbrutalist-osd" and w.isVisible()), None)
 assert osd_win is not None, "OSD preview window should appear when clicking Test Volume"
+assert osd_win.property("pos") == "top-right"
+evaluate(lookup("osd-reset-placement"), "clicked()")
+assert osd_win.property("pos") == "top-center"
+evaluate(lookup("osd-placement-kind"), "activated(0)")
 if os.environ.get("SHELL_PREVIEWS"):
     osd_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "osd-preview.png"))
 hit("osd-test-capslock")
