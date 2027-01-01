@@ -137,6 +137,8 @@ class BackupTests(unittest.TestCase):
         """, encoding="utf-8")
         code = r"""
         . ./addon_transfer.ps1
+        # Simulate GitHub Actions / Windows UTF-8 hosts where Console.InputEncoding has a 3-byte BOM.
+        [Console]::InputEncoding = [Text.Encoding]::UTF8
         $exe = (Get-Command powershell.exe).Source
         Invoke-InstallerProcess $exe ('-NoProfile -NonInteractive -File "' + $env:STUB + '"') 8000
         try { Invoke-InstallerProcess $exe '-NoProfile -Command "Start-Sleep 8"' 400; throw 'No timeout' }
@@ -145,7 +147,7 @@ class BackupTests(unittest.TestCase):
         catch { if ($_.Exception.Message -notmatch 'yasbc returned 1') { throw } }
         exit 0
         """
-        subprocess.run(PS + ["-Command", code], cwd=SHELL, check=True, timeout=20,
+        subprocess.run(PS + ["-Command", code], cwd=SHELL, stdin=subprocess.DEVNULL, check=True, timeout=20,
                        env={**os.environ, "STUB": str(stub)})
 
     def test_verified_update_and_no_op(self):
