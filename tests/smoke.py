@@ -765,6 +765,22 @@ for page in range(page_count):
         activity.setProperty("activity", "Active")
         QTest.qWait(50)
         assert lookup("wellbeing-app-chrome") is not None
+        # Resolve the first app and leave the others without an extractable icon.
+        icons = activity.findChild(QObject, "screen-time-icons")
+        args = evaluate(icons, "worker.command").toVariant()
+        assert "screen_time_icons.ps1" in args[-3]
+        assert json.loads(base64.b64decode(args[-1])) == [a["path"] for a in sample_apps[str(today_stamp)].values()]
+        sample_icon = "data:image/jpeg;base64," + base64.b64encode(Path(wp_a).read_bytes()).decode("ascii")
+        icons.finish({"icons": [sample_icon, "", "", ""]})
+        deadline = time.monotonic() + 1
+        while time.monotonic() < deadline:
+            try:
+                lookup("wellbeing-icon-chrome")
+                break
+            except AssertionError:
+                QTest.qWait(10)
+        assert lookup("wellbeing-icon-chrome").isVisible()
+        assert lookup("wellbeing-initials-code").property("text") == "VC"
         info_card = lookup("wellbeing-timer-info")
         assert info_card.isVisible()
         evaluate(lookup("wellbeing-timer-chrome"), "clicked()")

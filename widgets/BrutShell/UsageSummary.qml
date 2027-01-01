@@ -39,6 +39,13 @@ Item {
             ? (log.recording ? "Recording" : "Paused")
             : "Paused"
         readonly property var dayApps: root.network ? [] : Activity.appsForDay(clock.apps, current.stamp, clock.timers)
+        readonly property var rankedApps: dayApps.slice(0, 15)
+        function loadIcons() {
+            if (visible && !root.network && rankedApps.length) clock.icons.request(rankedApps)
+        }
+        onRankedAppsChanged: loadIcons()
+        onVisibleChanged: loadIcons()
+        Component.onCompleted: loadIcons()
         readonly property var appPalette: [root.kit.teal, root.kit.sky, root.kit.pink, root.kit.yellow, root.kit.purple, root.kit.coral, root.kit.orange, root.kit.green]
 
         function total(day) { return root.network ? day.down + day.up : day.ms }
@@ -419,7 +426,7 @@ Item {
                     spacing: 6
 
                     Repeater {
-                        model: summary.dayApps.slice(0, 15)
+                        model: summary.rankedApps
                         delegate: Rectangle {
                             id: appRow
                             required property var modelData
@@ -443,9 +450,20 @@ Item {
                                 Rectangle {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 34; height: 34; radius: 9
-                                    color: appRow.badgeColor
+                                    color: appIcon.status === Image.Ready ? root.kit.paper : appRow.badgeColor
                                     border.width: 2; border.color: root.kit.ink
+                                    Image {
+                                        id: appIcon
+                                        objectName: "wellbeing-icon-" + appRow.modelData.id
+                                        anchors.centerIn: parent
+                                        width: 24; height: 24
+                                        fillMode: Image.PreserveAspectFit
+                                        source: summary.clock.icons.cache[appRow.modelData.path] || ""
+                                        visible: status === Image.Ready
+                                    }
                                     Text {
+                                        objectName: "wellbeing-initials-" + appRow.modelData.id
+                                        visible: !appIcon.visible
                                         anchors.centerIn: parent
                                         text: summary.appInitials(appRow.modelData.name)
                                         font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black

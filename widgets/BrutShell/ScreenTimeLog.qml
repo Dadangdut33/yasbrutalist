@@ -11,6 +11,7 @@ QtObject {
     readonly property DataFolder folder: DataFolder {}
     readonly property string path: folder.file("screen-time.json")
     readonly property string location: String(FileStore.resolve(path) || path).replace(/^file:\/\/\//,"").replace(/\//g,"\\")
+    readonly property ScreenTimeIcons icons: ScreenTimeIcons {}
     property var hours: []
     property var apps: ({})
     property var timers: ({})
@@ -151,6 +152,7 @@ QtObject {
             problem = "Could not clear screen time."
             return
         }
+        icons.clear()
         hours = []; apps = ({}); notifiedLimits = ({}); previous = 0; session = 0
         activeAppId = ""; activeAppName = ""
         diskBytes = raw.length; dirty = false; problem = ""; unreadable = false
