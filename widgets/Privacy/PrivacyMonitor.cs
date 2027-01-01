@@ -16,8 +16,27 @@ namespace Yasbrutalist.Privacy
         public static readonly ScreenShareActivity ScreenShare = new ScreenShareActivity();
         static ScreenshotActivity screenshots;
 
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool QueryFullProcessImageNameW(IntPtr proc, int flags, System.Text.StringBuilder buf, ref int size);
+        [DllImport("kernel32.dll")]
+        static extern bool CloseHandle(IntPtr handle);
+
         public static string App(int pid)
         {
+            if (pid <= 0) return "Windows app";
+            IntPtr h = OpenProcess(0x1000u, false, (uint)pid); // PROCESS_QUERY_LIMITED_INFORMATION
+            if (h != IntPtr.Zero) {
+                try {
+                    var buf = new System.Text.StringBuilder(260);
+                    int size = buf.Capacity;
+                    if (QueryFullProcessImageNameW(h, 0, buf, ref size) && size > 0) {
+                        string name = Path.GetFileNameWithoutExtension(buf.ToString(0, size));
+                        if (!String.IsNullOrEmpty(name)) return name;
+                    }
+                } finally { CloseHandle(h); }
+            }
             try { using (var app = Process.GetProcessById(pid)) return app.ProcessName; }
             catch { return "Windows app"; }
         }
@@ -219,6 +238,30 @@ namespace Yasbrutalist.Privacy
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr hwnd, System.Text.StringBuilder buf, int max);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
 
+        [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+        [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr proc, out uint exitCode);
+        [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr proc, out long creation, out long exit, out long kernel, out long user);
+        [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint th32ProcessID);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32FirstW(IntPtr snap, ref PROCESSENTRY32W entry);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32NextW(IntPtr snap, ref PROCESSENTRY32W entry);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct PROCESSENTRY32W
+        {
+            public uint dwSize;
+            public uint cntUsage;
+            public uint th32ProcessID;
+            public IntPtr th32DefaultHeapID;
+            public uint th32ModuleID;
+            public uint cntThreads;
+            public uint th32ParentProcessID;
+            public int pcPriClassBase;
+            public uint dwFlags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+            public string szExeFile;
+        }
+
         public volatile string[] Active = new string[0];
         public volatile bool HasCaptureBorder = false;
         string lastKey = "";
@@ -231,6 +274,10 @@ namespace Yasbrutalist.Privacy
             public long Offset = -1;
             public bool Sharing = false;
             public long ProcStartTicks = 0;
+            public DateTime ProcStartLocal = DateTime.MinValue;
+            public IntPtr ProcHandle = IntPtr.Zero;
+            public long LastProbeTick = 0;
+            public long LastLogWriteTicks = 0;
         }
 
         readonly DiscordLogTracker[] discordTrackers = new[] {
@@ -245,7 +292,7 @@ namespace Yasbrutalist.Privacy
             if (!watch) return;
             var loop = new Thread(() => {
                 while (true) {
-                    Thread.Sleep(1000);
+                    Thread.Sleep(2500);
                     try { ScanOnce(); } catch (Exception) { }
                 }
             }) { IsBackground = true };
@@ -284,66 +331,123 @@ namespace Yasbrutalist.Privacy
             return currentSharing;
         }
 
-        static bool TryEarliestProcessStart(string processName, out DateTime startLocal)
+        static bool IsHandleAlive(IntPtr handle)
         {
+            if (handle == IntPtr.Zero) return false;
+            uint code;
+            return GetExitCodeProcess(handle, out code) && code == 259u; // STILL_ACTIVE
+        }
+
+        static void ClearHandle(DiscordLogTracker t)
+        {
+            if (t.ProcHandle != IntPtr.Zero) {
+                CloseHandle(t.ProcHandle);
+                t.ProcHandle = IntPtr.Zero;
+            }
+        }
+
+        // Single Win32 Toolhelp32 scan (no .NET perf counters) to locate the earliest running
+        // instance of a Discord client and cache a lightweight query handle to it.
+        static bool TryFindEarliestProcess(string processName, out IntPtr cachedHandle, out DateTime startLocal)
+        {
+            cachedHandle = IntPtr.Zero;
             startLocal = DateTime.MinValue;
-            Process[] procs = null;
+            string exeName = processName + ".exe";
+            IntPtr snap = CreateToolhelp32Snapshot(0x00000002u, 0); // TH32CS_SNAPPROCESS
+            if (snap == IntPtr.Zero || snap == new IntPtr(-1)) return false;
             try {
-                procs = Process.GetProcessesByName(processName);
-                if (procs == null || procs.Length == 0) return false;
+                var entry = new PROCESSENTRY32W { dwSize = (uint)Marshal.SizeOf(typeof(PROCESSENTRY32W)) };
+                if (!Process32FirstW(snap, ref entry)) return false;
                 DateTime earliest = DateTime.MaxValue;
-                foreach (var p in procs) {
-                    try {
-                        DateTime st = p.StartTime;
-                        if (st < earliest) earliest = st;
-                    } catch { }
-                }
+                IntPtr bestHandle = IntPtr.Zero;
+                bool anyFound = false;
+                do {
+                    if (!String.Equals(entry.szExeFile, exeName, StringComparison.OrdinalIgnoreCase)) continue;
+                    anyFound = true;
+                    IntPtr h = OpenProcess(0x1000u, false, entry.th32ProcessID);
+                    if (h == IntPtr.Zero) continue;
+                    long c, e, k, u;
+                    if (GetProcessTimes(h, out c, out e, out k, out u)) {
+                        DateTime st = DateTime.FromFileTime(c);
+                        if (st < earliest) {
+                            earliest = st;
+                            if (bestHandle != IntPtr.Zero) CloseHandle(bestHandle);
+                            bestHandle = h;
+                            continue;
+                        }
+                    } else if (bestHandle == IntPtr.Zero) {
+                        bestHandle = h;
+                        continue;
+                    }
+                    CloseHandle(h);
+                } while (Process32NextW(snap, ref entry));
+                cachedHandle = bestHandle;
                 startLocal = earliest == DateTime.MaxValue ? DateTime.MinValue : earliest;
-                return true;
-            } catch {
-                return false;
+                return anyFound;
             } finally {
-                if (procs != null) {
-                    foreach (var p in procs) { try { p.Dispose(); } catch { } }
-                }
+                CloseHandle(snap);
             }
         }
 
         void UpdateDiscordTracker(DiscordLogTracker t, HashSet<string> found)
         {
-            DateTime procStart;
-            if (!TryEarliestProcessStart(t.ProcessName, out procStart)) {
-                t.Sharing = false;
-                t.Offset = -1;
-                t.ProcStartTicks = 0;
-                return;
-            }
-
-            long startTicks = procStart.Ticks;
-            if (t.ProcStartTicks != 0 && Math.Abs(startTicks - t.ProcStartTicks) > TimeSpan.TicksPerSecond * 5) {
-                t.Sharing = false;
-                t.Offset = -1;
-            }
-            t.ProcStartTicks = startTicks;
-
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             if (String.IsNullOrEmpty(appData)) return;
             string logPath = Path.Combine(appData, t.FolderName, "logs", "renderer_js.log");
             if (!File.Exists(logPath)) {
+                ClearHandle(t);
                 t.Sharing = false;
                 t.Offset = -1;
+                t.ProcStartTicks = 0;
+                t.ProcStartLocal = DateTime.MinValue;
                 return;
             }
 
+            long len;
+            long writeTicks;
             try {
                 var fi = new FileInfo(logPath);
-                long len = fi.Length;
+                len = fi.Length;
+                writeTicks = fi.LastWriteTimeUtc.Ticks;
+            } catch { return; }
+
+            bool alive = IsHandleAlive(t.ProcHandle);
+            if (!alive) {
+                ClearHandle(t);
+                long nowTicks = Environment.TickCount;
+                bool logTouched = writeTicks != t.LastLogWriteTicks;
+                if (!logTouched && t.LastProbeTick != 0 && unchecked(nowTicks - t.LastProbeTick) < 10000) {
+                    return;
+                }
+                t.LastProbeTick = nowTicks;
+                t.LastLogWriteTicks = writeTicks;
+                IntPtr handle;
+                DateTime procStart;
+                if (!TryFindEarliestProcess(t.ProcessName, out handle, out procStart)) {
+                    t.Sharing = false;
+                    t.Offset = -1;
+                    t.ProcStartTicks = 0;
+                    t.ProcStartLocal = DateTime.MinValue;
+                    return;
+                }
+                t.ProcHandle = handle;
+                t.ProcStartLocal = procStart;
+                long startTicks = procStart.Ticks;
+                if (t.ProcStartTicks != 0 && Math.Abs(startTicks - t.ProcStartTicks) > TimeSpan.TicksPerSecond * 5) {
+                    t.Sharing = false;
+                    t.Offset = -1;
+                }
+                t.ProcStartTicks = startTicks;
+            }
+
+            t.LastLogWriteTicks = writeTicks;
+            try {
                 if (t.Offset >= 0 && len == t.Offset) {
                     if (t.Sharing) found.Add(t.Label);
                     return;
                 }
 
-                DateTime minTime = procStart == DateTime.MinValue ? DateTime.MinValue : procStart.AddSeconds(-5);
+                DateTime minTime = t.ProcStartLocal == DateTime.MinValue ? DateTime.MinValue : t.ProcStartLocal.AddSeconds(-5);
                 bool initial = (t.Offset < 0 || len < t.Offset);
                 long readFrom = initial ? Math.Max(0, len - 524288) : t.Offset;
                 if (initial) t.Sharing = false;
@@ -464,6 +568,19 @@ namespace Yasbrutalist.Privacy
             return "";
         }
 
+        static bool MayMatchWindow(string cls, string ttl)
+        {
+            if (String.Equals(cls, "ZPControlPanelClass", StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(cls, "zShareStatusWnd", StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(cls, "ConfShareToolbarWnd", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (ttl.Length == 0) return false;
+            return ttl.IndexOf("sharing", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                ttl.IndexOf("screen share", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                ttl.IndexOf("stream preview", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                ttl.IndexOf("presenter toolbar", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         public void ScanOnce()
         {
             var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -477,11 +594,14 @@ namespace Yasbrutalist.Privacy
                 classBuf.Length = 0;
                 GetClassNameW(hwnd, classBuf, classBuf.Capacity);
                 string cls = classBuf.ToString();
+                if (String.Equals(cls, "GraphicsCaptureBorderWindow", StringComparison.OrdinalIgnoreCase)) {
+                    border = true;
+                    return true;
+                }
                 titleBuf.Length = 0;
                 GetWindowTextW(hwnd, titleBuf, titleBuf.Capacity);
                 string ttl = titleBuf.ToString();
-                if (ttl.Length == 0 && !String.Equals(cls, "GraphicsCaptureBorderWindow", StringComparison.OrdinalIgnoreCase))
-                    return true;
+                if (!MayMatchWindow(cls, ttl)) return true;
 
                 int pid;
                 GetWindowThreadProcessId(hwnd, out pid);
