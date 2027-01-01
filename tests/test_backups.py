@@ -61,16 +61,23 @@ class BackupTests(unittest.TestCase):
         archive = self.root / "build.zip"
         for channel, prefix, revision in (("nightly", "repo-commit/", "a"*40), ("release", "", "v1.2.3")):
             old = self.widget.read_bytes()
+            moved = "shell/BrutKit/Raised.qml"
+            (self.target / moved).parent.mkdir(parents=True, exist_ok=True)
+            (self.target / moved).write_text("previous")
             with zipfile.ZipFile(archive, "w") as bundle:
                 bundle.writestr(prefix + "manifest.json", json.dumps(
                     {"id": "dadangdut33.yasbrutalist", "shellVersion": "1.2.3"}))
                 for file in ("config.yaml", "shell/BrutShell/Shell.qml", "layouts/neobrutal.qml",
                              "themes/neobrutal.qml", "widgets/one.qml"):
                     bundle.writestr(prefix + file, channel)
+                bundle.write(SHELL / "qml_moves.json", prefix + "shell/BrutShell/scripts/qml_moves.json")
+                bundle.writestr(prefix + "shell/BrutKit/components/Raised.qml", channel)
             result = run(channel, revision)
             self.assertTrue(result["ok"], result)
             self.assertEqual((Path(result["backupDir"]) / "widgets/one.qml").read_bytes(), old)
             self.assertEqual(self.widget.read_text(), channel)
+            self.assertFalse((self.target / moved).exists())
+            self.assertEqual((Path(result["backupDir"]) / moved).read_text(), "previous")
             self.assertEqual(self.config.read_bytes(), CONFIG.encode())
             meta = json.loads((self.target / ".yasbrutalist-install.json").read_text(encoding="utf-8-sig"))
             self.assertEqual(meta["channel"], channel)
@@ -222,7 +229,7 @@ class BackupTests(unittest.TestCase):
             $base.shellVersion = '0.5.1'
             $base | ConvertTo-Json | Set-Content $manifest
             [IO.File]::WriteAllText($layout,'starter')
-            $banner = Join-Path $env:TEST_DEST 'shell\BrutShell\overlays\RestoreBanner.qml'
+            $banner = Join-Path $env:TEST_DEST 'shell\BrutShell\overlays\Onboarding\RestoreBanner.qml'
             [void][IO.Directory]::CreateDirectory((Split-Path -Parent $banner))
             [IO.File]::WriteAllText($banner,'test')
         }

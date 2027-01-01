@@ -97,13 +97,16 @@ $matched = $files.Count - $newCount - $modifiedCount
 Write-Output "Target: $target"
 Write-Output "SHA-256 check: $($files.Count) files, $matched identical, $modifiedCount modified, $newCount new."
 if ($installed -and !$IncludeConfig) { Write-Output 'Skipped config.yaml to preserve your settings.' }
-if (!$changes.Count) { return }
+. (Join-Path $source 'shell\BrutShell\scripts\snapshot_io.ps1')
+$relocated = @(Get-RelocatedShellFiles $source $target)
+if (!$changes.Count -and !$relocated.Count) { return }
+foreach ($relative in $relocated) { Write-Output "  [moved] $relative" }
 foreach ($change in $changes) { Write-Output "  [$($change.Status)] $($change.Relative)" }
-if (!$PSCmdlet.ShouldProcess($target, "Sync $($changes.Count) files for v$version")) { return }
+if (!$PSCmdlet.ShouldProcess($target, "Sync $($changes.Count + $relocated.Count) files for v$version")) { return }
 
 $backupRoot = Join-Path (Split-Path -Parent $target) 'yasb-backups'
 $backup = Join-Path $backupRoot ((Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-sync')
-if ($changes.Exists -contains $true) {
+if ($relocated.Count -or $changes.Exists -contains $true) {
     Write-Output "Backup at $backup"
     foreach ($change in $changes) {
         if (!$change.Exists) { continue }
@@ -131,6 +134,9 @@ foreach ($change in $orderedChanges) {
     New-Item -ItemType Directory -Path (Split-Path -Parent $change.To) -Force | Out-Null
     [IO.File]::Copy($change.From, $change.To, $change.Exists)
     if ((Get-ShellFileHash $change.To) -ne $change.Hash) { throw "Copy failed for $($change.Relative)" }
+}
+foreach ($relative in $relocated) {
+    Remove-RelocatedShellFile $target $relative $backup
 }
 # Prune legacy shell module folders from pre-shell/ installs after backing them up.
 foreach ($legacyMod in @('BrutShell', 'BrutKit', 'BrutSkin', 'BrutMenu')) {

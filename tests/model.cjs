@@ -1265,7 +1265,7 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
 // Both workspace widgets consume the same monitor snapshots. Keep the geometry independent of Qt.
 {
     const map = vm.createContext({})
-    vm.runInContext(fs.readFileSync("shell/BrutKit/workspaces/WorkspaceMap.js", "utf8"), map)
+    vm.runInContext(fs.readFileSync("shell/BrutKit/components/Workspaces/WorkspaceMap.js", "utf8"), map)
     const left = { name: "Left", virtualX: -1280, virtualY: 0, width: 1280, height: 720, devicePixelRatio: 1.5 }
     const primary = { id: "main", x: 0, y: 0, isPrimary: true }
     const side = { id: "side", rect: { left: -1920, top: 0, right: 0, bottom: 1080 },

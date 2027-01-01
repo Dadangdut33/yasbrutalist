@@ -1,0 +1,66 @@
+[
+  {"source": "BrutKit", "destination": "BrutKit/components", "files": [
+    "BrutCheck.qml", "BrutCombo.qml", "BrutField.qml", "BrutScrollBar.qml", "BrutSlider.qml",
+    "BrutSwitch.qml", "Card.qml", "ColorPickButton.qml", "ConfirmDialog.qml", "GitHubMark.qml",
+    "Graph.qml", "IconGlyph.qml", "LoadingBanner.qml", "Look.qml", "Meter.qml", "MotionPopup.qml",
+    "Raised.qml", "SmoothWheel.qml", "StatusChip.qml", "Tag.qml", "Tile.qml"
+  ]},
+  {"source": "BrutShell/pages", "destination": "BrutShell/pages/Settings", "files": [
+    "SettingsCatalog.qml", "SettingsWindow.qml"
+  ]},
+  {"source": "BrutShell/pages", "destination": "BrutShell/pages/Widgets", "files": [
+    "Chip.js", "PerformanceEditor.qml", "SensorEditor.qml", "WidgetCard.qml", "WidgetCatalog.qml",
+    "WidgetClockOptions.qml", "WidgetColors.qml", "WidgetInspectorHeader.qml", "WidgetLanes.qml",
+    "WidgetLivePreview.qml", "WidgetOptionFields.qml", "WidgetOptionPills.qml", "WidgetsPage.qml"
+  ]},
+  {"source": "BrutShell/pages/previews", "destination": "BrutShell/pages/Widgets/previews", "files": [
+    "AiUsagePreview.qml", "CountPreview.qml", "GitHubPreview.qml", "LabelPreview.qml",
+    "LockKeysPreview.qml", "LyricsPreview.qml", "MediaPreview.qml", "NetworkTrafficPreview.qml",
+    "PerformancePreview.qml", "VisualizerPreview.qml", "WeatherPreview.qml", "WindowManagerPreview.qml",
+    "WorkspacesPreview.qml"
+  ]},
+  {"source": "BrutShell/pages", "destination": "BrutShell/pages/Appearance", "files": [
+    "AppearancePage.qml", "ExportColors.qml", "SpicetifyInstructions.qml"
+  ]},
+  {"source": "BrutShell/pages", "destination": "BrutShell/pages/Hotkeys", "files": [
+    "HotkeysPage.qml"
+  ]},
+  {"source": "BrutShell/overlays", "destination": "BrutShell/pages/Hotkeys", "files": [
+    "ClipboardAdminPrompt.qml"
+  ]},
+  {"source": "BrutShell/pages", "destination": "BrutShell/overlays/Onboarding", "files": [
+    "ActivityIllustration.qml", "AppearanceIllustration.qml", "WorkspaceIllustration.qml"
+  ]},
+  {"source": "BrutShell/overlays", "destination": "BrutShell/overlays/Onboarding", "files": [
+    "OnboardingWindow.qml"
+  ]},
+  {"source": "BrutShell/pages", "destination": "BrutShell/components", "files": [
+    "BarPreview.qml", "DashboardShortcutEditor.qml", "GalleryArt.qml", "SpectrumControls.qml"
+  ]},
+  {"source": "BrutShell/overlays", "destination": "BrutShell/components", "files": [
+    "DashboardPanel.qml", "ShortcutAdminCard.qml"
+  ]},
+  {"source": "BrutShell/pages", "destination": "BrutShell/components/UsageSummary", "files": [
+    "AppTimerWheel.qml", "UsageSummary.qml"
+  ]},
+  {"source": "BrutShell/pages", "destination": "BrutShell/desktop/Editor", "files": [
+    "GalleryCanvas.qml", "Placement.qml"
+  ]},
+  {"source": "BrutShell/desktop", "destination": "BrutShell/desktop/Editor", "files": [
+    "DesktopEditor.qml"
+  ]},
+  {"source": "BrutShell/desktop", "destination": "BrutShell/desktop/Grid", "files": [
+    "DesktopGrid.qml", "DesktopGridHud.qml"
+  ]},
+  {"source": "BrutShell/desktop", "destination": "BrutShell/desktop/Tiles", "files": [
+    "DesktopTile.qml", "GitHubTile.qml", "PhotoTile.qml", "PomodoroTile.qml", "TextTile.qml",
+    "TileContent.qml", "TileFace.qml", "WeatherTile.qml"
+  ]},
+  {"source": "BrutKit/workspaces", "destination": "BrutKit/components/Workspaces", "files": [
+    "WorkspaceMap.js", "WorkspaceSettings.qml", "WorkspaceStrip.qml"
+  ]},
+  {"source": "BrutMenu", "destination": "BrutMenu/components", "files": [
+    "BrutBarMenu.qml", "BrutFieldMenu.qml", "BrutMenu.qml", "BrutMenuHeader.qml", "BrutMenuItem.qml",
+    "BrutSeparator.qml"
+  ]}
+]

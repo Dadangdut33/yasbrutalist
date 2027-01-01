@@ -64,6 +64,11 @@ function Copy-ShellPayload {
             }
         }
     }
+    foreach ($relative in (Get-RelocatedShellFiles $SourceRoot $DestRoot)) {
+        Remove-RelocatedShellFile $DestRoot $relative $backupDir
+        $backedUp++
+        $copied++
+    }
     foreach ($legacyMod in @('BrutShell', 'BrutKit', 'BrutSkin', 'BrutMenu')) {
         $legacyDir = Join-Path $DestRoot "widgets\$legacyMod"
         if (Test-Path -LiteralPath $legacyDir -PathType Container) {

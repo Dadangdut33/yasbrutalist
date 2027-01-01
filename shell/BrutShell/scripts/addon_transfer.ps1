@@ -139,7 +139,7 @@ function Invoke-AddonTransfer([string]$Snapshot, [string]$Operation) {
             # Only defer recovery with a verified external copy and a known starter layout.
             $external = Join-Path $env:LOCALAPPDATA 'YASB\data\dadangdut33.yasbrutalist\BrutShell\settings.yaml'
             if ($request.starter -and (Test-Path -LiteralPath $external -PathType Leaf) -and
-                (Test-Path -LiteralPath (Join-Path $dest 'shell\BrutShell\overlays\RestoreBanner.qml')) -and
+                (Test-Path -LiteralPath (Join-Path $dest 'shell\BrutShell\overlays\Onboarding\RestoreBanner.qml')) -and
                 (Test-Path -LiteralPath $current -PathType Leaf)) {
                 $original = Read-NormalizedConfig $saved
                 $deferSettings = $original -cne $request.starter -and

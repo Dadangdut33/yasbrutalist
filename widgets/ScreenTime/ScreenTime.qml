@@ -2,10 +2,10 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import Yasb.Bar
+import "../../shell/BrutShell/components/UsageSummary"
 import "../../shell/BrutKit"
 import "../../shell/BrutSkin"
 import "../../shell/BrutShell"
-import "../../shell/BrutShell/pages"
 import "../../shell/BrutShell/Activity.js" as Activity
 
 // Neo-brutalist Screen Time bar widget:

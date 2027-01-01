@@ -431,6 +431,28 @@ def confirm_prompt(question: str) -> bool:
     return answer in ("y", "yes")
 
 
+def relocated_shell_files(source: Path, target: Path) -> list[Path]:
+    """Retire only known old files with a replacement in this payload."""
+    manifest = source / "shell/BrutShell/scripts/qml_moves.json"
+    if not manifest.is_file():
+        return []
+    moved = []
+    for group in json.loads(manifest.read_text(encoding="utf-8")):
+        for folder in (group["source"], group["destination"]):
+            if not re.fullmatch(r"Brut(Kit|Menu|Shell)(/[\w-]+)*", folder):
+                raise ValueError("Invalid shell folder")
+        for name in group["files"]:
+            if not re.fullmatch(r"[\w-]+\.(qml|js)", name):
+                raise ValueError("Invalid shell filename")
+            old = Path("shell") / group["source"] / name
+            new = source / "shell" / group["destination"] / name
+            if (target / old).is_file() and not (source / old).exists() and new.is_file():
+                if (target / old).resolve() != target.resolve() / old:
+                    raise ValueError(f"Unexpected link in shell path: {old}")
+                moved.append(old)
+    return moved
+
+
 def cmd_install(args: argparse.Namespace, source: Path | None = None) -> int:
     explicit_source = source is not None
     source = source or shell_source_dir()
@@ -476,16 +498,19 @@ def cmd_install(args: argparse.Namespace, source: Path | None = None) -> int:
     else:
         include_config = not (target / "config.yaml").is_file() or bool(args.reset_config)
         changes = compute_changes(source, target, include_config=include_config)
-        if not changes:
+        relocated = relocated_shell_files(source, target)
+        if not changes and not relocated:
             print(f"Already up to date (Yasbrutalist v{version}) at {target}.")
             return 0
         for change in changes:
             print(f"  {change['relative'].as_posix()}")
+        for old in relocated:
+            print(f"  [moved] {old.as_posix()}")
         if args.dry_run:
-            print(f"[dry-run] Would sync {len(changes)} files for Yasbrutalist v{version} into {target}.")
+            print(f"[dry-run] Would sync {len(changes) + len(relocated)} files for Yasbrutalist v{version} into {target}.")
             return 0
         replaced = [c["relative"] for c in changes if c["exists"]]
-        legacy_files: list[Path] = []
+        legacy_files = list(relocated)
         for mod in LEGACY_WIDGET_SHELL_DIRS:
             legacy_dir = target / "widgets" / mod
             if legacy_dir.is_dir():
@@ -509,6 +534,8 @@ def cmd_install(args: argparse.Namespace, source: Path | None = None) -> int:
                 print(f"Backup saved to {backup_dir}")
         target.mkdir(parents=True, exist_ok=True)
         copy_changes(changes)
+        for old in relocated:
+            (target / old).unlink()
         for mod in LEGACY_WIDGET_SHELL_DIRS:
             legacy_dir = target / "widgets" / mod
             if legacy_dir.is_dir():
@@ -522,7 +549,7 @@ def cmd_install(args: argparse.Namespace, source: Path | None = None) -> int:
                 shutil.rmtree(legacy_settings)
         write_install_meta(target, version)
         verb = "Installed" if info["kind"] == "empty" else "Updated"
-        print(f"{verb} Yasbrutalist v{version} at {target} ({len(changes)} files).")
+        print(f"{verb} Yasbrutalist v{version} at {target} ({len(changes) + len(relocated)} files).")
 
     if args.reload:
         ok, msg = reload_yasb()

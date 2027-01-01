@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
-
 import QtQuick
-import ".."
 import QtQuick.Controls.Basic
+import "../components"
+import ".."
 import "../../BrutKit"
 import "../../BrutSkin"
 import "../Model.js" as Model

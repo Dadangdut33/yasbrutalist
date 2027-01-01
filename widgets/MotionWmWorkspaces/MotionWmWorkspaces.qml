@@ -4,9 +4,9 @@ import QtQuick
 import Yasb
 import Yasb.Bar
 import Yasb.Themes
-import "../../shell/BrutKit/workspaces"
+import "../../shell/BrutKit/components/Workspaces"
 import "../../shell/BrutShell"
-import "../../shell/BrutKit/workspaces/WorkspaceMap.js" as WorkspaceMap
+import "../../shell/BrutKit/components/Workspaces/WorkspaceMap.js" as WorkspaceMap
 
 // Dedicated Neo-brutalist MotionWM workspaces switcher backed by the shared Shell.motionWm IPC service.
 // Shares ONE WebSocket across all bars & monitors, with per-monitor filtering and instant reload teardown.

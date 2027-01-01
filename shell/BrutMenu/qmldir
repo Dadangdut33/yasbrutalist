@@ -1,0 +1,6 @@
+BrutBarMenu components/BrutBarMenu.qml
+BrutFieldMenu components/BrutFieldMenu.qml
+BrutMenu components/BrutMenu.qml
+BrutMenuHeader components/BrutMenuHeader.qml
+BrutMenuItem components/BrutMenuItem.qml
+BrutSeparator components/BrutSeparator.qml

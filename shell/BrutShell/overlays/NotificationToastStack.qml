@@ -1,10 +1,8 @@
 pragma ComponentBehavior: Bound
-
 import QtQuick
-import "../pages"
-import ".."
 import QtQml.Models
 import Yasb
+import ".."
 import "../../BrutKit"
 import "../../BrutSkin"
 import "../Model.js" as Model
