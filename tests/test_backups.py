@@ -39,6 +39,49 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(result["ok"], ok, result)
         return result
 
+    def test_zip_updates_without_expand_archive(self):
+        # A PowerShell 7 module on the Windows PowerShell path can fail even for
+        # a valid ZIP. Stub the download only and exercise both real ZIP layouts.
+        code = r"""
+        function Expand-Archive { throw 'Incompatible archive module' }
+        function Invoke-WebRequest($Uri,$Headers,$OutFile,$TimeoutSec,[switch]$UseBasicParsing) {
+            [IO.File]::Copy($env:ARCHIVE,$OutFile)
+        }
+        function Invoke-RestMethod {
+            @{tag_name='v1.2.3';assets=@(@{name='yasbrutalist.zip';browser_download_url='fixture'})}
+        }
+        & ./updater.ps1 -TargetDir $env:DEST -Action update -Channel $env:CHANNEL -Revision $env:REVISION
+        """
+        def run(channel, revision):
+            result = subprocess.run(PS + ["-Command", code], cwd=SHELL, capture_output=True,
+                                    check=True, timeout=30, env={**os.environ, "DEST": str(self.target),
+                                    "CHANNEL": channel, "REVISION": revision, "ARCHIVE": str(archive)})
+            return json.loads(result.stdout.decode("utf-8-sig"))
+
+        archive = self.root / "build.zip"
+        for channel, prefix, revision in (("nightly", "repo-commit/", "a"*40), ("release", "", "v1.2.3")):
+            old = self.widget.read_bytes()
+            with zipfile.ZipFile(archive, "w") as bundle:
+                bundle.writestr(prefix + "manifest.json", json.dumps(
+                    {"id": "dadangdut33.yasbrutalist", "shellVersion": "1.2.3"}))
+                for file in ("config.yaml", "shell/BrutShell/Shell.qml", "layouts/neobrutal.qml",
+                             "themes/neobrutal.qml", "widgets/one.qml"):
+                    bundle.writestr(prefix + file, channel)
+            result = run(channel, revision)
+            self.assertTrue(result["ok"], result)
+            self.assertEqual((Path(result["backupDir"]) / "widgets/one.qml").read_bytes(), old)
+            self.assertEqual(self.widget.read_text(), channel)
+            self.assertEqual(self.config.read_bytes(), CONFIG.encode())
+            meta = json.loads((self.target / ".yasbrutalist-install.json").read_text(encoding="utf-8-sig"))
+            self.assertEqual(meta["channel"], channel)
+            self.assertEqual(meta["commit"], revision if channel == "nightly" else "")
+        self.assertFalse(run("nightly", "b"*40)["updatedFiles"])
+        with zipfile.ZipFile(archive, "w") as bundle:
+            bundle.writestr("../outside", "escape")
+        self.assertFalse(run("nightly", "b"*40)["ok"])
+        self.assertEqual(self.widget.read_text(), "release")
+        self.assertEqual(self.config.read_bytes(), CONFIG.encode())
+
     def test_history_zip_restore_and_undo(self):
         name = "backup_dadangdut33.yasbrutalist_2026-12-30_110858.zip"
         for day in range(1, 28):
@@ -94,6 +137,8 @@ class BackupTests(unittest.TestCase):
         """, encoding="utf-8")
         code = r"""
         . ./addon_transfer.ps1
+        # Simulate GitHub Actions / Windows UTF-8 hosts where Console.InputEncoding has a 3-byte BOM.
+        [Console]::InputEncoding = [Text.Encoding]::UTF8
         $exe = (Get-Command powershell.exe).Source
         Invoke-InstallerProcess $exe ('-NoProfile -NonInteractive -File "' + $env:STUB + '"') 8000
         try { Invoke-InstallerProcess $exe '-NoProfile -Command "Start-Sleep 8"' 400; throw 'No timeout' }
@@ -102,7 +147,7 @@ class BackupTests(unittest.TestCase):
         catch { if ($_.Exception.Message -notmatch 'yasbc returned 1') { throw } }
         exit 0
         """
-        subprocess.run(PS + ["-Command", code], cwd=SHELL, check=True, timeout=20,
+        subprocess.run(PS + ["-Command", code], cwd=SHELL, stdin=subprocess.DEVNULL, check=True, timeout=20,
                        env={**os.environ, "STUB": str(stub)})
 
     def test_verified_update_and_no_op(self):

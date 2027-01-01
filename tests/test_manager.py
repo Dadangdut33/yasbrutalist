@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -12,7 +13,7 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt6.QtTest import QTest
 
-from yasbrutalist import cli, gui, manager, updates, SHELL_ID
+from yasbrutalist import addons, cli, gui, manager, updates, SHELL_ID
 
 
 def archive(**entries):
@@ -119,6 +120,80 @@ class ManagerTests(unittest.TestCase):
             fetch.reset_mock()
             self.command("update", "--latest")
             fetch.assert_not_called()
+
+    def test_native_update_confirmation_and_recovery(self):
+        self.target = self.root / "夜間 config"
+        self.paths[1] = str(self.target)
+        layout = self.target / "config.yaml"
+        previous = self.target / "config.yaml.bak"
+        manifest = self.target / "manifest.json"
+        shell = self.target / "shell/BrutShell/Shell.qml"
+        shell.parent.mkdir(parents=True)
+        old = dict(id=SHELL_ID, source=addons.SOURCE, version=7, shellVersion="0.5.0")
+        new = dict(old, version=8, shellVersion="0.5.1")
+        manifest.write_text(json.dumps(old))
+        layout.write_bytes("custom 東京\r\n".encode())
+        previous.write_bytes(b"previous")
+        shell.write_bytes(b"old shell")
+
+        def run(cmd, **options):
+            if cmd[1:] == ["-c"]:
+                return subprocess.CompletedProcess(cmd, 0, str(self.target), "")
+            self.assertEqual(cmd[1:], ["addons", "update", SHELL_ID])
+            self.assertEqual(options["input"], "y\n")
+            self.assertLessEqual(options["timeout"], 120)
+            layout.write_bytes(b"starter")
+            previous.unlink()
+            shell.write_bytes(b"new shell")
+            if case == "timeout":
+                raise subprocess.TimeoutExpired(cmd, 120)
+            if case == "failure":
+                manifest.unlink()
+                return subprocess.CompletedProcess(cmd, 1, "", "failed")
+            data = {"noop": old, "wrong": dict(new, shellVersion="0.6.0"),
+                    "counter": dict(new, version=7)}.get(case, new)
+            manifest.write_text(json.dumps(data))
+            return subprocess.CompletedProcess(cmd, 0, "done", "")
+
+        with mock.patch.object(cli, "yasbc_path", return_value="fake.exe"), \
+                mock.patch.object(updates, "stable", return_value="v0.5.1"), \
+                mock.patch.object(updates, "download") as fallback, \
+                mock.patch.object(subprocess, "run", side_effect=run) as process:
+            for case in ("noop", "wrong", "counter", "timeout", "failure", "success"):
+                with self.subTest(case=case):
+                    process.reset_mock()
+                    if case == "success":
+                        self.assertIn("v0.5.1", self.command("update", "--latest"))
+                        self.assertEqual(cli.read_manifest(self.target), new)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, "Addon installation failed"):
+                            self.command("update", "--latest")
+                        self.assertEqual(cli.read_manifest(self.target), old)
+                        self.assertEqual(shell.read_bytes(), b"old shell")
+                    self.assertEqual(process.call_count, 2)
+                    fallback.assert_not_called()
+                    self.assertEqual(layout.read_bytes(), "custom 東京\r\n".encode())
+                    self.assertEqual(previous.read_bytes(), b"previous")
+            manifest.write_text(json.dumps(dict(old, source="https://example.com/another")))
+            process.reset_mock()
+            with self.assertRaisesRegex(RuntimeError, "official repository"):
+                self.command("update", "--latest")
+            process.assert_not_called()
+
+        # Plain `update` (without --latest) accepts an already up-to-date addon without failing.
+        manifest.write_text(json.dumps(new))
+        def run_current(cmd, **options):
+            if cmd[1:] == ["-c"]:
+                return subprocess.CompletedProcess(cmd, 0, str(self.target), "")
+            return subprocess.CompletedProcess(cmd, 0, "Already up to date", "")
+        with mock.patch.object(cli, "yasbc_path", return_value="fake.exe"), \
+                mock.patch.object(subprocess, "run", side_effect=run_current):
+            self.assertIn("Already up to date", self.command("update"))
+            self.assertEqual(layout.read_bytes(), "custom 東京\r\n".encode())
+
+    def test_manager_spec_bundles_shell_directory(self):
+        spec = (Path(__file__).resolve().parents[1] / "installer" / "manager.spec").read_text(encoding="utf-8")
+        self.assertIn('("shell", "layouts", "themes", "widgets")', spec)
 
     def test_manager_updates(self):
         tag = "v999.0.0"

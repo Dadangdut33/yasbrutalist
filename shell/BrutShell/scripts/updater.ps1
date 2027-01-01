@@ -336,7 +336,10 @@ if ($Action -eq 'update') {
     try {
         New-Item -ItemType Directory -Force -Path $extDir | Out-Null
         Invoke-WebRequest -Uri $downloadUrl -Headers $headers -OutFile $zipFile -TimeoutSec 30 -UseBasicParsing
-        Expand-Archive -LiteralPath $zipFile -DestinationPath $extDir -Force
+        # Expand-Archive from PowerShell 7 can load under Windows PowerShell 5.1
+        # and call an overwrite overload absent from .NET Framework. This GUID
+        # directory is empty, so use the two-argument API available on both.
+        [IO.Compression.ZipFile]::ExtractToDirectory($zipFile, $extDir)
         $payloadRoot = $extDir
         if (-not (Test-Path -LiteralPath (Join-Path $payloadRoot 'manifest.json'))) {
             $sub = @(Get-ChildItem -LiteralPath $extDir -Directory | Select-Object -First 1)
@@ -344,10 +347,16 @@ if ($Action -eq 'update') {
                 $payloadRoot = $sub[0].FullName
             }
         }
-        if (-not (Test-Path -LiteralPath (Join-Path $payloadRoot 'layouts\neobrutal.qml'))) {
-            throw 'Downloaded archive does not contain a valid Yasbrutalist shell.'
+        foreach ($file in 'manifest.json', 'layouts\neobrutal.qml', 'themes\neobrutal.qml', 'shell\BrutShell\Shell.qml') {
+            if (!(Test-Path -LiteralPath (Join-Path $payloadRoot $file) -PathType Leaf)) {
+                throw "Downloaded shell is missing $file."
+            }
         }
         $newManifest = Get-Content -LiteralPath (Join-Path $payloadRoot 'manifest.json') -Raw | ConvertFrom-Json
+        if ($newManifest.id -ne 'dadangdut33.yasbrutalist' -or !$newManifest.shellVersion -or
+            ($Channel -eq 'release' -and "v$($newManifest.shellVersion)" -ne $Revision)) {
+            throw 'Downloaded archive does not match the requested shell and version.'
+        }
         $res = Copy-ShellPayload -SourceRoot $payloadRoot -DestRoot $dest -BackupTag 'inapp'
         if ($res.backupDir -and (Test-Path -LiteralPath $metaPath)) {
             Copy-Item -LiteralPath $metaPath -Destination $res.backupDir

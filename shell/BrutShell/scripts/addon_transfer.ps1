@@ -42,8 +42,19 @@ function Invoke-InstallerProcess([string]$Executable, [string]$Arguments, [int]$
     $proc.StartInfo.RedirectStandardInput = $true
     $proc.StartInfo.RedirectStandardOutput = $true
     $proc.StartInfo.RedirectStandardError = $true
+    $prevIn = $null
     try {
-        if (!$proc.Start()) { throw 'Could not start yasbc.' }
+        # On UTF-8 hosts (code page 65001), .NET Framework's default InputEncoding emits a UTF-8 BOM
+        # on StandardInput, causing prompts to read "\uFEFFy" instead of "y".
+        try {
+            $prevIn = [Console]::InputEncoding
+            [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+        } catch {}
+        try {
+            if (!$proc.Start()) { throw 'Could not start yasbc.' }
+        } finally {
+            if ($null -ne $prevIn) { try { [Console]::InputEncoding = $prevIn } catch {} }
+        }
         $stdout = $proc.StandardOutput.ReadToEndAsync()
         $stderr = $proc.StandardError.ReadToEndAsync()
         try {
