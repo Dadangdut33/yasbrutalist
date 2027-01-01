@@ -18,15 +18,34 @@ Column {
     required property Look kit
 
     property int selectedIndex: 0
+    property string actionTab: "popups"
+    property string selectedIntegration: "motionwm"
 
     readonly property var hzConfig: Model.hotzoneSettings(win.draft)
     readonly property var zones: hzConfig.zones
     readonly property var currentZone: zones[selectedIndex] ?? null
+    readonly property string currentZoneId: currentZone?.id ?? ""
     readonly property var selectedTarget: Model.hotzoneTarget(currentZone)
     readonly property string motionCommand: currentZone?.motionCommand || ""
     readonly property bool switcher: motionCommand.startsWith("switcher ")
     readonly property string scope: motionCommand.split(" --scope ")[1] || ""
     readonly property var screenChoices: ["**", "primary"].concat(Qt.application.screens.map(s => s.name).filter(Boolean))
+    readonly property var integrationProviders: [
+        {
+            id: "motionwm",
+            name: "MotionWM",
+            icon: "\ue7f4",
+            tone: "teal",
+            subtitle: "Optional tiling window manager. Commands stay inactive unless MotionWM is running."
+        }
+    ]
+
+    function syncActionTab() {
+        actionTab = currentZone?.motionCommand ? "integrations" : "popups"
+    }
+
+    Component.onCompleted: syncActionTab()
+    onCurrentZoneIdChanged: syncActionTab()
 
     readonly property var directSlots: [
         { edge: "top-left", label: "Top-Left" },
@@ -217,7 +236,7 @@ Column {
                     Text { text: "Enable mouse-hover hotzones"; font: page.kit.strongFont; color: page.kit.text }
                     Text {
                         width: parent.width; elide: Text.ElideRight
-                        text: "Pick an edge, corner or free zone, then choose a popup or MotionWM command."
+                        text: "Pick an edge, corner or free zone, then assign a shell popup or integration action."
                         font: page.kit.smallFont; color: page.kit.secondary
                     }
                 }
@@ -697,7 +716,7 @@ Column {
             Text {
                 x: 12; width: parent.width - 24; anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
-                text: "Choose a popup or MotionWM command for this " + page.locationLabel(page.currentZone?.edge ?? "top") + "."
+                text: "Choose an action below for this " + page.locationLabel(page.currentZone?.edge ?? "top") + "."
                 font: page.kit.strongFont; color: page.kit.onFill
             }
         }
@@ -755,52 +774,214 @@ Column {
             }
         }
 
-        ActionGrid { motion: false }
-        ActionGrid { motion: true }
-        Text {
-            objectName: "hz-navigation-requirement"
-            visible: page.switcher || page.motionCommand === "jump-window"
-            width: parent.width
-            wrapMode: Text.WordWrap
-            font: page.kit.strongFont
-            color: page.kit.text
-            text: "Jump to window and app switching require a MotionWM build newer than the 0.2.7 release."
-        }
-        Flow {
-            visible: page.switcher
-            width: parent.width
-            spacing: 8
-            Text { text: "Switch within"; height: 30; verticalAlignment: Text.AlignVCenter; font: page.kit.strongFont; color: page.kit.text }
-            Repeater {
-                model: [""].concat(Model.motionScopes)
-                Raised {
-                    required property string modelData
-                    required property int index
-                    objectName: "hz-scope-" + (modelData || "default")
-                    height: 30
-                    look: page.kit
-                    label: ["Default", "All windows", "Monitor", "Workspace", "Grouped"][index]
-                    fill: page.scope === modelData ? page.kit.yellow : page.kit.paper
-                    onClicked: page.patchZone(page.selectedIndex, {
-                        motionCommand: page.selectedTarget.id + (modelData ? " --scope " + modelData : "")
-                    })
-                }
-            }
-        }
+        // Keep MotionWM IPC retained only while browsing Integrations or editing a MotionWM zone
         Loader {
-            width: parent.width
-            active: !!page.motionCommand
-            visible: active
-            sourceComponent: Text {
+            active: !!page.currentZone && (page.actionTab === "integrations" || !!page.motionCommand)
+            sourceComponent: QtObject {
                 Component.onCompleted: Shell.motionWm.retain("")
                 Component.onDestruction: Shell.motionWm.release()
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                font: page.kit.smallFont
-                color: page.kit.secondary
-                text: Shell.motionWm.issue || (!Shell.motionWm.online ? "Waiting for MotionWM. This zone stays inactive until connected."
-                    : page.motionCommand === "toggle-overview" ? "Overview requires animations and the hybrid renderer in MotionWM."
-                    : "MotionWM connected · " + page.motionCommand)
+            }
+        }
+
+        // Action source switcher — keeps third-party integrations cleanly separated from built-in shell popups
+        Column {
+            width: parent.width
+            spacing: 10
+
+            Row {
+                width: parent.width
+                spacing: 8
+                Text {
+                    text: "Trigger action"
+                    anchors.verticalCenter: parent.verticalCenter
+                    font: page.kit.strongFont
+                    color: page.kit.text
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: page.actionTab === "integrations"
+                        ? "Optional external tools"
+                        : "Built-in Yasbrutalist panels"
+                    font: page.kit.smallFont
+                    color: page.kit.secondary
+                }
+            }
+
+            Rectangle {
+                width: parent.width; height: 42; radius: 11
+                color: page.kit.inset; border.width: 2; border.color: page.kit.ink
+                Row {
+                    anchors { fill: parent; margins: 4 }
+                    spacing: 6
+                    Repeater {
+                        model: [
+                            { id: "popups", icon: "\ue8a9", label: "Shell popups", hasAssigned: !!(page.currentZone?.popup) },
+                            { id: "integrations", icon: "\ue7f4", label: "Integrations", hasAssigned: !!page.motionCommand }
+                        ]
+                        delegate: AbstractButton {
+                            id: actTab
+                            required property var modelData
+                            readonly property bool active: page.actionTab === modelData.id
+                            objectName: "hz-action-tab-" + modelData.id
+                            width: Math.floor((parent.width - 6) / 2)
+                            height: parent.height
+                            Accessible.name: modelData.label
+                            onClicked: page.actionTab = modelData.id
+                            background: Rectangle {
+                                radius: 7
+                                color: actTab.active ? page.kit.yellow : actTab.hovered ? page.kit.highlight : "transparent"
+                                border.width: actTab.active ? 2 : 0; border.color: page.kit.ink
+                            }
+                            contentItem: Item {
+                                anchors.fill: parent
+                                Row {
+                                    anchors.centerIn: parent; spacing: 6
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: actTab.modelData.icon
+                                        font.family: page.kit.iconFont.family; font.pixelSize: 13
+                                        color: actTab.active ? page.kit.onFill : page.kit.text
+                                    }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: actTab.modelData.label
+                                        font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
+                                        color: actTab.active ? page.kit.onFill : page.kit.text
+                                    }
+                                    Rectangle {
+                                        visible: actTab.modelData.hasAssigned
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 8; height: 8; radius: 4
+                                        color: actTab.active ? page.kit.ink : page.kit.green
+                                        border.width: 1; border.color: page.kit.ink
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Tab 0: Built-in shell popups
+            Loader {
+                width: parent.width
+                active: page.actionTab === "popups"
+                visible: active
+                sourceComponent: ActionGrid {
+                    width: parent ? parent.width : 0
+                    motion: false
+                }
+            }
+
+            // Tab 1: External integrations (lazy-loaded so users without external tools pay zero UI or IPC cost)
+            Loader {
+                width: parent.width
+                active: page.actionTab === "integrations"
+                visible: active
+                sourceComponent: Column {
+                    width: parent ? parent.width : 0
+                    spacing: 10
+
+                    // Provider selector & live status banner (extensible as more integrations arrive)
+                    Rectangle {
+                        width: parent.width
+                        implicitHeight: provCol.implicitHeight + 20
+                        radius: 10
+                        color: page.kit.inset
+                        border.width: 2; border.color: page.kit.ink
+
+                        Column {
+                            id: provCol
+                            x: 12; y: 10
+                            width: parent.width - 24
+                            spacing: 8
+
+                            Item {
+                                width: parent.width
+                                height: Math.max(30, provFlow.implicitHeight)
+                                Flow {
+                                    id: provFlow
+                                    anchors { left: parent.left; right: statusTag.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                                    spacing: 6
+                                    Repeater {
+                                        model: page.integrationProviders
+                                        delegate: Raised {
+                                            required property var modelData
+                                            readonly property bool selected: page.selectedIntegration === modelData.id
+                                            objectName: "hz-integration-" + modelData.id
+                                            look: page.kit; height: 28
+                                            glyph: modelData.icon
+                                            label: modelData.name
+                                            fill: selected ? Model.resolvedColor(Skin.current, modelData.tone, "teal") : page.kit.paper
+                                            onClicked: page.selectedIntegration = modelData.id
+                                        }
+                                    }
+                                }
+                                Tag {
+                                    id: statusTag
+                                    objectName: "hz-integration-status"
+                                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                    look: page.kit
+                                    fill: Shell.motionWm.online ? page.kit.green : page.kit.paper
+                                    label: Shell.motionWm.online ? "Connected" : "Not running"
+                                }
+                            }
+
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                textFormat: Text.PlainText
+                                font: page.kit.smallFont
+                                color: page.kit.secondary
+                                text: Shell.motionWm.issue
+                                    || (!Shell.motionWm.online
+                                        ? "Optional third-party window manager. Commands stay inactive unless MotionWM is running."
+                                        : page.motionCommand === "toggle-overview"
+                                            ? "MotionWM connected · Overview requires animations and the hybrid renderer."
+                                            : page.motionCommand
+                                                ? "MotionWM connected · " + page.motionCommand
+                                                : "MotionWM connected · Pick a command to run once when this hotzone triggers.")
+                            }
+                        }
+                    }
+
+                    ActionGrid {
+                        width: parent.width
+                        motion: true
+                    }
+
+                    Text {
+                        objectName: "hz-navigation-requirement"
+                        visible: page.switcher || page.motionCommand === "jump-window"
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        font: page.kit.strongFont
+                        color: page.kit.text
+                        text: "Jump to window and app switching require a MotionWM build newer than the 0.2.7 release."
+                    }
+
+                    Flow {
+                        visible: page.switcher
+                        width: parent.width
+                        spacing: 8
+                        Text { text: "Switch within"; height: 30; verticalAlignment: Text.AlignVCenter; font: page.kit.strongFont; color: page.kit.text }
+                        Repeater {
+                            model: [""].concat(Model.motionScopes)
+                            Raised {
+                                required property string modelData
+                                required property int index
+                                objectName: "hz-scope-" + (modelData || "default")
+                                height: 30
+                                look: page.kit
+                                label: ["Default", "All windows", "Monitor", "Workspace", "Grouped"][index]
+                                fill: page.scope === modelData ? page.kit.yellow : page.kit.paper
+                                onClicked: page.patchZone(page.selectedIndex, {
+                                    motionCommand: page.selectedTarget.id + (modelData ? " --scope " + modelData : "")
+                                })
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -1040,13 +1221,8 @@ Column {
     component ActionGrid: Column {
         id: choices
         required property bool motion
-        width: parent.width
+        width: parent ? parent.width : 0
         spacing: 8
-        Text {
-            text: choices.motion ? "MotionWM command" : "Popup to open"
-            font: page.kit.strongFont
-            color: page.kit.text
-        }
         Grid {
             width: parent.width; columns: 4; columnSpacing: 8; rowSpacing: 8
             Repeater {

@@ -645,6 +645,7 @@ QtObject {
     property var skin: Skin
     property int hotzoneCount: Shell.hotzones.count
     property int hotkeyCount: Shell.activeHotkeys.length
+    property int motionWmConsumers: Shell.motionWm.consumers
     function dismissGrid() { Shell.dismissGrid() }
     function openOverlay(kind) { Shell.toggleQuickOverlay(kind, "") }
     function openWallpaperPicker() { Shell.openWallpaperPicker("") }
@@ -1863,22 +1864,43 @@ assert evaluate(editor, "draft.hotzones.zones.length").toInt() == 1
 assert evaluate(editor, "draft.hotzones.zones[0].edge").toString() == "top"
 assert evaluate(editor, "draft.hotzones.zones[0].popup").toString() == ""
 assert not evaluate(editor, "draft.hotzones.zones[0].enabled").toBool()
+# Defaults to Shell popups tab and does not retain MotionWM while browsing built-in popups
+assert lookup("hz-popup-dashboard").isVisible()
+assert host.property("motionWmConsumers") == 0
+if os.environ.get("SHELL_PREVIEWS"):
+    scroll_to("hz-action-tab-popups")
+    QTest.qWait(80)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "hotzones-popups.png"))
+# Switch to Integrations tab for optional external commands (MotionWM)
+scroll_to("hz-action-tab-integrations")
+hit("hz-action-tab-integrations")
+QTest.qWait(60)
+assert lookup("hz-integration-motionwm").isVisible()
+assert host.property("motionWmConsumers") == 1
 scroll_to("hz-motion-toggle-overview")
 hit("hz-motion-toggle-overview")
 assert evaluate(editor, "draft.hotzones.zones[0].motionCommand").toString() == "toggle-overview"
 assert evaluate(editor, "draft.hotzones.zones[0].enabled").toBool()
+if os.environ.get("SHELL_PREVIEWS"):
+    QTest.qWait(80)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "hotzones-integrations.png"))
 hit("hz-motion-switcher-next")
 assert lookup("hz-navigation-requirement").isVisible()
 hit("hz-scope-workspace")
 assert evaluate(editor, "draft.hotzones.zones[0].motionCommand").toString() == "switcher --next --scope workspace"
 hit("hz-motion-switcher-previous")
 assert evaluate(editor, "draft.hotzones.zones[0].motionCommand").toString() == "switcher --previous --scope workspace"
+# Switching back to Shell popups and assigning a popup releases the MotionWM subscription
+scroll_to("hz-action-tab-popups")
+hit("hz-action-tab-popups")
+QTest.qWait(60)
 scroll_to("hz-popup-dashboard")
 hit("hz-popup-dashboard")
 assert evaluate(editor, "draft.hotzones.zones[0].motionCommand").isUndefined()
 QTest.qWait(50)
 assert evaluate(editor, "draft.hotzones.zones[0].popup").toString() == "dashboard"
 assert evaluate(editor, "draft.hotzones.zones[0].enabled").toBool()
+assert host.property("motionWmConsumers") == 0
 # Add a Free custom hotzone and verify its draggable/resizable box on the monitor map
 scroll_to("hz-add-free")
 hit("hz-add-free")
@@ -4740,7 +4762,15 @@ for panel in [bar, bar2]:
         evaluate(mc, 'ipc.receive(\'{"clientMessage":"query workspaces","data":{"workspaces":[{"name":"1","layout":"scrolling","isDisplayed":true,"hasFocus":true}]}}\')')
         QTest.qWait(40)
         assert mc.property("layoutName") == "Scrolling"
+        if os.environ.get("SHELL_PREVIEWS"):
+            m_pop.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "motionwm-control.png"))
         evaluate(lookup("motionwm-toggle-overview", m_pop), "clicked()")
+        # Wait for the popup to hide and Windows focus to settle before sending toggle-overview
+        assert wm_socket.property("sent") != "command toggle-overview"
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline and wm_socket.property("sent") != "command toggle-overview":
+            QTest.qWait(10)
+        assert not m_pop.isVisible()
         assert wm_socket.property("sent") == "command toggle-overview"
         wm_service.receive(json.dumps({"clientMessage":"command toggle-overview","success":True}))
         QTest.qWait(240)
