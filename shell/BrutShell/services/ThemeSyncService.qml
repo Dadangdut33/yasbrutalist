@@ -35,7 +35,7 @@ QtObject {
         else if (typeof detectProc.start === "function") detectProc.start()
     }
 
-    function exportTheme(themeObj, targets, setTerminalDefault, customPaths) {
+    function exportTheme(themeObj, targets, setTerminalDefault, customPaths, colors) {
         if (Shell.shuttingDown) return
         const list = ProcessData.toList(targets !== undefined ? targets : config.targets)
         if (!list.length) {
@@ -46,7 +46,13 @@ QtObject {
         if (exportProc.running) return
         statusError = false
         statusMessage = "Exporting " + (themeObj?.name || Skin.current.name) + " to " + list.length + " target(s)…"
-        const payload = ProcessData.toBase64Utf8(JSON.stringify(themeObj || Skin.current))
+        const palette = Object.assign({}, themeObj || Skin.current)
+        const overrides = colors ?? config.colors
+        palette.exportColors = {}
+        for (const id of list) {
+            if (overrides[id]) palette.exportColors[id] = overrides[id]
+        }
+        const payload = ProcessData.toBase64Utf8(JSON.stringify(palette))
         const args = [
             "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", script, "-Action", "export",

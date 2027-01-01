@@ -5142,6 +5142,10 @@ QTest.qWait(100)
 assert lookup("appearance-appsync-panel", ed2).isVisible()
 spice_settings = lookup("appsync-config-spicetify", ed2)
 evaluate(spice_settings, "clicked()")
+evaluate(lookup("export-source-spicetify", ed2), "activated(0)")
+assert evaluate(ed2, "draft.themeSync.colors.spicetify.accent").toString() == "paper"
+evaluate(lookup("export-color-spicetify", ed2), 'picked("#102030")')
+assert evaluate(ed2, "draft.themeSync.colors.spicetify.accent").toString() == "#102030"
 commands = lookup("spicetify-commands", ed2)
 expected_commands = "spicetify config current_theme Yasbrutalist\nspicetify apply"
 assert commands.property("text") == expected_commands

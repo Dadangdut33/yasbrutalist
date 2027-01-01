@@ -128,6 +128,22 @@ function backdropSettings(state) {
 }
 
 var themeSyncAppIds = ["windowsTerminal", "vencord", "equicord", "vesktop", "betterDiscord", "vscode", "cursor", "spicetify", "wezterm", "alacritty", "obsidian", "universal"]
+var exportTokens = ["paper", "face", "inset", "ink", "text", "secondary", "onFill", "accent", "slab", "yellow", "green", "pink", "purple", "coral", "sky", "teal", "orange"]
+
+function exportColors(raw) {
+    const colors = {}
+    for (const app of themeSyncAppIds) {
+        const overrides = {}
+        for (const key of exportTokens) {
+            const value = raw?.[app]?.[key]
+            if (typeof value === "string" && key !== value && (exportTokens.includes(value) || /^#[0-9a-f]{6}$/i.test(value)))
+                overrides[key] = value
+        }
+        if (Object.keys(overrides).length) colors[app] = overrides
+    }
+    return colors
+}
+
 function themeSyncSettings(state) {
     const cfg = state?.themeSync ?? {}
     const targets = Array.isArray(cfg.targets)
@@ -143,6 +159,7 @@ function themeSyncSettings(state) {
     const obsVault = typeof cfg.obsidianVault === "string" ? cfg.obsidianVault.trim() : ""
     if (obsVault && !paths.obsidian) paths.obsidian = obsVault
     return {
+        colors: exportColors(cfg.colors),
         autoSync: !!cfg.autoSync,
         targets: targets,
         setTerminalDefault: cfg.setTerminalDefault !== false,

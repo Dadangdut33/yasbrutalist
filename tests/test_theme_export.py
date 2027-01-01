@@ -62,3 +62,21 @@ class DiscordExportTests(unittest.TestCase):
                 self.assertNotRegex(css, r'(?m)^\[class\*="unread_"\]\s*\{')
                 self.assertIn('[class*="containerDefault_"] [class*="unread_"]', css)
                 self.assertRegex(css, r'\[role="tooltip"\].* :is\(div, span,[^{]+\{\s*color: var\(--yb-on-yellow\)')
+
+    def test_independent_exports_resolve_original_palette(self):
+        theme = {"accent": "#112233", "pink": "#ABCDEF", "exportColors": {
+            "vencord": {"accent": "pink", "pink": "accent", "paper": "#010203"},
+        }}
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = {app: str(Path(tmp) / f"{app}.css") for app in ("vencord", "vesktop")}
+            subprocess.run([
+                "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                "-File", str(SCRIPT), "-Action", "export", "-Targets", ",".join(paths),
+                "-CustomPathsBase64", encode(paths), "-ThemeBase64", encode(theme),
+            ], check=True, capture_output=True, timeout=20)
+            changed, original = [Path(p).read_text(encoding="utf8") for p in paths.values()]
+            self.assertIn("--yb-accent: #ABCDEF;", changed)
+            self.assertIn("--yb-pink: #112233;", changed)
+            self.assertIn("--yb-paper: #010203;", changed)
+            self.assertIn("--yb-accent: #112233;", original)
+            self.assertNotIn("--yb-paper: #010203;", original)

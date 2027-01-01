@@ -237,6 +237,7 @@ var wallpaperSettings = Wallpaper.wallpaperSettings
 var monitorWallpaper = Wallpaper.monitorWallpaper
 var pickTransition = Wallpaper.pickTransition
 var backdropSettings = Wallpaper.backdropSettings
+var exportTokens = Wallpaper.exportTokens
 var themeSyncAppIds = Wallpaper.themeSyncAppIds
 var themeSyncSettings = Wallpaper.themeSyncSettings
 

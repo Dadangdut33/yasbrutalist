@@ -1415,4 +1415,6 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
     assert.equal(prof.style(added), "niri")
     assert.equal(prof.setStyle(sample, "invalid"), "")
 }
+assert.deepEqual(m.themeSyncSettings({themeSync:{colors:{vencord:{accent:"pink", ink:"#112233", face:"face", text:"oops", bad:"ink"}, fake:{ink:"text"}}}}).colors,
+    {vencord:{accent:"pink", ink:"#112233"}})
 console.log("Shell model tests passed")
