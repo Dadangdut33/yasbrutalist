@@ -39,6 +39,9 @@ class DiscordExportTests(unittest.TestCase):
                 styles = {Path(path).read_text(encoding="utf8") for path in paths.values()}
                 self.assertEqual(len(styles), 1)
                 css = styles.pop()
+                title = css.split('section[class*="title_"][class*="themed_"]', 1)[1].split("}", 1)[0]
+                self.assertIn("--__header-bar-background: var(--yb-face) !important;", title)
+                self.assertIn("background: var(--yb-face) !important;", title)
                 colors = dict(re.findall(r"--yb-([a-z-]+): (#[0-9A-F]{6});", css))
                 for fill in ("yellow", "accent", "green", "coral", "paper"):
                     fg = "link" if fill == "paper" else "on-" + fill

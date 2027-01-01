@@ -108,6 +108,8 @@ section[class*="panels_"] {
 /* Top Channel Header & Search Bar */
 section[class*="title_"][class*="themed_"],
 header[class*="header_"] {
+  /* Discord fades long titles into this color just before the toolbar. */
+  --__header-bar-background: var(--yb-face) !important;
   background: var(--yb-face) !important;
   border-bottom: var(--yb-border) !important;
   box-shadow: none !important;
