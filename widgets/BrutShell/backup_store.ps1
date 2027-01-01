@@ -107,6 +107,7 @@ function Get-BackupInventory([string]$DestRoot, [string]$Starter = '') {
 }
 
 function New-FullBackup([string]$DestRoot, [string]$Tag) {
+    $DestRoot = Get-CanonicalPath $DestRoot
     $backupRoot = Get-BackupRoot $DestRoot
     $folderName = (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-' + $Tag
     $folder = Join-Path $backupRoot $folderName
@@ -144,6 +145,7 @@ function New-FullBackup([string]$DestRoot, [string]$Tag) {
 }
 
 function Restore-Snapshot($Entry, [string]$DestRoot, [switch]$WithConfig) {
+    $DestRoot = Get-CanonicalPath $DestRoot
     $tmp = $null
     $written = [Collections.Generic.List[string]]::new()
     try {
@@ -164,10 +166,11 @@ function Restore-Snapshot($Entry, [string]$DestRoot, [switch]$WithConfig) {
             } finally { $zip.Dispose() }
             $sourceRoot = Get-SnapshotRoot $tmp
         }
+        $sourceRoot = Get-CanonicalPath $sourceRoot
         $files = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -File -Force)
         if ($Entry.meta.files -and $files.Count -ne $Entry.meta.files.Count) { throw 'Snapshot is incomplete.' }
         $plan = foreach ($file in $files) {
-            $rel = $file.FullName.Substring($sourceRoot.Length + 1).Replace('\','/')
+            $rel = $file.FullName.Substring($sourceRoot.Length).TrimStart('\', '/').Replace('\', '/')
             if ($Entry.meta.files -and $rel -notin $Entry.meta.files) { throw "Unexpected file in snapshot: $rel" }
             if ($rel -in @('backup-meta.json','yasb.log','.env') -or $rel -match '^\.git/' -or $rel -match '\.(log|lock|tmp)$') { continue }
             if (!$WithConfig -and $rel -in @('config.yaml','config.yaml.bak')) { continue }

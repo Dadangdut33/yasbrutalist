@@ -1,4 +1,5 @@
 """Exercise the same Windows PowerShell entry point as the Settings window."""
+import ctypes
 import json
 import os
 import subprocess
@@ -116,3 +117,28 @@ class BackupTests(unittest.TestCase):
         self.assertEqual((self.target / "config.yaml.bak").read_bytes(), b"previous")
         self.assertTrue((self.root / "yasb-update").is_dir())
         self.assertEqual((self.target / "recover.txt").read_text(), "original")
+
+    def test_short_83_path_backup_and_restore(self):
+        # GitHub Actions Windows runners expose %TEMP% via 8.3 short paths (e.g. RUNNER~1)
+        # while Get-ChildItem returns expanded long paths. Ensure relative slicing stays exact.
+        buf = ctypes.create_unicode_buffer(4096)
+        n = ctypes.windll.kernel32.GetShortPathNameW(str(self.target), buf, len(buf))
+        short_target = buf.value if n else str(self.target)
+        proc = subprocess.run(
+            PS + ["-File", str(SHELL / "updater.ps1"), "-TargetDir", short_target, "-Action", "backup"],
+            capture_output=True, timeout=35, check=True,
+        )
+        backup = json.loads(proc.stdout.decode("utf-8-sig"))
+        self.assertTrue(backup["ok"], backup)
+        files = Path(backup["backupDir"]) / "files"
+        self.assertTrue((files / "config.yaml").is_file())
+        self.assertTrue((files / "widgets" / "one.qml").is_file())
+        self.widget.write_bytes(b"modified")
+        proc2 = subprocess.run(
+            PS + ["-File", str(SHELL / "updater.ps1"), "-TargetDir", short_target, "-Action", "restore",
+                  "-Revision", backup["backupName"], "-IncludeConfig"],
+            capture_output=True, timeout=35, check=True,
+        )
+        restored = json.loads(proc2.stdout.decode("utf-8-sig"))
+        self.assertTrue(restored["ok"], restored)
+        self.assertEqual(self.widget.read_bytes(), b"new version")

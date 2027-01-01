@@ -13,16 +13,16 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
 function Resolve-TargetDir {
-    if ($TargetDir) { return (Resolve-Path -LiteralPath $TargetDir -ErrorAction Stop).Path }
+    if ($TargetDir) { return [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $TargetDir -ErrorAction Stop).Path).TrimEnd('\', '/') }
     try {
         $yasbc = Get-Command yasbc -ErrorAction SilentlyContinue
         if ($yasbc) {
             $out = (& $yasbc.Source -c 2>$null | Out-String).Trim()
-            if ($out -and (Test-Path -LiteralPath $out)) { return $out }
+            if ($out -and (Test-Path -LiteralPath $out)) { return [IO.Path]::GetFullPath($out).TrimEnd('\', '/') }
         }
     } catch {}
     $here = Resolve-Path (Join-Path $PSScriptRoot '..\..')
-    return $here.Path
+    return [IO.Path]::GetFullPath($here.Path).TrimEnd('\', '/')
 }
 
 function Get-BackupRoot([string]$DestRoot) {
@@ -37,6 +37,8 @@ function Get-BackupRoot([string]$DestRoot) {
 
 function Copy-ShellPayload {
     param([string]$SourceRoot, [string]$DestRoot, [string]$BackupTag)
+    $SourceRoot = Get-CanonicalPath $SourceRoot
+    $DestRoot = Get-CanonicalPath $DestRoot
     $entries = @('widgets', 'layouts', 'themes', 'manifest.json', 'changelog.json', '.github/FUNDING.yml')
     $backupDir = Join-Path (Get-BackupRoot $DestRoot) ((Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-' + $BackupTag)
     $backedUp = 0

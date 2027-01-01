@@ -25,8 +25,8 @@ function Stop-RunningBar {
 
 function Invoke-AddonTransfer([string]$Snapshot, [string]$Operation) {
     $meta = [IO.File]::ReadAllText((Join-Path $Snapshot 'backup-meta.json')) | ConvertFrom-Json
-    $dest = (& yasbc -c | Out-String).Trim()
-    if (!$dest -or $dest -ne $meta.target -or $meta.kind -ne "pre-$Operation") { throw 'Installation path or snapshot changed.' }
+    $dest = Get-CanonicalPath ((& yasbc -c | Out-String).Trim())
+    if (!$dest -or $dest -ne (Get-CanonicalPath $meta.target) -or $meta.kind -ne "pre-$Operation") { throw 'Installation path or snapshot changed.' }
     $files = Join-Path $Snapshot 'files'
     $saved = Join-Path $files 'config.yaml'
     $current = Join-Path $dest 'config.yaml'

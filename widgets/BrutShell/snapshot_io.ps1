@@ -1,4 +1,9 @@
 # Windows PowerShell launched by a newer PowerShell host may not resolve Get-FileHash.
+function Get-CanonicalPath([string]$Path) {
+    if (!$Path) { return '' }
+    return [IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
+}
+
 function Get-SnapshotHash([string]$Path) {
     $hash = [Security.Cryptography.SHA256]::Create()
     try {
