@@ -324,6 +324,77 @@ def copy_changes(changes: list[dict[str, Any]]) -> None:
             raise IOError(f"Integrity verification failed after copying {change['relative']}")
 
 
+def yasbc_path() -> str | None:
+    found = shutil.which("yasbc.exe") or shutil.which("yasbc")
+    if found:
+        return found
+    default_exe = Path(r"C:\Program Files\YASB\yasbc.exe")
+    return str(default_exe) if default_exe.is_file() else None
+
+
+def try_yasbc_addons(
+    mode: str,
+    target: Path,
+    *,
+    preserve_config: bool = True,
+    repo: str = REPO,
+    addon_id: str = SHELL_ID,
+    timeout: float = 90.0,
+) -> tuple[bool, str]:
+    """Prioritize YASB 3's native `yasbc addons` for install/update when targeting active YASB config.
+
+    Returns (handled_ok, message). Falls back cleanly if yasbc is missing or fails.
+    """
+    exe = yasbc_path()
+    if not exe:
+        return False, "yasbc not found on PATH"
+    cfg_file = target / "config.yaml"
+    saved_cfg: bytes | None = None
+    if preserve_config and cfg_file.is_file():
+        try:
+            saved_cfg = cfg_file.read_bytes()
+        except OSError:
+            saved_cfg = None
+    url = f"https://github.com/{repo}"
+    cmd = [exe, "addons", "update", addon_id] if mode == "update" else [exe, "addons", "install", url, "--force"]
+    try:
+        proc = subprocess.run(
+            cmd,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
+        )
+        out = (proc.stdout or proc.stderr or "").strip()
+        if proc.returncode != 0 and mode == "update":
+            # Addon might not yet be registered in yasb-addons index; install from repo directly.
+            proc = subprocess.run(
+                [exe, "addons", "install", url, "--force"],
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+                check=False,
+            )
+            out = (proc.stdout or proc.stderr or "").strip()
+        if proc.returncode == 0:
+            if saved_cfg is not None:
+                try:
+                    if not cfg_file.is_file() or cfg_file.read_bytes() != saved_cfg:
+                        cfg_file.write_bytes(saved_cfg)
+                except OSError:
+                    pass
+            return True, out or f"Completed via yasbc addons ({mode})."
+        return False, out or f"yasbc addons exited with code {proc.returncode}"
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, str(exc)
+
+
 def reload_yasb() -> tuple[bool, str]:
     """Ask a running YASB instance to reload via `yasbc reload`."""
     try:
@@ -413,7 +484,19 @@ def confirm_prompt(question: str) -> bool:
     return answer in ("y", "yes")
 
 
+def is_live_yasb_target(target: Path, explicit_target: str | None) -> bool:
+    if os.environ.get("QT_QPA_PLATFORM") == "offscreen" and explicit_target:
+        return False
+    if not explicit_target:
+        return True
+    try:
+        return target.resolve() == detect_yasb_config(None).resolve()
+    except OSError:
+        return False
+
+
 def cmd_install(args: argparse.Namespace, source: Path | None = None) -> int:
+    explicit_source = source is not None
     source = source or shell_source_dir()
     target = detect_yasb_config(args.target)
     backup_root = default_backup_root(args.backup_dir)
@@ -423,6 +506,28 @@ def cmd_install(args: argparse.Namespace, source: Path | None = None) -> int:
         raise ValueError("Choose a dedicated YASB configuration folder.")
     version = bundled_version(source)
     info = inspect_target(target)
+
+    # Prioritize `yasbc addons` when installing/updating the live default YASB config directly.
+    if (
+        not explicit_source
+        and not args.dry_run
+        and not getattr(args, "reset_config", False)
+        and is_live_yasb_target(target, args.target)
+    ):
+        preserve_cfg = info["kind"] == "yasbrutalist"
+        addon_mode = "update" if info["kind"] == "yasbrutalist" else "install"
+        if info["kind"] != "other" or args.replace or args.yes or confirm_prompt(
+            f"Back up old shell in {target} and install Yasbrutalist via yasbc addons?"
+        ):
+            ok, msg = try_yasbc_addons(addon_mode, target, preserve_config=preserve_cfg)
+            if ok:
+                print(msg)
+                if args.reload:
+                    rok, rmsg = reload_yasb()
+                    print(rmsg)
+                    if not rok:
+                        return 1
+                return 0
 
     if info["kind"] == "other":
         existing_files = collect_target_files(target)

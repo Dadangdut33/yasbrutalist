@@ -3,7 +3,7 @@
   "type": "config",
   "title": "Yasbrutalist",
   "description": "Modular Windows shell based on amnweb.neobrutal, with desktop widgets, performance meters and a dock",
-  "version": 1,
+  "version": 3,
   "shellVersion": "0.3.0",
   "released": "2027-01-01"
 }

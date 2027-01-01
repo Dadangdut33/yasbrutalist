@@ -67,13 +67,14 @@ def set_version(root, target, dry_run=False, changes=None):
         raise ValueError(f"v{version} already has a changelog entry")
     items = changes or changes_since(root, "v" + current)
     today = date.today().isoformat()
-    manifest.update(shellVersion=version, released=today)
     log["current"] = version
     log["releases"].insert(0, {
         "version": version, "tag": "v" + version, "date": today,
         "title": f"What’s new in v{version}",
         "highlights": [{"category": f"Changes since v{current}", "items": items}],
     })
+    next_addon_ver = max(int(manifest.get("version") or 0) + 1, len(log["releases"]))
+    manifest.update(version=next_addon_ver, shellVersion=version, released=today)
     updated = {
         "manifest.json": json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         "changelog.json": json.dumps(log, ensure_ascii=False, indent=2) + "\n",
@@ -201,9 +202,21 @@ def notes(log, tag, repo, assets_dir=None):
         "",
         "Install [YASB 3](https://github.com/amnweb/yasb/releases) on Windows 11 first.",
         "",
-        "### Quick Install from Terminal (uvx / pipx)",
+        "### Recommended — Install & Update with `yasbc addons`",
         "",
-        "The installer asks before replacing another shell and backs it up under `%LOCALAPPDATA%\\Yasbrutalist\\backups`. Updating preserves your `config.yaml`.",
+        "YASB 3’s built-in addon manager installs directly from this repository and saves backups under `~/.config/yasb-backups`.",
+        "",
+        "```powershell",
+        "# Install directly from GitHub via yasbc addons",
+        f"yasbc addons install {url} --force",
+        "",
+        "# Update an existing Yasbrutalist addon install",
+        "yasbc addons update dadangdut33.yasbrutalist",
+        "```",
+        "",
+        "### Alternative — Terminal CLI (`uvx` / `pipx`)",
+        "",
+        "If `yasbc` is not on PATH or you prefer the Yasbrutalist CLI/Manager, it backs up under `~/.config/yasb-backups` and preserves your `config.yaml` when updating.",
         "",
         "```powershell",
         "# First install with uvx",

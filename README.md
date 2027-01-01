@@ -204,7 +204,19 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 
 Start with **Windows 11** and [YASB 3](https://github.com/amnweb/yasb/releases).
 
-Choose one method below. The examples use **v0.1.0**. Replace it with the tag from the [latest release](https://github.com/Dadangdut33/yasbrutalist/releases/latest) or [any other release](https://github.com/Dadangdut33/yasbrutalist/releases).
+### Install with `yasbc addons` (Recommended)
+
+Install directly from this GitHub repository using YASB 3’s built-in addon manager (backs up automatically to `~/.config/yasb-backups`):
+
+```powershell
+# First install (or replace current config)
+yasbc addons install https://github.com/Dadangdut33/yasbrutalist --force
+
+# Update an installed copy
+yasbc addons update dadangdut33.yasbrutalist
+```
+
+Choose an alternative method below if you prefer the GUI Manager or CLI. Replace `v0.3.0` with the tag from the [latest release](https://github.com/Dadangdut33/yasbrutalist/releases/latest) or [any other release](https://github.com/Dadangdut33/yasbrutalist/releases).
 
 ### GUI Manager
 

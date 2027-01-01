@@ -52,7 +52,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(log["releases"][1:], self.original["releases"])
         manifest = self.read_json("manifest.json")
         self.assertEqual(manifest["shellVersion"], version)
-        self.assertEqual(manifest["version"], 1)
+        self.assertEqual(manifest["version"], len(log["releases"]))
         self.assertEqual(manifest["released"], log["releases"][0]["date"])
         for name in self.files[2:]:
             self.assertIn('"99.12.3rc1"', (self.root / name).read_text(encoding="utf-8"))
@@ -109,10 +109,12 @@ class ReleaseTests(unittest.TestCase):
             (assets_dir / fname).write_bytes(payload)
 
         body = release.notes(log, tag, "example/shell", assets_dir=assets_dir)
-        # Terminal install instructions must appear BEFORE the Downloads tables
-        term_pos = body.index("### Quick Install from Terminal")
+        # Terminal install instructions (yasbc addons + uvx/pipx) must appear BEFORE the Downloads tables
+        yasbc_pos = body.index("yasbc addons install https://github.com/example/shell --force")
+        term_pos = body.index("### Alternative — Terminal CLI")
         dl_pos = body.index(f"## Downloads — {tag}")
         table_pos = body.index("| File | Description | Size | SHA256 |")
+        self.assertLess(yasbc_pos, term_pos)
         self.assertLess(term_pos, dl_pos)
         self.assertLess(dl_pos, table_pos)
         self.assertIn("### Windows Manager & Shell Bundle", body)
