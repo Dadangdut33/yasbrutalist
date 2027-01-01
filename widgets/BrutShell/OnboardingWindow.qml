@@ -14,11 +14,12 @@ Window {
 
     required property var theme
     property int tab: 0 // 0 = Welcome onboarding, 1 = Changelog
+    property bool showOlderReleases: false
     property string statusMsg: ""
     property int step: 0
     readonly property var steps: ["Activity", "Appearance", "Clipboard+", "Workspace"]
     onStepChanged: { guideScroll.contentY = 0; statusMsg = "" }
-    onTabChanged: { guideScroll.contentY = 0; statusMsg = "" }
+    onTabChanged: { guideScroll.contentY = 0; statusMsg = ""; showOlderReleases = false }
 
     component Preference: Rectangle {
         id: pref
@@ -845,13 +846,18 @@ Window {
                 objectName: "onboarding-changelog-view"
                 width: parent.width - 8
                 spacing: 14
+                readonly property var allReleases: guide.changelog.releases ?? []
+                readonly property var visibleReleases: guide.showOlderReleases ? allReleases : allReleases.slice(0, 1)
+                readonly property int olderCount: Math.max(0, allReleases.length - 1)
 
                 Repeater {
-                    model: guide.changelog.releases ?? []
+                    model: changelogCol.visibleReleases
                     delegate: Rectangle {
                         id: relCard
                         required property var modelData
-                        width: parent.width
+                        required property int index
+                        objectName: "changelog-release-" + index
+                        width: changelogCol.width
                         height: relCol.implicitHeight + 30
                         radius: 12
                         color: guide.kit.face
@@ -867,7 +873,8 @@ Window {
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 8
                                     Tag { look: guide.kit; fill: guide.kit.yellow; label: "v" + (relCard.modelData.version ?? "1.0") }
-                                    Tag { visible: !!relCard.modelData.tag && relCard.modelData.tag !== "v" + relCard.modelData.version; look: guide.kit; fill: guide.kit.green; label: relCard.modelData.tag ?? "" }
+                                    Tag { visible: relCard.index === 0; look: guide.kit; fill: guide.kit.green; label: "Latest" }
+                                    Tag { visible: !!relCard.modelData.tag && relCard.modelData.tag !== "v" + relCard.modelData.version; look: guide.kit; fill: guide.kit.sky; label: relCard.modelData.tag ?? "" }
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: relCard.modelData.date ?? ""
@@ -887,7 +894,7 @@ Window {
                                 delegate: Column {
                                     id: sec
                                     required property var modelData
-                                    width: parent.width; spacing: 5
+                                    width: relCol.width; spacing: 5
                                     Row {
                                         spacing: 8
                                         Rectangle {
@@ -907,7 +914,7 @@ Window {
                                         model: sec.modelData.items ?? []
                                         delegate: Text {
                                             required property string modelData
-                                            width: parent.width; wrapMode: Text.WordWrap
+                                            width: sec.width; wrapMode: Text.WordWrap
                                             text: "• " + modelData
                                             font: guide.kit.smallFont; color: guide.kit.text
                                         }
@@ -915,6 +922,25 @@ Window {
                                 }
                             }
                         }
+                    }
+                }
+
+                // Toggle button for older versions (keeps latest release focused by default)
+                Item {
+                    visible: changelogCol.olderCount > 0
+                    width: changelogCol.width
+                    height: olderBtn.height + 4
+                    Raised {
+                        id: olderBtn
+                        objectName: "changelog-toggle-older"
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        look: guide.kit
+                        height: 34
+                        fill: guide.showOlderReleases ? guide.kit.face : guide.kit.sky
+                        label: guide.showOlderReleases
+                            ? "Hide older versions ▴"
+                            : ("Show older versions (" + changelogCol.olderCount + ") ▾")
+                        onClicked: guide.showOlderReleases = !guide.showOlderReleases
                     }
                 }
             }
