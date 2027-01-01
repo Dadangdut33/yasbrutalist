@@ -2,9 +2,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import Yasb.Bar
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
 
 Item {
     id: chip

@@ -3,10 +3,10 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
-import "../BrutShell/Model.js" as Model
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
+import "../../shell/BrutShell/Model.js" as Model
 
 // Shared AI Usage panel used in both the AiUsage bar popup (compact) and the Dashboard AI Usage tab (wide).
 // Zero-truncation two-line stat pills + click any provider card to expand full token, quota & session details.

@@ -4,7 +4,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-SHELL = Path(__file__).resolve().parents[1] / "widgets" / "BrutShell"
+SHELL = Path(__file__).resolve().parents[1] / "shell" / "BrutShell" / "scripts"
 PS = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"]
 
 

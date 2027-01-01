@@ -3,8 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Yasb
 import Yasb.Common
-import "../BrutKit"
-import "../BrutSkin"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
 
 // Neo-brutalist Dock / Taskbar live window preview popup.
 // Keyed by stable app/window key (never breaks when TaskbarApps refreshes mid-hover),

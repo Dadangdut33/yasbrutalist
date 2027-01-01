@@ -2,9 +2,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Yasb.Bar
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
 
 // Neo-brutalist File Shelf bar widget:
 // Renders directly inside the bar chip (no double border) and opens Recent / Grouped subfolder-tagged files.

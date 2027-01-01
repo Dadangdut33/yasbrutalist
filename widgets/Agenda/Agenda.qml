@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "../BrutKit"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutShell"
 import "."
 
 StatusChip {

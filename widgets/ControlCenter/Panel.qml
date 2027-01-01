@@ -5,10 +5,10 @@ import QtQuick.Controls.Basic
 import Yasb
 import Yasb.Bar
 import Yasb.Common
-import "../BrutKit"
-import "../BrutShell"
-import "../BrutSkin"
-import "../BrutShell/Model.js" as Model
+import "../../shell/BrutKit"
+import "../../shell/BrutShell"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell/Model.js" as Model
 import "../Weather/WeatherIcons.js" as WeatherIcons
 
 // Clean single-view Neo-Brutalist Control Center popup (reverted from tabbed hub).

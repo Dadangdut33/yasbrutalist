@@ -2,11 +2,11 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls.Basic
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
-import "../BrutShell/Model.js" as Model
-import "../BrutShell/ProcessData.js" as ProcessData
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
+import "../../shell/BrutShell/Model.js" as Model
+import "../../shell/BrutShell/ProcessData.js" as ProcessData
 
 // Reusable recent & subfolder-grouped files browser shared by the FileShelf bar widget
 // and the Dashboard Files tab.

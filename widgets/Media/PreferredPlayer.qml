@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Yasb
-import "../BrutShell"
-import "../BrutShell/Model.js" as Model
+import "../../shell/BrutShell"
+import "../../shell/BrutShell/Model.js" as Model
 
 QtObject {
     id: session

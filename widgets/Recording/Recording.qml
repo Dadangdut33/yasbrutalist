@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Yasb
-import "../BrutKit"
+import "../../shell/BrutKit"
 
 StatusChip {
     id: chip

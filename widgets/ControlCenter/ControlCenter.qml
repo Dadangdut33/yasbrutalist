@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Yasb
 import Yasb.Bar
-import "../BrutShell"
+import "../../shell/BrutShell"
 
 Item {
     id: button

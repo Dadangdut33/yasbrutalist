@@ -2,9 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls.Basic
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell/Model.js" as Model
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell/Model.js" as Model
 import "../Notes"
 
 Item {

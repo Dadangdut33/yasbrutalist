@@ -104,7 +104,7 @@ def apply_latest(args, target: Path, info: dict) -> int:
         manifest = cli.read_manifest(src)
         if (manifest.get("id") != SHELL_ID or manifest.get("shellVersion") != tag[1:]
                 or not all((src / name).is_file() for name in
-                           ("config.yaml", "widgets/BrutShell/Shell.qml", "layouts/neobrutal.qml", "themes/neobrutal.qml"))):
+                           ("config.yaml", "shell/BrutShell/Shell.qml", "layouts/neobrutal.qml", "themes/neobrutal.qml"))):
             raise ValueError("Release contents do not match the requested shell and version.")
         return cli.cmd_install(args, source=src)
 

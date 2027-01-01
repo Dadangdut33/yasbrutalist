@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
-import "../BrutKit"
-import "../BrutSkin"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
 import "Profiles.js" as Profiles
 
 Column {
@@ -14,6 +14,7 @@ Column {
     required property string workspace
     signal requested(string command)
     signal overviewRequested()
+    signal styleRequested(string style)
     spacing: 7
 
     Row {
@@ -44,6 +45,40 @@ Column {
             height: 29
             fill: picker.look.sky
             onClicked: picker.overviewRequested()
+        }
+    }
+
+    Row {
+        width: parent.width
+        spacing: 6
+        Text {
+            width: parent.width - styleNiri.width - styleHypr.width - 2 * parent.spacing
+            anchors.verticalCenter: parent.verticalCenter
+            text: qsTr("Style mode")
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: picker.look.secondary
+            font: picker.look.smallFont
+        }
+        Raised {
+            id: styleNiri
+            objectName: "motionwm-style-niri"
+            look: picker.look
+            width: 92
+            height: 27
+            label: qsTr("Niri")
+            fill: picker.style === "niri" ? picker.look.yellow : picker.look.paper
+            onClicked: if (picker.style !== "niri") picker.styleRequested("niri")
+        }
+        Raised {
+            id: styleHypr
+            objectName: "motionwm-style-hyprland"
+            look: picker.look
+            width: 92
+            height: 27
+            label: qsTr("Hyprland")
+            fill: picker.style === "hyprland" ? picker.look.yellow : picker.look.paper
+            onClicked: if (picker.style !== "hyprland") picker.styleRequested("hyprland")
         }
     }
 

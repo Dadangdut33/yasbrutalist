@@ -6,9 +6,9 @@ import Yasb
 import Yasb.Bar
 import Yasb.Common
 import Yasb.Themes
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
 
 // Live Windows Privacy Indicator bar widget:
 // Monitors active Microphone, Camera, and Location access via CapabilityAccessManager.

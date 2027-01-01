@@ -257,7 +257,7 @@ def notes(log, tag, repo, assets_dir=None):
     entry = releases[index]
     url = f"https://github.com/{repo}"
     source = f"git+{url}.git@{tag}"
-    latest_source = f"git+{url}.git"
+    latest_source = f"git+{url}.git@nightly"
     assets_url = f"{url}/releases/download/{quote(tag)}"
     if not entry["highlights"] or not entry["title"].strip():
         raise ValueError(f"Missing highlights or title for {tag}")
@@ -322,9 +322,9 @@ def notes(log, tag, repo, assets_dir=None):
         "yasbrutalist install --reload",
         "```",
         "",
-        "### Latest Commit (Development — uvx / pipx)",
+        "### Latest Commit (Nightly / Development — uvx / pipx)",
         "",
-        "Install or update directly from the latest commit on `master` (tracks development builds instead of tagged releases):",
+        "Install or update directly from the latest commit on `nightly` (tracks development builds instead of tagged releases):",
         "",
         "```powershell",
         f'uvx --from "{latest_source}" yasbrutalist install --reload',

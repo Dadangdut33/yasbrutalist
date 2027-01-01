@@ -2,22 +2,22 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $widgets = Join-Path $PSScriptRoot '..\widgets'
-foreach ($name in 'hotkey_daemon', 'backdrop_daemon', 'win_v_admin') {
-    $file = Join-Path $widgets "BrutShell\$name.ps1"
-    $source = Get-Content -Raw -Encoding UTF8 -LiteralPath $file
-    $start = $source.IndexOf('using System;')
-    $end = $source.IndexOf("`n}", $start) + 2
-    Add-Type -TypeDefinition $source.Substring($start, $end - $start)
+$shell = Join-Path $PSScriptRoot '..\shell'
+$nativeDir = Join-Path $shell 'BrutShell\native'
+foreach ($csName in 'HotkeyDaemon.cs', 'BackdropDaemon.cs', 'WinVAdmin.cs') {
+    Add-Type -Path (Join-Path $nativeDir $csName)
 }
 
 # SendInput rejects an incorrect native union size, even if the key fields are correct.
-$bridge = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $widgets 'Clipboard\clipboard_bridge.ps1')
+$clipCsPath = Join-Path $widgets 'Clipboard\ClipboardNative.cs'
+$backdropCsPath = Join-Path $nativeDir 'BackdropDaemon.cs'
+$bridge = Get-Content -Raw -Encoding UTF8 -LiteralPath $clipCsPath
 # Compile the real paste loops against simulated focus, clipboard and keyboard
 # state. No desktop input or clipboard data is touched by these scenarios.
-foreach ($pair in @(@("YbClipNative", "Paste", $bridge), @("YbBackdropDaemon", "PasteToTarget", (Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $widgets 'BrutShell\backdrop_daemon.ps1'))))) {
+foreach ($pair in @(@("YbClipNative", "Paste", $bridge), @("YbBackdropDaemon", "PasteToTarget", (Get-Content -Raw -Encoding UTF8 -LiteralPath $backdropCsPath)))) {
     $code = $pair[2]
     $from = $code.IndexOf("using System;")
-    $until = $code.IndexOf("`n}", $from)
+    $until = $code.LastIndexOf("}")
     $code = $code.Substring($from, $until - $from).Replace($pair[0], "Mock" + $pair[0])
     $code = $code.Replace("static bool PasteToTarget(", "public static bool PasteToTarget(")
     $code = $code.Replace("GetForegroundWindow().ToInt64()", "TestWindow().ToInt64()").Replace("IntPtr fg = GetForegroundWindow();", "IntPtr fg = TestWindow();")
@@ -38,9 +38,7 @@ foreach ($pair in @(@("YbClipNative", "Paste", $bridge), @("YbBackdropDaemon", "
     if ($mock::$method(101,42,0) -or $mock::$method(100,43,0) -or $mock::Sent -ne 1) { throw "Paste must respect focus and clipboard changes" }
 }
 
-$start = $bridge.IndexOf('using System;')
-$end = $bridge.IndexOf("`n}", $start) + 2
-Add-Type -TypeDefinition $bridge.Substring($start, $end - $start)
+Add-Type -Path $clipCsPath
 $inputType = [YbClipNative].GetNestedType('INPUT', [Reflection.BindingFlags]::NonPublic)
 $size = [Runtime.InteropServices.Marshal]::SizeOf([Activator]::CreateInstance($inputType))
 $offset = [Runtime.InteropServices.Marshal]::OffsetOf($inputType, 'keyboard').ToInt32()
@@ -156,15 +154,16 @@ try {
 } finally {
     $ignoreField.SetValue($null, $false)
 }
-$daemonSrc = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $widgets 'BrutShell\hotkey_daemon.ps1')
-if ($daemonSrc -notmatch '\[switch\]\$IgnoreAdminPrompts' -or $daemonSrc -notmatch 'if \(!_ignoreAdminPrompts\)') {
-    throw 'hotkey_daemon.ps1 missing -IgnoreAdminPrompts hook guard'
+$daemonSrc = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $shell 'BrutShell\scripts\hotkey_daemon.ps1')
+$daemonCs = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $nativeDir 'HotkeyDaemon.cs')
+if ($daemonSrc -notmatch '\[switch\]\$IgnoreAdminPrompts' -or $daemonCs -notmatch 'if \(!_ignoreAdminPrompts\)') {
+    throw 'hotkey_daemon.ps1 / HotkeyDaemon.cs missing -IgnoreAdminPrompts hook guard'
 }
 
 $null = [YbHotkeyDaemon]::Configure(@(), @())
 if ($adminKeysField.GetValue($null).Count -ne 0) { throw 'Configure did not clear _adminKeys' }
 
-$helperPath = Join-Path $widgets 'BrutShell\win_v_admin.ps1'
+$helperPath = Join-Path $shell 'BrutShell\scripts\win_v_admin.ps1'
 # Use an owner with no active channel so a regression can never request elevation.
 foreach ($bad in @('bad', '0', '99999999', '65537', '524374,0')) {
     $rejected = $false
@@ -180,11 +179,17 @@ foreach ($bad in @('bad', '0', '99999999', '65537', '524374,0')) {
     if (-not $rejected) { throw "win_v_admin.ps1 accepted invalid -Keys '$bad'" }
 }
 
-foreach ($rel in @('ClipboardPlus\ClipboardPlusOverlay.qml', 'BrutShell\ShortcutAdminWindow.qml')) {
-    $overlay = Get-Content -LiteralPath (Join-Path $widgets $rel) -Raw
+foreach ($overlayPath in @((Join-Path $widgets 'ClipboardPlus\ClipboardPlusOverlay.qml'), (Join-Path $shell 'BrutShell\overlays\ShortcutAdminWindow.qml'))) {
+    $overlay = Get-Content -LiteralPath $overlayPath -Raw
     if ($overlay -notmatch '(?m)^\s*title: "([^"]+)"' -or ![YbBackdropDaemon]::IsShellOverlay($Matches[1])) {
-        throw "$rel would be treated as a fullscreen application"
+        throw "$overlayPath would be treated as a fullscreen application"
     }
 }
 if ([YbBackdropDaemon]::IsShellOverlay('Fullscreen game')) { throw 'Ordinary app excluded' }
+foreach ($exe in 'ShareX.exe', 'ScreenClippingHost.exe', 'SnippingTool.exe', 'SnippingToolHost.exe', 'ScreenSketch.exe') {
+    if (![YbBackdropDaemon]::IsCaptureOverlay("C:\Apps\$($exe.ToUpperInvariant())")) { throw "Capture overlay counted as fullscreen: $exe" }
+}
+foreach ($exe in '', 'game.exe', 'ShareX-viewer.exe', 'C:\ShareX.exe\game.exe') {
+    if ([YbBackdropDaemon]::IsCaptureOverlay($exe)) { throw "Ordinary fullscreen app excluded: $exe" }
+}
 Write-Output 'Shortcut and fullscreen overlay tests passed'

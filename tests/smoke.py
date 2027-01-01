@@ -167,6 +167,18 @@ QtObject {
     signal failed(string error)
     function start() { run() }
     function run() {
+        if (String(command).includes("theme_export.ps1") && command.includes("detect")) {
+            data = {ok: true, apps: [{id: "spicetify", name: "Spicetify (Spotify)", category: "Music",
+                    detected: true, desc: "Spotify theme", path: "Themes/Yasbrutalist/color.ini"}]}
+            finished(0)
+        }
+        if (Array.isArray(command) && command[0] === "powershell.exe"
+                && String(command).includes("repo_community.ps1") && format === "json") {
+            const forced = command.includes("-Force")
+            data = {ok: true, cached: !forced, fetchedAt: Date.now(), starCount: forced ? 42 : 35,
+                    contributors: [{login: "test", contributions: forced ? 12 : 10}]}
+            finished(0)
+        }
         if (String(command).includes("check_screenshot.ps1")) {
             data = {name: "test.png", url: "file:///test.png"}
             finished(0)
@@ -565,12 +577,12 @@ widgets = {"left": [{"name": "PowerMenu", "url": QUrl.fromLocalFile(str(sample))
 context = create(yasb / "BarContext.qml", theme=theme, widgets=widgets)
 bar = create("layouts/neobrutal.qml", context=context, width=1080, height=48)
 bridge = b"""import QtQuick
-import "widgets/BrutShell"
-import "widgets/BrutSkin"
+import "shell/BrutShell"
+import "shell/BrutSkin"
 import "widgets/Clipboard"
 import "widgets/Notes"
 import "widgets/Tasks"
-import "widgets/BrutShell/Model.js" as Model
+import "shell/BrutShell/Model.js" as Model
 QtObject {
     function testMatugen() {
         const sample = {
@@ -698,7 +710,7 @@ def lookup(name, window=None):
 assert evaluate(host, 'skin.readable("#004965","#121016")').toString() == "#ffffff"
 # Exercise both directions of the JSON bridge used by the PowerShell services.
 process_data = create(b'''import QtQuick
-import "widgets/BrutShell/ProcessData.js" as Data
+import "shell/BrutShell/ProcessData.js" as Data
 QtObject {
     function encode(text: string): string { return Data.toBase64Utf8(text) }
     function list(values: var): var { return Data.toList(values) }
@@ -1041,6 +1053,48 @@ for page in range(page_count):
         paypal_btn = lookup("about-funding-open-1")
         assert "Ko-fi" in kofi_btn.property("label"), "About page must load Ko-fi from FUNDING.yml"
         assert "PayPal" in paypal_btn.property("label"), "About page must load PayPal from FUNDING.yml"
+        # Verify cached contributors, star total, star CTA, and offline fallback
+        about_view = lookup("about-community-card").parentItem()
+        assert lookup("about-hero-star") is not None
+        assert lookup("about-star-cta") is not None
+        evaluate(about_view, """applyCommunity({
+            ok: true, cached: true, offline: false, error: '',
+            fetchedAt: Date.now(), starCount: 35, forkCount: 4,
+            contributors: [
+                { login: 'Dadangdut33', avatarUrl: '', contributions: 151, url: 'https://github.com/Dadangdut33' },
+                { login: 'contributor2', avatarUrl: '', contributions: 12, url: 'https://github.com/contributor2' }
+            ],
+            stargazers: [
+                { login: 'fan1', avatarUrl: '', url: 'https://github.com/fan1' },
+                { login: 'fan2', avatarUrl: '', url: 'https://github.com/fan2' }
+            ]
+        })""")
+        QTest.qWait(40)
+        assert "35" in lookup("about-hero-star").property("label")
+        assert lookup("about-contributor-0") is not None
+        assert lookup("about-contributor-1") is not None
+        assert about_view.findChild(QObject, "about-stargazers-section") is None
+        # Drive the actual button and the one-argument Yasb.Process.finished contract.
+        evaluate(lookup("about-community-refresh"), "clicked()")
+        assert about_view.property("starCount") == 42
+        assert evaluate(about_view, "contributors[0].contributions").toInt() == 12
+        assert not about_view.property("communityCached")
+        evaluate(about_view, "applyCommunity({ok:true, starCount:0, fetchedAt:Date.now(), contributors:[]})")
+        assert "0 stars" in lookup("about-community-card").property("badge")
+        # Offline fallback with cached data stays clean
+        evaluate(about_view, "applyCommunity({ ok: false, offline: true, error: 'Offline test' })")
+        QTest.qWait(30)
+        assert lookup("about-community-status").isVisible()
+        # Restore populated state for preview capture
+        evaluate(about_view, """applyCommunity({
+            ok: true, cached: true, offline: false, error: '',
+            fetchedAt: Date.now(), starCount: 35, forkCount: 4,
+            contributors: [
+                { login: 'Dadangdut33', avatarUrl: '', contributions: 151, url: 'https://github.com/Dadangdut33' },
+                { login: 'contributor2', avatarUrl: '', contributions: 12, url: 'https://github.com/contributor2' }
+            ]
+        })""")
+        QTest.qWait(30)
     image = editor.grabWindow()
     assert not image.isNull()
     if os.environ.get("SHELL_PREVIEWS"):
@@ -1062,7 +1116,7 @@ assert set(evaluate(editor, "searchResults.map(r => r.page)").toVariant()) == {1
 # A dedicated right-click action must work even with another page's search open.
 for widget_id, page_id in (("GitHub", 25), ("AiUsage", 24), ("Lyrics", 17), ("BrutTheme", 4), ("BrutClock", 18),
                            ("Network", 19), ("Volume", 11), ("VolumeBrightness", 11), ("ActiveKeys", 11)):
-    link_menu = create("widgets/BrutMenu/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56),
+    link_menu = create("shell/BrutMenu/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56),
                        area=QRect(0, 0, 1280, 720), selfManaged=False, targetWidget=widget_id)
     link_item = link_menu.findChild(QObject, "widget-ctx-dedicated")
     assert link_item is not None and evaluate(link_item, "entryData.page").toInt() == page_id
@@ -1877,7 +1931,7 @@ assert not updates.property("canInstall")
 updates.setProperty("version", "1.0.0")
 evaluate(updates, 'checked({ok:true,revision:"v1.1"})')
 assert updates.property("canInstall")
-hit("updates-channel-main")
+hit("updates-channel-nightly")
 assert not updates.property("canInstall")
 evaluate(updates, 'checked({ok:true,revision:"1234567890abcdef"})')
 assert "1234567" in lookup("updates-install-btn").property("label")
@@ -1976,7 +2030,7 @@ free_box = lookup("hz-free-box-1")
 screen_map = lookup("hz-screen-map")
 assert abs((free_box.x() + free_box.width()) - screen_map.width()) <= 1, (free_box.x(), free_box.width(), screen_map.width())
 # Verify real HotzoneTrigger places a flush right-edge Free zone right at display.virtualX + display.width - width
-hz_trig_sample = create("widgets/BrutShell/HotzoneTrigger.qml", modelData={
+hz_trig_sample = create("shell/BrutShell/overlays/HotzoneTrigger.qml", modelData={
     "zone": {"id": "hz-right-test", "enabled": True, "popup": "volume", "edge": "free", "fx": 0.99, "fy": 0.25, "fw": 0.01, "fh": 0.35, "screen": "**"}
 })
 QTest.qWait(40)
@@ -4175,7 +4229,7 @@ center.setProperty("devices", "Speaker")
 QTest.qWait(60)
 center.hide()
 # Verify custom BrutBarMenu builds configured items including custom Windows Terminal entry
-bmenu = create("widgets/BrutMenu/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56), area=QRect(0, 0, 1280, 720), selfManaged=False)
+bmenu = create("shell/BrutMenu/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56), area=QRect(0, 0, 1280, 720), selfManaged=False)
 QTest.qWait(90)
 assert bmenu.isVisible()
 bm_inner = bmenu.findChild(QObject, "bar-context-menu")
@@ -4194,7 +4248,7 @@ QTest.qWait(60)
 assert context.property("screenshots") == 1
 assert context2.property("screenshots") == 0
 # Verify widget-specific right-click context menu shows Widget Settings + dedicated settings + Open Bar Menu
-wmenu = create("widgets/BrutMenu/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56), area=QRect(0, 0, 1280, 720), selfManaged=False, targetWidget="Notifications")
+wmenu = create("shell/BrutMenu/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56), area=QRect(0, 0, 1280, 720), selfManaged=False, targetWidget="Notifications")
 QTest.qWait(90)
 assert wmenu.isVisible()
 assert str(wmenu.property("resolvedWidget")) == "Notifications"
@@ -4216,7 +4270,7 @@ items.append(ctx_widget)
 ctx_widget.togglePopup()
 QTest.qWait(240)
 assert ctx_widget.property("popupOpen")
-ctx_menu = create("widgets/BrutMenu/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56),
+ctx_menu = create("shell/BrutMenu/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56),
                   area=QRect(0, 0, 1280, 720), selfManaged=False, targetWidget="Weather")
 QTest.qWait(240)
 assert not ctx_widget.property("popupOpen"), "Right-clicking an open widget must dismiss its popup"
@@ -4422,7 +4476,7 @@ assert icons.picture("unknown").fileName() == "sunny-day.svg"
 assert icons.picture("clearNight").fileName() == "clear-night.svg"
 
 # Reuse the editor's tile instance across kinds. Hidden views must release timers and services.
-switching_tile = create("widgets/BrutShell/TileFace.qml", width=344, height=256,
+switching_tile = create("shell/BrutShell/desktop/TileFace.qml", width=344, height=256,
                         spec={"kind": "Clock", "size": 100, "format": "HH:mm"})
 tile_objects = {"Clock": "desktop-text-clock", "Weather": "desktop-weather-graph",
                 "GitHub": "desktop-github", "Gallery": "desktop-gallery",
@@ -4437,21 +4491,30 @@ switching_tile.deleteLater()
 QTest.qWait(30)
 
 # Real temporary files, with an initially empty WallpaperLibrary until refresh().
+def wait_for_photo(window, kind, expected):
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        QTest.qWait(30)
+        actual = window.grabWindow().pixelColor(65, 55).name()
+        if actual == expected:
+            return
+    raise AssertionError((kind, expected, actual, errors))
+
+
 photo_windows = []
 for kind in ("Gallery", "Collage"):
     window = QQuickWindow()
     window.resize(344, 256)
     spec = dict(kind=kind, size=100, folder=f'"{photo_folder}"', frameless=True, transition="none",
-                interval=2, preset="custom", customBands=[1, 3, 2], customWeights=[2, 1, 1], photoLimit=5)
-    face = create("widgets/BrutShell/TileFace.qml", width=344, height=256, spec=spec)
+                interval=0, preset="custom", customBands=[1, 3, 2], customWeights=[2, 1, 1], photoLimit=5)
+    face = create("shell/BrutShell/desktop/TileFace.qml", width=344, height=256, spec=spec)
     face.setParentItem(window.contentItem())
     window.show()
     photo_windows.append((window, face, spec))
-QTest.qWait(650)
 for window, face, spec in photo_windows:
+    wait_for_photo(window, spec["kind"], "#38bdf8")
     assert face.property("folderCount") == 6, (face.property("mediaFolder"),face.property("scannedFolder"),errors)
     assert evaluate(face, "folderLib.refreshed").toInt() == 1
-    assert window.grabWindow().pixelColor(65, 55).name() == "#38bdf8"
     if spec["kind"] == "Gallery":
         counter = face.findChild(QObject, "gallery-counter")
         assert counter.isVisible()
@@ -4462,9 +4525,11 @@ for window, face, spec in photo_windows:
         assert face.findChild(QObject, "collage-canvas").property("slotCount") == 5
     if os.environ.get("SHELL_PREVIEWS"):
         window.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / ("folder-" + spec["kind"].lower() + ".png")))
-QTest.qWait(2000)
 for window, face, spec in photo_windows:
-    assert window.grabWindow().pixelColor(65, 55).name() == "#f472b6", spec
+    spec["interval"] = 2
+    face.setProperty("spec", spec)
+for window, face, spec in photo_windows:
+    wait_for_photo(window, spec["kind"], "#f472b6")
     assert evaluate(face, "folderLib.refreshed").toInt() == 1
     face.setProperty("spec", dict(spec, interval=0, images=[(photo_folder / "0 # photo.png").as_uri()]))
     assert evaluate(face, "mediaImages.length").toInt() == 6
@@ -4490,7 +4555,7 @@ QTest.qWait(30)
 for kind in ("Gallery","Collage"):
     spec = dict(kind=kind, images=[str(p) for p in sorted(photo_folder.glob("*.png"))],
                 random=True, interval=0, transition="none",x=0,y=0,size=100,frameless=True)
-    tile = create("widgets/BrutShell/DesktopTile.qml",modelData=dict(tile=spec,index=-1))
+    tile = create("shell/BrutShell/desktop/DesktopTile.qml",modelData=dict(tile=spec,index=-1))
     QTest.qWait(80)
     face = tile.findChild(QObject,"desktop-tile-face")
     assert evaluate(face, "mediaImages.length").toInt() == 6
@@ -4545,7 +4610,7 @@ for wstyle, w_w, w_h in [("graph", 344, 216), ("forecast", 336, 224), ("minimal"
     wf_win = QQuickWindow()
     wf_win.setColor(Qt.transparent)
     wf_win.resize(w_w, w_h)
-    wf_item = create("widgets/BrutShell/TileFace.qml", width=w_w, height=w_h, spec={
+    wf_item = create("shell/BrutShell/desktop/TileFace.qml", width=w_w, height=w_h, spec={
         "kind": "Weather", "size": 100, "fill": "#004965" if wstyle == "graph" else "sky", "foreground": "#101010", "units": "metric", "weatherStyle": wstyle
     })
     if wstyle == "graph":
@@ -4567,7 +4632,7 @@ for style in ("bars", "spectrum", "wave", "dots", "steps", "mirror", "ribbon", "
     vw = QQuickWindow()
     vw.setColor(Qt.transparent)
     vw.resize(356, 152)
-    vi = create("widgets/BrutShell/TileFace.qml", width=356, height=152, spec={
+    vi = create("shell/BrutShell/desktop/TileFace.qml", width=356, height=152, spec={
         "kind": "Visualizer", "size": 100, "fill": "yellow", "style": style, "barCount": 36,
         "framerate": 120, "frameless": style == "mirror"
     })
@@ -4601,7 +4666,7 @@ mw = QQuickWindow()
 mw.setColor(Qt.transparent)
 mw.resize(398,300)
 music_spec = {"kind":"Music","size":100,"fill":"paper","foreground":"text","showLyrics":False}
-music = create("widgets/BrutShell/TileFace.qml", width=398, height=158, spec=music_spec)
+music = create("shell/BrutShell/desktop/TileFace.qml", width=398, height=158, spec=music_spec)
 music.setParentItem(mw.contentItem())
 mw.show()
 QTest.qWait(80)
@@ -4666,7 +4731,7 @@ grid_win.setColor(Qt.transparent)
 grid_win.resize(344, 256)
 grid_spec = {"kind": "Collage", "size": 100, "fill": "yellow", "foreground": "onFill",
              "images": [str(wp_a), str(wp_b)], "gap": 12, "preset": "grid-2x2"}
-grid_face = create("widgets/BrutShell/TileFace.qml", width=344, height=256, spec=grid_spec)
+grid_face = create("shell/BrutShell/desktop/TileFace.qml", width=344, height=256, spec=grid_spec)
 grid_face.setParentItem(grid_win.contentItem())
 grid_win.show()
 QTest.qWait(80)
@@ -4682,7 +4747,7 @@ grid_win.deleteLater()
 gf_win = QQuickWindow()
 gf_win.setColor(Qt.transparent)
 gf_win.resize(276, 236)
-gf_item = create("widgets/BrutShell/TileFace.qml", width=276, height=236, spec={
+gf_item = create("shell/BrutShell/desktop/TileFace.qml", width=276, height=236, spec={
     "kind": "Gallery", "size": 100, "fill": "paper", "foreground": "text",
     "images": [str(wp_a)], "fit": "cover", "frameless": True, "caption": "Frameless Shot"
 })
@@ -4703,7 +4768,7 @@ for pomo_h in (136, 172):
     pm_win = QQuickWindow()
     pm_win.setColor(Qt.transparent)
     pm_win.resize(320, pomo_h)
-    pm_item = create("widgets/BrutShell/TileFace.qml", width=320, height=pomo_h, spec={
+    pm_item = create("shell/BrutShell/desktop/TileFace.qml", width=320, height=pomo_h, spec={
         "kind": "Pomodoro", "size": 100, "fill": "coral", "foreground": "onFill"
     })
     pm_item.setParentItem(pm_win.contentItem())
@@ -4831,6 +4896,18 @@ for panel in [bar, bar2]:
         evaluate(mc, 'ipc.receive(\'{"clientMessage":"query workspaces","data":{"workspaces":[{"name":"1","layout":"scrolling","isDisplayed":true,"hasFocus":true}]}}\')')
         QTest.qWait(40)
         assert mc.property("layoutName") == "Scrolling"
+        # Exercise Niri / Hyprland style switcher button in MotionWM control popup
+        mc.setProperty("configOverride", "motionwm-test-config.toml")
+        mc.setProperty("motionStyle", "niri")
+        QTest.qWait(30)
+        assert not lookup("motionwm-toggle-monocle", m_pop).isEnabled()
+        evaluate(lookup("motionwm-style-hyprland", m_pop), "clicked()")
+        QTest.qWait(40)
+        assert mc.property("motionStyle") == "hyprland"
+        assert wm_socket.property("sent") == "command wm-reload-config"
+        wm_service.receive(json.dumps({"clientMessage":"command wm-reload-config","success":True}))
+        QTest.qWait(30)
+        assert lookup("motionwm-toggle-monocle", m_pop).isEnabled()
         if os.environ.get("SHELL_PREVIEWS"):
             m_pop.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "motionwm-control.png"))
         evaluate(lookup("motionwm-toggle-overview", m_pop), "clicked()")
@@ -4845,7 +4922,7 @@ for panel in [bar, bar2]:
         QTest.qWait(240)
         assert not m_pop.isVisible()
         clients = wm_service.property("consumers")
-        command_zone = create("widgets/BrutShell/HotzoneTrigger.qml", modelData={"zone": {
+        command_zone = create("shell/BrutShell/overlays/HotzoneTrigger.qml", modelData={"zone": {
             "id": "hz-wm", "edge": "top-left", "motionCommand": "switcher --next --scope monitor"
         }})
         assert wm_service.property("consumers") == clients + 1
@@ -5058,10 +5135,37 @@ skin_obj = host2.property("skin")
 custom_list = skin_obj.property("customThemes").toVariant() if hasattr(skin_obj.property("customThemes"), "toVariant") else skin_obj.property("customThemes")
 assert custom_list and len(custom_list) >= 1
 skin_obj.deleteCustomTheme(custom_list[-1]["id"])
+# Deleting the active custom theme falls back to Paper.
+skin_obj.select(os.environ.get("SHELL_PALETTE", "paper"))
 evaluate(lookup("appearance-subtab-4", ed2), "clicked()")
 QTest.qWait(100)
 assert lookup("appearance-appsync-panel", ed2).isVisible()
+spice_settings = lookup("appsync-config-spicetify", ed2)
+evaluate(spice_settings, "clicked()")
+commands = lookup("spicetify-commands", ed2)
+expected_commands = "spicetify config current_theme Yasbrutalist\nspicetify apply"
+assert commands.property("text") == expected_commands
+assert commands.property("readOnly")
+evaluate(lookup("spicetify-copy-commands", ed2), "clicked()")
+assert app.clipboard().text() == expected_commands
+evaluate(spice_settings, "clicked()")
+deadline = time.monotonic() + 1
+while ed2.findChild(QObject, "spicetify-commands") is not None and time.monotonic() < deadline:
+    QTest.qWait(10)
+assert ed2.findChild(QObject, "spicetify-commands") is None
+evaluate(lookup("appsync-target-spicetify", ed2), "clicked()")
+assert lookup("spicetify-commands", ed2).property("text") == expected_commands
 if os.environ.get("SHELL_PREVIEWS"):
+    scroll = lookup("settings-scroll", ed2)
+    button = lookup("spicetify-copy-commands", ed2)
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        QTest.qWait(20)
+        scroll.setProperty("contentY", max(0, scroll.property("contentHeight") - scroll.height()))
+        if button.mapToItem(scroll, QPoint(0, 0)).y() + button.height() <= scroll.height():
+            break
+    assert button.mapToItem(scroll, QPoint(0, 0)).y() + button.height() <= scroll.height()
+    QTest.qWait(60)
     ed2.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "appearance-appsync.png"))
 ed2.setProperty("forceClose", True)
 ed2.close()

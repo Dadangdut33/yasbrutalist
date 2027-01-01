@@ -3,10 +3,10 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Yasb
 import Yasb.Bar
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
-import "../BrutShell/Model.js" as Model
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
+import "../../shell/BrutShell/Model.js" as Model
 import QtQuick.Layouts
 
 // Neo-brutalist GitHub bar widget:

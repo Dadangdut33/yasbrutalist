@@ -10,11 +10,11 @@ import Yasb
 import Yasb.Bar
 import Yasb.Common
 import Yasb.Themes
-import "../BrutKit"
-import "../BrutMenu"
-import "../BrutSkin"
-import "../BrutShell"
-import "../BrutShell/Model.js" as Model
+import "../../shell/BrutKit"
+import "../../shell/BrutMenu"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
+import "../../shell/BrutShell/Model.js" as Model
 
 Item {
     id: windowsDesktops

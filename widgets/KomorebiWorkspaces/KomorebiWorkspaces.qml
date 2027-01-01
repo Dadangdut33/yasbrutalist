@@ -5,9 +5,9 @@ import QtQuick.Layouts
 import Yasb
 import Yasb.Bar
 import Yasb.Themes
-import "../BrutSkin"
-import "../BrutShell"
-import "../BrutShell/Model.js" as Model
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
+import "../../shell/BrutShell/Model.js" as Model
 
 // Neo-brutalist Komorebi workspaces switcher backed by YASB's native KomorebiWorkspacesModel.
 Item {

@@ -4,18 +4,18 @@ import QtQuick
 import QtQml.Models
 import Yasb
 import Yasb.Bar
-import "../widgets/BrutSkin"
-import "../widgets/BrutShell"
-import "../widgets/BrutShell/Model.js" as Model
-import "../widgets/BrutMenu"
+import "../shell/BrutSkin"
+import "../shell/BrutShell"
+import "../shell/BrutShell/Model.js" as Model
+import "../shell/BrutMenu"
 
 // Neo-brutalism: no bar strip. Each slot is a paper island with a thick outline and a hard shadow, and each
 // widget in it sits on a raised chip.
 Bar {
     id: bar
 
-    // Back up the host's fullscreen z-order handling. Keep the native appbar
-    // registered so entering a game never changes the desktop work area.
+    // Use the shell's per-display scan so screen capture overlays stay transparent
+    // to fullscreen detection. Keep the appbar registered during games.
     readonly property bool covered: Shell.screenCovered(Qt.application.screens.find(s => s.name === bar.screenName) ?? bar.Window.window?.screen)
     visible: !covered
     readonly property var barWindow: bar.Window.window

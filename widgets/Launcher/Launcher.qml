@@ -4,9 +4,9 @@ import QtQuick
 import QtQuick.Layouts
 import Yasb.Bar
 import Yasb.Themes
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
 
 // Standalone bar button for the Yasbrutalist App & Everything Launcher.
 Item {

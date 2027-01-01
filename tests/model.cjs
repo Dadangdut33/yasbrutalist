@@ -1,8 +1,7 @@
 const fs = require("node:fs")
 const vm = require("node:vm")
 const assert = require("node:assert/strict")
-const m = vm.createContext({})
-vm.runInContext(fs.readFileSync("widgets/BrutShell/Model.js", "utf8"), m)
+const m = require("../shell/BrutShell/model/load.cjs")
 const state = m.defaults()
 const yaml = m.render(state)
 if (process.argv.includes("--defaults")) fs.writeFileSync("config.yaml", yaml)
@@ -58,7 +57,7 @@ assert.ok(m.validate(state))
 b.settings.Performance.gpu = true
 assert.equal(m.validate(state), "")
 const release = vm.createContext({})
-vm.runInContext(fs.readFileSync("widgets/BrutShell/Release.js","utf8"), release)
+vm.runInContext(fs.readFileSync("shell/BrutShell/Release.js","utf8"), release)
 assert.equal(release.compare("v1.10.0", "1.9.9"), 1)
 assert.equal(release.compare("1.0.0", "1.0.1"), -1)
 assert.equal(release.compare("v1.0.0-beta", "1.0.0"), null)
@@ -403,7 +402,7 @@ assert.deepEqual(m.parse(renderedWithHk), m.copy(rich))
 // Defaults always mount zero-size BrutHotkeys so newly registered hotkeys bind immediately without bar reload
 assert.ok(m.render(m.defaults()).includes('"BrutHotkeys"'))
 // Backwards-compatible parse for legacy configs saved without BrutHotkeys
-const legacyNoHk = m.render(rich).replace('"BrutHotkeys",', '')
+const legacyNoHk = m.render(rich, "hostFullscreen").replace('"BrutHotkeys",', '')
 assert.equal(m.parse(legacyNoHk).hotkeys.enabled, true)
 
 // New 18-item additions: Divider, VolumeBrightness, Volume.showValue, BrutClock.orientation,
@@ -799,6 +798,13 @@ const frameState = m.defaults()
 frameState.bars[0].edge = "left"
 frameState.bars[0].style = "frame"
 const frameYaml = m.render(frameState)
+assert.equal(frameYaml.match(/hide_on_fullscreen: false/g).length, 4)
+const hostFullscreen = frameYaml.replaceAll("hide_on_fullscreen: false", "hide_on_fullscreen: true")
+assert.deepEqual(m.parse(hostFullscreen), frameState)
+assert.equal(m.render(m.parse(hostFullscreen)), frameYaml)
+assert.equal(m.parse(frameYaml.replace("hide_on_fullscreen: false", "hide_on_fullscreen: true")), null)
+assert.ok(m.isStarterConfig(m.render(m.defaults(), "hostFullscreen")))
+assert.ok(!m.isStarterConfig(hostFullscreen))
 const bottomBlock = frameYaml.split("yasb-bar-bottom:")[1]
 assert.ok(bottomBlock && bottomBlock.includes("always_on_top: false"), "Bottom frame border must render always_on_top: false")
 assert.ok(frameYaml.split("yasb-bar-right:")[1].split("yasb-bar-bottom:")[0].includes("always_on_top: true"))
@@ -996,7 +1002,7 @@ assert.ok(cal.parseIcs("invalid").error)
 }
 {
     const log = vm.createContext({})
-    vm.runInContext(fs.readFileSync("widgets/BrutShell/NetworkLog.js","utf8"),log)
+    vm.runInContext(fs.readFileSync("shell/BrutShell/NetworkLog.js","utf8"),log)
     const now = +new Date(2026,11,31,15,14)
     const hour = log.hour(now)
     const start = log.snapshot({adapterName:"A", sessionDownloaded:200, sessionUploaded:100},now-5000)
@@ -1051,7 +1057,7 @@ assert.ok(cal.parseIcs("invalid").error)
     state.desktop[0].minInterval=10
     assert.ok(m.validate(state))
     const activity=vm.createContext({})
-    vm.runInContext(fs.readFileSync("widgets/BrutShell/Activity.js","utf8"),activity)
+    vm.runInContext(fs.readFileSync("shell/BrutShell/Activity.js","utf8"),activity)
     const midnight=+new Date(2026,11,31)
     const split=activity.add([],midnight+1000,5000)
     assert.equal(split[0][1],4000)
@@ -1118,7 +1124,7 @@ assert.ok(cal.parseIcs("invalid").error)
 
     // NetworkLog unlimited (days=0, kib=0) retains ancient rows without byte cap
     const netLog = vm.createContext({})
-    vm.runInContext(fs.readFileSync("widgets/BrutShell/NetworkLog.js","utf8"), netLog)
+    vm.runInContext(fs.readFileSync("shell/BrutShell/NetworkLog.js","utf8"), netLog)
     const oldRows = [[midnight - 900 * 86400000, 1000, 500, 100, 50], [midnight, 2000, 800, 200, 80]]
     assert.equal(netLog.encode(oldRows, midnight + 1000, 0, 0).rows.length, 2)
     assert.equal(netLog.encode(oldRows, midnight + 1000, 30, 256).rows.length, 1)
@@ -1259,7 +1265,7 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
 // Both workspace widgets consume the same monitor snapshots. Keep the geometry independent of Qt.
 {
     const map = vm.createContext({})
-    vm.runInContext(fs.readFileSync("widgets/BrutKit/workspaces/WorkspaceMap.js", "utf8"), map)
+    vm.runInContext(fs.readFileSync("shell/BrutKit/workspaces/WorkspaceMap.js", "utf8"), map)
     const left = { name: "Left", virtualX: -1280, virtualY: 0, width: 1280, height: 720, devicePixelRatio: 1.5 }
     const primary = { id: "main", x: 0, y: 0, isPrimary: true }
     const side = { id: "side", rect: { left: -1920, top: 0, right: 0, bottom: 1080 },
@@ -1392,5 +1398,21 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
     const parsed = m.parse(m.render(state))
     assert.equal(parsed.bars[0].settings.NetworkTraffic.downloadColor, "green")
     assert.equal(parsed.bars[0].settings.NetworkTraffic.uploadColor, "#ff6688")
+}
+// MotionWM style mode (Niri / Hyprland) config.toml parser and writer preserve comments and other sections.
+{
+    const prof = vm.createContext({ qsTr: s => s })
+    vm.runInContext(fs.readFileSync("widgets/GlazeWmControl/Profiles.js", "utf8").replace(/^\.pragma library\s*/m, ""), prof)
+    const sample = '# top comment\r\n[layout]\r\n# style comment\r\nstyle = "niri"\r\ndefault_mode = "equal_columns"\r\n\r\n[bar_compat]\r\nenabled = true\r\n'
+    assert.equal(prof.style(sample), "niri")
+    const hypr = prof.setStyle(sample, "hyprland")
+    assert.equal(prof.style(hypr), "hyprland")
+    assert.ok(hypr.includes("# style comment\r\nstyle = \"hyprland\"\r\n"))
+    assert.ok(hypr.includes("[bar_compat]\r\nenabled = true"))
+    const backToNiri = prof.setStyle(hypr, "niri")
+    assert.equal(prof.style(backToNiri), "niri")
+    const added = prof.setStyle("[other]\nfoo = 1\n", "niri")
+    assert.equal(prof.style(added), "niri")
+    assert.equal(prof.setStyle(sample, "invalid"), "")
 }
 console.log("Shell model tests passed")

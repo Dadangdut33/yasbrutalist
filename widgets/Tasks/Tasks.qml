@@ -6,9 +6,9 @@ import QtQuick.Layouts
 import Yasb.Bar
 import Yasb.Common
 import Yasb.Themes
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
 import "."
 
 // Neo-brutalist task checklist widget with priorities, due tags and local persistence.

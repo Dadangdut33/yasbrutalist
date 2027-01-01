@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "../BrutKit"
+import "../../shell/BrutKit"
 
 // MotionWM exits Overview when another app comes to the foreground. Wait for
 // the native popup to hide and release focus before sending the toggle.

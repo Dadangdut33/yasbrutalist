@@ -23,3 +23,25 @@ function style(config) {
     const section = config.split(/^\s*\[layout\]\s*(?:#.*)?$/m)[1]?.split(/^\s*\[/m)[0] ?? ""
     return section.match(/^\s*style\s*=\s*["'](niri|hyprland)["']/m)?.[1] ?? ""
 }
+
+// Update style = "niri" | "hyprland" inside [layout] while preserving comments and other sections.
+function setStyle(config, nextStyle) {
+    if (nextStyle !== "niri" && nextStyle !== "hyprland") return ""
+    const raw = String(config ?? "")
+    const eol = raw.includes("\r\n") ? "\r\n" : "\n"
+    const header = raw.match(/^[ \t]*\[layout\][ \t]*(?:#[^\r\n]*)?(?:\r?\n|$)/m)
+    if (!header) {
+        const prefix = raw.length && !raw.endsWith("\n") ? raw + eol + eol : raw
+        return prefix + "[layout]" + eol + 'style = "' + nextStyle + '"' + eol
+    }
+    const secStart = header.index + header[0].length
+    const rest = raw.slice(secStart)
+    const nextHeader = rest.match(/^[ \t]*\[/m)
+    const secEnd = nextHeader ? secStart + nextHeader.index : raw.length
+    const body = raw.slice(secStart, secEnd)
+    const styleRe = /^([ \t]*style[ \t]*=[ \t]*)(["'])(niri|hyprland)\2/m
+    const nextBody = styleRe.test(body)
+        ? body.replace(styleRe, "$1$2" + nextStyle + "$2")
+        : 'style = "' + nextStyle + '"' + eol + body
+    return raw.slice(0, secStart) + nextBody + raw.slice(secEnd)
+}

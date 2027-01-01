@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Yasb
-import "../BrutKit"
-import "../BrutSkin"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
 
 Item {
     id: music

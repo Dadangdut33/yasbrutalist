@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "../widgets/BrutSkin"
-import "../widgets/BrutShell/Model.js" as Model
+import "../shell/BrutSkin"
+import "../shell/BrutShell/Model.js" as Model
 
 // The concave part lies outside both native edge windows. Only the small
 // painted quadrant extends over the work area, and input passes through it.

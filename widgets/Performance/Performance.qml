@@ -7,10 +7,10 @@ import QtQml.Models
 import Yasb
 import Yasb.Bar
 import Yasb.Common
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
-import "../BrutShell/Model.js" as Model
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
+import "../../shell/BrutShell/Model.js" as Model
 
 // Combined multi-GPU system monitor with live history graphs and a Processes tab.
 Item {

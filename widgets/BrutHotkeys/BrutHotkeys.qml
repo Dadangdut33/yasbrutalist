@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Yasb.Bar
-import "../BrutShell"
+import "../../shell/BrutShell"
 
 // Zero-size hidden status shim mounted on the first real bar.
 // Actual global Win32 RegisterHotKey bindings are managed instantaneously by Shell.qml's

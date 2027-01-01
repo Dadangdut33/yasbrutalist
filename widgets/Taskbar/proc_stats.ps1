@@ -6,14 +6,7 @@ param(
 $ErrorActionPreference = 'SilentlyContinue'
 
 if (-not $ProcessName -and $Hwnd -gt 0) {
-    Add-Type -TypeDefinition @"
-using System;
-using System.Runtime.InteropServices;
-public static class BrutHwndPid {
-    [DllImport("user32.dll")]
-    public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
-}
-"@ -ErrorAction SilentlyContinue
+    Add-Type -Path (Join-Path $PSScriptRoot 'ProcStatsNative.cs') -ErrorAction SilentlyContinue
     [uint32]$winPid = 0
     [BrutHwndPid]::GetWindowThreadProcessId([IntPtr]$Hwnd, [ref]$winPid) | Out-Null
     if ($winPid -gt 0) {

@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
-import "../BrutKit"
+import "../../shell/BrutKit"
 
 Column {
     id: feeds

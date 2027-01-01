@@ -6,11 +6,11 @@ import Yasb
 import Yasb.Bar
 import Yasb.Common
 import Yasb.Themes
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
-import "../BrutShell/Model.js" as Model
-import "../BrutShell/NetworkLog.js" as Log
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
+import "../../shell/BrutShell/Model.js" as Model
+import "../../shell/BrutShell/NetworkLog.js" as Log
 
 // Neo-brutalist live Network Traffic monitor widget using native Yasb NetworkTrafficMonitor.
 Item {

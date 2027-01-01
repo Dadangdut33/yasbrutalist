@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $source = $PSScriptRoot
 $version = (Get-Content -LiteralPath (Join-Path $source 'manifest.json') -Raw | ConvertFrom-Json).shellVersion
-$components = @('widgets','layouts','themes','manifest.json','changelog.json','.github/FUNDING.yml')
+$components = @('shell','widgets','layouts','themes','manifest.json','changelog.json','.github/FUNDING.yml')
 
 if ($Package) {
     $out = Join-Path $source 'dist'
@@ -20,7 +20,7 @@ if ($Package) {
         $defaults = Join-Path $source 'config.yaml'
         $original = Get-Content -LiteralPath $defaults -Raw
         # Only distribute the checked-in starter config. Personal notes can live in the header.
-        $generated = & node -e "const fs=require('fs'),vm=require('vm'),m=vm.createContext({});vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),m);process.stdout.write(m.render(m.defaults()))" (Join-Path $source 'widgets/BrutShell/Model.js')
+        $generated = & node -e "const m=require(process.argv[1]);process.stdout.write(m.render(m.defaults()))" (Join-Path $source 'shell/BrutShell/model/load.cjs')
         if ($LASTEXITCODE -ne 0 -or ($generated -join "`n").Trim() -cne $original.Replace("`r","").Trim()) {
             throw 'Packaging needs Node and an unchanged starter config.yaml.'
         }
@@ -119,9 +119,9 @@ if (Test-Path -LiteralPath $metadata -PathType Leaf) {
 }
 $orderedChanges = $changes | Sort-Object @{ Expression = {
     $r = $_.Relative.Replace('\', '/').ToLowerInvariant()
-    if ($r.StartsWith('widgets/brutskin/')) { 0 }
-    elseif ($r.StartsWith('widgets/brutkit/')) { 1 }
-    elseif ($r.StartsWith('widgets/brutshell/')) { 2 }
+    if ($r.StartsWith('shell/brutskin/')) { 0 }
+    elseif ($r.StartsWith('shell/brutkit/')) { 1 }
+    elseif ($r.StartsWith('shell/brutshell/') -or $r.StartsWith('shell/brutmenu/')) { 2 }
     elseif ($r.StartsWith('themes/')) { 3 }
     elseif ($r.StartsWith('widgets/')) { 4 }
     elseif ($r.StartsWith('layouts/')) { 5 }
@@ -131,6 +131,35 @@ foreach ($change in $orderedChanges) {
     New-Item -ItemType Directory -Path (Split-Path -Parent $change.To) -Force | Out-Null
     [IO.File]::Copy($change.From, $change.To, $change.Exists)
     if ((Get-ShellFileHash $change.To) -ne $change.Hash) { throw "Copy failed for $($change.Relative)" }
+}
+# Prune legacy shell module folders from pre-shell/ installs after backing them up.
+foreach ($legacyMod in @('BrutShell', 'BrutKit', 'BrutSkin', 'BrutMenu')) {
+    $legacyDir = Join-Path $target "widgets\$legacyMod"
+    if (Test-Path -LiteralPath $legacyDir -PathType Container) {
+        $legacyDst = Join-Path $backup "widgets\$legacyMod"
+        New-Item -ItemType Directory -Path (Split-Path -Parent $legacyDst) -Force | Out-Null
+        Copy-Item -LiteralPath $legacyDir -Destination $legacyDst -Recurse -Force
+        Remove-Item -LiteralPath $legacyDir -Recurse -Force
+    }
+}
+# Prune stale flat files in shell/BrutShell/ that moved into pages/, overlays/, desktop/, services/, scripts/.
+$bsLive = Join-Path $target 'shell\BrutShell'
+if (Test-Path -LiteralPath $bsLive -PathType Container) {
+    $keepRoot = @('qmldir', 'Shell.qml', 'ShellData.qml', 'Model.js', 'ProcessData.js', 'Release.js', 'Activity.js', 'NetworkLog.js')
+    foreach ($staleFile in @(Get-ChildItem -LiteralPath $bsLive -File -Force)) {
+        if ($keepRoot -contains $staleFile.Name) { continue }
+        $staleDst = Join-Path $backup "shell\BrutShell\$($staleFile.Name)"
+        New-Item -ItemType Directory -Path (Split-Path -Parent $staleDst) -Force | Out-Null
+        Copy-Item -LiteralPath $staleFile.FullName -Destination $staleDst -Force
+        Remove-Item -LiteralPath $staleFile.FullName -Force
+    }
+    $legacySettings = Join-Path $bsLive 'settings'
+    if (Test-Path -LiteralPath $legacySettings -PathType Container) {
+        $staleDst = Join-Path $backup 'shell\BrutShell\settings'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $staleDst) -Force | Out-Null
+        Copy-Item -LiteralPath $legacySettings -Destination $staleDst -Recurse -Force
+        Remove-Item -LiteralPath $legacySettings -Recurse -Force
+    }
 }
 $srcKind = if (Test-Path -LiteralPath (Join-Path $source '.git')) { 'Local checkout (Update-Shell.ps1)' } else { 'Release ZIP (Update-Shell.ps1)' }
 $installMeta = @{ source = $srcKind; version = $version; installedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') }

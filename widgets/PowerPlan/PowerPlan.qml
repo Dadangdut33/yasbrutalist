@@ -6,9 +6,9 @@ import Yasb
 import Yasb.Bar
 import Yasb.Common
 import Yasb.Themes
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
 
 // Neo-brutalist Windows Power Plan & Power Mode switcher widget using native Yasb PowerPlans & PowerModes.
 Item {

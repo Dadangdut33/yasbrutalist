@@ -7,9 +7,9 @@ import Yasb
 import Yasb.Bar
 import Yasb.Common
 import Yasb.Themes
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
 import "MotionKeybinds.js" as MotionKB
 
 // Neo-brutalist MotionWM Keybind Helper widget.

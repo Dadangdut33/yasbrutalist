@@ -4,10 +4,10 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Yasb
 import Yasb.Bar
-import "../BrutKit"
-import "../BrutSkin"
-import "../BrutShell"
-import "../BrutShell/Model.js" as Model
+import "../../shell/BrutKit"
+import "../../shell/BrutSkin"
+import "../../shell/BrutShell"
+import "../../shell/BrutShell/Model.js" as Model
 
 // Neo-brutalist centralized AI Usage bar widget (Codex, Claude Code, Antigravity).
 Item {

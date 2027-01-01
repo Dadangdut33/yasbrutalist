@@ -5,9 +5,9 @@ import QtWebSockets
 import Yasb
 import Yasb.Bar
 import Yasb.Themes
-import "../BrutKit/workspaces"
-import "../BrutShell"
-import "../BrutKit/workspaces/WorkspaceMap.js" as WorkspaceMap
+import "../../shell/BrutKit/workspaces"
+import "../../shell/BrutShell"
+import "../../shell/BrutKit/workspaces/WorkspaceMap.js" as WorkspaceMap
 
 // Neo-brutalist GlazeWM v3 & MotionWM workspaces switcher.
 // Uses YASB's native GlazewmWorkspaceList when it provides workspaces (including app icons),
