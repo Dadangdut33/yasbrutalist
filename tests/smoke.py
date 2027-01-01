@@ -1,4 +1,5 @@
 """Exercise YASB's real QML layouts with in-memory stand-ins for native services."""
+import base64
 import json
 import os
 import shutil
@@ -694,6 +695,18 @@ def lookup(name, window=None):
     raise AssertionError(name)
 
 assert evaluate(host, 'skin.readable("#004965","#121016")').toString() == "#ffffff"
+# Exercise both directions of the JSON bridge used by the PowerShell services.
+process_data = create(b'''import QtQuick
+import "widgets/BrutShell/ProcessData.js" as Data
+QtObject {
+    function encode(text: string): string { return Data.toBase64Utf8(text) }
+    function list(values: var): var { return Data.toList(values) }
+}''')
+for sample in ("", "ASCII", "Café", "写真", "📂", json.dumps({"folder": r"C:\Fotos\日本語\é %"}, ensure_ascii=False)):
+    assert base64.b64decode(process_data.encode(sample), validate=True) == sample.encode("utf-8")
+assert evaluate(process_data, "list({0:'a', 1:'b', length:2}).join(',')").toString() == "a,b"
+assert evaluate(process_data, "list(null).length").toInt() == 0
+
 page_count = evaluate(editor, "pages.length").toInt()
 assert page_count >= 26
 assert evaluate(editor, "pages.every(p => p.title && p.icon && p.desc && p.terms && p.view && subject.kit[p.tone])").toBool()

@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Yasb
 import "Model.js" as Model
+import "ProcessData.js" as ProcessData
 
 // Shared folder-indexed recent files service used by the FileShelf bar widget,
 // Dashboard Files tab, and Shell Settings -> File shelf.
@@ -46,19 +47,6 @@ QtObject {
             refresh(false)
     }
 
-    // PyQt6 / PySide6 QVariantList proxies fail JS Array.isArray(); normalize safely.
-    function toList(val) {
-        if (!val) return []
-        if (Array.isArray(val)) return val
-        if (typeof val.length === "number") return Array.from(val)
-        return []
-    }
-
-    function toBase64Utf8(str) {
-        try { return Qt.btoa(unescape(encodeURIComponent(str))) }
-        catch (_) { return Qt.btoa(str) }
-    }
-
     function loadDiskCache() {
         if (!cachePath) return false
         try {
@@ -86,7 +74,7 @@ QtObject {
         queued = false
         queuedForce = false
         error = ""
-        const payload = toBase64Utf8(configSig)
+        const payload = ProcessData.toBase64Utf8(configSig)
         const args = [
             "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", script, "-ConfigBase64", payload
@@ -122,7 +110,7 @@ QtObject {
             error = ""
             return
         }
-        const rawCats = toList(obj.categories)
+        const rawCats = ProcessData.toList(obj.categories)
         const normalizedCats = []
         for (let i = 0; i < rawCats.length; ++i) {
             const c = rawCats[i]
@@ -135,11 +123,11 @@ QtObject {
                 tone: String(c.tone ?? "sky"),
                 exists: !!c.exists,
                 count: Number(c.count) || 0,
-                tags: toList(c.tags)
+                tags: ProcessData.toList(c.tags)
             })
         }
         categories = normalizedCats
-        items = toList(obj.items)
+        items = ProcessData.toList(obj.items)
         fromCache = !!obj.cached
         scanMs = Number(obj.scanMs) || 0
         lastScan = Number(obj.scannedAt) || Date.now()
@@ -186,7 +174,7 @@ QtObject {
 
     function grouped(list) {
         const map = new Map()
-        for (const item of toList(list)) {
+        for (const item of ProcessData.toList(list)) {
             const tag = item.tag || ""
             const key = item.categoryId + "::" + (tag || "__root__")
             let bucket = map.get(key)

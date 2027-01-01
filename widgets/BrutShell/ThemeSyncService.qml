@@ -4,6 +4,7 @@ import QtQuick
 import Yasb
 import "../BrutSkin"
 import "Model.js" as Model
+import "ProcessData.js" as ProcessData
 
 // Exports the active Yasbrutalist theme palette to installed Windows apps
 // (Windows Terminal, Vencord/Equicord/Vesktop/BetterDiscord, VS Code, Cursor, Spicetify, WezTerm, Alacritty, Obsidian, CSS/JSON).
@@ -20,18 +21,6 @@ QtObject {
     property bool statusError: false
     property bool detectedOnce: false
 
-    function toList(val) {
-        if (!val) return []
-        if (Array.isArray(val)) return val
-        if (typeof val.length === "number") return Array.from(val)
-        return []
-    }
-
-    function toBase64Utf8(str) {
-        try { return Qt.btoa(unescape(encodeURIComponent(str))) }
-        catch (_) { return Qt.btoa(str) }
-    }
-
     function detect(customPaths) {
         if (Shell.shuttingDown || detectProc.running) return
         const args = [
@@ -39,7 +28,7 @@ QtObject {
             "-File", script, "-Action", "detect"
         ]
         const map = (customPaths && typeof customPaths === "object") ? customPaths : (config.paths || {})
-        if (Object.keys(map).length > 0) args.push("-CustomPathsBase64", toBase64Utf8(JSON.stringify(map)))
+        if (Object.keys(map).length > 0) args.push("-CustomPathsBase64", ProcessData.toBase64Utf8(JSON.stringify(map)))
         detectProc.command = args
         if (typeof detectProc.run === "function") detectProc.run()
         else if (typeof detectProc.start === "function") detectProc.start()
@@ -47,7 +36,7 @@ QtObject {
 
     function exportTheme(themeObj, targets, setTerminalDefault, customPaths) {
         if (Shell.shuttingDown) return
-        const list = toList(targets !== undefined ? targets : config.targets)
+        const list = ProcessData.toList(targets !== undefined ? targets : config.targets)
         if (!list.length) {
             statusError = true
             statusMessage = "Select at least one app to export."
@@ -56,7 +45,7 @@ QtObject {
         if (exportProc.running) return
         statusError = false
         statusMessage = "Exporting " + (themeObj?.name || Skin.current.name) + " to " + list.length + " target(s)…"
-        const payload = toBase64Utf8(JSON.stringify(themeObj || Skin.current))
+        const payload = ProcessData.toBase64Utf8(JSON.stringify(themeObj || Skin.current))
         const args = [
             "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", script, "-Action", "export",
@@ -66,7 +55,7 @@ QtObject {
         const setDef = setTerminalDefault !== undefined ? !!setTerminalDefault : !!config.setTerminalDefault
         if (setDef) args.push("-SetTerminalDefault")
         const map = (customPaths && typeof customPaths === "object") ? customPaths : (config.paths || {})
-        if (Object.keys(map).length > 0) args.push("-CustomPathsBase64", toBase64Utf8(JSON.stringify(map)))
+        if (Object.keys(map).length > 0) args.push("-CustomPathsBase64", ProcessData.toBase64Utf8(JSON.stringify(map)))
         exportProc.command = args
         if (typeof exportProc.run === "function") exportProc.run()
         else if (typeof exportProc.start === "function") exportProc.start()
@@ -74,7 +63,7 @@ QtObject {
 
     function revertTargets(targets, customPaths) {
         if (Shell.shuttingDown || exportProc.running) return
-        const list = toList(targets !== undefined ? targets : config.targets)
+        const list = ProcessData.toList(targets !== undefined ? targets : config.targets)
         if (!list.length) {
             statusError = true
             statusMessage = "Select at least one app to revert."
@@ -88,7 +77,7 @@ QtObject {
             "-Targets", list.join(",")
         ]
         const map = (customPaths && typeof customPaths === "object") ? customPaths : (config.paths || {})
-        if (Object.keys(map).length > 0) args.push("-CustomPathsBase64", toBase64Utf8(JSON.stringify(map)))
+        if (Object.keys(map).length > 0) args.push("-CustomPathsBase64", ProcessData.toBase64Utf8(JSON.stringify(map)))
         exportProc.command = args
         if (typeof exportProc.run === "function") exportProc.run()
         else if (typeof exportProc.start === "function") exportProc.start()
@@ -118,7 +107,7 @@ QtObject {
         timeout: 10000
         onFinished: {
             if (data && data.ok) {
-                service.apps = service.toList(data.apps)
+                service.apps = ProcessData.toList(data.apps)
                 service.exportDir = String(data.exportDir || "")
                 service.detectedOnce = true
             }
@@ -131,7 +120,7 @@ QtObject {
         timeout: 15000
         onFinished: {
             if (data && data.ok) {
-                const res = service.toList(data.results)
+                const res = ProcessData.toList(data.results)
                 service.lastResults = res
                 if (data.exportDir) service.exportDir = String(data.exportDir)
                 const okCount = res.filter(r => r && r.ok).length

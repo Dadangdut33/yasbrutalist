@@ -4,6 +4,7 @@ import QtQuick
 import Yasb
 import "../BrutSkin"
 import "Model.js" as Model
+import "ProcessData.js" as ProcessData
 
 // Shared GitHub service powering the GitHub bar widget, GitHub desktop widget, and Settings -> GitHub.
 // Works zero-auth with any public username; upgrades automatically with a local PAT or `gh` CLI auth.
@@ -39,13 +40,6 @@ QtObject {
     property var notifications: []
     property int unreadCount: 0
     property var pullRequests: []
-
-    function toList(val) {
-        if (!val) return []
-        if (Array.isArray(val)) return val
-        if (typeof val.length === "number") return Array.from(val)
-        return []
-    }
 
     Component.onCompleted: {
         checkLocalTokenFile()
@@ -178,13 +172,13 @@ QtObject {
         weekCount = Number(obj.weekCount) || 0
         currentStreak = Number(obj.currentStreak) || 0
         longestStreak = Number(obj.longestStreak) || 0
-        days = toList(obj.days)
-        recent7 = toList(obj.recent7)
-        repos = toList(obj.repos)
-        activity = toList(obj.activity)
-        notifications = toList(obj.notifications)
+        days = ProcessData.toList(obj.days)
+        recent7 = ProcessData.toList(obj.recent7)
+        repos = ProcessData.toList(obj.repos)
+        activity = ProcessData.toList(obj.activity)
+        notifications = ProcessData.toList(obj.notifications)
         unreadCount = Number(obj.unreadCount) || notifications.length
-        pullRequests = toList(obj.pullRequests)
+        pullRequests = ProcessData.toList(obj.pullRequests)
         fetchedAt = Number(obj.fetchedAt) || Date.now()
         error = ""
     }

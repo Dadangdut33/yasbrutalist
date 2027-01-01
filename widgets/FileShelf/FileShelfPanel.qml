@@ -6,6 +6,7 @@ import "../BrutKit"
 import "../BrutSkin"
 import "../BrutShell"
 import "../BrutShell/Model.js" as Model
+import "../BrutShell/ProcessData.js" as ProcessData
 
 // Reusable recent & subfolder-grouped files browser shared by the FileShelf bar widget
 // and the Dashboard Files tab.
@@ -59,7 +60,7 @@ Column {
     }
 
     readonly property var categoryItems: {
-        const all = service.toList(service.items)
+        const all = ProcessData.toList(service.items)
         if (activeCategory === "all") return all
         return all.filter(it => it.categoryId === activeCategory)
     }

@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Yasb
 import "Model.js" as Model
+import "ProcessData.js" as ProcessData
 
 // Centralized local AI usage service (Codex, Claude Code, Antigravity).
 // Shared across all bars, Dashboard AI Usage tab, and Shell Settings.
@@ -111,13 +112,6 @@ QtObject {
         else if (typeof proc.start === "function") proc.start()
     }
 
-    function toList(val) {
-        if (!val) return []
-        if (Array.isArray(val)) return val
-        if (typeof val.length === "number") return Array.from(val)
-        return []
-    }
-
     function applySnapshot(snapshot) {
         let obj = snapshot
         if (typeof obj === "string") {
@@ -130,9 +124,9 @@ QtObject {
             error = obj?.error || "Could not read local AI usage logs."
             return
         }
-        if (obj.codex) codex = Object.assign({}, obj.codex, { recentSessions: toList(obj.codex.recentSessions) })
-        if (obj.claude) claude = Object.assign({}, obj.claude, { recentSessions: toList(obj.claude.recentSessions) })
-        if (obj.antigravity) antigravity = Object.assign({}, obj.antigravity, { recentChats: toList(obj.antigravity.recentChats) })
+        if (obj.codex) codex = Object.assign({}, obj.codex, { recentSessions: ProcessData.toList(obj.codex.recentSessions) })
+        if (obj.claude) claude = Object.assign({}, obj.claude, { recentSessions: ProcessData.toList(obj.claude.recentSessions) })
+        if (obj.antigravity) antigravity = Object.assign({}, obj.antigravity, { recentChats: ProcessData.toList(obj.antigravity.recentChats) })
         if (obj.totals) totals = obj.totals
         checkedAt = Number(obj.checkedAt) || Date.now()
         scanMs = Number(obj.scanMs) || 0
