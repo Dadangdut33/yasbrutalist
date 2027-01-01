@@ -1,4 +1,5 @@
 """Prepare a version or render the same release notes used by GitHub Actions."""
+
 import argparse
 from datetime import date
 import hashlib
@@ -10,18 +11,24 @@ import subprocess
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = re.compile(r"v?((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))(?:-(alpha|beta|rc)\.?(\d+))?")
+VERSION = re.compile(
+    r"v?((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))(?:-(alpha|beta|rc)\.?(\d+))?"
+)
 REPO = "Dadangdut33/yasbrutalist"
 
 
 def parse_version(value):
     match = VERSION.fullmatch(value)
     if not match:
-        raise ValueError("Expected X.Y.Z or vX.Y.Z, optionally followed by -alpha.N, -beta.N or -rc.N")
+        raise ValueError(
+            "Expected X.Y.Z or vX.Y.Z, optionally followed by -alpha.N, -beta.N or -rc.N"
+        )
     base, stage, number = match.groups()
     python_version = base
     if stage:
-        python_version += {"alpha": "a", "beta": "b", "rc": "rc"}[stage] + str(int(number))
+        python_version += {"alpha": "a", "beta": "b", "rc": "rc"}[stage] + str(
+            int(number)
+        )
     return value.removeprefix("v"), python_version
 
 
@@ -30,7 +37,7 @@ def next_version(current, target):
         parts = list(map(int, current.split("-")[0].split(".")))
         i = ("major", "minor", "patch").index(target)
         parts[i] += 1
-        target = ".".join(map(str, parts[:i + 1] + [0] * (2 - i)))
+        target = ".".join(map(str, parts[: i + 1] + [0] * (2 - i)))
     return parse_version(target)
 
 
@@ -39,17 +46,25 @@ def changes_since(root, tag):
     if not (root / ".git").exists():
         return []
     ref = f"refs/tags/{tag}"
-    if subprocess.run(["git", "show-ref", "--quiet", "--verify", ref], cwd=root).returncode:
+    if subprocess.run(
+        ["git", "show-ref", "--quiet", "--verify", ref], cwd=root
+    ).returncode:
         return []
     output = subprocess.check_output(
         ["git", "log", "--no-merges", "--reverse", "--format=%s", f"{ref}..HEAD"],
-        cwd=root, encoding="utf-8",
+        cwd=root,
+        encoding="utf-8",
     )
     return list(dict.fromkeys(line for line in output.splitlines() if line.strip()))
 
 
 def set_version(root, target, dry_run=False, changes=None):
-    files = ("manifest.json", "changelog.json", "pyproject.toml", "yasbrutalist/__init__.py")
+    files = (
+        "manifest.json",
+        "changelog.json",
+        "pyproject.toml",
+        "yasbrutalist/__init__.py",
+    )
     original = {name: (root / name).read_bytes() for name in files}
     manifest = json.loads(original["manifest.json"])
     log = json.loads(original["changelog.json"])
@@ -68,26 +83,42 @@ def set_version(root, target, dry_run=False, changes=None):
     items = changes or changes_since(root, "v" + current)
     today = date.today().isoformat()
     log["current"] = version
-    log["releases"].insert(0, {
-        "version": version, "tag": "v" + version, "date": today,
-        "title": f"What’s new in v{version}",
-        "highlights": [{"category": f"Changes since v{current}", "items": items}],
-    })
+    log["releases"].insert(
+        0,
+        {
+            "version": version,
+            "tag": "v" + version,
+            "date": today,
+            "title": f"What’s new in v{version}",
+            "highlights": [{"category": f"Changes since v{current}", "items": items}],
+        },
+    )
     next_addon_ver = max(int(manifest.get("version") or 0) + 1, len(log["releases"]))
     manifest.update(version=next_addon_ver, shellVersion=version, released=today)
     updated = {
         "manifest.json": json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         "changelog.json": json.dumps(log, ensure_ascii=False, indent=2) + "\n",
     }
-    for name, key in (("pyproject.toml", "version"), ("yasbrutalist/__init__.py", "__version__")):
+    for name, key in (
+        ("pyproject.toml", "version"),
+        ("yasbrutalist/__init__.py", "__version__"),
+    ):
         text = original[name].decode().replace("\r\n", "\n")
-        updated[name], count = re.subn(rf'(?m)^{key}\s*=\s*"[^"]+"$', f'{key} = "{package}"', text)
+        updated[name], count = re.subn(
+            rf'(?m)^{key}\s*=\s*"[^"]+"$', f'{key} = "{package}"', text
+        )
         if count != 1:
             raise ValueError(f"Expected exactly one {key} field in {name}")
 
-    print(f"{'Preview' if dry_run else 'Setting'} v{current} -> v{version} (Python {package})")
+    print(
+        f"{'Preview' if dry_run else 'Setting'} v{current} -> v{version} (Python {package})"
+    )
     print("Files:", ", ".join(files))
-    print(f"Review {len(items)} changelog item(s)." if items else "Fill in the empty changelog entry before publishing.")
+    print(
+        f"Review {len(items)} changelog item(s)."
+        if items
+        else "Fill in the empty changelog entry before publishing."
+    )
     if dry_run:
         return
     written = []
@@ -122,11 +153,23 @@ def _sha256(file_path):
 def _describe_asset(filename):
     low = filename.lower()
     if low.endswith("-setup.exe") or low.endswith(".exe"):
-        return ("windows", "Windows Installer (Recommended) — Installs Yasbrutalist Manager GUI & CLI", 0)
+        return (
+            "windows",
+            "Windows Installer (Recommended) — Installs Yasbrutalist Manager GUI & CLI",
+            0,
+        )
     if "portable" in low and low.endswith(".zip"):
-        return ("windows", "Portable Windows Manager — Extract anywhere & run `Yasbrutalist Manager.exe`", 1)
+        return (
+            "windows",
+            "Portable Windows Manager — Extract anywhere & run `Yasbrutalist Manager.exe`",
+            1,
+        )
     if low.endswith(".zip"):
-        return ("windows", "Manual Shell Bundle — Extract outside `yasbc -c` & run `.\\Update-Shell.ps1 -Reload`", 2)
+        return (
+            "windows",
+            "Manual Shell Bundle — Extract outside `yasbc -c` & run `.\\Update-Shell.ps1 -Reload`",
+            2,
+        )
     if low.endswith(".whl"):
         return ("python", "Python Wheel — Direct install with `pipx` / `uv tool`", 0)
     if low.endswith(".tar.gz"):
@@ -142,29 +185,60 @@ def _collect_assets(assets_dir, tag):
             if not path.is_file():
                 continue
             low = path.name.lower()
-            if not (low.endswith("-setup.exe") or low.endswith(".zip") or low.endswith(".whl") or low.endswith(".tar.gz")):
+            if not (
+                low.endswith("-setup.exe")
+                or low.endswith(".zip")
+                or low.endswith(".whl")
+                or low.endswith(".tar.gz")
+            ):
                 continue
             group, desc, order = _describe_asset(path.name)
-            found.append({
-                "name": path.name,
-                "group": group,
-                "desc": desc,
-                "order": order,
-                "size": _human_size(path.stat().st_size),
-                "sha256": _sha256(path),
-            })
+            found.append(
+                {
+                    "name": path.name,
+                    "group": group,
+                    "desc": desc,
+                    "order": order,
+                    "size": _human_size(path.stat().st_size),
+                    "sha256": _sha256(path),
+                }
+            )
         if found:
             return found
     # Fallback entries when generating notes without local build artifacts
     return [
-        {"name": f"yasbrutalist-{tag}-setup.exe", "group": "windows", "order": 0,
-         "desc": "Windows Installer (Recommended) — Installs Yasbrutalist Manager GUI & CLI", "size": "—", "sha256": ""},
-        {"name": f"yasbrutalist-{tag}-portable.zip", "group": "windows", "order": 1,
-         "desc": "Portable Windows Manager — Extract anywhere & run `Yasbrutalist Manager.exe`", "size": "—", "sha256": ""},
-        {"name": f"yasbrutalist-{tag}.zip", "group": "windows", "order": 2,
-         "desc": "Manual Shell Bundle — Extract outside `yasbc -c` & run `.\\Update-Shell.ps1 -Reload`", "size": "—", "sha256": ""},
-        {"name": "yasbrutalist.zip", "group": "windows", "order": 3,
-         "desc": "Latest Shell Bundle alias — Same bundle as the versioned ZIP", "size": "—", "sha256": ""},
+        {
+            "name": f"yasbrutalist-{tag}-setup.exe",
+            "group": "windows",
+            "order": 0,
+            "desc": "Windows Installer (Recommended) — Installs Yasbrutalist Manager GUI & CLI",
+            "size": "—",
+            "sha256": "",
+        },
+        {
+            "name": f"yasbrutalist-{tag}-portable.zip",
+            "group": "windows",
+            "order": 1,
+            "desc": "Portable Windows Manager — Extract anywhere & run `Yasbrutalist Manager.exe`",
+            "size": "—",
+            "sha256": "",
+        },
+        {
+            "name": f"yasbrutalist-{tag}.zip",
+            "group": "windows",
+            "order": 2,
+            "desc": "Manual Shell Bundle — Extract outside `yasbc -c` & run `.\\Update-Shell.ps1 -Reload`",
+            "size": "—",
+            "sha256": "",
+        },
+        {
+            "name": "yasbrutalist.zip",
+            "group": "windows",
+            "order": 3,
+            "desc": "Latest Shell Bundle alias — Same bundle as the versioned ZIP",
+            "size": "—",
+            "sha256": "",
+        },
     ]
 
 
@@ -172,7 +246,11 @@ def notes(log, tag, repo, assets_dir=None):
     version, _ = parse_version(tag)
     tag = "v" + version
     releases = log["releases"]
-    matches = [i for i, entry in enumerate(releases) if entry["version"] == version and entry["tag"] == tag]
+    matches = [
+        i
+        for i, entry in enumerate(releases)
+        if entry["version"] == version and entry["tag"] == tag
+    ]
     if len(matches) != 1:
         raise ValueError(f"Expected exactly one changelog entry for {tag}")
     index = matches[0]
@@ -185,16 +263,26 @@ def notes(log, tag, repo, assets_dir=None):
         raise ValueError(f"Missing highlights or title for {tag}")
     lines = [f"## {entry['title']}", ""]
     for group in entry["highlights"]:
-        if not group["items"] or not group["category"].strip() or any(not s.strip() for s in group["items"]):
+        if (
+            not group["items"]
+            or not group["category"].strip()
+            or any(not s.strip() for s in group["items"])
+        ):
             raise ValueError(f"Fill in changelog.json for {tag} before publishing")
         lines += ["### " + group["category"], ""]
         lines.extend("- " + item for item in group["items"])
         lines.append("")
     if index + 1 < len(releases):
         previous = releases[index + 1]["tag"]
-        lines += [f"**Full Changelog**: [{previous}...{tag}]({url}/compare/{previous}...{tag})", ""]
+        lines += [
+            f"**Full Changelog**: [{previous}...{tag}]({url}/compare/{previous}...{tag})",
+            "",
+        ]
     else:
-        lines += ["[Original Neobrutal configuration](https://github.com/amnweb/yasb-addons/tree/main/configs/amnweb/neobrutal/1)", ""]
+        lines += [
+            "[Original Neobrutal configuration](https://github.com/amnweb/yasb-addons/tree/main/configs/amnweb/neobrutal/1)",
+            "",
+        ]
 
     # Terminal installation instructions BEFORE the download tables
     lines += [
@@ -207,8 +295,8 @@ def notes(log, tag, repo, assets_dir=None):
         "YASB 3’s built-in addon manager installs directly from this repository and saves backups under `~/.config/yasb-backups`.",
         "",
         "```powershell",
-        "# Install directly from GitHub via yasbc addons",
-        f"yasbc addons install {url} --force",
+        "# Install directly from GitHub via yasbc addons (recommended)",
+        f"yasbc addons install {url}",
         "",
         "# Update an existing Yasbrutalist addon install",
         "yasbc addons update dadangdut33.yasbrutalist",
@@ -268,8 +356,14 @@ def notes(log, tag, repo, assets_dir=None):
         for item in sorted(items, key=lambda x: (x["order"], x["name"].lower())):
             fname = item["name"]
             dl_url = f"{assets_url}/{quote(fname)}"
-            sha_cell = f"`{item['sha256']}`" if item["sha256"] else f"[SHA256SUMS.txt]({assets_url}/SHA256SUMS.txt)"
-            lines.append(f"| [{fname}]({dl_url}) | {item['desc']} | {item['size']} | {sha_cell} |")
+            sha_cell = (
+                f"`{item['sha256']}`"
+                if item["sha256"]
+                else f"[SHA256SUMS.txt]({assets_url}/SHA256SUMS.txt)"
+            )
+            lines.append(
+                f"| [{fname}]({dl_url}) | {item['desc']} | {item['size']} | {sha_cell} |"
+            )
         lines.append("")
 
     lines += [
@@ -285,13 +379,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
     version = actions.add_parser("version", help="Show or change the release version")
-    version.add_argument("target", nargs="?", help="major, minor, patch, or an explicit version")
+    version.add_argument(
+        "target", nargs="?", help="major, minor, patch, or an explicit version"
+    )
     version.add_argument("--dry-run", action="store_true")
-    version.add_argument("--change", action="append", help="Supply a changelog bullet instead of Git subjects. Repeat as needed.")
-    generate = actions.add_parser("notes", help="Generate release notes from changelog.json")
+    version.add_argument(
+        "--change",
+        action="append",
+        help="Supply a changelog bullet instead of Git subjects. Repeat as needed.",
+    )
+    generate = actions.add_parser(
+        "notes", help="Generate release notes from changelog.json"
+    )
     generate.add_argument("--tag")
     generate.add_argument("--repo", default=os.getenv("GITHUB_REPOSITORY") or REPO)
-    generate.add_argument("--assets-dir", type=Path, default=None, help="Directory containing built release assets to include with sizes and SHA-256 checksums")
+    generate.add_argument(
+        "--assets-dir",
+        type=Path,
+        default=None,
+        help="Directory containing built release assets to include with sizes and SHA-256 checksums",
+    )
     generate.add_argument("--output", type=Path, default=ROOT / "dist/RELEASE_NOTES.md")
     args = parser.parse_args()
     try:
@@ -299,7 +406,9 @@ def main():
             set_version(ROOT, args.target, args.dry_run, args.change)
         else:
             log = json.loads((ROOT / "changelog.json").read_text(encoding="utf-8"))
-            body = notes(log, args.tag or log["current"], args.repo, assets_dir=args.assets_dir)
+            body = notes(
+                log, args.tag or log["current"], args.repo, assets_dir=args.assets_dir
+            )
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(body, encoding="utf-8")
             print(f"Wrote {args.output}")
