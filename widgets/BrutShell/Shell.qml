@@ -177,7 +177,7 @@ QtObject {
         gridHideTimer.stop()
         hotkeyRestartTimer.stop()
         suppressRestartTimer.stop()
-        for (const proc of [privacyWatcher, hotkeyDaemon, nativeSuppressor, lockKeysDaemon, backdropDaemon, taskbarKeeper, customCmdRunner, autoUpdateProc]) {
+        for (const proc of [privacyWatcher, hotkeyDaemon, nativeSuppressor, lockKeysDaemon, backdropDaemon, taskbarKeeper, customCmdRunner, autoUpdateProc, aiUsage.proc]) {
             if (proc && proc.running) {
                 try {
                     if (typeof proc.kill === "function") proc.kill()
@@ -1603,6 +1603,7 @@ QtObject {
     readonly property MatugenService matugen: MatugenService {}
     readonly property WallpaperEngine wallpapers: WallpaperEngine {}
     readonly property FileShelfService fileShelf: FileShelfService {}
+    readonly property AiUsageService aiUsage: AiUsageService {}
 
     function setGridHudHover(screenName, hovered) {
         if (!screenName) return

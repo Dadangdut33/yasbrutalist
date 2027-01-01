@@ -45,7 +45,7 @@ Column {
     }
 
     function widgetCategory(name) {
-        if (["Cpu", "Memory", "Gpu", "Disk", "Performance", "Battery", "Network", "NetworkTraffic", "PowerPlan", "Privacy", "Systray", "ActiveKeys", "KeyboardInput"].includes(name))
+        if (["Cpu", "Memory", "Gpu", "Disk", "Performance", "AiUsage", "Battery", "Network", "NetworkTraffic", "PowerPlan", "Privacy", "Systray", "ActiveKeys", "KeyboardInput"].includes(name))
             return "system"
         if (["Media", "Lyrics", "Visualizer", "Volume", "VolumeBrightness", "Recording"].includes(name))
             return "media"

@@ -13,6 +13,7 @@ import "../Media"
 import "../Agenda"
 import "../Clipboard"
 import "../FileShelf"
+import "../AiUsage"
 import "Model.js" as Model
 
 // Tab IDs stay stable when the menu is customized. Page 4 is the calendar detail view.
@@ -1386,6 +1387,28 @@ Item {
                                     maxListHeight: Math.max(90, Math.min(360, dash.availableHeight - 244))
                                     onManage: { dash.closeDashboard(); Shell.openSettingsPage(21) }
                                     onCloseRequested: dash.closeDashboard()
+                                }
+                            }
+                        }
+                        Flickable {
+                            id: aiUsageFlick
+                            visible: dash.currentTab === 8
+                            objectName: "dash-page-aiusage"
+                            width: parent.width
+                            height: Math.min(aiUsageLoader.height, Math.max(210, dash.availableHeight - 96))
+                            contentHeight: aiUsageLoader.height
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            ScrollBar.vertical: BrutScrollBar { look: dash.kit }
+                            Loader {
+                                id: aiUsageLoader
+                                active: dash.visible && dash.currentTab === 8
+                                width: aiUsageFlick.width - (aiUsageFlick.contentHeight > aiUsageFlick.height + 1 ? 16 : 0)
+                                onActiveChanged: if (active) Shell.aiUsage.refresh(false)
+                                sourceComponent: AiUsagePanel {
+                                    kit: dash.kit
+                                    wide: true
+                                    onOpenSettingsRequested: { dash.closeDashboard(); Shell.openSettingsPage(24) }
                                 }
                             }
                         }

@@ -239,6 +239,7 @@ Item {
                 case "Systray": return trayComp
                 case "ControlCenter": return ccComp
                 case "Notifications": return notifComp
+                case "AiUsage": return aiUsageComp
                 case "Clipboard":
                 case "ClipboardPlus":
                 case "Notes":
@@ -893,6 +894,43 @@ Item {
                 Layout.alignment: Qt.AlignCenter
                 text: "25:00"
                 font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold
+                color: root.chipFg
+            }
+        }
+    }
+
+    Component {
+        id: aiUsageComp
+        GridLayout {
+            columns: root.vertical ? 1 : 4
+            rowSpacing: 2; columnSpacing: 5
+            readonly property string mode: String(root.opt("viewMode", "bars"))
+            Text {
+                Layout.alignment: Qt.AlignCenter
+                text: "\ue99a"
+                font.family: root.kit.iconFont.family; font.pixelSize: root.iconPx
+                color: root.chipFg
+            }
+            Text {
+                visible: !root.vertical && parent.mode === "bars"
+                Layout.alignment: Qt.AlignCenter
+                text: "CDX"
+                font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black
+                color: root.chipFg
+            }
+            Rectangle {
+                visible: parent.mode === "bars"
+                Layout.alignment: Qt.AlignCenter
+                width: root.vertical ? 20 : 28; height: root.vertical ? 4 : 8; radius: root.vertical ? 2 : 4
+                color: root.kit.inset; border.width: 1; border.color: root.kit.ink
+                clip: true
+                Rectangle { width: Math.round(parent.width * 0.64); height: parent.height; color: root.kit.green }
+            }
+            Text {
+                visible: parent.mode !== "icon"
+                Layout.alignment: Qt.AlignCenter
+                text: root.vertical ? "64%" : (parent.mode === "summary" ? "CDX 64% · AGY 42" : "64%")
+                font.family: "Segoe UI"; font.pixelSize: root.vertical ? 9 : 11; font.weight: Font.Black
                 color: root.chipFg
             }
         }
