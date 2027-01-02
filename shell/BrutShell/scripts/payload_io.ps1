@@ -1,13 +1,14 @@
-# Shared by explicit destination installs and the detached live ZIP worker.
+﻿# Shared by explicit destination installs and the detached live ZIP worker.
 # The worker already holds a verified full snapshot before it changes any files.
 function Copy-ShellPayload {
-    param([string]$SourceRoot, [string]$DestRoot, [string]$BackupTag, [switch]$FullBackup)
+    param([string]$SourceRoot, [string]$DestRoot, [string]$BackupTag, [switch]$FullBackup, [scriptblock]$OnProgress = $null, [int]$PctStart = 88, [int]$PctEnd = 98)
     $SourceRoot = Get-CanonicalPath $SourceRoot
     $DestRoot = Get-CanonicalPath $DestRoot
     $entries = @('shell', 'widgets', 'layouts', 'themes', 'manifest.json', 'changelog.json', '.github/FUNDING.yml')
     $backupDir = if (!$FullBackup) { Join-Path (Get-BackupRoot $DestRoot) ((Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-' + $BackupTag) }
     $backedUp = 0
     $copied = 0
+    $planFiles = [Collections.Generic.List[object]]::new()
     foreach ($entry in $entries) {
         $src = Join-Path $SourceRoot $entry
         if (-not (Test-Path -LiteralPath $src)) { continue }
@@ -21,47 +22,37 @@ function Copy-ShellPayload {
                 elseif ($r.StartsWith('widgets/')) { 4 }
                 elseif ($r.StartsWith('layouts/')) { 5 }
                 else { 6 }
-            }}, FullName | ForEach-Object {
-                $rel = $_.FullName.Substring($SourceRoot.Length).TrimStart('\', '/')
-                $dst = Join-Path $DestRoot $rel
-                if (Test-Path -LiteralPath $dst) {
-                    $same = $false
-                    try {
-                        $same = (Get-SnapshotHash $_.FullName) -eq (Get-SnapshotHash $dst)
-                    } catch {}
-                    if ($same) { return }
-                    if (!$FullBackup) {
-                        $bDst = Join-Path $backupDir $rel
-                        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $bDst) | Out-Null
-                        Copy-Item -LiteralPath $dst -Destination $bDst -Force
-                    }
-                    $backedUp++
-                }
-                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
-                Copy-Item -LiteralPath $_.FullName -Destination $dst -Force
-                $copied++
-            }
+            }}, FullName | ForEach-Object { $planFiles.Add($_) }
         } else {
-            $dst = Join-Path $DestRoot $entry
-            $same = $false
+            $planFiles.Add((Get-Item -LiteralPath $src))
+        }
+    }
+    $total = $planFiles.Count
+    $idx = 0
+    foreach ($item in $planFiles) {
+        $idx++
+        $rel = $item.FullName.Substring($SourceRoot.Length).TrimStart('\', '/')
+        $dst = Join-Path $DestRoot $rel
+        $same = $false
+        if (Test-Path -LiteralPath $dst) {
+            try { $same = (Get-SnapshotHash $item.FullName) -eq (Get-SnapshotHash $dst) } catch {}
+        }
+        if (-not $same) {
             if (Test-Path -LiteralPath $dst) {
-                try {
-                    $same = (Get-SnapshotHash $src) -eq (Get-SnapshotHash $dst)
-                } catch {}
-            }
-            if (-not $same) {
-                if (Test-Path -LiteralPath $dst) {
-                    if (!$FullBackup) {
-                        $bDst = Join-Path $backupDir $entry
-                        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $bDst) | Out-Null
-                        Copy-Item -LiteralPath $dst -Destination $bDst -Force
-                    }
-                    $backedUp++
+                if (!$FullBackup) {
+                    $bDst = Join-Path $backupDir $rel
+                    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $bDst) | Out-Null
+                    Copy-Item -LiteralPath $dst -Destination $bDst -Force
                 }
-                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
-                Copy-Item -LiteralPath $src -Destination $dst -Force
-                $copied++
+                $backedUp++
             }
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
+            Copy-Item -LiteralPath $item.FullName -Destination $dst -Force
+            $copied++
+        }
+        if ($OnProgress -and ($idx -eq 1 -or $idx -eq $total -or ($idx % 20) -eq 0)) {
+            $pct = if ($total -gt 0) { [int][Math]::Round($PctStart + ($PctEnd - $PctStart) * $idx / $total) } else { $PctEnd }
+            & $OnProgress $pct 'Staging shell files…' "Processed $idx of $total files"
         }
     }
     foreach ($relative in (Get-RelocatedShellFiles $SourceRoot $DestRoot)) {

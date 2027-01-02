@@ -317,3 +317,29 @@ class BackupTests(unittest.TestCase):
         restored = json.loads(proc2.stdout.decode("utf-8-sig"))
         self.assertTrue(restored["ok"], restored)
         self.assertEqual(self.widget.read_bytes(), b"new version")
+
+    def test_stream_progress_backup_inspect_and_restore(self):
+        def run_stream(*extra):
+            proc = subprocess.run(
+                PS + ["-File", str(SHELL / "updater.ps1"), "-StreamProgress", "-TargetDir", str(self.target), *extra],
+                capture_output=True, timeout=35, check=True,
+            )
+            lines = [json.loads(line) for line in proc.stdout.decode("utf-8-sig").splitlines() if line.strip()]
+            progress = [m for m in lines if m.get("progress") is True]
+            finals = [m for m in lines if not m.get("progress")]
+            self.assertGreaterEqual(len(progress), 2, lines)
+            self.assertEqual(len(finals), 1, lines)
+            percents = [int(m["percent"]) for m in progress]
+            self.assertEqual(percents, sorted(percents), percents)
+            self.assertTrue(all(0 <= p <= 100 and m.get("step") for p, m in zip(percents, progress)))
+            return progress, finals[0]
+
+        _, b_res = run_stream("-Action", "backup")
+        self.assertTrue(b_res["ok"], b_res)
+        _, i_res = run_stream("-Action", "inspect")
+        self.assertTrue(i_res["ok"], i_res)
+        self.assertGreaterEqual(i_res["backupCount"], 1)
+        self.widget.write_bytes(b"changed-for-stream")
+        _, r_res = run_stream("-Action", "restore", "-Revision", b_res["backupName"])
+        self.assertTrue(r_res["ok"], r_res)
+        self.assertEqual(self.widget.read_bytes(), b"new version")

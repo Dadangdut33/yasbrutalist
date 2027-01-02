@@ -1445,8 +1445,9 @@ assert not editor.property("hasChanges")
 editor.setProperty("page", 5)
 QTest.qWait(80)
 updates = lookup("updates-page")
-updates.setProperty("version", "1.0.0")
-updates.setProperty("nativeInstall", True)
+updates_svc = updates.property("svc")
+updates_svc.setProperty("version", "1.0.0")
+updates_svc.setProperty("nativeInstall", True)
 evaluate(updates, 'checked({ok:true,revision:"v1.1",notes:"### Changes\\n- Faster updates"})')
 assert lookup("updates-release-notes").property("text") == "Changes\n• Faster updates"
 assert lookup("updates-install-btn").property("enabled")
@@ -1459,8 +1460,8 @@ evaluate(updates, 'selectChannel("nightly")')
 evaluate(updates, 'selectChannel("release")')
 evaluate(updates, 'checked({ok:true,revision:"v0.9.0"})')
 assert not updates.property("canInstall")
-inspector = updates.findChild(QObject, "updates-inspector")
-worker = updates.findChild(QObject, "updates-worker")
+inspector = updates.property("inspector")
+worker = updates.property("worker")
 evaluate(inspector, 'data = {ok:true,channel:"nightly",source:"Nightly (abcdef1)",commit:"abcdef123456",shellVersion:"1.0.0"}')
 evaluate(inspector, "finished(0)")
 assert updates.property("channel") == "nightly"
@@ -1488,10 +1489,37 @@ if os.environ.get("SHELL_PREVIEWS"):
 evaluate(lookup("confirm-accept"), "clicked()")
 assert evaluate(worker, 'command.slice(-8).join(" ")').toString() == (
     "-Action update -Channel release -Repo Dadangdut33/yasbrutalist -Revision v0.9.0")
+# Verify running update survives switching away from Updates page and streams live step + percentage.
+worker.setProperty("running", True)
+worker.received.emit(json.dumps({"progress": True, "percent": 42, "step": "Downloading update package…", "detail": "1.70 / 4.00 MB"}))
+QTest.qWait(40)
+ubanner = lookup("updates-loading-banner")
+assert ubanner.isVisible() and ubanner.property("progress") == 42
+assert "Downloading update package" in ubanner.property("title")
+editor.setProperty("page", 0)
+QTest.qWait(60)
+# Progress updates received while on another page must stay live when returning to Updates.
+worker.received.emit(json.dumps({"progress": True, "percent": 78, "step": "Staging shell files…", "detail": "Processed 240 of 310 files"}))
+editor.setProperty("page", 5)
+QTest.qWait(60)
+updates = lookup("updates-page")
+ubanner = lookup("updates-loading-banner")
+assert updates.property("busy") is True
+assert ubanner.isVisible() and ubanner.property("progress") == 78
+assert "Staging shell files" in ubanner.property("title")
+worker.received.emit(json.dumps({"ok": True, "updatedFiles": 0, "message": "Already up to date."}))
+worker.setProperty("running", False)
+worker.finished.emit(0)
+QTest.qWait(40)
+assert updates.property("busy") is False
+assert updates.property("message") == "Already up to date."
+updates_svc.setProperty("installedNightly", False)
+updates_svc.setProperty("installedCommit", "")
 evaluate(lookup("open-backups"), "clicked()")
 QTest.qWait(80)
 assert editor.property("page") == 26
 backups = lookup("backups-page")
+bworker = backups.property("worker")
 snapshots = [{"name": f"snapshot-{i}", "date": "2027-01-01 16:01:30", "issue": "", "kind": "addon",
               "hasShell": True, "hasSettings": True, "hasConfig": True, "isZip": True, "fileCount": 259}
              for i in range(27)]
@@ -1505,7 +1533,20 @@ evaluate(lookup("restore-settings-2"), "clicked()")
 assert lookup("settings-confirm").isVisible()
 evaluate(lookup("confirm-accept"), "clicked()")
 assert backups.property("action") == "readSettings"
-assert evaluate(backups.findChild(QObject, "backup-worker"), "command[subject.command.length-1]").toString() == "snapshot-26"
+assert evaluate(bworker, "command[subject.command.length-1]").toString() == "snapshot-26"
+# Verify running backup task survives navigating away from Backups and returning.
+bworker.setProperty("running", True)
+bworker.received.emit(json.dumps({"progress": True, "percent": 64, "step": "Copying & verifying backup files…", "detail": "Backed up 220 of 350 files"}))
+editor.setProperty("page", 0)
+QTest.qWait(60)
+editor.setProperty("page", 26)
+QTest.qWait(60)
+backups = lookup("backups-page")
+bbanner = lookup("backups-loading-banner")
+assert backups.property("busy") is True
+assert bbanner.isVisible() and bbanner.property("progress") == 64
+assert "Copying & verifying" in bbanner.property("title")
+bworker.setProperty("running", False)
 before_restore = store.data[path]
 backups.complete({"ok": True, "configText": "invalid"})
 assert backups.property("failed") and store.data[path] == before_restore
@@ -2589,7 +2630,7 @@ assert not updates.property("canInstall")
 evaluate(updates, 'checked({ok:true,revision:"v" + subject.version})')
 assert not updates.property("canInstall")
 # Use a known stable pair even when testing an RC or a newer major version.
-updates.setProperty("version", "1.0.0")
+updates.property("svc").setProperty("version", "1.0.0")
 evaluate(updates, 'checked({ok:true,revision:"v1.1"})')
 assert updates.property("canInstall")
 hit("updates-channel-nightly")

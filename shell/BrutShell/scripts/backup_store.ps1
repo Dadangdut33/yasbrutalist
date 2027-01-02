@@ -1,4 +1,4 @@
-# Supports native addon ZIPs, manager snapshots and incremental developer syncs.
+﻿# Supports native addon ZIPs, manager snapshots and incremental developer syncs.
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 . (Join-Path $PSScriptRoot 'snapshot_io.ps1')
@@ -44,12 +44,20 @@ function Read-BackupSettings($Entry) {
     } finally { $zip.Dispose() }
 }
 
-function Get-BackupInventory([string]$DestRoot, [string]$Starter = '') {
+function Get-BackupInventory([string]$DestRoot, [string]$Starter = '', [scriptblock]$OnProgress = $null) {
     $root = Get-BackupRoot $DestRoot
     if (!(Test-Path -LiteralPath $root)) { return }
-    $items = foreach ($item in Get-ChildItem -LiteralPath $root -Force) {
-        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
-        if (!$item.PSIsContainer -and $item.Extension -ne '.zip') { continue }
+    $rawItems = @(Get-ChildItem -LiteralPath $root -Force | Where-Object {
+        !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -and ($_.PSIsContainer -or $_.Extension -eq '.zip')
+    })
+    $total = $rawItems.Count
+    $idx = 0
+    $items = foreach ($item in $rawItems) {
+        $idx++
+        if ($OnProgress -and ($idx -eq 1 -or $idx -eq $total -or ($idx % 2) -eq 0)) {
+            $pct = if ($total -gt 0) { [int][Math]::Round(20 + 75.0 * $idx / $total) } else { 95 }
+            & $OnProgress $pct 'Scanning backup snapshots…' "Checking snapshot $idx of $total ($($item.Name))"
+        }
         $meta = $null
         $kind = if ($item.Name -like 'backup_*') { 'yasb-addon' }
                 elseif ($item.Name -match '^\d{8}-\d{6}-\d{3}-(.+)$') { $Matches[1] }
@@ -106,7 +114,7 @@ function Get-BackupInventory([string]$DestRoot, [string]$Starter = '') {
     $items | Sort-Object -Property sortTicks, name -Descending
 }
 
-function New-FullBackup([string]$DestRoot, [string]$Tag) {
+function New-FullBackup([string]$DestRoot, [string]$Tag, [scriptblock]$OnProgress = $null, [int]$PctStart = 10, [int]$PctEnd = 95) {
     $DestRoot = Get-CanonicalPath $DestRoot
     $backupRoot = Get-BackupRoot $DestRoot
     $folderName = (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-' + $Tag
@@ -114,15 +122,21 @@ function New-FullBackup([string]$DestRoot, [string]$Tag) {
     $filesDir = Join-Path $folder 'files'
     New-Item -ItemType Directory -Force -Path $filesDir | Out-Null
     $skipNames = @('yasb.log', '.env', '__pycache__', '.git', '.DS_Store', 'Thumbs.db')
+    if ($OnProgress) { & $OnProgress $PctStart 'Scanning files to back up…' "Reading $DestRoot" }
+    $eligible = @(Get-ChildItem -LiteralPath $DestRoot -Recurse -File -Force | Where-Object {
+        if ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
+        $rel = $_.FullName.Substring($DestRoot.Length).TrimStart('\', '/')
+        $parts = $rel -split '[\\/]'
+        foreach ($p in $parts) { if ($skipNames -contains $p) { return $false } }
+        !($rel.EndsWith('.log') -or $rel.EndsWith('.lock') -or $rel.EndsWith('.tmp'))
+    })
+    $total = $eligible.Count
     $copied = @()
     $hashes = @{}
-    foreach ($f in @(Get-ChildItem -LiteralPath $DestRoot -Recurse -File -Force)) {
+    $i = 0
+    foreach ($f in $eligible) {
+        $i++
         $rel = $f.FullName.Substring($DestRoot.Length).TrimStart('\', '/')
-        if ($f.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
-        $parts = $rel -split '[\\/]'
-        $skip = $false
-        foreach ($p in $parts) { if ($skipNames -contains $p) { $skip = $true; break } }
-        if ($skip -or $rel.EndsWith('.log') -or $rel.EndsWith('.lock') -or $rel.EndsWith('.tmp')) { continue }
         $dst = Join-Path $filesDir $rel
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
         Copy-Item -LiteralPath $f.FullName -Destination $dst -Force
@@ -130,7 +144,12 @@ function New-FullBackup([string]$DestRoot, [string]$Tag) {
         $hashes[$key] = (Get-SnapshotHash $dst)
         if ($hashes[$key] -ne (Get-SnapshotHash $f.FullName)) { throw "Backup verification failed for $key." }
         $copied += $key
+        if ($OnProgress -and ($i -eq 1 -or $i -eq $total -or ($i % 15) -eq 0)) {
+            $pct = if ($total -gt 0) { [int][Math]::Round($PctStart + ($PctEnd - $PctStart) * $i / $total) } else { $PctEnd }
+            & $OnProgress $pct 'Copying & verifying backup files…' "Backed up $i of $total files"
+        }
     }
+    if ($OnProgress) { & $OnProgress $PctEnd 'Writing backup manifest…' "$($copied.Count) files verified" }
     $metaObj = [ordered]@{
         kind          = $Tag
         timestamp     = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss')
@@ -144,7 +163,7 @@ function New-FullBackup([string]$DestRoot, [string]$Tag) {
     return @{ name = $folderName; path = $folder; fileCount = $copied.Count }
 }
 
-function Restore-Snapshot($Entry, [string]$DestRoot, [switch]$WithConfig) {
+function Restore-Snapshot($Entry, [string]$DestRoot, [switch]$WithConfig, [scriptblock]$OnProgress = $null) {
     $DestRoot = Get-CanonicalPath $DestRoot
     $tmp = $null
     $written = [Collections.Generic.List[string]]::new()
@@ -152,16 +171,24 @@ function Restore-Snapshot($Entry, [string]$DestRoot, [switch]$WithConfig) {
         if ($WithConfig -and !$Entry.hasConfig) { throw 'This snapshot does not contain config.yaml.' }
         $sourceRoot = $Entry.filesRoot
         if ($Entry.isZip) {
+            if ($OnProgress) { & $OnProgress 10 'Extracting backup archive…' $Entry.name }
             $tmp = Join-Path ([IO.Path]::GetTempPath()) ('yasb-restore-' + [guid]::NewGuid().ToString('N'))
             [void][IO.Directory]::CreateDirectory($tmp)
             $zip = [IO.Compression.ZipFile]::OpenRead($Entry.path)
             try {
-                foreach ($member in $zip.Entries) {
-                    if (!$member.Name) { continue }
+                $entries = @($zip.Entries | Where-Object { $_.Name })
+                $zt = $entries.Count
+                $zi = 0
+                foreach ($member in $entries) {
+                    $zi++
                     Assert-SnapshotPath $tmp $member.FullName
                     $out = Join-Path $tmp $member.FullName
                     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($out))
                     [IO.Compression.ZipFileExtensions]::ExtractToFile($member, $out, $false)
+                    if ($OnProgress -and ($zi -eq 1 -or $zi -eq $zt -or ($zi % 20) -eq 0)) {
+                        $pct = if ($zt -gt 0) { [int][Math]::Round(10 + 15.0 * $zi / $zt) } else { 25 }
+                        & $OnProgress $pct 'Extracting backup archive…' "Extracted $zi of $zt files"
+                    }
                 }
             } finally { $zip.Dispose() }
             $sourceRoot = Get-SnapshotRoot $tmp
@@ -169,7 +196,15 @@ function Restore-Snapshot($Entry, [string]$DestRoot, [switch]$WithConfig) {
         $sourceRoot = Get-CanonicalPath $sourceRoot
         $files = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -File -Force)
         if ($Entry.meta.files -and $files.Count -ne $Entry.meta.files.Count) { throw 'Snapshot is incomplete.' }
+        if ($OnProgress) { & $OnProgress 26 'Verifying snapshot checksums…' "Checking $($files.Count) files" }
+        $fi = 0
+        $ft = $files.Count
         $plan = foreach ($file in $files) {
+            $fi++
+            if ($OnProgress -and ($fi -eq $ft -or ($fi % 25) -eq 0)) {
+                $pct = if ($ft -gt 0) { [int][Math]::Round(26 + 19.0 * $fi / $ft) } else { 45 }
+                & $OnProgress $pct 'Verifying snapshot checksums…' "Checked $fi of $ft files"
+            }
             $rel = $file.FullName.Substring($sourceRoot.Length).TrimStart('\', '/').Replace('\', '/')
             if ($Entry.meta.files -and $rel -notin $Entry.meta.files) { throw "Unexpected file in snapshot: $rel" }
             if ($rel -in @('backup-meta.json','yasb.log','.env') -or $rel -match '^\.git/' -or $rel -match '\.(log|lock|tmp)$') { continue }
@@ -184,14 +219,25 @@ function Restore-Snapshot($Entry, [string]$DestRoot, [switch]$WithConfig) {
             [pscustomobject]@{rel=$rel; from=$file.FullName; to=$dst; hash=$hash; last=($rel -eq 'config.yaml')}
         }
         $plan = @($plan | Sort-Object last,rel)
-        if (!$plan.Count) { return @{ok=$true; restoredFiles=0; message='The selected files already match your installation.'} }
-        $safety = New-FullBackup $DestRoot 'pre-restore'
+        if (!$plan.Count) {
+            if ($OnProgress) { & $OnProgress 100 'Everything is already up to date' 'No files needed restoring' }
+            return @{ok=$true; restoredFiles=0; message='The selected files already match your installation.'}
+        }
+        $safety = New-FullBackup $DestRoot 'pre-restore' -OnProgress:$OnProgress -PctStart 46 -PctEnd 70
+        $ri = 0
+        $rt = $plan.Count
         foreach ($op in $plan) {
+            $ri++
             [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($op.to))
             $written.Add($op.rel)
             [IO.File]::Copy($op.from,$op.to,$true)
             if ((Get-SnapshotHash $op.to) -ne $op.hash) { throw "Could not verify $($op.rel)." }
+            if ($OnProgress -and ($ri -eq 1 -or $ri -eq $rt -or ($ri % 12) -eq 0)) {
+                $pct = if ($rt -gt 0) { [int][Math]::Round(70 + 26.0 * $ri / $rt) } else { 96 }
+                & $OnProgress $pct 'Restoring files…' "Restored $ri of $rt files"
+            }
         }
+        if ($OnProgress) { & $OnProgress 100 'Restore complete' "Restored $($plan.Count) files" }
         return @{ok=$true; restoredFiles=$plan.Count; backupName=$Entry.name; safetyBackup=$safety.name
             configRestored=[bool]$WithConfig; message="Restored $($plan.Count) files. Safety backup saved as $($safety.name). Reload YASB to apply."}
     } catch {
