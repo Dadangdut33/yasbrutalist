@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import ".."
+import "../components"
 import QtQuick.Controls.Basic
 import "../../BrutKit"
 import "../../BrutSkin"
@@ -14,6 +15,8 @@ Column {
     required property Look kit
 
     property int subTab: 0
+    property int quickMonitor: -1
+    onSubTabChanged: quickMonitor = -1
     property string addTargetScreen: "primary"
     function consumePendingSubTab() {
         if (win.pendingSubTab >= 0 && win.pendingSubTab <= 2) {
@@ -187,6 +190,8 @@ Column {
                 required property int index
                 readonly property var items: page.widgetsForMonitor(modelData)
                 objectName: "desktop-monitor-" + index
+                readonly property string targetScreen: modelData.isPrimary ? "primary" : modelData.id
+                readonly property bool adding: page.quickMonitor === index
 
                 // Monitor card header
                 Item {
@@ -235,10 +240,29 @@ Column {
                         objectName: "desktop-mon-add-" + monCard.index
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         look: page.kit; height: 32
-                        glyph: "\ue710"; label: "Add here"
-                        fill: page.kit.green
-                        onClicked: {
-                            page.addTargetScreen = monCard.modelData.isPrimary ? "primary" : monCard.modelData.id
+                        glyph: monCard.adding ? "\ue711" : "\ue710"
+                        label: monCard.adding ? "Close" : "Quick add"
+                        fill: monCard.adding ? page.kit.paper : page.kit.green
+                        Accessible.name: label + " · " + monCard.modelData.label
+                        onClicked: page.quickMonitor = monCard.adding ? -1 : monCard.index
+                    }
+                }
+
+                Loader {
+                    active: monCard.adding
+                    visible: active
+                    width: parent.width
+                    sourceComponent: DesktopQuickAdd {
+                        kit: page.kit
+                        onSelected: kind => {
+                            page.launchAdd(kind, monCard.targetScreen)
+                            page.quickMonitor = -1
+                        }
+                        onDismiss: page.quickMonitor = -1
+                        onBrowse: {
+                            page.addTargetScreen = monCard.targetScreen
+                            page.category = "All"
+                            search.text = ""
                             page.subTab = 1
                         }
                     }
@@ -336,7 +360,7 @@ Column {
                                 }
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    text: "Choose Add here to browse widgets for this display."
+                                    text: "Use Quick add to choose a widget for this display."
                                     font: page.kit.smallFont; color: page.kit.secondary
                                 }
                             }

@@ -1574,7 +1574,21 @@ for i in range(3):
 if os.environ.get("SHELL_PREVIEWS"):
     editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-contrast.png"))
 evaluate(editor, f"setValue(subject.draft, 'desktop', {json.dumps(before_preview)})")
-hit("desktop-subtab-1")
+hit("desktop-mon-add-0")
+assert lookup("desktop-quick-Clock")
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-quick-add.png"))
+hit("desktop-quick-next")
+assert lookup("desktop-quick-GitHub")
+hit("desktop-quick-back")
+lookup("desktop-quick-search").setProperty("text", "Gallery")
+hit("desktop-quick-Gallery")
+photo_dialog = desktop_window("Add desktop widget")
+assert evaluate(photo_dialog, "draft.screen").toString() == "primary"
+photo_dialog.close()
+QTest.qWait(50)
+hit("desktop-mon-add-0")
+hit("desktop-quick-browse")
 gallery_search = lookup("desktop-search")
 gallery_search.setProperty("text", "github")
 assert lookup("desktop-gallery-add-GitHub").isVisible()
