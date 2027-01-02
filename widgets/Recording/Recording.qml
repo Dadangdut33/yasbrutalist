@@ -205,20 +205,6 @@ Item {
         }
     }
 
-    ToolTip {
-        visible: barArea.containsMouse && !popup.visible
-        delay: 450
-        text: {
-            if (!root.connected) return "OBS Studio · Not connected (click for setup)"
-            const parts = []
-            if (root.recording) parts.push((root.paused ? "Paused " : "Recording ") + root.clock(studio.recording?.duration))
-            if (root.streaming) parts.push("Streaming " + root.clock(studio.streaming?.duration))
-            if (root.replayActive) parts.push("Replay buffer active")
-            if (studio.scene) parts.push("Scene: " + studio.scene)
-            return parts.length ? parts.join("\n") : "OBS Studio · Connected (idle)"
-        }
-    }
-
     MotionPopup {
         id: popup
         title: "OBS Studio"

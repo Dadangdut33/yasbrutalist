@@ -312,7 +312,7 @@ Item {
 
         ToolTip {
             popupType: Popup.Window
-            visible: systray.settings.tooltip && hover.hovered && !systray.dragging && button.tip !== ""
+            visible: !button.opensPopup && systray.settings.tooltip && hover.hovered && !systray.dragging && button.tip !== ""
             delay: 400
             text: button.tip
             // Away from the bar's edge

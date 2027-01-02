@@ -275,9 +275,6 @@ Item {
 
                     Accessible.role: Accessible.Button
                     Accessible.name: "Open App & Everything Launcher"
-                    ToolTip.visible: launchHover.hovered
-                    ToolTip.text: "App & Everything Launcher"
-                    ToolTip.delay: 350
 
                     HoverHandler {
                         id: launchHover
