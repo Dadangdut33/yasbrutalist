@@ -283,7 +283,7 @@ MotionPopup {
             Column {
                 id: content
                 x: 2; y: 2
-                width: 380
+                width: ccScroll.width - 2 * x
                 spacing: 12
 
                 // Top header
@@ -514,6 +514,7 @@ MotionPopup {
 
                 // Customizable Quick Tiles Grid
                 Flow {
+                    id: tileGrid
                     objectName: "cc-tiles-grid"
                     visible: panel.showMenuTiles && !panel.editMode
                     width: parent.width
@@ -527,7 +528,7 @@ MotionPopup {
                             readonly property string szName: panel.tileSizesDraft[modelData] || "standard"
                             readonly property int span: szName === "compact" ? 1 : szName === "wide" ? 4 : 2
                             objectName: "control-" + modelData
-                            width: Math.floor((380 + 10) * span / 4) - 10
+                            width: Math.floor((tileGrid.width + tileGrid.spacing) * span / 4) - tileGrid.spacing
                             height: 58
                             ToolTip.visible: hovered && span === 1
                             ToolTip.text: Accessible.name

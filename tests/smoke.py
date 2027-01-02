@@ -4888,6 +4888,15 @@ def find_in(win_obj, obj_name):
         q.extend(cur.childItems())
     return None
 assert find_in(popup, "cc-weather-card").isVisible()
+# Compare against the painted surface, excluding the floating popup's shadow.
+surface_item = center.property("backdropItem")
+for section in ("cc-weather-card", "cc-media-card", "cc-tiles-grid", "cc-speaker-row"):
+    item = find_in(popup, section)
+    left = item.mapToItem(surface_item, QPointF(0, 0)).x()
+    right = surface_item.width() - left - item.width()
+    assert left == right == 16, (section, left, right)
+grid = find_in(popup, "cc-tiles-grid")
+assert max(child.x() + child.width() for child in grid.childItems() if child.isVisible()) == grid.width()
 assert find_in(popup, "cc-tab-audio") is None, "Control Center must remain single-view without tabs"
 # Verify Control Center Now Playing card uses non-cached artwork and hides cleanly on empty stale session
 cc_media_thumb = find_in(popup, "cc-media-thumb")
