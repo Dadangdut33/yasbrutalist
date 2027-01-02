@@ -269,6 +269,12 @@ foreach ($exe in 'ShareX.exe', 'ScreenClippingHost.exe', 'SnippingTool.exe', 'Sn
 foreach ($exe in '', 'game.exe', 'ShareX-viewer.exe', 'C:\ShareX.exe\game.exe') {
     if ([YbShellDaemon]::IsCaptureOverlay($exe)) { throw "Ordinary fullscreen app excluded: $exe" }
 }
+if (![YbShellDaemon]::IsOwnShellExe('C:\Program Files\YASB\yasb.exe') -or ![YbShellDaemon]::IsOwnShellExe('YASB.EXE')) {
+    throw 'YASB host process must be excluded from fullscreen bar hiding'
+}
+if ([YbShellDaemon]::IsOwnShellExe('C:\Games\game.exe') -or [YbShellDaemon]::IsOwnShellExe('')) {
+    throw 'Ordinary app misclassified as YASB host'
+}
 # Verify no-handle foreground app fallback (anti-cheat / PPL process name & window title fallback)
 $selfProcName = [YbShellDaemon]::ResolveProcessName([uint32]$PID)
 if ([string]::IsNullOrWhiteSpace($selfProcName)) { throw 'ResolveProcessName failed for current PID' }

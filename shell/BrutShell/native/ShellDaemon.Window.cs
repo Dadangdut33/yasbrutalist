@@ -125,6 +125,12 @@ public static partial class YbShellDaemon {
         }
     }
 
+    // YASB itself hosts bars, overlays, and its native fullscreen wallpaper
+    // transition surface — never treat YASB's own windows as a fullscreen app.
+    public static bool IsOwnShellExe(string exePath) {
+        return Path.GetFileName(exePath).Equals("yasb.exe", StringComparison.OrdinalIgnoreCase);
+    }
+
     // Shell fullscreen notifications can be missed during focus changes and
     // do not identify a monitor. Walk visible applications in stacking order.
     // Qt uses native monitor origins even on mixed-DPI Windows desktops.
@@ -164,7 +170,8 @@ public static partial class YbShellDaemon {
                 if (full) {
                     uint pid;
                     GetWindowThreadProcessId(hwnd, out pid);
-                    if (IsCaptureOverlay(ResolveExePath(pid))) return true;
+                    string exe = ResolveExePath(pid);
+                    if (IsCaptureOverlay(exe) || IsOwnShellExe(exe)) return true;
                     covered.Add("[" + r.Left + "," + r.Top + "]");
                 }
                 if (full || hwnd == foreground || (ex & 0x88) == 0) decided.Add(monitor);

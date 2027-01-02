@@ -232,7 +232,7 @@ Window {
     Timer {
         id: pendingSelection
         property var request
-        interval: 50
+        interval: 80
         onTriggered: {
             const r = request
             const idx = Shell.wallpapers.screens.findIndex((s, i) => (s.name || ("display-" + i)) === r.target)
