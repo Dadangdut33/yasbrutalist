@@ -2938,7 +2938,7 @@ QTest.qWait(220)
 osd_win = next((w for w in app.topLevelWindows() if w.objectName() == "yasbrutalist-osd" and w.isVisible()), None)
 assert osd_win is not None, "OSD preview window should appear when clicking Test Volume"
 assert osd_win.property("pos") == "top-right"
-assert osd_win.width() == 65 and osd_win.height() == 209, f"Volume vertical meter style should be 60+5 x 204+5, got {osd_win.width()}x{osd_win.height()}"
+assert osd_win.width() == 71 and osd_win.height() == 273, f"Volume vertical meter style should be 66+5 x 268+5, got {osd_win.width()}x{osd_win.height()}"
 if os.environ.get("SHELL_PREVIEWS"):
     osd_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "osd-vertical-volume.png"))
 osd_scr = osd_win.screen().geometry()

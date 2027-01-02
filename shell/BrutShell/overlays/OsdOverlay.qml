@@ -67,9 +67,9 @@ QtObject {
     readonly property bool cardStyle: activeCfg.style === "card"
     readonly property bool hasLevel: level >= 0
     readonly property bool hasMeter: hasLevel && activeCfg.showBar
-    readonly property int cardW: verticalStyle ? (hasMeter ? 60 : 84) : (cardStyle ? 324 : 284)
+    readonly property int cardW: verticalStyle ? (hasMeter ? 66 : 84) : (cardStyle ? 324 : 284)
     readonly property int cardH: verticalStyle
-        ? (hasMeter ? (activeCfg.showPercent ? 204 : 180) : 118)
+        ? (hasMeter ? (activeCfg.showPercent ? 268 : 244) : 118)
         : (cardStyle ? (hasMeter ? 104 : 82) : 62)
 
     readonly property bool isLockOff: kind === "lock-off"
@@ -636,11 +636,11 @@ QtObject {
                             glyphSize: ctrl.hasMeter ? 17 : 19
                         }
 
-                        // Chunky upright gauge for Volume / Brightness
+                        // Tall upright gauge for Volume / Brightness (matches volume hotzone height)
                         Rectangle {
                             visible: ctrl.hasMeter
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: 30; height: 116; radius: 9
+                            width: 34; height: 180; radius: 10
                             color: ctrl.kit.inset
                             border.width: 2; border.color: ctrl.kit.ink
                             Rectangle {
@@ -648,7 +648,7 @@ QtObject {
                                 width: parent.width - 4
                                 height: Math.max(0, Math.round((parent.height - 4) * Math.max(0, ctrl.level) / 100))
                                 y: parent.height - 2 - height
-                                radius: 6
+                                radius: 7
                                 color: ctrl.badgeTone
                                 Behavior on height { enabled: Motion.speed > 0; NumberAnimation { duration: Motion.ms(75) } }
                             }
