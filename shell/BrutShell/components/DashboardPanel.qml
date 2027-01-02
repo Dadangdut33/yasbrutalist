@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Templates as T
 import QtQuick.Layouts
 import Yasb
 import "UsageSummary"
@@ -206,8 +207,55 @@ Item {
             if (steps) audio.setVolume(Math.max(0, Math.min(100, audio.volume + steps * 2)))
         }
     }
+    component PlaybackSlider: T.Slider {
+        id: seek
+        property bool compact: false
+        required property color foreground
+        readonly property bool timed: dash.hasMedia && playerService.duration > 0
+        enabled: timed && playerService.canSeek
+        Accessible.name: "Playback position"
+        activeFocusOnTab: enabled
+        hoverEnabled: true
+        from: 0
+        to: timed ? playerService.duration : 1
+        value: timed ? playerService.position : 0
+        stepSize: 1
+        implicitHeight: compact ? 14 : 18
+        onPressedChanged: if (pressed) dash.pinForInput()
+        onMoved: if (enabled) playerService.seek(value)
+
+        HoverHandler { enabled: seek.enabled; cursorShape: Qt.PointingHandCursor }
+        background: Rectangle {
+            y: (seek.height - height) / 2
+            height: seek.compact ? 4 : 8
+            radius: height / 2
+            color: seek.compact ? Qt.alpha(seek.foreground, 0.15) : dash.kit.paper
+            border.width: seek.compact ? 0 : 2
+            border.color: dash.kit.ink
+            Rectangle {
+                x: parent.border.width
+                y: x
+                height: parent.height - 2 * y
+                width: Math.max(0, parent.width - 2 * x) * seek.position
+                radius: height / 2
+                color: seek.compact ? seek.foreground : dash.kit.yellow
+            }
+        }
+        handle: Item {
+            x: seek.position * seek.width
+            y: seek.height / 2
+            Rectangle {
+                visible: seek.enabled && (seek.hovered || seek.pressed || seek.visualFocus)
+                anchors.centerIn: parent
+                width: 12; height: 12; radius: 6
+                color: dash.kit.yellow
+                border.width: 2; border.color: dash.kit.ink
+            }
+        }
+    }
     NowPlaying {
         id: playerService
+        objectName: "dashboard-player"
         readonly property PreferredPlayer selection: PreferredPlayer { sourcePlayer: playerService }
         positionInterval: !dash.visible ? 0 : dash.currentTab === 1 && dash.lyricsConfig.dashboard ? 200 : 1000
         onTitleChanged: dash.refreshMediaArt(false)
@@ -844,13 +892,12 @@ Item {
                                     readonly property color cardSub: Skin.readable(cardBg, dash.hasMedia && !Skin.isDark ? dash.kit.onFill : dash.kit.secondary)
                                     width: parent.width; height: 84; radius: 12
                                     color: cardBg
-                                    Rectangle {
-                                        x: 10; y: parent.height - 8; radius: 2; height: 4; width: parent.width - 20; color: Qt.alpha(dashMiniMedia.cardFg,0.15)
-                                        Rectangle {
-                                            height: 4; radius: 2; color: dashMiniMedia.cardFg
-                                            width: dash.hasMedia && playerService.duration > 0 ? Math.min(1, Math.max(0, playerService.position/playerService.duration))*parent.width : 0
-                                            Behavior on width { NumberAnimation { duration: Motion.ms(240) } }
-                                        }
+                                    PlaybackSlider {
+                                        objectName: "dash-overview-seek"
+                                        x: 10; y: parent.height - height
+                                        width: parent.width - 20
+                                        compact: true
+                                        foreground: dashMiniMedia.cardFg
                                     }
                                     border.width: 2; border.color: dash.kit.ink
                                     WheelHandler {
@@ -994,18 +1041,15 @@ Item {
                                         Column {
                                             visible: dash.hasMedia && playerService.duration > 0
                                             width: parent.width; spacing: 3
-                                            Rectangle {
-                                                width: parent.width; height: 8; radius: 4
-                                                color: dash.kit.paper; border.width: 2; border.color: dash.kit.ink
-                                                Rectangle {
-                                                    height: parent.height - 4; y: 2; x: 2; radius: 2
-                                                    width: Math.max(0, (parent.width - 4) * Math.min(1, Math.max(0, playerService.position || 0) / Math.max(1, playerService.duration || 1)))
-                                                    color: dash.kit.yellow
-                                                }
+                                            PlaybackSlider {
+                                                id: mediaSeek
+                                                objectName: "dash-media-seek"
+                                                width: parent.width
+                                                foreground: dashBigMedia.cardFg
                                             }
                                             Item {
                                                 width: parent.width; height: 14
-                                                Text { text: dash.fmtTime(playerService.position); font: dash.kit.smallFont; color: dashBigMedia.cardSub }
+                                                Text { text: dash.fmtTime(mediaSeek.value); font: dash.kit.smallFont; color: dashBigMedia.cardSub }
                                                 Text { anchors.right: parent.right; text: dash.fmtTime(playerService.duration); font: dash.kit.smallFont; color: dashBigMedia.cardSub }
                                             }
                                         }

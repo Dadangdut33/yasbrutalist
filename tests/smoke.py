@@ -3971,6 +3971,24 @@ evaluate(host2, f"fileShelf.applySnapshot({json.dumps(sample_shelf)})")
 for t_idx in [1, 2, 3, 5, 6, 7, 0]:
     dash_win.setProperty("currentTab", t_idx)
     QTest.qWait(60)
+    if t_idx in (0, 1):
+        player = dash_win.findChild(QObject, "dashboard-player")
+        seek = lookup("dash-overview-seek" if t_idx == 0 else "dash-media-seek", dash_win)
+        assert seek.isVisible() and not seek.isEnabled()
+        player.setProperty("canSeek", True)
+        assert seek.isEnabled()
+        def seek_point(fraction):
+            return seek.mapToScene(QPointF(seek.width() * fraction, seek.height() / 2)).toPoint()
+        QTest.mousePress(dash_win, Qt.LeftButton, Qt.NoModifier, seek_point(0.25))
+        assert abs(player.property("position") - 22.5) < 1, (t_idx, player.property("position"), seek_point(0.25))
+        QTest.mouseMove(dash_win, seek_point(0.75), 20)
+        assert abs(player.property("position") - 67.5) < 1, (t_idx, player.property("position"))
+        QTest.mouseRelease(dash_win, Qt.LeftButton, Qt.NoModifier, seek_point(0.75))
+        player.setProperty("duration", 0)
+        assert not seek.isEnabled()
+        player.setProperty("canSeek", False)
+        player.setProperty("duration", 90)
+        player.setProperty("position", 23)
     if t_idx == 7:
         assert lookup("fileshelf-view-grouped", dash_win).isVisible()
         if os.environ.get("SHELL_PREVIEWS"):
