@@ -4238,6 +4238,19 @@ assert lookup("quick-deck-tile-dnd", qd_win) is not None
 assert lookup("quick-deck-tile-power", qd_win) is not None
 if os.environ.get("SHELL_PREVIEWS"):
     qd_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "quick-deck.png"))
+# Top system sliders (Master volume, Microphone, Brightness) adjust on mouse-wheel scroll
+for slider_name, step in [("quick-deck-master-slider", 4), ("quick-deck-mic-slider", 4), ("quick-deck-brightness-slider", 5)]:
+    sl = lookup(slider_name, qd_win)
+    before = int(round(sl.property("value")))
+    pt = sl.mapToScene(QPointF(sl.width() / 2, sl.height() / 2))
+    app.sendEvent(qd_win, QWheelEvent(pt, pt, QPoint(), QPoint(0, 120), Qt.NoButton, Qt.NoModifier, Qt.ScrollUpdate, False))
+    QTest.qWait(30)
+    up_val = int(round(sl.property("value")))
+    assert up_val == min(100, before + step), (slider_name, before, up_val)
+    app.sendEvent(qd_win, QWheelEvent(pt, pt, QPoint(), QPoint(0, -120), Qt.NoButton, Qt.NoModifier, Qt.ScrollUpdate, False))
+    QTest.qWait(30)
+    down_val = int(round(sl.property("value")))
+    assert down_val == max(0, up_val - step), (slider_name, up_val, down_val)
 evaluate(lookup("quick-deck-devices-btn", qd_win), "clicked()")
 QTest.qWait(50)
 assert lookup("quick-deck-devices-panel", qd_win).isVisible()

@@ -65,6 +65,10 @@ Window {
         return "\ue767"
     }
 
+    function stepPercent(current, delta, step) {
+        return Math.max(0, Math.min(100, Math.round(current + (delta > 0 ? step : -step))))
+    }
+
     function toggleAllAppsMute() {
         const nextMute = !allAppsMuted
         for (const a of audioApps) {
@@ -473,6 +477,17 @@ Window {
                                     width: parent.width
                                     spacing: 10
 
+                                    WheelHandler {
+                                        enabled: audio.available
+                                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                        onWheel: event => {
+                                            const delta = event.angleDelta.y || event.angleDelta.x
+                                            if (delta === 0) { event.accepted = false; return }
+                                            audio.setVolume(deck.stepPercent(audio.volume, delta, 4))
+                                            event.accepted = true
+                                        }
+                                    }
+
                                     SliderIconButton {
                                         objectName: "quick-deck-master-mute"
                                         enabled: audio.available
@@ -511,6 +526,17 @@ Window {
                                     width: parent.width
                                     spacing: 10
 
+                                    WheelHandler {
+                                        enabled: mic.available
+                                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                        onWheel: event => {
+                                            const delta = event.angleDelta.y || event.angleDelta.x
+                                            if (delta === 0) { event.accepted = false; return }
+                                            mic.setVolume(deck.stepPercent(mic.volume, delta, 4))
+                                            event.accepted = true
+                                        }
+                                    }
+
                                     SliderIconButton {
                                         objectName: "quick-deck-mic-mute"
                                         glyph: mic.muted ? "\uf781" : "\ue720"
@@ -546,6 +572,17 @@ Window {
                                     visible: deck.cfg.showBrightness && brightness.available
                                     width: parent.width
                                     spacing: 10
+
+                                    WheelHandler {
+                                        enabled: brightness.available
+                                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                        onWheel: event => {
+                                            const delta = event.angleDelta.y || event.angleDelta.x
+                                            if (delta === 0) { event.accepted = false; return }
+                                            brightness.setBrightness(deck.stepPercent(brightness.brightness, delta, 5))
+                                            event.accepted = true
+                                        }
+                                    }
 
                                     SliderIconButton {
                                         glyph: "\ue706"
