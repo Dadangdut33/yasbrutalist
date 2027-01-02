@@ -186,7 +186,12 @@ var normalizeLyricsProviders = Lyrics.normalizeLyricsProviders
 var lyricsSettings = Lyrics.lyricsSettings
 
 var osdKinds = Notifications.osdKinds
+var osdOverrideFields = Notifications.osdOverrideFields
+var osdKindKey = Notifications.osdKindKey
 var osdPosition = Notifications.osdPosition
+var osdConfigFor = Notifications.osdConfigFor
+var osdOverrideCount = Notifications.osdOverrideCount
+var osdHasOverrides = Notifications.osdHasOverrides
 var osdPositions = Notifications.osdPositions
 var osdPositionIds = Notifications.osdPositionIds
 var osdStyles = Notifications.osdStyles

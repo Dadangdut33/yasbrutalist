@@ -20,13 +20,73 @@ Column {
     readonly property bool showNotifSection: section === "notifications" || (section === "" && subTab === 1)
     readonly property var osd: Model.osdSettings(win.draft)
     property string placementKind: ""
-    readonly property string placement: Model.osdPosition(osd, placementKind)
-    function setPlacement(position) {
-        if (!placementKind) return setOsd("position", position)
-        const overrides = Object.assign({}, osd.positions)
-        if (position) overrides[placementKind] = position
+    readonly property var activeOsd: Model.osdConfigFor(osd, placementKind)
+    readonly property string placement: activeOsd.position
+    readonly property var kindLabels: ({
+        "": "Default (All OSDs)",
+        volume: "Volume",
+        brightness: "Brightness",
+        media: "Media",
+        dnd: "Do not disturb",
+        locks: "Lock keys"
+    })
+    readonly property string activeKindLabel: kindLabels[placementKind] ?? "Default (All OSDs)"
+    readonly property int activeOverrideCount: Model.osdOverrideCount(osd, placementKind)
+
+    function fieldOverridden(key) {
+        if (!placementKind) return false
+        const ov = osd.overrides?.[placementKind]
+        if (ov && ov[key] !== undefined) return true
+        return key === "position" && !!osd.positions?.[placementKind]
+    }
+
+    function setActiveOsd(key, val) {
+        if (!placementKind) {
+            setOsd(key, val)
+            return
+        }
+        const cur = Model.osdSettings(win.draft)
+        const overrides = Object.assign({}, cur.overrides)
+        const entry = Object.assign({}, overrides[placementKind] ?? {})
+        if (val === undefined || val === null || val === "") {
+            delete entry[key]
+        } else {
+            entry[key] = val
+        }
+        if (Object.keys(entry).length > 0) overrides[placementKind] = entry
         else delete overrides[placementKind]
-        setOsd("positions", overrides)
+        const positions = Object.assign({}, cur.positions)
+        if (entry.position) positions[placementKind] = entry.position
+        else delete positions[placementKind]
+        cur.overrides = overrides
+        cur.positions = positions
+        win.draft.osd = cur
+        win.refresh()
+    }
+
+    function resetActiveKind() {
+        if (!placementKind) return
+        const cur = Model.osdSettings(win.draft)
+        const overrides = Object.assign({}, cur.overrides)
+        const positions = Object.assign({}, cur.positions)
+        delete overrides[placementKind]
+        delete positions[placementKind]
+        cur.overrides = overrides
+        cur.positions = positions
+        win.draft.osd = cur
+        win.refresh()
+    }
+
+    function testActiveKind() {
+        if (placementKind === "brightness") Shell.showOsd("brightness", "Brightness", 85, "Display", "\ue706", "")
+        else if (placementKind === "media") Shell.showOsd("media", "Playing", -1, "Yasbrutalist Synthwave", "\uf5b0", "")
+        else if (placementKind === "dnd") Shell.showOsd("dnd", "Do Not Disturb On", -1, "Notifications silenced", "\ue708", "")
+        else if (placementKind === "locks") Shell.showOsd("lock-on", "Caps Lock On", -1, "Uppercase enabled", "\ue755", "")
+        else Shell.showOsd("volume", "Volume", 72, "Speakers (Preview)", "\ue995", "")
+    }
+
+    function setPlacement(position) {
+        setActiveOsd("position", position)
     }
     readonly property var notif: Model.notificationSettings(win.draft)
     readonly property var monitorChoices: [
@@ -180,31 +240,74 @@ Column {
             }
         }
 
-        // Visual Position & Style Card
+        // Visual Position, Style, Monitor, Timing & Per-Function Selector Card
         CardBox {
-            heading: "Placement & Style"
-            subtitle: "Click any spot on the monitor to position the OSD, pick a visual layout, and choose which display shows it."
+            heading: "Placement, Style & Per-Function Config"
+            subtitle: page.placementKind === ""
+                ? "Editing shared defaults for all OSDs. Pick a specific function below to give it its own position, style, monitor, timing, visuals, or sound."
+                : ("Customizing " + page.activeKindLabel + " independently. Any unchanged setting inherits from Default.")
 
-            Flow {
+            Rectangle {
                 width: parent.width
-                spacing: 8
-                BrutCombo {
-                    objectName: "osd-placement-kind"
-                    look: page.kit
-                    width: 204
-                    Accessible.name: "Position for OSD event"
-                    model: [""].concat(Model.osdKinds)
-                    currentIndex: model.indexOf(page.placementKind)
-                    labelFormatter: k => ({"": "Default position", volume: "Volume", brightness: "Brightness", media: "Media", dnd: "Do not disturb", locks: "Lock keys"})[k] + (page.osd.positions[k] ? " •" : "")
-                    onActivated: i => page.placementKind = model[i]
-                }
-                Raised {
-                    objectName: "osd-reset-placement"
-                    look: page.kit
-                    visible: page.placementKind !== ""
-                    enabled: !!page.osd.positions[page.placementKind]
-                    label: enabled ? "Use default" : "Using default"
-                    onClicked: page.setPlacement("")
+                height: kindBar.implicitHeight + 16
+                radius: 10
+                color: page.placementKind !== "" ? Qt.alpha(page.kit.yellow, 0.18) : page.kit.inset
+                border.width: 2; border.color: page.kit.ink
+
+                Flow {
+                    id: kindBar
+                    x: 10; y: 8
+                    width: parent.width - 20
+                    spacing: 8
+
+                    BrutCombo {
+                        objectName: "osd-placement-kind"
+                        look: page.kit
+                        width: 220
+                        Accessible.name: "OSD function to customize"
+                        model: [""].concat(Model.osdKinds)
+                        currentIndex: model.indexOf(page.placementKind)
+                        labelFormatter: k => (page.kindLabels[k] ?? k) + (Model.osdHasOverrides(page.osd, k) ? " •" : "")
+                        onActivated: i => page.placementKind = model[i]
+                    }
+
+                    Item {
+                        height: 34; width: kindStatusTag.implicitWidth
+                        Tag {
+                            id: kindStatusTag
+                            objectName: "osd-kind-status"
+                            anchors.verticalCenter: parent.verticalCenter
+                            look: page.kit
+                            fill: page.placementKind === ""
+                                ? page.kit.sky
+                                : (page.activeOverrideCount > 0 ? page.kit.yellow : page.kit.paper)
+                            label: page.placementKind === ""
+                                ? "Editing defaults"
+                                : (page.activeOverrideCount > 0
+                                    ? (page.activeOverrideCount + (page.activeOverrideCount === 1 ? " override" : " overrides"))
+                                    : "Inheriting defaults")
+                        }
+                    }
+
+                    Raised {
+                        objectName: "osd-reset-placement"
+                        look: page.kit; height: 34
+                        visible: page.placementKind !== ""
+                        enabled: page.activeOverrideCount > 0
+                        label: enabled ? "Reset to default" : "Using defaults"
+                        fill: enabled ? page.kit.coral : page.kit.paper
+                        onClicked: page.resetActiveKind()
+                    }
+
+                    Raised {
+                        objectName: "osd-test-active-kind"
+                        visible: page.placementKind !== ""
+                        look: page.kit; height: 34
+                        glyph: "\ue768"; glyphSize: 11
+                        label: "Test " + page.activeKindLabel
+                        fill: page.kit.accent
+                        onClicked: page.testActiveKind()
+                    }
                 }
             }
             // Visual 8-point monitor placement picker
@@ -218,10 +321,19 @@ Column {
                     width: Math.min(500, parent.width - 36); height: 158; radius: 10
                     color: page.kit.paper; border.width: 3; border.color: page.kit.ink
 
-                    Text {
+                    Column {
                         anchors.centerIn: parent
-                        text: Model.osdPositions.find(p => p.id === page.placement)?.name ?? page.placement
-                        font: page.kit.strongFont; color: page.kit.secondary
+                        spacing: 3
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: Model.osdPositions.find(p => p.id === page.placement)?.name ?? page.placement
+                            font: page.kit.strongFont; color: page.kit.secondary
+                        }
+                        Tag {
+                            visible: page.fieldOverridden("position")
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            look: page.kit; fill: page.kit.yellow; label: "Custom"
+                        }
                     }
 
                     component PosSpot: Raised {
@@ -248,7 +360,11 @@ Column {
             // Style cards
             Column {
                 width: parent.width; spacing: 8
-                Text { text: "OSD layout style"; font: page.kit.strongFont; color: page.kit.text }
+                Row {
+                    spacing: 8
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: "OSD layout style"; font: page.kit.strongFont; color: page.kit.text }
+                    Tag { visible: page.fieldOverridden("style"); anchors.verticalCenter: parent.verticalCenter; look: page.kit; fill: page.kit.yellow; label: "Custom" }
+                }
                 Row {
                     width: parent.width; spacing: 10
                     Repeater {
@@ -260,10 +376,10 @@ Column {
                         delegate: AbstractButton {
                             id: stBtn
                             required property var modelData
-                            readonly property bool active: page.osd.style === modelData.id
+                            readonly property bool active: page.activeOsd.style === modelData.id
                             objectName: "osd-style-" + modelData.id
                             width: Math.floor((parent.width - 20) / 3); height: 64; padding: 0
-                            onClicked: page.setOsd("style", modelData.id)
+                            onClicked: page.setActiveOsd("style", modelData.id)
                             background: Rectangle {
                                 radius: 10
                                 color: stBtn.active ? page.kit.yellow : (stBtn.hovered ? page.kit.highlight : page.kit.paper)
@@ -284,7 +400,11 @@ Column {
             // Target monitor
             Column {
                 width: parent.width; spacing: 8
-                Text { text: "Show on monitor"; font: page.kit.strongFont; color: page.kit.text }
+                Row {
+                    spacing: 8
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: "Show on monitor"; font: page.kit.strongFont; color: page.kit.text }
+                    Tag { visible: page.fieldOverridden("screen"); anchors.verticalCenter: parent.verticalCenter; look: page.kit; fill: page.kit.yellow; label: "Custom" }
+                }
                 Flow {
                     width: parent.width; spacing: 6
                     Repeater {
@@ -294,8 +414,8 @@ Column {
                             objectName: "osd-screen-" + modelData.id
                             look: page.kit; height: 28
                             label: modelData.label
-                            fill: page.osd.screen === modelData.id ? page.kit.yellow : page.kit.paper
-                            onClicked: page.setOsd("screen", modelData.id)
+                            fill: page.activeOsd.screen === modelData.id ? page.kit.yellow : page.kit.paper
+                            onClicked: page.setActiveOsd("screen", modelData.id)
                         }
                     }
                 }
@@ -304,22 +424,140 @@ Column {
             // Duration & Offset sliders
             Row {
                 width: parent.width; height: 32; spacing: 12
-                Text { width: 186; text: "Display duration · " + (page.osd.duration / 1000).toFixed(1) + " s"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                Text { width: 212; text: "Display duration · " + (page.activeOsd.duration / 1000).toFixed(1) + " s" + (page.fieldOverridden("duration") ? " •" : ""); font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight }
                 BrutSlider {
-                    width: parent.width - 200; anchors.verticalCenter: parent.verticalCenter
+                    objectName: "osd-duration-slider"
+                    width: parent.width - 226; anchors.verticalCenter: parent.verticalCenter
                     look: page.kit; from: 600; to: 6000; stepSize: 200
-                    value: page.osd.duration
-                    onMoved: page.setOsd("duration", Math.round(value))
+                    value: page.activeOsd.duration
+                    onMoved: page.setActiveOsd("duration", Math.round(value))
                 }
             }
             Row {
                 width: parent.width; height: 32; spacing: 12
-                Text { width: 186; text: "Edge margin offset · " + page.osd.offset + " px"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                Text { width: 212; text: "Edge margin offset · " + page.activeOsd.offset + " px" + (page.fieldOverridden("offset") ? " •" : ""); font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight }
                 BrutSlider {
-                    width: parent.width - 200; anchors.verticalCenter: parent.verticalCenter
+                    objectName: "osd-offset-slider"
+                    width: parent.width - 226; anchors.verticalCenter: parent.verticalCenter
                     look: page.kit; from: 8; to: 180; stepSize: 4
-                    value: page.osd.offset
-                    onMoved: page.setOsd("offset", Math.round(value))
+                    value: page.activeOsd.offset
+                    onMoved: page.setActiveOsd("offset", Math.round(value))
+                }
+            }
+
+            // Per-function Visual Elements & Audio Feedback (follows the same function selector!)
+            Rectangle {
+                width: parent.width; height: 2; color: Qt.alpha(page.kit.ink, 0.16)
+            }
+
+            Column {
+                width: parent.width; spacing: 10
+
+                Item {
+                    width: parent.width; height: 24
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Visual elements & audio"
+                        font: page.kit.strongFont; color: page.kit.text
+                    }
+                    Tag {
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        look: page.kit
+                        fill: page.placementKind === "" ? page.kit.inset : page.kit.yellow
+                        label: page.activeKindLabel
+                    }
+                }
+
+                Grid {
+                    width: parent.width; columns: 2; columnSpacing: 12; rowSpacing: 10
+                    Repeater {
+                        model: [
+                            { key: "showPercent", label: "Show numeric percentage", perKind: true },
+                            { key: "showBar", label: "Show progress meter bar", perKind: true },
+                            { key: "sound", label: "Play subtle audio feedback", perKind: true },
+                            { key: "hideWindowsOsd", label: "Hide original Windows OSD (global)", perKind: false }
+                        ]
+                        delegate: Rectangle {
+                            id: osdElSw
+                            required property var modelData
+                            readonly property bool isCustom: modelData.perKind && page.fieldOverridden(modelData.key)
+                            width: Math.floor((parent.width - 12) / 2); height: 44; radius: 9
+                            color: isCustom ? Qt.alpha(page.kit.yellow, 0.16) : page.kit.inset
+                            border.width: 2; border.color: page.kit.ink
+                            Text {
+                                x: 12; width: parent.width - 72; anchors.verticalCenter: parent.verticalCenter
+                                text: osdElSw.modelData.label + (osdElSw.isCustom ? " •" : "")
+                                font: page.kit.strongFont; color: page.kit.text; elide: Text.ElideRight
+                            }
+                            BrutSwitch {
+                                objectName: "osd-opt-" + osdElSw.modelData.key
+                                look: page.kit; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                checked: osdElSw.modelData.perKind ? !!page.activeOsd[osdElSw.modelData.key] : !!page.osd[osdElSw.modelData.key]
+                                onClicked: {
+                                    if (osdElSw.modelData.perKind) page.setActiveOsd(osdElSw.modelData.key, !checked)
+                                    else page.setOsd(osdElSw.modelData.key, !checked)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Column {
+                    visible: !!page.activeOsd.sound
+                    width: parent.width
+                    spacing: 10
+
+                    Row {
+                        width: parent.width; spacing: 8
+                        Text { text: "Sound style:"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                        Repeater {
+                            model: Model.osdSoundStyles
+                            delegate: Raised {
+                                required property var modelData
+                                objectName: "osd-sound-" + modelData.id
+                                look: page.kit; height: 28
+                                label: modelData.name
+                                fill: page.activeOsd.soundStyle === modelData.id ? page.kit.yellow : page.kit.paper
+                                onClicked: {
+                                    page.setActiveOsd("soundStyle", modelData.id)
+                                    Shell.playUiSound(modelData.id === "marimba" ? "toggle_on" : modelData.id, false)
+                                }
+                            }
+                        }
+                        Tag {
+                            visible: page.fieldOverridden("soundStyle")
+                            anchors.verticalCenter: parent.verticalCenter
+                            look: page.kit; fill: page.kit.yellow; label: "Custom"
+                        }
+                    }
+
+                    Column {
+                        visible: page.placementKind === ""
+                        width: parent.width; spacing: 6
+                        Text { text: "Default audio feedback events:"; font: page.kit.strongFont; color: page.kit.text }
+                        Flow {
+                            width: parent.width; spacing: 8
+                            Repeater {
+                                model: [
+                                    { key: "soundVolume", label: "Volume & Mute", icon: "\ue767" },
+                                    { key: "soundBrightness", label: "Brightness", icon: "\ue706" },
+                                    { key: "soundMedia", label: "Media", icon: "\ue8d6" },
+                                    { key: "soundDnd", label: "Do Not Disturb", icon: "\ue708" },
+                                    { key: "soundLocks", label: "Lock Keys (Caps/Num/Scroll/Ins)", icon: "\ue765" }
+                                ]
+                                delegate: Raised {
+                                    required property var modelData
+                                    readonly property bool active: !!page.osd[modelData.key]
+                                    objectName: "osd-snd-ev-" + modelData.key
+                                    look: page.kit; height: 28
+                                    glyph: active ? "\ue73e" : modelData.icon
+                                    label: modelData.label
+                                    fill: active ? page.kit.green : page.kit.paper
+                                    onClicked: page.setOsd(modelData.key, !active)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -356,92 +594,6 @@ Column {
                             look: page.kit; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
                             checked: !!page.osd[osdSw.modelData.key]
                             onClicked: page.setOsd(osdSw.modelData.key, !checked)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Visual Elements, Audio Feedback & Native Suppression
-        CardBox {
-            heading: "Visual Elements & Audio Feedback"
-            subtitle: "Customize progress bars, percentages, soft tactile audio feedback, and native Windows OSD suppression."
-
-            Grid {
-                width: parent.width; columns: 2; columnSpacing: 12; rowSpacing: 10
-                Repeater {
-                    model: [
-                        { key: "showPercent", label: "Show numeric percentage" },
-                        { key: "showBar", label: "Show progress meter bar" },
-                        { key: "sound", label: "Play subtle audio feedback" },
-                        { key: "hideWindowsOsd", label: "Hide original Windows OSD" }
-                    ]
-                    delegate: Rectangle {
-                        id: osdElSw
-                        required property var modelData
-                        width: Math.floor((parent.width - 12) / 2); height: 44; radius: 9
-                        color: page.kit.inset; border.width: 2; border.color: page.kit.ink
-                        Text {
-                            x: 12; width: parent.width - 72; anchors.verticalCenter: parent.verticalCenter
-                            text: osdElSw.modelData.label; font: page.kit.strongFont; color: page.kit.text; elide: Text.ElideRight
-                        }
-                        BrutSwitch {
-                            objectName: "osd-opt-" + osdElSw.modelData.key
-                            look: page.kit; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                            checked: !!page.osd[osdElSw.modelData.key]
-                            onClicked: page.setOsd(osdElSw.modelData.key, !checked)
-                        }
-                    }
-                }
-            }
-
-            Column {
-                visible: !!page.osd.sound
-                width: parent.width
-                spacing: 10
-
-                Row {
-                    width: parent.width; spacing: 8
-                    Text { text: "Sound style:"; font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
-                    Repeater {
-                        model: Model.osdSoundStyles
-                        delegate: Raised {
-                            required property var modelData
-                            objectName: "osd-sound-" + modelData.id
-                            look: page.kit; height: 28
-                            label: modelData.name
-                            fill: page.osd.soundStyle === modelData.id ? page.kit.yellow : page.kit.paper
-                            onClicked: {
-                                page.setOsd("soundStyle", modelData.id)
-                                Shell.playUiSound(modelData.id === "marimba" ? "toggle_on" : modelData.id, false)
-                            }
-                        }
-                    }
-                }
-
-                Column {
-                    width: parent.width; spacing: 6
-                    Text { text: "Play audio feedback for:"; font: page.kit.strongFont; color: page.kit.text }
-                    Flow {
-                        width: parent.width; spacing: 8
-                        Repeater {
-                            model: [
-                                { key: "soundVolume", label: "Volume & Mute", icon: "\ue767" },
-                                { key: "soundBrightness", label: "Brightness", icon: "\ue706" },
-                                { key: "soundMedia", label: "Media", icon: "\ue8d6" },
-                                { key: "soundDnd", label: "Do Not Disturb", icon: "\ue708" },
-                                { key: "soundLocks", label: "Lock Keys (Caps/Num/Scroll/Ins)", icon: "\ue765" }
-                            ]
-                            delegate: Raised {
-                                required property var modelData
-                                readonly property bool active: !!page.osd[modelData.key]
-                                objectName: "osd-snd-ev-" + modelData.key
-                                look: page.kit; height: 28
-                                glyph: active ? "\ue73e" : modelData.icon
-                                label: modelData.label
-                                fill: active ? page.kit.green : page.kit.paper
-                                onClicked: page.setOsd(modelData.key, !active)
-                            }
                         }
                     }
                 }

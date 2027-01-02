@@ -448,8 +448,8 @@ Window {
                         fillColor: drawer.kit.accent
                         available: audio.available
                         dimmed: audio.muted
-                        onMoved: v => audio.setVolume(v)
-                        onIconClicked: audio.toggleMute()
+                        onMoved: v => { Shell.suppressOsd("volume", 900); audio.setVolume(v) }
+                        onIconClicked: { Shell.suppressOsd("volume", 900); audio.toggleMute() }
                     }
 
                     VerticalPillSlider {
@@ -459,7 +459,7 @@ Window {
                         glyph: "\ue706"
                         fillColor: drawer.kit.yellow
                         available: brightness.available
-                        onMoved: v => brightness.setBrightness(v)
+                        onMoved: v => { Shell.suppressOsd("brightness", 1500); brightness.setBrightness(v) }
                         onIconClicked: Qt.openUrlExternally("ms-settings:display")
                     }
 
@@ -568,13 +568,13 @@ Window {
                         Raised {
                             look: drawer.kit; width: 34; height: 30
                             glyph: audio.muted ? "\ue74f" : "\ue767"
-                            onClicked: audio.toggleMute()
+                            onClicked: { Shell.suppressOsd("volume", 900); audio.toggleMute() }
                         }
                         BrutSlider {
                             look: drawer.kit; width: parent.width - 92
                             anchors.verticalCenter: parent.verticalCenter
                             from: 0; to: 100; stepSize: 1; value: audio.volume
-                            onMoved: audio.setVolume(Math.round(value))
+                            onMoved: { Shell.suppressOsd("volume", 900); audio.setVolume(Math.round(value)) }
                         }
                         Text {
                             width: 42; anchors.verticalCenter: parent.verticalCenter
@@ -595,7 +595,7 @@ Window {
                             look: drawer.kit; width: parent.width - 92
                             anchors.verticalCenter: parent.verticalCenter
                             from: 0; to: 100; stepSize: 1; value: Math.max(0, brightness.brightness)
-                            onMoved: brightness.setBrightness(Math.round(value))
+                            onMoved: { Shell.suppressOsd("brightness", 1500); brightness.setBrightness(Math.round(value)) }
                         }
                         Text {
                             width: 42; anchors.verticalCenter: parent.verticalCenter

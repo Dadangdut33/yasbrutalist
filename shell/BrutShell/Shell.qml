@@ -1082,6 +1082,27 @@ QtObject {
         return toastStack
     }
 
+    property var _osdSuppressUntil: ({})
+    function suppressOsd(kind, ms) {
+        const k = String(kind || "")
+        if (!k) return
+        const until = Date.now() + Math.max(150, Number(ms) || 900)
+        const next = Object.assign({}, _osdSuppressUntil)
+        next[k] = Math.max(Number(next[k] || 0), until)
+        _osdSuppressUntil = next
+    }
+    function isOsdSuppressed(kind) {
+        const k = String(kind || "")
+        if (!k) return false
+        if (Number(_osdSuppressUntil[k] || 0) > Date.now()) return true
+        if (quickDrawer?.visible) {
+            const dk = quickDrawer.kind
+            if (k === "volume" && (dk === "volume" || dk === "volumeBrightness" || dk === "controlCenter")) return true
+            if (k === "brightness" && (dk === "brightness" || dk === "volumeBrightness" || dk === "controlCenter")) return true
+        }
+        return false
+    }
+
     function showOsd(kind, title, value, subtitle, icon, screenName) {
         const host = ensureOsd()
         if (host && typeof host.trigger === "function")
