@@ -2375,6 +2375,9 @@ hit("group-builder")
 scroll_to("combine")
 hit("combine")
 assert evaluate(editor, "bar.groups[0].join(',')").toString() == "Media,Visualizer"
+grp_card = lookup("widget-group-Media")
+grp_lbl = lookup("widget-group-label-Media")
+assert grp_lbl.property("text") == "GROUP · 2", grp_lbl.property("text")
 scroll_to("widget-Media")
 hit("widget-Media")
 scroll_to("slider-Media-popupWidth")
@@ -2387,6 +2390,18 @@ scroll_to("visual-slider-sensitivity")
 QTest.qWait(60)
 if os.environ.get("SHELL_PREVIEWS"):
     editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "visual-controls.png"))
+# Quick inline ungroup from the grouped chip card header, then re-group to preserve downstream expectations
+hit("ungroup-lane-Media")
+QTest.qWait(60)
+assert evaluate(editor, "bar.groups ? bar.groups.length : 0").toInt() == 0
+scroll_to("group-builder")
+hit("group-builder")
+scroll_to("combine")
+hit("combine")
+QTest.qWait(60)
+assert evaluate(editor, "bar.groups[0].join(',')").toString() == "Media,Visualizer"
+editor.setProperty("openWidget", "Visualizer")
+QTest.qWait(80)
 vr_combo = lookup("visual-rate-combo")
 assert vr_combo.property("count") == 13
 evaluate(vr_combo, "activated(9)")
