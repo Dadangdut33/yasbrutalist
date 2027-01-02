@@ -14,8 +14,20 @@ if ($running) {
     & "$PSScriptRoot\kill-bar.ps1" -GraceSeconds $grace -Confirm:$false
 }
 Write-Output 'Starting YASB and waiting for responsive bar windows...'
-& $cli.Source start --silent
-if ($LASTEXITCODE -ne 0) { throw "yasbc start failed (exit $LASTEXITCODE)." }
+$yasbExe = Join-Path (Split-Path -Parent $cli.Source) 'yasb.exe'
+if (!(Test-Path $yasbExe)) {
+    $cmd = Get-Command yasb.exe -ErrorAction SilentlyContinue
+    $yasbExe = if ($cmd) { $cmd.Source } else { '' }
+}
+$sessionId = [Diagnostics.Process]::GetCurrentProcess().SessionId
+$hasExplorer = [bool](Get-Process -Name explorer -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $sessionId } | Select-Object -First 1)
+if ($yasbExe -and $hasExplorer) {
+    # Hand off to the desktop shell so YASB runs outside any caller Job Object.
+    Start-Process -FilePath explorer.exe -ArgumentList "`"$yasbExe`""
+} else {
+    & $cli.Source start --silent
+    if ($LASTEXITCODE -ne 0) { throw "yasbc start failed (exit $LASTEXITCODE)." }
+}
 
 $timer = [Diagnostics.Stopwatch]::StartNew()
 $last = ''
