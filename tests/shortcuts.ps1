@@ -88,6 +88,28 @@ Assert-ShortcutEvent 0x20 $true $true
 Assert-ShortcutEvent 0x20 $false $true
 Assert-ShortcutEvent 0xA4 $false $false
 
+# Stale Win modifier (missed key-up across restart/lock/UAC) must not fire Win+Space/Win+Y on plain Space/Y,
+# while an ultra-fast real combo within 60ms still fires, and a lost trigger key-up must not permanently disable it.
+$null = [YbHotkeyDaemon]::Configure(@('quickDeck=win+space', 'wallpapers=win+y'), @('win+space', 'win+y'))
+Assert-ShortcutEvent 0x5B $true $false
+# Within 60ms grace window: OS async state hasn't caught up yet -> combo still fires.
+[YbHotkeyDaemon]::ReconcileState(0x20, $true, 0, $false, [Environment]::TickCount + 10)
+Assert-ShortcutEvent 0x20 $true $true 'quickDeck' $true
+# Simulate missed Space key-up AND missed Win key-up (>60ms later, OS reports both Win and Space are UP).
+[YbHotkeyDaemon]::ReconcileState(0x20, $true, 0, $false, [Environment]::TickCount + 500)
+# Plain Space must now pass through (not trigger quickDeck and not get swallowed by stale _heldVks).
+Assert-ShortcutEvent 0x20 $true $false
+Assert-ShortcutEvent 0x20 $false $false
+# Real Win+Space and Win+Y must continue working normally afterward!
+Assert-ShortcutEvent 0x5B $true $false
+[YbHotkeyDaemon]::ReconcileState(0x20, $true, 8, $false, [Environment]::TickCount + 500)
+Assert-ShortcutEvent 0x20 $true $true 'quickDeck' $true
+Assert-ShortcutEvent 0x20 $false $true
+[YbHotkeyDaemon]::ReconcileState(0x59, $true, 8, $false, [Environment]::TickCount + 500)
+Assert-ShortcutEvent 0x59 $true $true 'wallpapers' $true
+Assert-ShortcutEvent 0x59 $false $true
+Assert-ShortcutEvent 0x5B $false $false
+
 # Verify the non-elevated end of the handshake without a UAC prompt. Only
 # numeric chord codes cross the boundary; action names stay in this process.
 $flags = [Reflection.BindingFlags]'NonPublic, Static'

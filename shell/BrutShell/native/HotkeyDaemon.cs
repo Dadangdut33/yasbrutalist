@@ -45,8 +45,43 @@ public static class YbHotkeyDaemon {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out int pid);
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint rights, bool inherit, int pid);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+    [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr processHandle, int processInformationClass,
+        ref PROCESS_BASIC_INFORMATION processInformation, int processInformationLength, out int returnLength);
     [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr p, uint rights, out IntPtr token);
     [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr t, int kind, out int value, int size, out int read);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct PROCESS_BASIC_INFORMATION {
+        public IntPtr Reserved1;
+        public IntPtr PebBaseAddress;
+        public IntPtr Reserved2_0;
+        public IntPtr Reserved2_1;
+        public IntPtr UniqueProcessId;
+        public IntPtr InheritedFromUniqueProcessId;
+    }
+
+    static int _parentWatched;
+    static void StartParentWatch() {
+        if (Interlocked.Exchange(ref _parentWatched, 1) != 0) return;
+        var pbi = new PROCESS_BASIC_INFORMATION();
+        int len;
+        if (NtQueryInformationProcess(GetCurrentProcess(), 0, ref pbi, Marshal.SizeOf(typeof(PROCESS_BASIC_INFORMATION)), out len) != 0)
+            return;
+        long ppid = pbi.InheritedFromUniqueProcessId.ToInt64();
+        if (ppid <= 0 || ppid > int.MaxValue) return;
+        IntPtr handle = OpenProcess(0x00100000u, false, (int)ppid); // SYNCHRONIZE
+        if (handle == IntPtr.Zero) return;
+        var watcher = new Thread(() => {
+            try {
+                if (WaitForSingleObject(handle, 0xFFFFFFFFu) == 0u) Environment.Exit(0);
+            } finally {
+                CloseHandle(handle);
+            }
+        }) { IsBackground = true };
+        watcher.Start();
+    }
 
     static bool IsElevated(IntPtr window) {
         int pid, elevated, read;
@@ -152,7 +187,9 @@ public static class YbHotkeyDaemon {
     private static readonly HashSet<uint> _triggerVks = new HashSet<uint>();
     // Left and right modifiers occupy separate nibbles with the MOD_* bit order.
     private static uint _modifiers;
+    private static readonly int[] _modDownTick = new int[8];
     private static readonly uint[] ModifierKeys = { 0xA4, 0xA2, 0xA0, 0x5B, 0xA5, 0xA3, 0xA1, 0x5C };
+    private static volatile bool _fgIsElevated = false;
 
     private static readonly BlockingCollection<string> _pending = new BlockingCollection<string>();
 
@@ -195,9 +232,79 @@ public static class YbHotkeyDaemon {
         int index = Array.IndexOf(ModifierKeys, vk);
         if (index < 0) return false;
         uint bit = 1u << index;
-        if (down) _modifiers |= bit;
-        else _modifiers &= ~bit;
+        if (down) {
+            if ((_modifiers & bit) == 0) _modDownTick[index] = Environment.TickCount;
+            _modifiers |= bit;
+        } else {
+            _modifiers &= ~bit;
+        }
         return true;
+    }
+
+    private static uint ReadOsModifiers() {
+        uint live = 0;
+        for (int i = 0; i < ModifierKeys.Length; i++) {
+            if ((GetAsyncKeyState((int)ModifierKeys[i]) & 0x8000) != 0) live |= (1u << i);
+        }
+        return live;
+    }
+
+    // Reconcile cached hook state against the OS keyboard state so missed key-ups
+    // (after restart, lock screen, UAC, or focus loss) never leave Win stuck down
+    // or a trigger key trapped in _heldVks/_passedVks. Pure helper for unit tests.
+    public static void ReconcileState(uint vk, bool down, uint liveModifiers, bool vkPhysicallyDown, int nowTick) {
+        if (!down) return;
+        if (_modifiers != 0) {
+            for (int i = 0; i < ModifierKeys.Length; i++) {
+                uint bit = 1u << i;
+                if ((_modifiers & bit) != 0 && (liveModifiers & bit) == 0) {
+                    // Grace window (60ms) preserves ultra-fast real combos pressed before
+                    // Windows finishes updating GetAsyncKeyState for the modifier key.
+                    if (unchecked(nowTick - _modDownTick[i]) >= 60) {
+                        _modifiers &= ~bit;
+                    }
+                }
+            }
+        }
+        // Windows invokes WH_KEYBOARD_LL before updating GetAsyncKeyState for vk itself:
+        // a genuine auto-repeat reports vkPhysicallyDown == true, while a fresh keypress
+        // after a lost WM_KEYUP reports vkPhysicallyDown == false.
+        if (!vkPhysicallyDown) {
+            _heldVks.Remove(vk);
+            _passedVks.Remove(vk);
+        }
+    }
+
+    private static void SyncHookStateFromOs() {
+        if (_fgIsElevated) {
+            // UIPI hides GetAsyncKeyState while elevated; clear stale held keys safely.
+            _modifiers = 0;
+            _heldVks.Clear();
+            _passedVks.Clear();
+            return;
+        }
+        uint live = ReadOsModifiers();
+        int now = Environment.TickCount;
+        for (int i = 0; i < ModifierKeys.Length; i++) {
+            uint bit = 1u << i;
+            if ((_modifiers & bit) != 0 && (live & bit) == 0 && unchecked(now - _modDownTick[i]) >= 60) {
+                _modifiers &= ~bit;
+            }
+        }
+        if (_heldVks.Count > 0) {
+            var stale = new List<uint>();
+            foreach (var k in _heldVks) {
+                if ((GetAsyncKeyState((int)k) & 0x8000) == 0) stale.Add(k);
+            }
+            foreach (var k in stale) _heldVks.Remove(k);
+        }
+        if (_passedVks.Count > 0) {
+            var stale = new List<uint>();
+            foreach (var k in _passedVks) {
+                if ((GetAsyncKeyState((int)k) & 0x8000) == 0) stale.Add(k);
+            }
+            foreach (var k in stale) _passedVks.Remove(k);
+        }
     }
 
     private static void SuppressStartMenu() {
@@ -274,6 +381,9 @@ public static class YbHotkeyDaemon {
             // Read only vkCode and flags. Ignore synthetic input, including the Start mask.
             if ((down || msg == 0x0101 || msg == 0x0105) && (Marshal.ReadInt32(lParam, 8) & 0x10) == 0) {
                 uint vk = (uint)Marshal.ReadInt32(lParam);
+                if (down && !_fgIsElevated && _triggerVks.Contains(vk)) {
+                    ReconcileState(vk, true, ReadOsModifiers(), (GetAsyncKeyState((int)vk) & 0x8000) != 0, Environment.TickCount);
+                }
                 string action;
                 bool maskWin;
                 if (MatchKey(vk, down, out action, out maskWin)) {
@@ -382,12 +492,23 @@ public static class YbHotkeyDaemon {
     static bool _ignoreAdminPrompts = false;
 
     static void OnForegroundEvent(IntPtr hook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint thread, uint time) {
-        if (_ignoreAdminPrompts || (eventType != 3 && eventType != 21 && eventType != 23) || active == null) return;
+        if (eventType != 3 && eventType != 21 && eventType != 23) return;
+        IntPtr target = hwnd != IntPtr.Zero ? hwnd : GetForegroundWindow();
+        if (_hook != IntPtr.Zero) {
+            // Re-sync stale modifier/held keys on window switches, UAC exits, or session unlock.
+            SyncHookStateFromOs();
+            if (target != IntPtr.Zero) {
+                ThreadPool.QueueUserWorkItem(_ => {
+                    try { _fgIsElevated = IsElevated(target); } catch { _fgIsElevated = false; }
+                });
+            }
+        }
+        if (_ignoreAdminPrompts || active == null) return;
         if (active.WaitOne(0)) {
             lock (reviewLock) { _lastCheckedFg = IntPtr.Zero; }
             return;
         }
-        ScheduleForegroundCheck(hwnd != IntPtr.Zero ? hwnd : GetForegroundWindow());
+        ScheduleForegroundCheck(target);
     }
 
     static void ScheduleForegroundCheck(IntPtr window) {
@@ -480,9 +601,11 @@ public static class YbHotkeyDaemon {
     }
 
     public static void Run(string[] entries, string[] blocks, string screenMode, bool ignoreAdminPrompts) {
+        StartParentWatch();
         _screenMode = string.IsNullOrEmpty(screenMode) ? "cursor" : screenMode;
         _ignoreAdminPrompts = ignoreAdminPrompts;
         _lastCheckedFg = IntPtr.Zero;
+        _fgIsElevated = false;
         var actions = Configure(entries, blocks);
         // Slow output or window queries must never stall the keyboard callback.
         var writer = new Thread(() => {
@@ -493,12 +616,25 @@ public static class YbHotkeyDaemon {
         int hookError = 0;
         bool needHook = _hookActions.Count > 0 || _blockedCombos.Count > 0;
         if (needHook) {
-            foreach (uint vk in ModifierKeys)
-                UpdateModifier(vk, (GetAsyncKeyState((int)vk) & 0x8000) != 0);
             _hookProc = new LowLevelKeyboardProc(HookCallback);
             IntPtr hMod = GetModuleHandleW(null);
             _hook = SetWindowsHookExW(13 /* WH_KEYBOARD_LL */, _hookProc, hMod, 0);
             if (_hook == IntPtr.Zero) hookError = Marshal.GetLastWin32Error();
+            // Seed currently held modifiers AFTER installing the hook, with an expired timestamp
+            // so the very next keypress immediately clears any stale OS bit (e.g. across restart).
+            int staleTick = unchecked(Environment.TickCount - 1000);
+            for (int i = 0; i < ModifierKeys.Length; i++) {
+                if ((GetAsyncKeyState((int)ModifierKeys[i]) & 0x8000) != 0) {
+                    _modifiers |= (1u << i);
+                    _modDownTick[i] = staleTick;
+                }
+            }
+            IntPtr fgNow = GetForegroundWindow();
+            if (fgNow != IntPtr.Zero) {
+                ThreadPool.QueueUserWorkItem(_ => {
+                    try { _fgIsElevated = IsElevated(fgNow); } catch { _fgIsElevated = false; }
+                });
+            }
         }
 
         int clipboardOwner = StartClipboardChannel();
@@ -507,12 +643,14 @@ public static class YbHotkeyDaemon {
         if (clipboardOwner != 0) {
             Console.WriteLine("{\"adminKeys\":\"" + string.Join(",", _adminKeys.Keys) + "\"}");
             Console.Out.Flush();
+        }
+        if (_hook != IntPtr.Zero || (clipboardOwner != 0 && !_ignoreAdminPrompts)) {
+            _winEventProc = new WinEventProc(OnForegroundEvent);
+            // WINEVENT_OUTOFCONTEXT (0) | WINEVENT_SKIPOWNPROCESS (2): zero polling, UIPI-safe notifications.
+            _winEventHook = SetWinEventHook(3, 3, IntPtr.Zero, _winEventProc, 0, 0, 2); // EVENT_SYSTEM_FOREGROUND
+            _winSwitchHook = SetWinEventHook(21, 23, IntPtr.Zero, _winEventProc, 0, 0, 2); // SWITCHEND / MINIMIZEEND
             if (!_ignoreAdminPrompts) {
-                _winEventProc = new WinEventProc(OnForegroundEvent);
-                // WINEVENT_OUTOFCONTEXT (0) | WINEVENT_SKIPOWNPROCESS (2): zero polling, UIPI-safe notifications.
-                _winEventHook = SetWinEventHook(3, 3, IntPtr.Zero, _winEventProc, 0, 0, 2); // EVENT_SYSTEM_FOREGROUND
-                _winSwitchHook = SetWinEventHook(21, 23, IntPtr.Zero, _winEventProc, 0, 0, 2); // SWITCHEND / MINIMIZEEND
-                ScheduleForegroundCheck(GetForegroundWindow());
+                if (clipboardOwner != 0) ScheduleForegroundCheck(GetForegroundWindow());
             }
         }
         if (actions.Count == 0 && _hook == IntPtr.Zero && _winEventHook == IntPtr.Zero && _winSwitchHook == IntPtr.Zero) return;
