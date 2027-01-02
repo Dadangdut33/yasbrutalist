@@ -1215,7 +1215,9 @@ Window {
                                     ? "Keep playback buttons clickable while the rest of the card passes clicks through."
                                     : edit.draft.kind === "Pomodoro"
                                         ? "Keep Start/Pause and Reset buttons clickable while the rest passes clicks through."
-                                        : "Keep compact prev/next photo buttons clickable while the rest passes clicks through."
+                                        : edit.draft.random
+                                            ? "Keep a compact shuffle button clickable while the rest passes clicks through."
+                                            : "Keep compact prev/next photo buttons clickable while the rest passes clicks through."
                                 font: edit.kit.smallFont
                                 color: edit.kit.secondary
                                 wrapMode: Text.WordWrap
@@ -1253,11 +1255,13 @@ Window {
                         Text {
                             width: parent.width; wrapMode: Text.WordWrap
                             font: edit.kit.smallFont; color: edit.kit.secondary
-                            text: preview.mediaImages.length < 2 ? "Add at least two photos to use the arrows."
+                            text: preview.mediaImages.length < 2
+                                ? (edit.draft.random ? "Add at least two photos to use the shuffle button." : "Add at least two photos to use the arrows.")
                                 : edit.draft.photoButtons === "hover"
-                                ? "Hover anywhere on the photo to reveal the arrows."
-                                : edit.draft.photoButtons === "hidden" ? "The bottom-right arrows stay clickable even when hidden."
-                                : "The arrows stay visible in the bottom-right corner."
+                                ? (edit.draft.random ? "Hover anywhere on the photo to reveal the shuffle button." : "Hover anywhere on the photo to reveal the arrows.")
+                                : edit.draft.photoButtons === "hidden"
+                                    ? (edit.draft.random ? "The bottom-right shuffle button stays clickable even when hidden." : "The bottom-right arrows stay clickable even when hidden.")
+                                    : (edit.draft.random ? "The shuffle button stays visible in the bottom-right corner." : "The arrows stay visible in the bottom-right corner.")
                         }
                     }
                     Row {

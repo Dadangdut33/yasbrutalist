@@ -5654,32 +5654,49 @@ for window, face, spec in photo_windows:
     window.deleteLater()
 QTest.qWait(30)
 
-# Exercise the actual desktop MouseArea with auto change off, then a randomized timer.
+# Exercise the actual desktop MouseArea with sequential prev/next, then random shuffle & randomized timer.
 for kind in ("Gallery","Collage"):
-    spec = dict(kind=kind, images=[str(p) for p in sorted(photo_folder.glob("*.png"))],
-                random=True, interval=0, transition="none",x=0,y=0,size=100,frameless=True)
-    tile = create("shell/BrutShell/desktop/Tiles/DesktopTile.qml",modelData=dict(tile=spec,index=-1))
+    seq_spec = dict(kind=kind, images=[str(p) for p in sorted(photo_folder.glob("*.png"))],
+                    random=False, interval=0, transition="none",x=0,y=0,size=100,frameless=True)
+    spec = dict(seq_spec, random=True)
+    tile = create("shell/BrutShell/desktop/Tiles/DesktopTile.qml",modelData=dict(tile=seq_spec,index=-1))
     QTest.qWait(80)
     face = tile.findChild(QObject,"desktop-tile-face")
     assert evaluate(face, "mediaImages.length").toInt() == 6
     def first_photo():
         return face.collageImageAt(0)
     art = lookup("photo-button-art", tile)
-    assert art.opacity() == 1
-    for direction in ("next", "prev"):
-        arrow = lookup("clickthrough-photo-" + direction, tile)
-        before = first_photo()
-        QTest.mouseClick(tile, Qt.LeftButton, Qt.NoModifier, arrow.mapToScene(QPointF(12, 12)).toPoint())
-        assert first_photo() != before, (kind, direction)
+    assert art.opacity() == 1 and art.width() == 64
+    start_photo = first_photo()
+    nxt_arrow = lookup("clickthrough-photo-next", tile)
+    prev_arrow = lookup("clickthrough-photo-prev", tile)
+    assert find_w(tile.contentItem(), "clickthrough-photo-shuffle") is None or not find_w(tile.contentItem(), "clickthrough-photo-shuffle").isVisible()
+    QTest.mouseClick(tile, Qt.LeftButton, Qt.NoModifier, nxt_arrow.mapToScene(QPointF(12, 12)).toPoint())
+    assert first_photo() != start_photo, (kind, "next")
+    QTest.mouseClick(tile, Qt.LeftButton, Qt.NoModifier, prev_arrow.mapToScene(QPointF(12, 12)).toPoint())
+    assert first_photo() == start_photo, (kind, "prev")
     if os.environ.get("SHELL_PREVIEWS"):
         tile.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / (kind + "-buttons.png")))
+    # Switch to Random order: prev/next arrows become a single Shuffle button following the random rule
+    tile.setProperty("spec", spec)
+    QTest.qWait(40)
+    assert art.opacity() == 1 and art.width() == 34
+    shuffle_btn = lookup("clickthrough-photo-shuffle", tile)
+    assert not find_w(tile.contentItem(), "clickthrough-photo-next").isVisible()
+    assert not find_w(tile.contentItem(), "clickthrough-photo-prev").isVisible()
+    before = first_photo()
+    seen = {before}
+    QTest.mouseClick(tile, Qt.LeftButton, Qt.NoModifier, shuffle_btn.mapToScene(QPointF(12, 12)).toPoint())
+    assert first_photo() != before, (kind, "shuffle")
+    seen.add(first_photo())
+    if os.environ.get("SHELL_PREVIEWS"):
+        tile.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / (kind + "-shuffle.png")))
     tile.setProperty("spec", dict(spec, photoButtons="hover"))
     QTest.mouseMove(tile, QPoint(40, 40))
     assert art.opacity() == 1
     QTest.mouseMove(tile, QPoint(-10, -10))
     assert art.opacity() == 0
-    seen = {first_photo()}
-    for i in range(5):
+    for i in range(4):
         before = first_photo()
         QTest.mouseClick(tile,Qt.LeftButton,Qt.NoModifier,QPoint(125,80))
         assert before != first_photo(), kind
@@ -5707,7 +5724,7 @@ for kind in ("Gallery","Collage"):
         if first_photo() != last:
             break
     assert first_photo() != last
-    # Locked photos paint arrows on the tile and receive clicks through the small companion window.
+    # Locked photos paint the button on the tile and receive clicks through the small companion window.
     tile.setProperty("spec", dict(spec, clickThrough=True, interval=0))
     assert not art.isVisible()
     tile.setProperty("spec", dict(spec, clickThrough=True, interactiveControls=True, interval=0))
@@ -5716,8 +5733,8 @@ for kind in ("Gallery","Collage"):
     zone = next(w for w in app.topLevelWindows() if w.objectName() == "desktop-interactive-zone" and w.isVisible())
     assert not (zone.flags() & Qt.WindowTransparentForInput)
     prev_img = first_photo()
-    nxt = lookup("clickthrough-photo-next", zone)
-    assert art.isVisible() and art.mapToGlobal(QPointF(0, 0)).toPoint() == zone.position()
+    shuf = lookup("clickthrough-photo-shuffle", zone)
+    assert art.isVisible() and art.width() == 34 and zone.width() == 34 and art.mapToGlobal(QPointF(0, 0)).toPoint() == zone.position()
     assert art.opacity() == 1
     tile.setProperty("spec", dict(spec, clickThrough=True, interactiveControls=True, interval=0, photoButtons="hover"))
     QTest.mouseMove(zone, QPoint(-5, -5))
@@ -5728,12 +5745,12 @@ for kind in ("Gallery","Collage"):
     assert art.opacity() == 1
     evaluate(host2, "photoPointer(null, null)")
     assert art.opacity() == 0
-    QTest.mouseMove(zone, QPoint(48, 12))
+    QTest.mouseMove(zone, QPoint(17, 12))
     QTest.qWait(35)
     assert art.opacity() == 1
     tile.setProperty("spec", dict(spec, clickThrough=True, interactiveControls=True, interval=0, photoButtons="hidden"))
     assert art.opacity() == 0
-    QTest.mouseClick(zone, Qt.LeftButton, Qt.NoModifier, nxt.mapToScene(QPointF(nxt.width()/2, nxt.height()/2)).toPoint())
+    QTest.mouseClick(zone, Qt.LeftButton, Qt.NoModifier, shuf.mapToScene(QPointF(shuf.width()/2, shuf.height()/2)).toPoint())
     QTest.qWait(50)
     assert first_photo() != prev_img
     tile.hide()

@@ -50,6 +50,7 @@ Window {
         : spec.size / 100
     readonly property bool locked: !!spec.clickThrough
     readonly property bool hasPhotos: (face.isGallery || face.isCollage) && face.mediaImages.length > 1
+    readonly property bool photoRandom: !!spec.random
     readonly property bool allowControls: locked && !!spec.interactiveControls
         && (isNote || spec.kind === "Music" || spec.kind === "Pomodoro" || hasPhotos)
     property string problem: ""
@@ -185,7 +186,7 @@ Window {
                     if (mouse.x < width * 0.56) PomodoroStore.toggle()
                     else PomodoroStore.reset()
                 } else if (tile.hasPhotos && mouse.button === Qt.LeftButton) {
-                    face.advancePhoto(mouse.x < width * 0.35 ? -1 : 1)
+                    face.advancePhoto(tile.photoRandom ? 1 : (mouse.x < width * 0.35 ? -1 : 1))
                 }
                 return
             }
@@ -298,24 +299,32 @@ Window {
         }
     }
 
-    // Paint on the photo itself so the arrows cannot fall behind a bottom-most window.
+    // Paint on the photo itself so the button cannot fall behind a bottom-most window.
     component PhotoTarget: MouseArea {
         required property int direction
-        objectName: direction > 0 ? "clickthrough-photo-next" : "clickthrough-photo-prev"
-        width: parent.width / 2
+        required property bool shuffleMode
+        objectName: shuffleMode ? "clickthrough-photo-shuffle"
+            : direction > 0 ? "clickthrough-photo-next" : "clickthrough-photo-prev"
+        width: shuffleMode ? parent.width : parent.width / 2
         height: parent.height
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         Accessible.role: Accessible.Button
-        Accessible.name: direction > 0 ? "Next photo" : "Previous photo"
-        Accessible.onPressAction: face.advancePhoto(direction)
-        onClicked: face.advancePhoto(direction)
+        Accessible.name: shuffleMode
+            ? (face.isCollage ? "Shuffle photos" : "Shuffle photo")
+            : direction > 0 ? "Next photo" : "Previous photo"
+        Accessible.onPressAction: face.advancePhoto(shuffleMode ? 1 : direction)
+        onClicked: face.advancePhoto(shuffleMode ? 1 : direction)
     }
     component PhotoTargets: Row {
         anchors.fill: parent
-        readonly property int hoveredIndex: prev.containsMouse ? 0 : next.containsMouse ? 1 : -1
-        PhotoTarget { id: prev; direction: -1 }
-        PhotoTarget { id: next; direction: 1 }
+        readonly property bool shuffleMode: tile.photoRandom
+        readonly property int hoveredIndex: shuffleMode
+            ? (shuffleBtn.containsMouse ? 0 : -1)
+            : (prev.containsMouse ? 0 : next.containsMouse ? 1 : -1)
+        PhotoTarget { id: shuffleBtn; visible: parent.shuffleMode; direction: 1; shuffleMode: true }
+        PhotoTarget { id: prev; visible: !parent.shuffleMode; direction: -1; shuffleMode: false }
+        PhotoTarget { id: next; visible: !parent.shuffleMode; direction: 1; shuffleMode: false }
     }
     Item {
         id: photoStrip
@@ -335,7 +344,7 @@ Window {
             return dx >= 0 && dy >= 0 && dx < tile.width && dy < tile.height
         }
         readonly property int inset: tile.spec.frameless ? 8 : 14
-        width: Math.min(64, Math.max(0, tile.width - 2 * inset))
+        width: Math.min(tile.photoRandom ? 34 : 64, Math.max(0, tile.width - 2 * inset))
         height: 26
         x: tile.width - width - inset
         y: Math.max(0, tile.height - height - Math.max(inset,
@@ -352,17 +361,19 @@ Window {
                 anchors.fill: parent
                 anchors.margins: 2
                 Repeater {
-                    model: 2
+                    model: tile.photoRandom ? 1 : 2
                     delegate: Rectangle {
                         id: arrow
                         required property int index
                         readonly property bool hovered: photoStrip.hoveredIndex === index
-                        width: arrows.width / 2; height: arrows.height; radius: 5
+                        width: arrows.width / (tile.photoRandom ? 1 : 2); height: arrows.height; radius: 5
                         color: hovered ? Skin.current.yellow : "transparent"
                         Text {
                             anchors.centerIn: parent
-                            text: arrow.index ? "›" : "‹"
-                            font.family: "Segoe UI"; font.pixelSize: 18; font.weight: Font.Black
+                            text: tile.photoRandom ? "\ue8b1" : (arrow.index ? "›" : "‹")
+                            font.family: tile.photoRandom ? "Segoe MDL2 Assets" : "Segoe UI"
+                            font.pixelSize: tile.photoRandom ? 12 : 18
+                            font.weight: tile.photoRandom ? Font.Normal : Font.Black
                             color: arrow.hovered ? Skin.chipText(Skin.current.yellow) : Skin.current.text
                         }
                     }
