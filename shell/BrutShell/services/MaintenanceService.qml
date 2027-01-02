@@ -27,6 +27,8 @@ QtObject {
     property string installDir: ""
     property string installedAt: ""
     property string revision: ""
+    property string compareStatus: ""
+    property int aheadBy: 0
     property bool installedNightly: false
     property string installedCommit: ""
     property string message: ""
@@ -58,7 +60,8 @@ QtObject {
     readonly property var stableDiff: development ? null : Release.compare(revision, version)
     readonly property bool switchingToStable: installedNightly && stableDiff !== null
     readonly property bool canInstall: revision !== "" && !needsReload && (development
-        ? installedCommit !== revision : switchingToStable || stableDiff > 0)
+        ? (installedCommit !== revision && compareStatus !== "behind" && compareStatus !== "identical")
+        : switchingToStable || stableDiff > 0)
     readonly property string installLabel: switchingToStable ? "Switch to Stable " + build : "Install " + build
     readonly property string switchWarning: {
         if (!switchingToStable) return ""
@@ -116,6 +119,8 @@ QtObject {
         channel = value
         releaseNotes = ""
         revision = ""
+        compareStatus = ""
+        aheadBy = 0
         message = ""
         failed = false
     }
@@ -159,7 +164,7 @@ QtObject {
             .replace(/^#{1,6}\s+/gm, "").replace(/^[ \t]*-[ \t]+/gm, "• ").replace(/\*\*/g, "").trim()
     }
 
-    function applyAutoCheckResult(meta, rev, notes, available) {
+    function applyAutoCheckResult(meta, rev, notes, available, cmpStatus, cmpAhead) {
         const isNightly = meta?.channel === "nightly" || meta?.channel === "main"
         const chan = isNightly ? "nightly" : "release"
         const cleanRev = String(rev || "").trim()
@@ -176,10 +181,14 @@ QtObject {
         if (updateAvailable && (!revision || channel === chan) && !updateBusy && !needsReload) {
             channel = chan
             revision = cleanRev
+            compareStatus = String(cmpStatus || "")
+            aheadBy = Number(cmpAhead) || 0
             releaseNotes = isNightly ? "" : formatNotes(notes)
             failed = false
+            const aheadHint = isNightly && aheadBy > 0
+                ? (" (" + aheadBy + " newer commit" + (aheadBy === 1 ? "" : "s") + ")") : ""
             message = isNightly
-                ? "Nightly build " + cleanRev.slice(0, 7) + " is available from the nightly branch. It may contain unfinished changes."
+                ? "Nightly build " + cleanRev.slice(0, 7) + " is available" + aheadHint + ". It may contain unfinished changes."
                 : "Stable release " + cleanRev + " is available."
         }
     }
@@ -189,13 +198,20 @@ QtObject {
         updateStep = ""
         updateDetail = ""
         revision = result?.ok ? result.revision ?? "" : ""
+        compareStatus = result?.ok ? String(result.compareStatus || "") : ""
+        aheadBy = result?.ok ? (Number(result.aheadBy) || 0) : 0
         releaseNotes = revision && !development ? formatNotes(result.notes) : ""
         failed = !revision
         if (failed) message = result?.error || "Could not check GitHub. Please try again."
-        else if (development) message = canInstall
-            ? "Nightly build " + build + " is available from the nightly branch. It may contain unfinished changes."
-            : "You already have nightly build " + build + "."
-        else {
+        else if (development) {
+            if (compareStatus === "behind")
+                message = "Your Nightly build is ahead of GitHub (" + build + ")."
+            else if (canInstall) {
+                const aheadHint = aheadBy > 0
+                    ? (" (" + aheadBy + " newer commit" + (aheadBy === 1 ? "" : "s") + ")") : ""
+                message = "Nightly build " + build + " is available" + aheadHint + ". It may contain unfinished changes."
+            } else message = "You already have nightly build " + build + "."
+        } else {
             if (stableDiff === null) {
                 failed = true
                 message = "Could not compare " + revision + " with v" + version + ". See release notes."
@@ -209,6 +225,8 @@ QtObject {
             availableChannel = hasNew ? channel : ""
             availableRevision = hasNew ? revision : ""
             availableLabel = hasNew ? (development ? ("Nightly " + build) : build) : ""
+            if (typeof Shell.saveUpdateCheckCache === "function")
+                Shell.saveUpdateCheckCache(channel, revision, releaseNotes, compareStatus, aheadBy)
         }
     }
 
@@ -244,11 +262,14 @@ QtObject {
         message = result?.message || result?.error || "The operation did not finish. Please try again."
         if (failed) return
         revision = ""
+        compareStatus = ""
+        aheadBy = 0
         if (operation === "update") {
             updateAvailable = false
             availableChannel = ""
             availableRevision = ""
             availableLabel = ""
+            if (typeof Shell.clearUpdateCheckCache === "function") Shell.clearUpdateCheckCache()
         }
         if (operation !== "reload" && !result.pending) {
             needsReload = (result.updatedFiles ?? 0) > 0

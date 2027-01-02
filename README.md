@@ -359,23 +359,15 @@ We also provide a PowerShell helper script to update the shell and reload YASB. 
 
 ### Using yasbc addons
 
-**Shell Settings → Updates** shows release notes before installing. For stable addon installs, confirming here also answers the yasbc prompt. The updater backs up the config, restarts YASB and checks the installed version.
-
-Nightly downloads the selected commit from the nightly branch. Stable installations without a registered addon use the release ZIP. Both ZIP paths stage the files and make a backup before stopping YASB. The updater then copies the shell files, keeps your config.yaml and starts YASB again. Check **Settings → Backups** for the result.
-
-### Recover your settings
-
-Open **Shell Settings → Backups**. Applying changes saves a separate copy at `%LOCALAPPDATA%\YASB\data\dadangdut33.yasbrutalist\BrutShell\settings.yaml`. If an update replaces your layout with the starter config, the changelog window offers to restore that copy automatically after 30 seconds. Choose **Restore now** to skip the wait or **Cancel restore** to keep the starter layout. You can still choose **Restore saved settings** in Backups later.
-
-If you installed before this copy existed, find the ZIP or folder from before the change and choose **Settings only**. The newest snapshot may already contain the starter layout. **Files only** keeps your current settings. **Full restore** also restores the snapshot’s configuration. Both file restores take a safety backup first and leave extra files in place.
+You can simply run `yasbc addons update dadangdut33.yasbrutalist` to update your installed copy. The addon manager backs up your applied settings and restores them after the update.
 
 ### In App / Shell Settings
 
-For the latest stable version, open **Shell Settings → Updates → Stable releases**, check GitHub, review the changes and install.
+You can go to  **Shell Settings → Updates**, review the changes and install.
 
 ### GUI Manager
 
-If you installed with the GUI manager, open it and click **Check for updates**. If a newer version is available, click **Update**.
+You can also use the GUI manager to check for updates. Open it and click **Check for updates**. If a newer version is available, click **Update**.
 
 ### Yasbrutalist CLI
 
@@ -388,6 +380,12 @@ To switch versions with **uvx** or **pipx**, use the same install command above 
 ```powershell
 uvx --from "git+https://github.com/Dadangdut33/yasbrutalist.git@v0.1.0" yasbrutalist update --reload
 ```
+
+## Recover your settings
+
+Open **Shell Settings → Backups**. Applying changes saves a separate copy at `%LOCALAPPDATA%\YASB\data\dadangdut33.yasbrutalist\BrutShell\settings.yaml`. If an update replaces your layout with the starter config, the changelog window offers to restore that copy automatically after 30 seconds. Choose **Restore now** to skip the wait or **Cancel restore** to keep the starter layout. You can still choose **Restore saved settings** in Backups later.
+
+If you installed before this copy existed, find the ZIP or folder from before the change and choose **Settings only**. The newest snapshot may already contain the starter layout. **Files only** keeps your current settings. **Full restore** also restores the snapshot’s configuration. Both file restores take a safety backup first and leave extra files in place.
 
 ## Uninstall
 
@@ -480,5 +478,6 @@ The [release workflow](.github/workflows/release.yml) checks the tag against the
 ## Credits & Support
 
 - Based on **[amnweb's Neobrutal](https://github.com/amnweb/yasb-addons/tree/main/configs/amnweb/neobrutal/1)** config for YASB 3.
+- Many early code reference taken from **[yasbelestia](https://github.com/AshbornXS/yasbelestia)** config for YASB 3.
 - Calendar parsing and event storage adapted from [amnweb.agenda](https://github.com/amnweb/yasb-addons) under the [MIT license](widgets/Agenda/LICENSE).
 - Inspired by **[Dux Shell (DMS)](https://github.com/duxlabs-dev/dux-shell)**

@@ -87,6 +87,7 @@ var screenRecovery = Config.screenRecovery
 var updateCheckIntervals = Config.updateCheckIntervals
 var updateCheckIntervalValues = Config.updateCheckIntervalValues
 var autoUpdateCheck = Config.autoUpdateCheck
+var autoUpdateOnStartup = Config.autoUpdateOnStartup
 var autoUpdateIntervalHours = Config.autoUpdateIntervalHours
 var prefix = Config.prefix
 var render = Config.render

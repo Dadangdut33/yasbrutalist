@@ -36,8 +36,9 @@ function screenRecovery(state) {
 }
 
 var updateCheckIntervals = [
-    { hours: 0, label: "Every startup" },
+    { hours: 0, label: "Off" },
     { hours: 6, label: "Every 6 hours" },
+    { hours: 12, label: "Every 12 hours" },
     { hours: 24, label: "Daily" },
     { hours: 168, label: "Weekly" }
 ]
@@ -47,12 +48,18 @@ function autoUpdateCheck(state) {
     return state?.autoUpdateCheck !== false
 }
 
+function autoUpdateOnStartup(state) {
+    return state?.autoUpdateOnStartup !== false
+}
+
 function autoUpdateIntervalHours(state) {
     const raw = state?.autoUpdateIntervalHours
     return Number.isInteger(raw) && updateCheckIntervalValues.includes(raw) ? raw : 24
 }
 
 function validateConfig(state) {
+    if (state.autoUpdateOnStartup !== undefined && typeof state.autoUpdateOnStartup !== "boolean")
+        return "Choose whether to check for updates on startup."
     if (state.autoUpdateIntervalHours !== undefined
         && (!Number.isInteger(state.autoUpdateIntervalHours) || !updateCheckIntervalValues.includes(state.autoUpdateIntervalHours)))
         return "Choose a valid automatic update check interval."

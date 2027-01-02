@@ -470,31 +470,40 @@ Window {
                     objectName: "settings-update-pill"
                     visible: Shell.maintenance.updateAvailable
                     anchors.verticalCenter: parent.verticalCenter
-                    width: updatePillRow.implicitWidth + 16; height: 24
+                    implicitWidth: updatePillRow.implicitWidth + 20
+                    width: implicitWidth
+                    height: 26
                     padding: 0
                     activeFocusOnTab: true
                     Accessible.name: "Update available: " + Shell.maintenance.availableLabel + ". Open Updates page."
                     onClicked: win.showSettingsPage(5)
                     background: Rectangle {
-                        radius: 6
+                        radius: 7
                         color: updatePill.hovered ? win.kit.yellow : win.kit.green
                         border.width: updatePill.visualFocus ? 3 : 2
                         border.color: win.kit.ink
                     }
-                    contentItem: Row {
-                        id: updatePillRow
-                        anchors.centerIn: parent; spacing: 5
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "\ue895"
-                            font.family: win.kit.iconFont.family; font.pixelSize: 11
-                            color: Skin.readable(updatePill.hovered ? win.kit.yellow : win.kit.green, win.kit.onFill)
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "Update · " + Shell.maintenance.availableLabel
-                            font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black
-                            color: Skin.readable(updatePill.hovered ? win.kit.yellow : win.kit.green, win.kit.onFill)
+                    contentItem: Item {
+                        anchors.fill: parent
+                        Row {
+                            id: updatePillRow
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "\ue895"
+                                font.family: win.kit.iconFont.family
+                                font.pixelSize: 12
+                                color: Skin.readable(updatePill.hovered ? win.kit.yellow : win.kit.green, win.kit.onFill)
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Update · " + Shell.maintenance.availableLabel
+                                font.family: "Segoe UI"
+                                font.pixelSize: 11
+                                font.weight: Font.Black
+                                color: Skin.readable(updatePill.hovered ? win.kit.yellow : win.kit.green, win.kit.onFill)
+                            }
                         }
                     }
                 }

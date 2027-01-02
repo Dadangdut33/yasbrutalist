@@ -361,27 +361,64 @@ Window {
 
                     Column {
                         id: updFreqCol
-                        x: 16; y: 12; width: parent.width - 32; spacing: 8
-                        Text { text: "Update check frequency"; font: guide.kit.strongFont; color: guide.kit.text }
-                        Text {
-                            width: parent.width; wrapMode: Text.WordWrap
-                            text: "Choose how often Yasbrutalist checks GitHub in the background. Defaults to Daily."
-                            font: guide.kit.smallFont; color: guide.kit.secondary
+                        x: 16; y: 12; width: parent.width - 32; spacing: 10
+
+                        Item {
+                            width: parent.width
+                            height: Math.max(onbStartupCol.implicitHeight, 26)
+                            Column {
+                                id: onbStartupCol
+                                width: parent.width - 66
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 2
+                                Text { text: "Check on startup"; font: guide.kit.strongFont; color: guide.kit.text }
+                                Text {
+                                    width: parent.width; wrapMode: Text.WordWrap
+                                    text: "Check GitHub shortly after YASB starts."
+                                    font: guide.kit.smallFont; color: guide.kit.secondary
+                                }
+                            }
+                            BrutSwitch {
+                                objectName: "welcome-autoUpdateOnStartup"
+                                look: guide.kit
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                activeFocusOnTab: true
+                                Accessible.name: "Check for updates on startup"
+                                checked: Model.autoUpdateOnStartup(guide.currentState)
+                                Keys.onSpacePressed: clicked()
+                                onClicked: {
+                                    const next = !checked
+                                    guide.applyQuickPatch(state => { state.autoUpdateOnStartup = next },
+                                        "Startup update check " + (next ? "on" : "off"))
+                                }
+                            }
                         }
-                        Flow {
-                            width: parent.width; spacing: 8
-                            Repeater {
-                                model: Model.updateCheckIntervals
-                                delegate: Raised {
-                                    required property var modelData
-                                    objectName: "welcome-update-interval-" + modelData.hours
-                                    look: guide.kit; height: 32
-                                    label: modelData.label
-                                    fill: Model.autoUpdateIntervalHours(guide.currentState) === modelData.hours
-                                        ? guide.kit.yellow : guide.kit.paper
-                                    onClicked: guide.applyQuickPatch(state => {
-                                        state.autoUpdateIntervalHours = modelData.hours
-                                    }, "Update check frequency set to " + modelData.label + ".")
+
+                        Rectangle { width: parent.width; height: 1.5; color: guide.kit.ink; opacity: 0.16 }
+
+                        Column {
+                            width: parent.width; spacing: 6
+                            Text { text: "Check periodically while running"; font: guide.kit.strongFont; color: guide.kit.text }
+                            Text {
+                                width: parent.width; wrapMode: Text.WordWrap
+                                text: "Also check GitHub on a schedule while YASB stays open. Defaults to Daily."
+                                font: guide.kit.smallFont; color: guide.kit.secondary
+                            }
+                            Flow {
+                                width: parent.width; spacing: 8
+                                Repeater {
+                                    model: Model.updateCheckIntervals
+                                    delegate: Raised {
+                                        required property var modelData
+                                        objectName: "welcome-update-interval-" + modelData.hours
+                                        look: guide.kit; height: 32
+                                        label: modelData.label
+                                        fill: Model.autoUpdateIntervalHours(guide.currentState) === modelData.hours
+                                            ? guide.kit.yellow : guide.kit.paper
+                                        onClicked: guide.applyQuickPatch(state => {
+                                            state.autoUpdateIntervalHours = modelData.hours
+                                        }, "Periodic update check set to " + modelData.label + ".")
+                                    }
                                 }
                             }
                         }
