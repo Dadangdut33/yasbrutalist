@@ -692,6 +692,7 @@ QtObject {
     property int tileCount: Shell.tiles.count
     function reopen() { Shell.open(bar) }
     function refreshSource() { Shell.refreshSource() }
+    function removeDesktopForTest(index) { return Shell.removeWidget(index) }
     function openPanel() { Shell.controlCenter(bar, bar) }
     property QtObject center: Shell.center
     property QtObject toastStack: Shell.toastStack
@@ -1559,6 +1560,24 @@ assert not grid_overlay.property("shown")
 assert not any(w.title() == "Desktop grid controls" and w.isVisible() for w in app.topLevelWindows())
 hit("desktop-subtab-0")
 QTest.qWait(70)
+
+# Inline notes persist across a config reload, with Escape to discard changes.
+evaluate(editor, "launchDesktop(-1, 'Note')")
+evaluate(desktop_window("Add desktop widget"), "commit(false)")
+QTest.qWait(70)
+note = desktop_window("Desktop widget · Note")
+assert not note.flags() & Qt.WindowDoesNotAcceptFocus
+QTest.mouseClick(note, Qt.LeftButton, Qt.NoModifier, QPoint(50, 70))
+note_input = lookup("desktop-note-input", note)
+note_input.setProperty("text", "First line\n東京")
+QTest.keyClick(note, Qt.Key_Return, Qt.ControlModifier)
+assert evaluate(editor, "draft.desktop[1].text").toString() == "First line\n東京"
+QTest.mouseClick(note, Qt.LeftButton, Qt.NoModifier, QPoint(50, 70))
+lookup("desktop-note-input", note).setProperty("text", "discard")
+QTest.keyClick(note, Qt.Key_Escape)
+assert evaluate(note, "spec.text").toString() == "First line\n東京"
+evaluate(host, "removeDesktopForTest(1)")
+QTest.qWait(50)
 
 # The desktop dashboard stays open, accepts real tab clicks and remembers its initial page.
 evaluate(editor, "launchDesktop(-1, 'Dashboard')")

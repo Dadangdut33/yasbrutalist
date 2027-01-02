@@ -14,6 +14,24 @@ Window {
         if (modelData && JSON.stringify(spec) !== JSON.stringify(modelData.tile))
             spec = Model.copy(modelData.tile)
     }
+    readonly property bool isNote: spec.kind === "Note"
+    property var noteDraft: null
+    function finishNote(cancel) {
+        const draft = noteDraft
+        if (!draft) return
+        const value = noteEditor.item.input.text
+        problem = ""
+        if (cancel || value === draft.spec.text) {
+            noteDraft = null
+            return
+        }
+        const error = Shell.saveWidget(draft.index, Object.assign({}, draft.spec, { text: value }), draft.baseline)
+        if (error) problem = error
+        else noteDraft = null
+    }
+    onActiveChanged: if (!active && noteEditor.item) finishNote(false)
+    onLockedChanged: if (locked) noteDraft = null
+    onIsNoteChanged: if (!isNote) noteDraft = null
     readonly property bool isDashboard: spec.kind === "Dashboard"
     readonly property real factor: isDashboard
         ? Math.min(spec.size / 100, safeScreen.width / Model.tileBaseWidth(spec.kind), safeScreen.height / Model.tileBaseHeight(spec.kind))
@@ -27,7 +45,7 @@ Window {
     screen: safeScreen
     transientParent: null
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnBottomHint
-        | (isDashboard && !locked ? 0 : Qt.WindowDoesNotAcceptFocus) | Qt.NoDropShadowWindowHint
+        | ((isDashboard || isNote) && !locked ? 0 : Qt.WindowDoesNotAcceptFocus) | Qt.NoDropShadowWindowHint
         | (locked || (face.silent && face.opacity === 0) ? Qt.WindowTransparentForInput : 0)
     color: "transparent"
     width: Math.round(Model.tileBaseWidth(spec.kind, spec) * factor)
@@ -101,6 +119,10 @@ Window {
                 mouse.accepted = false
                 return
             }
+            if (tile.noteDraft) {
+                tile.finishNote(false)
+                if (tile.noteDraft) return
+            }
             tile.problem = ""
             if (Shell.desktopEditor && !Shell.desktopEditor.pinned && Shell.desktopEditor.widgetIndex !== tile.modelData.index)
                 Shell.desktopEditor.close()
@@ -142,6 +164,16 @@ Window {
             if (wasMove) Shell.endDesktopDrag()
             if (mouse.button === Qt.RightButton) { tile.edit(); return }
             if (!moved) {
+                if (tile.isNote && !resizeMode) {
+                    tile.noteDraft = { index: tile.modelData.index, baseline: tile.modelData.baseline, spec: Model.copy(tile.spec) }
+                    tile.requestActivate()
+                    const noteInput = noteEditor.item.input
+                    noteInput.text = tile.spec.text ?? ""
+                    noteInput.forceActiveFocus()
+                    if (noteInput.text === "Remember") noteInput.selectAll()
+                    else noteInput.cursorPosition = noteInput.length
+                    return
+                }
                 // Single click on bottom control strip of a desktop Pomodoro card toggles Start/Pause or Reset.
                 if (tile.spec.kind === "Pomodoro" && mouse.button === Qt.LeftButton && mouse.y > height - Math.round(48 * tile.factor)) {
                     if (mouse.x < width * 0.56) PomodoroStore.toggle()
@@ -161,7 +193,7 @@ Window {
         Component.onDestruction: {
             if (moved && !resizeMode && !Shell.shuttingDown) Shell.endDesktopDrag()
         }
-        onDoubleClicked: mouse => { if (mouse.button === Qt.LeftButton) tile.edit() }
+        onDoubleClicked: mouse => { if (!tile.isNote && mouse.button === Qt.LeftButton) tile.edit() }
     }
     Rectangle {
         visible: pointer.pressed && pointer.moved && !pointer.resizeMode
@@ -192,10 +224,69 @@ Window {
         Text { anchors.centerIn: parent; text: "↘"; color: Skin.current.text; font.bold: true }
     }
     Rectangle {
-        visible: !!tile.problem
+        visible: !!tile.problem && !tile.noteDraft
         anchors.fill: parent
         color: Skin.current.coral
         Text { anchors.fill: parent; anchors.margins: 12; wrapMode: Text.Wrap; text: tile.problem; color: Skin.current.onFill }
+    }
+
+    Loader {
+        id: noteEditor
+        anchors.fill: parent
+        anchors.margins: 5
+        anchors.rightMargin: 11
+        anchors.bottomMargin: 11
+        active: tile.isNote && !tile.locked && !!tile.noteDraft
+        focus: active
+        sourceComponent: Rectangle {
+            property alias input: noteInput
+            color: Model.resolvedColor(Skin.current, tile.spec.fill, "yellow")
+            radius: 8
+            Text {
+                x: 10; y: 6; width: parent.width - 20
+                text: tile.problem || "Ctrl+Enter to save  ·  Esc to cancel"
+                color: tile.problem ? Skin.current.ink : face.fgColor
+                font.pixelSize: 11 * tile.factor
+                font.bold: true
+                elide: Text.ElideRight
+            }
+            Flickable {
+                id: noteScroll
+                anchors.fill: parent
+                anchors.margins: 10
+                anchors.topMargin: 28 * tile.factor
+                contentHeight: noteInput.height
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                TextEdit {
+                    id: noteInput
+                    objectName: "desktop-note-input"
+                    width: noteScroll.width
+                    height: Math.max(noteScroll.height, contentHeight)
+                    color: face.fgColor
+                    font.pixelSize: 20 * tile.factor
+                    font.weight: Font.Bold
+                    Accessible.name: "Desktop note"
+                    wrapMode: TextEdit.Wrap
+                    textFormat: TextEdit.PlainText
+                    selectByMouse: true
+                    onCursorRectangleChanged: {
+                        const bottom = cursorRectangle.y + cursorRectangle.height
+                        if (bottom > noteScroll.contentY + noteScroll.height)
+                            noteScroll.contentY = bottom - noteScroll.height
+                        else if (cursorRectangle.y < noteScroll.contentY)
+                            noteScroll.contentY = cursorRectangle.y
+                    }
+                    Keys.onEscapePressed: tile.finishNote(true)
+                    Keys.onPressed: event => {
+                        if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ControlModifier)) {
+                            event.accepted = true
+                            tile.finishNote(false)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // Selective click-through companion window: keeps ONLY the widget's interactive buttons clickable

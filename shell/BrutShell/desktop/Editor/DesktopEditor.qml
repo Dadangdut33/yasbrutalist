@@ -387,12 +387,20 @@ Window {
                     }
                 }
             }
-            BrutField {
+            ScrollView {
                 visible: edit.draft.kind === "Note"
-                look: edit.kit; width: parent.width
-                maximumLength: 120; Accessible.name: "Note text"
-                text: edit.draft.text ?? ""
-                onTextEdited: edit.update("text", text)
+                width: parent.width; height: 94
+                clip: true
+                TextArea {
+                    Accessible.name: "Note text"
+                    text: edit.draft.kind === "Note" ? edit.draft.text ?? "" : ""
+                    textFormat: TextEdit.PlainText
+                    wrapMode: TextEdit.Wrap
+                    color: edit.kit.text
+                    font: edit.kit.strongFont
+                    background: Rectangle { color: edit.kit.face; radius: 8; border.width: 2; border.color: edit.kit.ink }
+                    onTextChanged: if (activeFocus && edit.draft.kind === "Note" && edit.draft.text !== text) edit.update("text", text)
+                }
             }
 
             Row {
