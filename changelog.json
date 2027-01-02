@@ -1,6 +1,41 @@
 {
-  "current": "0.5.4",
+  "current": "0.6.0",
   "releases": [
+    {
+      "version": "0.6.0",
+      "tag": "v0.6.0",
+      "date": "2027-01-02",
+      "title": "What’s new in v0.6.0",
+      "highlights": [
+        {
+          "category": "Network usage & screen time",
+          "items": [
+            "New desktop widgets show today's network usage and screen time alongside 7, 14 or 30 days of history.",
+            "History stays on your PC. You can pause recording in Network or Screen time settings. Adding a widget leaves recording preferences unchanged."
+          ]
+        },
+        {
+          "category": "Desktop widgets",
+          "items": [
+            "New searchable gallery groups widgets by category so you can find a widget and choose a display before adding it.",
+            "Added direct editing for desktop notes. Click a note to type, click away to save or press Escape to cancel."
+          ]
+        },
+        {
+          "category": "GitHub",
+          "items": [
+            "Added optional month labels to contribution heatmaps on the desktop, dashboard and bar.",
+            "Added controls for which profile details and contribution stats appear on each desktop widget."
+          ]
+        },
+        {
+          "category": "Fixes",
+          "items": [
+            "Fixed GitHub desktop totals overlapping the heatmap and added space around the grid."
+          ]
+        }
+      ]
+    },
     {
       "version": "0.5.4",
       "tag": "v0.5.4",
