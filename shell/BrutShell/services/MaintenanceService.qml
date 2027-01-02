@@ -240,6 +240,7 @@ QtObject {
         inspectedOnce = true
         version = result.shellVersion || version
         nativeInstall = !!result.nativeInstall
+        hasYasbc = !!result.hasYasbc
         installSource = result.source || "Manual install"
         installDir = result.installDir || ""
         installedAt = result.installedAt || ""

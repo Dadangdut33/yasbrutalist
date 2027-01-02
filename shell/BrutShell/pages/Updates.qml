@@ -32,6 +32,7 @@ Column {
     readonly property string installedCommit: svc.installedCommit
     readonly property string message: svc.message
     readonly property bool nativeInstall: svc.nativeInstall
+    readonly property bool hasYasbc: svc.hasYasbc
     readonly property string releaseNotes: svc.releaseNotes
     readonly property bool failed: svc.failed
     readonly property bool needsReload: svc.needsReload
@@ -55,10 +56,10 @@ Column {
         const label = installLabel
         const checkedChannel = channel
         const checkedRevision = revision
-        const nativeUpdate = nativeInstall && !development
+        const nativeUpdate = !development && (nativeInstall || hasYasbc)
         const explanation = nativeUpdate
             ? "Allow yasbc to install the addon from https://github.com/" + repo
-                + "? It runs with your user rights and replaces the entire config folder after a backup. YASB will restart. Your saved layout will be restored after 30 seconds unless you cancel."
+                + "? It runs with your user rights and replaces the entire config folder after a backup. YASB will restart and keep your saved layout."
             : "Download the " + (development ? "nightly build" : "stable release")
             + " from GitHub and replace changed shell files in " + (installDir || "your YASB folder")
             + "? YASB will restart after the download. The installer backs up your files and keeps your settings."
@@ -337,7 +338,7 @@ Column {
             visible: updates.canInstall || updates.needsReload
             text: updates.needsReload ? (updates.settingsWindow.hasChanges ? "Save or discard your pending edits before reloading."
                 : "Reloading briefly closes the bars and this window.")
-                : updates.nativeInstall && !updates.development ? "After a backup, yasbc replaces the config folder. You can cancel the automatic settings restore when YASB restarts."
+                : (!updates.development && (updates.nativeInstall || updates.hasYasbc)) ? "After a backup, yasbc installs the published Stable addon and restores your saved layout when YASB restarts."
                 : "YASB will restart to install the update. Your files are backed up and config.yaml is preserved."
         }
     }
