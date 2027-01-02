@@ -599,6 +599,27 @@ Column {
                     spacing: 12
 
                     RowLayout {
+                        width: parent.width; spacing: 12
+                        Column {
+                            Layout.fillWidth: true; spacing: 2
+                            Text { text: "Cache startup previews"; font: page.kit.strongFont; color: page.kit.text }
+                            Text {
+                                width: parent.width; wrapMode: Text.WordWrap
+                                text: "Keep a small local copy of each display’s last wallpaper to show while the full image loads."
+                                font: page.kit.smallFont; color: page.kit.secondary
+                            }
+                        }
+                        BrutSwitch {
+                            objectName: "wp-cache-preview"
+                            look: page.kit; activeFocusOnTab: true
+                            Accessible.name: "Cache startup previews"
+                            checked: page.wpConfig.cachePreview
+                            Keys.onSpacePressed: clicked()
+                            onClicked: page.updateWallpaperRoot({ cachePreview: !page.wpConfig.cachePreview })
+                        }
+                    }
+
+                    RowLayout {
                         width: parent.width
                         spacing: 12
                         Column {

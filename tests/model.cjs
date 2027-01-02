@@ -333,6 +333,9 @@ assert.equal(m.wallpaperSettings(rich).shared.differentImagePerMonitor, true)
 assert.equal(m.wallpaperSettings(rich).shared.differentTransitionPerMonitor, true)
 assert.equal(m.wallpaperSettings(rich).engine, "windows")
 assert.equal(m.wallpaperSettings(rich).syncWindows, true)
+assert.equal(m.wallpaperSettings(rich).cachePreview, true)
+rich.wallpaper.cachePreview = false
+assert.equal(m.wallpaperSettings(m.parse(m.render(rich))).cachePreview, false)
 assert.equal(m.wallpaperSettings(rich).fillMode, "cover")
 rich.wallpaper.engine = "shell"
 rich.wallpaper.syncWindows = false

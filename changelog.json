@@ -13,6 +13,18 @@
             "Added optional synchronized theme and wallpaper transitions in Matugen settings and onboarding. By default, wallpapers change as soon as they’re ready. Enabling Wait for Matugen allows up to three seconds for color extraction.",
             "Added a local palette cache so returning to a wallpaper with the same scheme and mode skips color extraction. Appearance → Matugen shows disk usage and lets you adjust the limit or clear the cache."
           ]
+        },
+        {
+          "category": "Shell Layer startup",
+          "items": [
+            "Shell Layer now shows a cached preview of each display’s wallpaper while the full image loads. Local previews can be turned off in Wallpapers."
+          ]
+        },
+        {
+          "category": "Fixes",
+          "items": [
+            "Fixed a black screen at startup by keeping the desktop visible until an image is ready."
+          ]
         }
       ]
     },

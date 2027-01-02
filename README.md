@@ -193,6 +193,7 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 - **Appearance → Themes** sets the light and dark palettes for the Theme toggle. The Palette tile offers direct access to all themes.
 - **OSD** positions can be set separately for volume, brightness, media, Do Not Disturb and lock keys. Choose an event under **Settings → OSD → Placement & Style**, then pick a spot on the monitor.
 - Dynamic **Themes, Wallpapers & Triggers** with live wallpaper theming, transitions, and automated wallpaper rotation. Under **Appearance → Motion**, preview theme transitions, set their duration or pick a random effect per display from your selection. The wallpaper chooser presents 48 results per page. Use Page Up and Page Down to browse, or search the whole library.
+- **Shell Layer** keeps a small preview of each display’s last wallpaper on your PC. It shows the preview on startup while the original loads. Turn this off under **Wallpapers → Cache startup previews**.
 - **Matugen** updates colors in the background by default. For synchronized transitions, enable **Wait for Matugen** in **Appearance → Matugen** or during Workspace setup. The wallpaper can wait up to three seconds. Matugen settings also show palette cache usage and let you change the limit or clear the cache. Use **Generate now** after replacing an image at the same path.
 
 ### Hardware readings and processes

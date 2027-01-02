@@ -19,6 +19,7 @@ Item {
     readonly property string stateFile: store.file("wallpaper-layer.json")
     property var savedPaths: ({})
     property string systemFallbackPath: ""
+    property bool initialized: false
 
     readonly property var screens: {
         const list = []
@@ -42,7 +43,7 @@ Item {
     }
 
     function savePath(screenName, path) {
-        if (!screenName || !path) return
+        if (!screenName || !path || savedPaths[screenName] === path) return
         const next = Object.assign({}, savedPaths)
         next[screenName] = path
         savedPaths = next
@@ -71,17 +72,16 @@ Item {
     }
 
     function seedSurface(surf) {
-        if (!surf || surf.currentPath) return
+        if (!initialized || !surf || surf.currentPath || surf.pendingPath) return
         const name = surf.screenName
-        let path = name ? (savedPaths[name] || "") : ""
-        if (!path && Shell.wallpapers?.sharedLib) {
+        if (surf.seed(savedPaths[surf.displayKey])) return
+        if (Shell.wallpapers?.sharedLib) {
             const lib = Shell.wallpapers.sharedLib
             const imgs = lib.images ?? []
             const idx = (name && typeof lib.currentIndex === "function") ? lib.currentIndex(name) : -1
-            if (idx >= 0 && idx < imgs.length && imgs[idx]?.path) path = imgs[idx].path
+            if (idx >= 0 && idx < imgs.length && surf.seed(imgs[idx]?.path)) return
         }
-        if (!path) path = systemFallbackPath
-        if (path) surf.setWallpaper(path, "", 0)
+        surf.seed(systemFallbackPath)
     }
 
     function seedAll() {
@@ -96,7 +96,6 @@ Item {
                 const s = surfaces.objectAt(i)
                 if (!s) continue
                 if (s.setWallpaper(path, transitionId, durationMs, gate)) {
-                    savePath(s.screenName, path)
                     any = true
                 }
             }
@@ -104,15 +103,14 @@ Item {
         }
         const surf = surfaceForIndex(screenIndex)
         if (!surf) return false
-        const ok = surf.setWallpaper(path, transitionId, durationMs, gate)
-        if (ok) savePath(surf.screenName, path)
-        return ok
+        return surf.setWallpaper(path, transitionId, durationMs, gate)
     }
 
     Component.onCompleted: {
         loadSaved()
+        initialized = true
+        seedAll()
         if (typeof Shell.requestSystemWallpaper === "function") Shell.requestSystemWallpaper()
-        Qt.callLater(seedAll)
     }
 
     function ensureAttached() {
@@ -143,10 +141,17 @@ Item {
         delegate: WallpaperSurface {
             id: surf
             required property var modelData
+            required property int index
+            displayIndex: index
+            cachePreview: host.config.cachePreview
             targetScreen: modelData
             fitMode: host.config.fillMode
-            Component.onCompleted: Qt.callLater(() => host.seedSurface(surf))
-            onTransitionFinished: (screenName, path) => host.wallpaperApplied(screenName, path, false)
+            Component.onCompleted: host.seedSurface(surf)
+            onInitialLoadFailed: Qt.callLater(() => host.seedSurface(surf))
+            onTransitionFinished: (screenName, path) => {
+                host.savePath(surf.displayKey, path)
+                host.wallpaperApplied(screenName, path, false)
+            }
         }
     }
 }

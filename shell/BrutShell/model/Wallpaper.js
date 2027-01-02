@@ -121,6 +121,7 @@ function wallpaperSettings(state) {
     return {
         engine: engine,
         syncWindows: w.syncWindows !== false,
+        cachePreview: w.cachePreview !== false,
         fillMode: fillMode,
         shared: shared,
         monitors: monitors,
@@ -205,6 +206,8 @@ function validateWallpaper(state) {
             return "Choose a valid Matugen color scheme."
     }
     if (state.wallpaper !== undefined) {
+        if (state.wallpaper.cachePreview !== undefined && typeof state.wallpaper.cachePreview !== "boolean")
+            return "Choose whether to cache a wallpaper preview."
         if (state.wallpaper.engine !== undefined && !wallpaperEngineIds.includes(state.wallpaper.engine))
             return "Choose a valid wallpaper engine."
         if (state.wallpaper.fillMode !== undefined && !wallpaperFillModeIds.includes(state.wallpaper.fillMode))

@@ -62,10 +62,12 @@ class Store(QObject):
 
     @Slot(str, result=bool)
     def exists(self, path):
-        return path in self.data
+        return path in self.data or (Path(path).is_relative_to(base) and Path(path).is_file())
 
     @Slot(str, result=str)
     def resolve(self, path):
+        if "wallpaper-preview-" in path:
+            return str(base / Path(path).name)
         return path
 
     @Slot(QObject, str, result=str)
@@ -2656,6 +2658,10 @@ hit("wp-engine-shell")
 QTest.qWait(40)
 assert evaluate(editor, "draft.wallpaper.engine").toString() == "shell"
 assert lookup("wp-sync-windows").isVisible()
+assert lookup("wp-cache-preview").property("checked")
+for expected in (False, True):
+    hit("wp-cache-preview")
+    assert evaluate(editor, "draft.wallpaper.cachePreview").toBool() == expected
 assert lookup("wp-fit-contain").isVisible()
 if os.environ.get("SHELL_PREVIEWS"):
     scroll_to("wp-engine-shell")
@@ -5012,8 +5018,10 @@ for step, setting in enumerate(("colorfulWidgets", "pasteOnSelect", "dashboardCo
             img.fill(0xFFCC5522)
             img.save(str(sample_wp2))
         assert evaluate(host2, f"wallpaperLayer.applyStep(0, {json.dumps(str(sample_wp))}, 'circle', 60)").toBool()
-        QTest.qWait(100)
-        assert evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() == str(sample_wp)
+        deadline = time.monotonic() + 2
+        while evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() != str(sample_wp):
+            assert time.monotonic() < deadline, "First Shell Layer image did not finish decoding and displaying"
+            QTest.qWait(15)
         native_before = evaluate(host2, "wallpapers.sharedLib.lastSetPath").toString()
         step_data = dict(screen=0, path=str(sample_wp2), transition="circle", duration=60)
         assert evaluate(host2, f"wallpapers.enqueueSteps([Object.assign({json.dumps(step_data)}, {{ lib: subject.wallpapers.sharedLib }})])").toBool()

@@ -10,9 +10,9 @@ def exercise(base, host, evaluate, create, wait):
 import "shell/BrutShell"
 import "shell/BrutShell/Model.js" as Model
 QtObject {
-    function configure(engine, limit, sync = true) {
+    function configure(engine, limit, sync = true, preview = true) {
         const cfg = Model.parse(Shell.source)
-        cfg.wallpaper = {engine: engine}
+        cfg.wallpaper = {engine: engine, cachePreview: preview}
         cfg.matugen = {enabled: true, cacheLimit: limit, syncTransitions: sync}
         Shell.source = Model.render(cfg)
     }
@@ -115,3 +115,33 @@ QtObject {
     complete(first)
     assert read("skin.current.source") == first
     assert read("skin._duration") == read("skin.transitionMs")
+
+    # Save the last successfully rendered image, one thumbnail per screen.
+    count = read("wallpaperLayer.surfaces.count")
+    if count > 1:
+        assert read(f"wallpaperLayer.applyStep(1, {json.dumps(second)}, '', 0)")
+    for i, expected in enumerate(files[:count]):
+        thumb = base / f"wallpaper-preview-{i}.jpg"
+        def ready():
+            image = QImage(str(thumb))
+            return (not image.isNull() and max(image.width(), image.height()) <= 640
+                    and abs(image.pixelColor(image.width() // 2, image.height() // 2).red()
+                            - QImage(expected).pixelColor(0, 0).red()) < 5)
+        wait(ready, 2.5)
+
+    evaluate(setup, 'configure("windows", 0, false)')
+    evaluate(setup, 'configure("shell", 0, false)')
+    for i in range(count):
+        slot = f"wallpaperLayer.surfaces.objectAt({i})."
+        assert read(slot + "previewReady") and read(slot + "visible")
+        assert not read(slot + "frontReady")
+    for i, expected in enumerate(files[:count]):
+        slot = f"wallpaperLayer.surfaces.objectAt({i})."
+        wait(lambda: read(slot + "currentPath") == expected)
+        assert not read(slot + "previewReady") and read(slot + "visible")
+    evaluate(setup, 'configure("shell", 0, false, false)')
+    evaluate(setup, 'configure("windows", 0, false, false)')
+    evaluate(setup, 'configure("shell", 0, false, false)')
+    assert not read(surface + "previewReady")
+    assert not read(surface + "visible"), "An empty startup window must not cover the desktop"
+    wait(lambda: read(surface + "frontReady") and read(surface + "visible"))
