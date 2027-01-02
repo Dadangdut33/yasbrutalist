@@ -1255,16 +1255,50 @@ QtObject {
             channel: isNightly ? "nightly" : "release",
             version: version,
             commit: typeof meta.commit === "string" ? meta.commit.trim() : "",
+            installedAt: typeof meta.installedAt === "string" ? meta.installedAt.trim() : "",
             repo: repo
         }
     }
 
-    function isRevisionNewer(meta, revision) {
+    function isRevisionNewer(meta, revision, compareStatus) {
         const rev = String(revision || "").trim()
         if (!rev) return false
-        if (meta.channel === "nightly") return /^[a-f0-9]{7,40}$/i.test(rev) && meta.commit !== rev
+        if (meta.channel === "nightly") {
+            if (!/^[a-f0-9]{7,40}$/i.test(rev) || meta.commit === rev) return false
+            if (compareStatus === "behind" || compareStatus === "identical") return false
+            return true
+        }
         const diff = meta.version ? Release.compare(rev, meta.version) : null
         return diff !== null && diff > 0
+    }
+
+    function isUpdateCacheFreshForInstall(prev, meta) {
+        if (!prev || typeof prev !== "object") return false
+        if ((prev.channel || "release") !== meta.channel) return false
+        if (prev.installedVersion === undefined || prev.installedVersion !== meta.version) return false
+        if (prev.installedCommit === undefined || prev.installedCommit !== meta.commit) return false
+        if (prev.installedAt === undefined || prev.installedAt !== meta.installedAt) return false
+        return true
+    }
+
+    function saveUpdateCheckCache(channel, revision, notes, compareStatus, aheadBy) {
+        const meta = installedUpdateMeta()
+        if (channel !== meta.channel) return
+        FileStore.write(updateCheckFile, JSON.stringify({
+            checkedAt: Date.now(),
+            channel: meta.channel,
+            installedVersion: meta.version,
+            installedCommit: meta.commit,
+            installedAt: meta.installedAt,
+            latest: String(revision || "").trim(),
+            notes: String(notes || ""),
+            compareStatus: String(compareStatus || ""),
+            aheadBy: Number(aheadBy) || 0
+        }))
+    }
+
+    function clearUpdateCheckCache() {
+        FileStore.write(updateCheckFile, "")
     }
 
     function handleAutoUpdateResult(data, notify) {
@@ -1273,14 +1307,21 @@ QtObject {
         _autoCheckMeta = null
         const rev = String(data.revision).trim()
         const notes = typeof data.notes === "string" ? data.notes : ""
-        const available = isRevisionNewer(meta, rev)
+        const cmpStatus = typeof data.compareStatus === "string" ? data.compareStatus : ""
+        const aheadBy = Number(data.aheadBy) || 0
+        const available = isRevisionNewer(meta, rev, cmpStatus)
         FileStore.write(updateCheckFile, JSON.stringify({
             checkedAt: Date.now(),
             channel: meta.channel,
+            installedVersion: meta.version,
+            installedCommit: meta.commit,
+            installedAt: meta.installedAt,
             latest: rev,
-            notes: notes
+            notes: notes,
+            compareStatus: cmpStatus,
+            aheadBy: aheadBy
         }))
-        maintenance.applyAutoCheckResult(meta, rev, notes, available)
+        maintenance.applyAutoCheckResult(meta, rev, notes, available, cmpStatus, aheadBy)
         if (available && notify !== false) {
             const title = meta.channel === "nightly"
                 ? ("Nightly update " + rev.slice(0, 7) + " available")
@@ -1295,9 +1336,9 @@ QtObject {
         try {
             const prev = JSON.parse(FileStore.read(updateCheckFile) || "{}")
             const meta = installedUpdateMeta()
-            if (prev.latest && (!prev.channel || prev.channel === meta.channel)) {
-                const available = isRevisionNewer(meta, prev.latest)
-                maintenance.applyAutoCheckResult(meta, prev.latest, prev.notes || "", available)
+            if (prev.latest && isUpdateCacheFreshForInstall(prev, meta)) {
+                const available = isRevisionNewer(meta, prev.latest, prev.compareStatus || "")
+                maintenance.applyAutoCheckResult(meta, prev.latest, prev.notes || "", available, prev.compareStatus || "", prev.aheadBy || 0)
             }
         } catch (_) {}
     }
@@ -1313,7 +1354,7 @@ QtObject {
     readonly property Timer autoUpdateTimer: Timer {
         interval: 12000
         repeat: false
-        onTriggered: shell.runAutoUpdateCheck(false)
+        onTriggered: shell.runAutoUpdateCheck(Model.autoUpdateOnStartup(shell.state))
     }
 
     // Re-check periodically while YASB stays running so multi-day sessions honor the chosen interval.
@@ -1329,14 +1370,14 @@ QtObject {
         if (shuttingDown || !historyReady || !Model.autoUpdateCheck(state) || autoUpdateProc.running) return
         const meta = installedUpdateMeta()
         const intervalHours = Model.autoUpdateIntervalHours(state)
+        if (!force && intervalHours <= 0) return
         try {
             const prev = JSON.parse(FileStore.read(updateCheckFile) || "{}")
-            const sameChannel = (prev.channel || "release") === meta.channel
-            if (prev.latest && sameChannel) {
-                maintenance.applyAutoCheckResult(meta, prev.latest, prev.notes || "", isRevisionNewer(meta, prev.latest))
+            const fresh = isUpdateCacheFreshForInstall(prev, meta)
+            if (prev.latest && fresh) {
+                maintenance.applyAutoCheckResult(meta, prev.latest, prev.notes || "", isRevisionNewer(meta, prev.latest, prev.compareStatus || ""), prev.compareStatus || "", prev.aheadBy || 0)
             }
-            if (!force && intervalHours > 0 && sameChannel && prev.checkedAt
-                    && (Date.now() - Number(prev.checkedAt)) < intervalHours * 3600000) {
+            if (!force && fresh && prev.checkedAt && (Date.now() - Number(prev.checkedAt)) < intervalHours * 3600000) {
                 return
             }
         } catch (_) {}

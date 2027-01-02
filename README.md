@@ -359,9 +359,7 @@ We also provide a PowerShell helper script to update the shell and reload YASB. 
 
 ### Using yasbc addons
 
-**Shell Settings → Updates** shows release notes before installing. For stable addon installs, confirming here also answers the yasbc prompt. The updater backs up the config, restarts YASB and checks the installed version.
-
-Nightly downloads the selected commit from the nightly branch. Stable installations without a registered addon use the release ZIP. Both ZIP paths stage the files and make a backup before stopping YASB. The updater then copies the shell files, keeps your config.yaml and starts YASB again. Check **Settings → Backups** for the result.
+You can simply run `yasbc addons update dadangdut33.yasbrutalist` to update your installed copy. The addon manager backs up your applied settings and restores them after the update.
 
 ### Recover your settings
 

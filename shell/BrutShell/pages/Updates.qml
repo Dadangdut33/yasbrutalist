@@ -179,24 +179,59 @@ Column {
                     objectName: "updates-auto-interval-box"
                     visible: updates.settingsWindow?.draft?.autoUpdateCheck !== false
                     width: parent.width
-                    spacing: 6
+                    spacing: 10
                     Rectangle { width: parent.width; height: 1.5; color: updates.look.ink; opacity: 0.16 }
-                    Text {
-                        text: "Check frequency"
-                        font: updates.look.smallFont; color: updates.look.secondary
+
+                    Item {
+                        width: parent.width
+                        height: Math.max(startupCol.implicitHeight, 26)
+                        Column {
+                            id: startupCol
+                            width: parent.width - 66
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 1
+                            Text {
+                                text: "Check on startup"
+                                font: updates.look.strongFont; color: updates.look.text
+                            }
+                            Text {
+                                width: parent.width; wrapMode: Text.WordWrap
+                                text: "Run an update check shortly after YASB starts."
+                                font: updates.look.smallFont; color: updates.look.secondary
+                            }
+                        }
+                        BrutSwitch {
+                            objectName: "updates-auto-startup"
+                            look: updates.look
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            activeFocusOnTab: true
+                            Accessible.name: "Check for updates on startup"
+                            checked: Model.autoUpdateOnStartup(updates.settingsWindow?.draft)
+                            Keys.onSpacePressed: clicked()
+                            onClicked: updates.settingsWindow.setValue(updates.settingsWindow.draft, "autoUpdateOnStartup", !checked)
+                        }
                     }
-                    Flow {
-                        width: parent.width; spacing: 8
-                        Repeater {
-                            model: Model.updateCheckIntervals
-                            delegate: Raised {
-                                required property var modelData
-                                objectName: "updates-auto-interval-" + modelData.hours
-                                look: updates.look; height: 30
-                                label: modelData.label
-                                fill: Model.autoUpdateIntervalHours(updates.settingsWindow?.draft) === modelData.hours
-                                    ? updates.look.yellow : updates.look.paper
-                                onClicked: updates.settingsWindow.setValue(updates.settingsWindow.draft, "autoUpdateIntervalHours", modelData.hours)
+
+                    Column {
+                        width: parent.width
+                        spacing: 6
+                        Text {
+                            text: "Check periodically while running"
+                            font: updates.look.strongFont; color: updates.look.text
+                        }
+                        Flow {
+                            width: parent.width; spacing: 8
+                            Repeater {
+                                model: Model.updateCheckIntervals
+                                delegate: Raised {
+                                    required property var modelData
+                                    objectName: "updates-auto-interval-" + modelData.hours
+                                    look: updates.look; height: 30
+                                    label: modelData.label
+                                    fill: Model.autoUpdateIntervalHours(updates.settingsWindow?.draft) === modelData.hours
+                                        ? updates.look.yellow : updates.look.paper
+                                    onClicked: updates.settingsWindow.setValue(updates.settingsWindow.draft, "autoUpdateIntervalHours", modelData.hours)
+                                }
                             }
                         }
                     }

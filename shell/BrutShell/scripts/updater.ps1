@@ -215,7 +215,11 @@ if ($Action -eq 'reload') {
 
 if ($Action -eq 'check') {
     Write-StepProgress 20 'Checking GitHub for updates…' "Querying $Repo ($Channel)"
-    $headers = @{ 'User-Agent' = 'Yasbrutalist-Updater/1.0'; 'Accept' = 'application/vnd.github+json' }
+    $headers = @{
+        'User-Agent'    = 'Yasbrutalist-Updater/1.0'
+        'Accept'        = 'application/vnd.github+json'
+        'Cache-Control' = 'no-cache'
+    }
     try {
         if ($Channel -eq 'release') {
             $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers -TimeoutSec 12
@@ -225,11 +229,34 @@ if ($Action -eq 'check') {
             $notes = (([string]$rel.body -split '(?m)^(?:\*\*Full Changelog\*\*|## Install |## Downloads)', 2)[0]).Trim()
             $result = @{ ok = $true; revision = [string]$rel.tag_name; notes = $notes }
         } else {
-            $head = @(Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/commits?sha=nightly&per_page=1" -Headers $headers -TimeoutSec 12)[0]
-            Write-StepProgress 85 'Reading latest nightly commit…' ''
+            $head = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/commits/nightly" -Headers $headers -TimeoutSec 12
+            Write-StepProgress 70 'Reading latest nightly commit…' ''
             $sha = [string]($head.sha | Select-Object -First 1)
             if ($sha -notmatch '^[a-f0-9]{40}$') { throw 'No nightly build was returned.' }
-            $result = @{ ok = $true; revision = $sha }
+            $compareStatus = ''
+            $aheadBy = 0
+            $installedSha = if ($meta -and $meta.commit) { [string]$meta.commit } else { '' }
+            if ($installedSha -match '^[a-f0-9]{40}$') {
+                if ($installedSha -eq $sha) {
+                    $compareStatus = 'identical'
+                } else {
+                    Write-StepProgress 85 'Comparing with installed commit…' ''
+                    try {
+                        $cmp = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/compare/$installedSha...$sha" -Headers $headers -TimeoutSec 10
+                        $compareStatus = [string]$cmp.status
+                        if ($null -ne $cmp.ahead_by) { $aheadBy = [int]$cmp.ahead_by }
+                    } catch {
+                        # Installed commit may not exist on GitHub yet (e.g. local build) or rate limited.
+                        $compareStatus = ''
+                    }
+                }
+            }
+            $result = @{
+                ok            = $true
+                revision      = $sha
+                compareStatus = $compareStatus
+                aheadBy       = $aheadBy
+            }
         }
         Write-StepProgress 100 'Check complete' ''
     } catch {
