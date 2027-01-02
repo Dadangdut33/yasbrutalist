@@ -289,4 +289,12 @@ if (![YbShellDaemon]::ResolveAppIdentity('', '', 'Protected Game', [ref]$aid, [r
 if ([YbShellDaemon]::ResolveAppIdentity('', 'yasb', 'Yasbrutalist', [ref]$aid, [ref]$aname, [ref]$apath)) {
     throw 'Excluded shell process must not be tracked as an app'
 }
+# Verify SystemQuick.cs compiles cleanly and queries display topology & accessibility state without side effects
+Add-Type -Path (Join-Path $nativeDir 'SystemQuick.cs')
+$topo = [YbSystemQuick]::GetDisplayTopology()
+if ($topo -notin @('internal', 'clone', 'extend', 'external')) { throw "Unexpected display topology: $topo" }
+$null = [YbSystemQuick]::GetStickyKeys()
+$null = [YbSystemQuick]::GetColorFilters()
+$null = [YbSystemQuick]::GetMonoAudio()
+$null = [YbSystemQuick]::GetAirplaneOsState()
 Write-Output 'Shortcut and fullscreen overlay tests passed'

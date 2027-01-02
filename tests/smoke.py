@@ -350,7 +350,23 @@ services = {
         function setLocation(loc) { location = loc; hasLocation = true; ready = true }
         function refresh() {}
     """,
-    "WifiNetworks": "property bool watching; property bool enabled; property bool available: true; function setEnabled(b) { enabled = b }",
+    "WifiNetworks": """
+        property bool watching
+        property bool enabled: false
+        property bool available: true
+        property bool scanning: false
+        property bool connecting: false
+        property string connectingTo: ""
+        property string error: ""
+        readonly property ListModel networks: ListModel {
+            ListElement { ssid: "Home-5G"; hidden: false; quality: 88; secured: true; connected: true; known: true; autoConnect: true }
+            ListElement { ssid: "Cafe-WiFi"; hidden: false; quality: 62; secured: true; connected: false; known: false; autoConnect: false }
+        }
+        function setEnabled(b) { enabled = b }
+        function scan() {}
+        function connectTo(ssid, password, autoConn) { connectingTo = ssid }
+        function disconnectNetwork() {}
+    """,
     "NetworkConnections": 'property int signalInterval: 1000; property var primary: ({kind:"wifi",signal:85,ssid:"Wi-Fi",name:"Local",connectivity:"internet"})',
     "SystrayModel": """
         property string screenName: ""
@@ -390,7 +406,24 @@ services = {
         function doubleClick(id) {}
         function refresh() {}
     """,
-    "BluetoothMonitor": "property bool watching; property bool busy; property bool radioOn: true; property var connected: [{name:'Headphones'}]; function setRadio(b) { radioOn = b }",
+    "BluetoothMonitor": """
+        property bool watching
+        property bool busy: false
+        property bool radioOn: true
+        property string pending: ""
+        property string error: ""
+        property var connected: ["Headphones"]
+        readonly property ListModel devices: ListModel {
+            ListElement { address: "AA:BB:CC:DD:EE:01"; name: "WH-1000XM5"; kind: "headphones"; connected: true; known: true; battery: 82; canConnect: true }
+            ListElement { address: "AA:BB:CC:DD:EE:02"; name: "MX Master 3S"; kind: "mouse"; connected: false; known: true; battery: 64; canConnect: true }
+        }
+        readonly property ListModel nearby: ListModel {}
+        function setRadio(b) { radioOn = b }
+        function refresh() {}
+        function scan() {}
+        function connectDevice(addr) { pending = addr }
+        function disconnectDevice(addr) { pending = addr }
+    """,
     "DisplayBrightness": "property QtObject window; property int pollInterval; property int brightness: 55; property bool available: true; function setBrightness(v) { brightness = v }",
     "DoNotDisturb": "property bool active; property bool available: true; function toggle(m) { active = !active }",
     "AudioLevels": """
@@ -3823,7 +3856,7 @@ for panel in [bar, bar2]:
                 assert item.implicitWidth() <= 34, (name, mode, item.implicitWidth())
             else:
                 assert item.implicitHeight() <= 26, (name, mode, item.implicitHeight())
-    for name in ["Media", "Lyrics", "SpeakerWave", "Visualizer", "ControlCenter", "Systray", "Clipboard", "Notes", "Tasks", "Weather", "WallpaperChooser"]:
+    for name in ["Media", "Lyrics", "SpeakerWave", "Visualizer", "ControlCenter", "Bluetooth", "Display", "Accessibility", "AirplaneMode", "Systray", "Clipboard", "Notes", "Tasks", "Weather", "WallpaperChooser"]:
         item = create(f"widgets/{name}/{name}.qml", bar=panel)
         items.append(item)
         item.setParentItem(surface.contentItem())
@@ -3832,6 +3865,8 @@ for panel in [bar, bar2]:
         if name == "ControlCenter" and panel is bar:
             cc_generic = find_w(item, "cc-generic-icon")
             assert cc_generic is not None and cc_generic.isVisible(), "ControlCenter should show generic icon when all indicators are off"
+            # Verify no phantom Grid columnSpacing shifts the generic icon left
+            assert abs(item.implicitWidth() - cc_generic.implicitWidth()) <= 1, (item.implicitWidth(), cc_generic.implicitWidth())
             evaluate(item, "settings.showNetwork = true; subject.settings.showVolume = true; subject.settings.showVolumePercent = true; subject.settings.showBluetooth = true; subject.settings.showBattery = true; subject.settings.showBatteryPercent = true")
             QTest.qWait(50)
             assert not cc_generic.isVisible(), "ControlCenter generic icon should hide once indicators are enabled"
@@ -3845,6 +3880,14 @@ for panel in [bar, bar2]:
             evaluate(item, "settings.showNetwork = false; subject.settings.showVolume = false; subject.settings.showVolumePercent = false; subject.settings.showBluetooth = false; subject.settings.showBattery = false; subject.settings.showBatteryPercent = false")
             QTest.qWait(40)
             assert cc_generic.isVisible(), "ControlCenter should fall back to generic icon when all indicators are turned off"
+        if name in ("Bluetooth", "Display", "Accessibility", "AirplaneMode") and panel is bar:
+            item.togglePopup()
+            QTest.qWait(70)
+            expected_title = {"Bluetooth": "Bluetooth", "Display": "Display projection", "Accessibility": "Accessibility", "AirplaneMode": "Airplane mode"}[name]
+            w_pop = next((w for w in app.topLevelWindows() if w.title() == expected_title and w.isVisible()), None)
+            assert w_pop is not None, f"{name} popup should open"
+            item.togglePopup()
+            QTest.qWait(40)
         if name == "Systray" and panel is bar:
             item.openPopup()
             QTest.qWait(90)
@@ -5411,6 +5454,14 @@ assert evaluate(center, "paletteOpen").toBool()
 assert find_in(popup, "cc-palette-chooser").isVisible()
 if os.environ.get("SHELL_PREVIEWS"):
     popup.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "control-center-palette.png"))
+# Verify inline Wi-Fi, Bluetooth, Display (Win+P), and Accessibility (Win+A) drawers in Control Center
+for tile_key, picker_name in [("Wi-Fi", "cc-wifi-picker"), ("Bluetooth", "cc-bt-picker"), ("Display", "cc-display-picker"), ("Accessibility", "cc-a11y-picker")]:
+    evaluate(center, f'toggleExpandTile({json.dumps(tile_key)})')
+    QTest.qWait(50)
+    assert find_in(popup, picker_name).isVisible(), f"Control center inline {tile_key} picker must be visible"
+evaluate(center, 'expandedTile = ""')
+evaluate(center, 'action("Palette")')
+QTest.qWait(50)
 nord_btn = find_in(popup, "cc-palette-nord")
 assert nord_btn is not None
 nord_btn.clicked.emit()

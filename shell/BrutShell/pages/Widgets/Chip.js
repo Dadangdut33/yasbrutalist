@@ -11,7 +11,7 @@ function background(bar, widgetName, draft, skin) {
     if (keyType === "Divider") return skin.current.inset
     if (keyType === "ControlCenter" || keyType === "Performance") return skin.current.face
     const darkNeutral = ["Clipboard", "ClipboardPlus", "Notes", "Tasks", "Weather",
-        "WallpaperChooser", "NetworkTraffic", "PowerPlan", "RecycleBin", "VolumeBrightness",
+        "WallpaperChooser", "NetworkTraffic", "PowerPlan", "Bluetooth", "Display", "Accessibility", "AirplaneMode", "RecycleBin", "VolumeBrightness",
         "KomorebiControl", "GlazeWmControl", "MotionWmControl", "MotionWmKeybinds"]
     if (skin.isDark && darkNeutral.includes(keyType)) return skin.current.face
     return skin.current[Model.meta(keyType).tone] ?? skin.current.face

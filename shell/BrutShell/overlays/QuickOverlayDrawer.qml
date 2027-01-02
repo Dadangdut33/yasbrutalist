@@ -7,6 +7,7 @@ import QtQuick.Layouts
 import Yasb
 import "../../BrutKit"
 import "../../BrutSkin"
+import "../components"
 import "../../../widgets/Notes"
 import "../../../widgets/Tasks"
 import "../Model.js" as Model
@@ -27,6 +28,7 @@ Window {
     property bool devicesOpen: false
     property bool ccDevicesOpen: false
     property bool ccPaletteOpen: false
+    property string ccExpandedTile: ""
     property real reveal: 0
     property rect triggerRect: Qt.rect(0, 0, 0, 0)
     property int closeDelay: 280
@@ -360,9 +362,16 @@ Window {
         case "Screenshot": return { glyph: "\ue722", sub: "Capture screen", active: false, enabled: true }
         case "Wallpapers": return { glyph: "\ue91b", sub: "Gallery", active: false, enabled: true }
         case "Network": return { glyph: "\ue774", sub: net.primary.name || "Connections", active: net.primary.connectivity === "internet", enabled: true }
-        case "Display": return { glyph: "\ue7f4", sub: drawer.display?.name || "Primary", active: false, enabled: true }
+        case "Display": return { glyph: "\ue7f4", sub: Shell.systemQuick.displayModeLabel(), active: drawer.ccExpandedTile === "Display", enabled: true }
+        case "Accessibility": return { glyph: "\ue776", sub: Shell.systemQuick.activeAccessibilityCount() > 0 ? (Shell.systemQuick.activeAccessibilityCount() + " active") : "Win+A tools", active: drawer.ccExpandedTile === "Accessibility" || Shell.systemQuick.activeAccessibilityCount() > 0, enabled: true }
+        case "Airplane mode": return { glyph: "\ue709", sub: (Shell.systemQuick.airplaneActive || Shell.systemQuick.airplaneOs) ? "On" : "Off", active: Shell.systemQuick.airplaneActive || Shell.systemQuick.airplaneOs, enabled: true }
         default: return { glyph: "\ue9e9", sub: "", active: false, enabled: true }
         }
+    }
+
+    function toggleCcExpand(key) {
+        drawer.ccPaletteOpen = false
+        drawer.ccExpandedTile = drawer.ccExpandedTile === key ? "" : key
     }
 
     function runCcTile(key) {
@@ -374,7 +383,7 @@ Window {
         case "Bluetooth": bt.setRadio(!bt.radioOn); break
         case "Microphone": mic.toggleMute(); break
         case "Do not disturb": dnd.toggle("priority"); break
-        case "Palette": drawer.ccPaletteOpen = !drawer.ccPaletteOpen; break
+        case "Palette": drawer.ccExpandedTile = ""; drawer.ccPaletteOpen = !drawer.ccPaletteOpen; break
         case "Screenshot":
             closeDrawer()
             if (Shell.hostBar?.context && typeof Shell.hostBar.context.screenshot === "function")
@@ -386,7 +395,9 @@ Window {
             Shell.openWallpaperPicker(drawer.display?.name ?? "", drawer.effectiveEdge)
             break
         case "Network": closeDrawer(); Qt.openUrlExternally("ms-settings:network-status"); break
-        case "Display": closeDrawer(); Qt.openUrlExternally("ms-settings:display"); break
+        case "Display": toggleCcExpand("Display"); break
+        case "Accessibility": toggleCcExpand("Accessibility"); break
+        case "Airplane mode": Shell.systemQuick.toggleAirplane(wifi, bt); break
         }
     }
 
@@ -818,8 +829,10 @@ Window {
                                     border.color: drawer.kit.ink
                                 }
                                 contentItem: Item {
+                                    readonly property bool expandable: ccTile.modelData === "Wi-Fi" || ccTile.modelData === "Bluetooth" || ccTile.modelData === "Display" || ccTile.modelData === "Accessibility"
+                                    readonly property bool isExpanded: drawer.ccExpandedTile === ccTile.modelData
                                     Row {
-                                        anchors { fill: parent; leftMargin: 10; rightMargin: 8 }
+                                        anchors { fill: parent; leftMargin: 10; rightMargin: parent.expandable ? 30 : 8 }
                                         spacing: 8
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
@@ -841,9 +854,39 @@ Window {
                                             }
                                         }
                                     }
+                                    Rectangle {
+                                        objectName: "drawer-cc-expand-" + ccTile.modelData
+                                        visible: parent.expandable
+                                        anchors { right: parent.right; rightMargin: 5; verticalCenter: parent.verticalCenter }
+                                        width: 22; height: 30; radius: 6
+                                        color: parent.isExpanded ? drawer.kit.yellow : (dExpArea.containsMouse ? Qt.alpha(drawer.kit.ink, 0.14) : "transparent")
+                                        border.width: parent.isExpanded ? 1.5 : 0; border.color: drawer.kit.ink
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: parent.parent.isExpanded ? "\ue70e" : "\ue76c"
+                                            font.family: drawer.kit.iconFont.family; font.pixelSize: 10
+                                            color: parent.parent.isExpanded ? Skin.readable(drawer.kit.yellow, drawer.kit.onFill) : ccTile.fg
+                                        }
+                                        MouseArea {
+                                            id: dExpArea
+                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: drawer.toggleCcExpand(ccTile.modelData)
+                                        }
+                                    }
                                 }
                             }
                         }
+                    }
+
+                    // Shared inline expandable panel for Wi-Fi, Bluetooth, Display, and Accessibility
+                    QuickTileDrawer {
+                        kit: drawer.kit
+                        panelKey: drawer.ccExpandedTile
+                        wifi: wifi
+                        bt: bt
+                        prefix: "drawer-cc"
+                        onCloseRequested: drawer.ccExpandedTile = ""
+                        onOpenExternal: url => { drawer.closeDrawer(); Qt.openUrlExternally(url) }
                     }
 
                     // Inline Palette quick-switcher when Palette tile is clicked

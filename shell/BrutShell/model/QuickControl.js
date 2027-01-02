@@ -13,7 +13,10 @@ var quickControlActions = [
     { id: "soundSettings", title: "Sound", glyph: "\ue767", desc: "Open Windows Sound Settings" },
     { id: "lock", title: "Lock PC", glyph: "\ue72e", desc: "Lock your Windows session" },
     { id: "clipboardPlus", title: "Clip+", glyph: "\uf0e3", desc: "Open Clipboard+ workspace" },
-    { id: "wallpapers", title: "Walls", glyph: "\ue91b", desc: "Open Wallpaper Chooser" }
+    { id: "wallpapers", title: "Walls", glyph: "\ue91b", desc: "Open Wallpaper Chooser" },
+    { id: "display", title: "Display", glyph: "\ue7f4", desc: "Cycle Display projection or open Display settings" },
+    { id: "accessibility", title: "Access", glyph: "\ue776", desc: "Open Windows Accessibility settings" },
+    { id: "airplane", title: "Airplane", glyph: "\ue709", desc: "Toggle Wi-Fi & Bluetooth radios (Airplane mode)" }
 ]
 var quickControlActionIds = quickControlActions.map(a => a.id)
 var quickControlDefaultActions = ["dnd", "wifi", "bt", "power", "theme", "snip", "taskmgr", "settings"]
@@ -105,7 +108,7 @@ function quickControlResolvedActions(state) {
     return out
 }
 
-var quickTiles = ["Wi-Fi", "Bluetooth", "Microphone", "Do not disturb", "Palette", "Screenshot", "Network", "Display"]
+var quickTiles = ["Wi-Fi", "Bluetooth", "Microphone", "Do not disturb", "Palette", "Screenshot", "Network", "Display", "Accessibility", "Airplane mode"]
 function tileOrder(state) { return state.quickTiles ?? quickTiles.slice(0, 6) }
 
 var tileSizes = ["Compact", "Standard", "Wide"]

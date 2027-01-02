@@ -7,6 +7,7 @@ import Yasb.Bar
 import Yasb.Common
 import "../../shell/BrutKit"
 import "../../shell/BrutShell"
+import "../../shell/BrutShell/components"
 import "../../shell/BrutSkin"
 import "../../shell/BrutShell/Model.js" as Model
 import "../Media"
@@ -29,6 +30,7 @@ MotionPopup {
     readonly property bool connected: Skin.popupConnected
     readonly property int shadowSize: connected ? 0 : kit.shadow
     property string devices: ""
+    property string expandedTile: ""
     property bool paletteOpen: false
     property bool weatherSearchOpen: false
     property bool editMode: false
@@ -95,6 +97,8 @@ MotionPopup {
 
     function showPanel() {
         devices = ""
+        expandedTile = ""
+        paletteOpen = false
         editMode = false
         syncTileDraft()
         refreshMediaArt(true)
@@ -102,6 +106,10 @@ MotionPopup {
         placeSelf()
         open()
         Qt.callLater(placeSelf)
+    }
+    function toggleExpandTile(key) {
+        paletteOpen = false
+        expandedTile = expandedTile === key ? "" : key
     }
     function settings(page) {
         hide()
@@ -116,11 +124,14 @@ MotionPopup {
         case "Microphone": return mic.toggleMute()
         case "Do not disturb": return dnd.toggle("priority")
         case "Palette":
+            panel.expandedTile = ""
             panel.paletteOpen = !panel.paletteOpen
             return
         case "Screenshot": hide(); host.context.screenshot(); break
         case "Network": link("ms-settings:network-status"); break
-        case "Display": link("ms-settings:display"); break
+        case "Display": toggleExpandTile("Display"); break
+        case "Accessibility": toggleExpandTile("Accessibility"); break
+        case "Airplane mode": Shell.systemQuick.toggleAirplane(wifi, bt); break
         }
     }
 
@@ -189,7 +200,9 @@ MotionPopup {
         "Palette": ["\ue790", Skin.current.name, panel.paletteOpen],
         "Screenshot": ["\ue722", "Capture screen", false],
         "Network": ["\ue774", net.primary.name || "Connections", net.primary.connectivity === "internet"],
-        "Display": ["\ue7f4", host?.screenName || "Primary", false]
+        "Display": ["\ue7f4", Shell.systemQuick.displayModeLabel(), panel.expandedTile === "Display"],
+        "Accessibility": ["\ue776", Shell.systemQuick.activeAccessibilityCount() > 0 ? (Shell.systemQuick.activeAccessibilityCount() + " active") : "Win+A tools", panel.expandedTile === "Accessibility" || Shell.systemQuick.activeAccessibilityCount() > 0],
+        "Airplane mode": ["\ue709", (Shell.systemQuick.airplaneActive || Shell.systemQuick.airplaneOs) ? "On" : "Off", Shell.systemQuick.airplaneActive || Shell.systemQuick.airplaneOs]
     })
 
     component Key: Raised {
@@ -551,6 +564,8 @@ MotionPopup {
                                 }
                                 Behavior on color { ColorAnimation { duration: Motion.ms(120) } }
                                 readonly property color ink: tile.info[2] ? panel.kit.onFill : panel.kit.text
+                                readonly property bool expandable: tile.modelData === "Wi-Fi" || tile.modelData === "Bluetooth" || tile.modelData === "Display" || tile.modelData === "Accessibility"
+                                readonly property bool isExpanded: panel.expandedTile === tile.modelData
                                 Text {
                                     x: tile.span === 1 ? (parent.width - width) / 2 : 12
                                     y: tile.span === 1 ? 7 : (parent.height - height) / 2
@@ -560,18 +575,58 @@ MotionPopup {
                                 Text {
                                     visible: tile.span === 1
                                     anchors.horizontalCenter: parent.horizontalCenter; y: 33
-                                    text: tile.modelData === "Do not disturb" ? "DND" : tile.modelData === "Microphone" ? "Mic" : tile.modelData
+                                    text: tile.modelData === "Do not disturb" ? "DND"
+                                        : tile.modelData === "Microphone" ? "Mic"
+                                        : tile.modelData === "Accessibility" ? "Access"
+                                        : tile.modelData === "Airplane mode" ? "Plane"
+                                        : tile.modelData
                                     font: panel.kit.smallFont; color: parent.ink
                                 }
                                 Column {
                                     visible: tile.span > 1
                                     x: 42; anchors.verticalCenter: parent.verticalCenter
                                     Text { text: tile.modelData; color: parent.parent.ink; font: panel.kit.strongFont }
-                                    Text { width: tile.width - 54; text: tile.info[1]; textFormat: Text.PlainText; elide: Text.ElideRight; color: parent.parent.ink; font: panel.kit.smallFont }
+                                    Text {
+                                        width: tile.width - (parent.parent.expandable ? 78 : 54)
+                                        text: tile.info[1]; textFormat: Text.PlainText; elide: Text.ElideRight
+                                        color: parent.parent.ink; font: panel.kit.smallFont
+                                    }
+                                }
+                                Rectangle {
+                                    objectName: "control-expand-" + tile.modelData
+                                    visible: tile.span > 1 && parent.expandable
+                                    anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                                    width: 24; height: 32; radius: 7
+                                    color: parent.isExpanded ? panel.kit.yellow : (expArea.containsMouse ? Qt.alpha(panel.kit.ink, 0.14) : "transparent")
+                                    border.width: parent.isExpanded ? 1.5 : 0; border.color: panel.kit.ink
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: parent.parent.isExpanded ? "\ue70e" : "\ue76c"
+                                        font.family: panel.kit.iconFont.family; font.pixelSize: 11
+                                        color: parent.parent.isExpanded ? Skin.readable(panel.kit.yellow, panel.kit.onFill) : parent.parent.ink
+                                    }
+                                    MouseArea {
+                                        id: expArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: panel.toggleExpandTile(tile.modelData)
+                                    }
                                 }
                             }
                         }
                     }
+                }
+
+                // Shared inline expandable panel for Wi-Fi, Bluetooth, Display (Win+P), and Accessibility (Win+A)
+                QuickTileDrawer {
+                    kit: panel.kit
+                    panelKey: panel.expandedTile
+                    wifi: wifi
+                    bt: bt
+                    prefix: "cc"
+                    onCloseRequested: panel.expandedTile = ""
+                    onOpenExternal: url => panel.link(url)
                 }
 
                 // Inline collapsible Palette chooser (opened by clicking the Palette tile)

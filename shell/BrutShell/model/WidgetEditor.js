@@ -10,6 +10,7 @@ var labels = {
     Media: "Media player", Lyrics: "Lyrics", Visualizer: "Audio visualizer", ControlCenter: "Control center",
     Cpu: "CPU", Memory: "Memory", Gpu: "GPU", Disk: "Storage", Performance: "System monitor",
     Systray: "System tray", Volume: "Volume", VolumeBrightness: "Volume + Brightness", Network: "Network",
+    Bluetooth: "Bluetooth", Display: "Display projection", Accessibility: "Accessibility", AirplaneMode: "Airplane mode",
     BrutTheme: "Theme picker", BrutClock: "Clock", Divider: "Divider", Notifications: "Notifications", Clipboard: "Clipboard", ClipboardPlus: "Clipboard+",
     Notes: "Notes", Tasks: "Tasks", Weather: "Weather", WallpaperChooser: "Wallpaper chooser",
     Pomodoro: "Pomodoro timer", NetworkTraffic: "Network traffic", Privacy: "Privacy indicator", PowerPlan: "Power plan",
@@ -49,6 +50,10 @@ var widgetMeta = {
     Volume: {icon: "\ue767", tone: "face", desc: "Master volume, app mixer and output switcher"},
     VolumeBrightness: {icon: "\ue706", tone: "yellow", desc: "Combined speaker volume & display brightness with custom scroll steps"},
     Network: {icon: "\ue701", tone: "face", desc: "Wi-Fi and Ethernet status and switcher"},
+    Bluetooth: {icon: "\ue702", tone: "accent", desc: "Bluetooth toggle, paired devices, battery & quick connect"},
+    Display: {icon: "\ue7f4", tone: "sky", desc: "Win+P display projection modes and Display settings shortcut"},
+    Accessibility: {icon: "\ue776", tone: "purple", desc: "Windows Accessibility menu (Magnifier, Narrator, Color filters, Live captions, Mono audio, Voice access, Sticky keys)"},
+    AirplaneMode: {icon: "\ue709", tone: "yellow", desc: "Toggle Wi-Fi & Bluetooth radios with restore memory and Airplane settings link"},
     BrutTheme: {icon: "\ue790", tone: "slab", desc: "Palette switcher and Shell Settings shortcut"},
     BrutClock: {icon: "\ue823", tone: "accent", desc: "Time display with analog clock, weather and calendar"},
     Divider: {icon: "\ue949", tone: "inset", desc: "Clean line, dotted, dashed, pill or blank visual separator"},
@@ -70,6 +75,7 @@ var widgetMeta = {
 }
 var optionMeta = {
     showCapture: {label: "Watch screen capture"},
+    hideWhenOff: {label: "Hide when Bluetooth is off"},
     hideOnAC: {label: "Hide on AC power"},
     showEstimate: {label: "Time remaining"},
     showStreaming: {label: "Show streaming"},

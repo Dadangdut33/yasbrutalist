@@ -127,6 +127,15 @@ Window {
         case "wallpapers":
             base = { glyph: "\ue91b", title: "Walls", stateText: "Gallery", active: false, activeTone: kit.teal }
             break
+        case "display":
+            base = { glyph: "\ue7f4", title: "Display", stateText: Shell.systemQuick.displayModeLabel(), active: false, activeTone: kit.sky }
+            break
+        case "accessibility":
+            base = { glyph: "\ue776", title: "Access", stateText: Shell.systemQuick.activeAccessibilityCount() > 0 ? (Shell.systemQuick.activeAccessibilityCount() + " on") : "Settings", active: Shell.systemQuick.activeAccessibilityCount() > 0, activeTone: kit.purple }
+            break
+        case "airplane":
+            base = { glyph: "\ue709", title: "Airplane", stateText: (Shell.systemQuick.airplaneActive || Shell.systemQuick.airplaneOs) ? "On" : "Off", active: Shell.systemQuick.airplaneActive || Shell.systemQuick.airplaneOs, activeTone: kit.yellow }
+            break
         default:
             base = { glyph: "\ue8a7", title: entry.title || actionId, stateText: entry.command ? "Launch" : "", active: false, activeTone: kit.sky }
             break
@@ -156,6 +165,9 @@ Window {
         case "lock": closeDeck(); Shell.runCustomCommand("rundll32.exe user32.dll,LockWorkStation"); break
         case "clipboardPlus": closeDeck(); Shell.openClipboardPlus(display?.name ?? ""); break
         case "wallpapers": closeDeck(); Shell.openWallpaperPicker(display?.name ?? ""); break
+        case "display": closeDeck(); Qt.openUrlExternally("ms-settings:display"); break
+        case "accessibility": closeDeck(); Qt.openUrlExternally("ms-settings:easeofaccess"); break
+        case "airplane": Shell.systemQuick.toggleAirplane(wifi, bt); break
         }
     }
 

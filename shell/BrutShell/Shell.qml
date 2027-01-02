@@ -1896,6 +1896,7 @@ QtObject {
     readonly property HardwareSensors hardwareSensors: HardwareSensors {}
     readonly property ThemeSyncService themeSync: ThemeSyncService {}
     readonly property MaintenanceService maintenance: MaintenanceService {}
+    readonly property SystemQuickService systemQuick: SystemQuickService {}
 
     function setGridHudHover(screenName, hovered) {
         if (!screenName) return

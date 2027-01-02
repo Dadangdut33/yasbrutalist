@@ -1705,4 +1705,20 @@ assert.match(m.validate(sensorState),/sensor/)
     assert.equal(m.matchesMediaApp("Audio.exe", "Audio", "mock.app", ""), true)
     assert.equal(m.matchesMediaApp("Spotify", "Google Chrome", "chrome.exe", "chrome.exe"), false)
 }
+// Bluetooth, Display, Accessibility & AirplaneMode widgets + Control Center / Quick Control integration
+{
+    const sysState = m.defaults()
+    for (const w of ["Bluetooth", "Display", "Accessibility", "AirplaneMode"]) {
+        assert.ok(m.options[w], "Missing widget options for " + w)
+        assert.ok(m.labels[w], "Missing widget label for " + w)
+        assert.ok(m.meta(w).icon, "Missing widget meta icon for " + w)
+        sysState.bars[0].right.push(w)
+    }
+    sysState.quickTiles = ["Wi-Fi", "Bluetooth", "Display", "Accessibility", "Airplane mode", "Palette"]
+    sysState.quickControl = { actions: ["dnd", "wifi", "bt", "display", "accessibility", "airplane"] }
+    assert.equal(m.validate(sysState), "")
+    const rt = m.parse(m.render(sysState))
+    assert.deepEqual(m.tileOrder(rt), sysState.quickTiles)
+    assert.deepEqual(m.quickControlSettings(rt).actions, sysState.quickControl.actions)
+}
 console.log("Shell model tests passed")

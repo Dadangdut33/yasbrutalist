@@ -10,6 +10,10 @@ GridLayout {
     readonly property bool hasShowLabel: preview.defaults && preview.defaults.showLabel !== undefined
     readonly property bool showLbl: !preview.vertical && hasShowLabel && !!preview.opt("showLabel", true)
     readonly property string sampleText: preview.widgetName === "PowerPlan" ? "Balanced"
+        : preview.widgetName === "Bluetooth" ? "Headphones"
+        : preview.widgetName === "Display" ? "Extend"
+        : preview.widgetName === "Accessibility" ? "Access"
+        : preview.widgetName === "AirplaneMode" ? "Off"
         : preview.widgetName === "Agenda" ? "14:00 Standup"
         : preview.widgetName === "Reminder" ? "2 due"
         : preview.widgetName === "ScreenTime" ? "3h 42m"
