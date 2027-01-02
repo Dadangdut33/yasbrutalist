@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import ".."
 
-// One temporary, input-transparent snapshot per visible surface. Animate only
-// the clipping edge. The underlying controls already have their final colors.
+// One temporary, input-transparent snapshot per visible surface. Animate the old image only.
+// The underlying controls already have their final colors.
 Item {
     id: overlay
     objectName: "theme-reveal"
@@ -14,6 +14,7 @@ Item {
     property bool vertical: false
     property var snapshot: null
     property var pending: null
+    property string effect: "sweep"
 
     Connections {
         target: Skin
@@ -31,6 +32,9 @@ Item {
             if (started) Skin._waiting++
         }
         function onShowTheme(revision) {
+            // Keep the previous reveal intact while a rapid second switch captures it.
+            if (revision >= 0 && overlay.pending)
+                overlay.effect = Skin.effectFor(overlay.Window.window?.screen?.name ?? "")
             overlay.snapshot = revision < 0 ? null : overlay.pending
             overlay.pending = null
         }
@@ -39,19 +43,14 @@ Item {
         }
     }
 
-    Item {
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        width: overlay.vertical ? overlay.width : Math.round(overlay.width * (1 - Skin.reveal))
-        height: overlay.vertical ? Math.round(overlay.height * (1 - Skin.reveal)) : overlay.height
-        clip: true
-        Image {
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            width: overlay.width
-            height: overlay.height
-            source: overlay.snapshot?.url ?? ""
-            cache: false
+    Loader {
+        anchors.fill: parent
+        active: overlay.visible
+        sourceComponent: ThemeTransitionFrame {
+            imageSource: overlay.snapshot?.url ?? ""
+            effect: overlay.effect
+            progress: Skin.reveal
+            vertical: overlay.vertical
         }
     }
 }

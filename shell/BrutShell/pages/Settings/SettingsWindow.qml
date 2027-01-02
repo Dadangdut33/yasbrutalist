@@ -95,7 +95,7 @@ Window {
         { title: "Dock", desc: "Taskbar, launcher & Windhawk", icon: "\ue8a1", tone: "accent", view: dock,
           terms: "dock taskbar auto hide windows taskbar hide restore preview thumbnail process stats cpu ram gpu launcher size border outline windhawk styler mod json" },
         { title: "Appearance", desc: "Themes, backdrop & motion", icon: "\ue790", tone: "purple", view: palettePage,
-          terms: "theme paper night bauhaus cyber sunset mono gruvbox nord rose pine tokyo night custom palette builder matugen wallpaper colors monitor scheme animation motion speed backdrop blur mica acrylic opacity popup connected app sync export windows terminal discord vencord equicord vesktop betterdiscord vscode cursor spicetify wezterm alacritty obsidian" },
+          terms: "theme paper night bauhaus cyber sunset mono gruvbox nord rose pine tokyo night custom palette builder matugen wallpaper colors monitor scheme theme transitions random effects duration animation motion speed backdrop blur mica acrylic opacity popup connected app sync export windows terminal discord vencord equicord vesktop betterdiscord vscode cursor spicetify wezterm alacritty obsidian" },
         { title: "Updates", desc: "Version, CLI & releases", icon: "\ue895", tone: "coral", view: updatesPage,
           terms: "github pipx uvx cli backup zip manual" },
         { title: "Control center", desc: "Quick settings & tiles", icon: "\ue9e9", tone: "accent", view: quickPage,

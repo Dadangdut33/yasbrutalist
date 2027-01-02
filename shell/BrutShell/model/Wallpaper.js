@@ -1,4 +1,5 @@
 .pragma library
+.import "Transitions.js" as Transitions
 
 var matugenModes = ["dark", "light", "smart"]
 var matugenSchemes = [
@@ -13,20 +14,8 @@ var matugenSchemes = [
     { id: "scheme-monochrome", name: "Monochrome" },
     { id: "scheme-smart", name: "Smart" }
 ]
-var wallpaperTransitions = [
-    { id: "circle", name: "Circle" },
-    { id: "circle_top", name: "Circle top" },
-    { id: "diamond", name: "Diamond" },
-    { id: "split", name: "Split" },
-    { id: "zoom", name: "Zoom" },
-    { id: "hyperspeed", name: "Hyperspeed" },
-    { id: "sweep", name: "Sweep" },
-    { id: "drops", name: "Drops" },
-    { id: "dive", name: "Dive" },
-    { id: "transform", name: "Transform" }
-]
-var allTransitionIds = wallpaperTransitions.map(t => t.id)
-var wallpaperTransitionChoices = [{ id: "random", name: "Random" }].concat(wallpaperTransitions, [{ id: "", name: "None" }])
+var allTransitionIds = Transitions.ids
+var wallpaperTransitionChoices = Transitions.choices
 var wallpaperEngines = [
     {
         id: "windows",
@@ -142,17 +131,6 @@ function monitorWallpaper(state, screenName) {
     const entry = cfg.monitors[screenName]
     if (entry?.custom) return entry
     return Object.assign({ custom: false }, cfg.shared)
-}
-
-function pickTransition(profile, randVal) {
-    if (!profile) return ""
-    if (profile.transition !== "random") return profile.transition ?? ""
-    const pool = Array.isArray(profile.randomPool) && profile.randomPool.length
-        ? profile.randomPool.filter(id => allTransitionIds.includes(id))
-        : allTransitionIds
-    if (!pool.length) return ""
-    const r = typeof randVal === "number" ? randVal : Math.random()
-    return pool[Math.floor(Math.max(0, Math.min(0.999999, r)) * pool.length)]
 }
 
 function backdropSettings(state) {

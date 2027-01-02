@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import ".."
+import "../components"
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import QtQuick.Layouts
@@ -87,18 +88,6 @@ Column {
             w.monitors[m.name] = Object.assign({}, base, { custom: isCustom })
         }
         win.refresh()
-    }
-
-    function togglePoolItem(currentPool, trId) {
-        const list = Array.isArray(currentPool) ? currentPool.slice() : Model.allTransitionIds.slice()
-        const idx = list.indexOf(trId)
-        if (idx >= 0) {
-            if (list.length <= 1) return list
-            list.splice(idx, 1)
-        } else {
-            list.push(trId)
-        }
-        return list
     }
 
     function formatInterval(mins) {
@@ -842,64 +831,12 @@ Column {
             heading: "Transition Style"
             subtitle: "Choose a single animation or Random to cycle from your selected pool below."
 
-            Grid {
+            TransitionChooser {
                 width: parent.width
-                columns: 4
-                columnSpacing: 8
-                rowSpacing: 8
-
-                Repeater {
-                    model: Model.wallpaperTransitionChoices
-                    delegate: Raised {
-                        required property var modelData
-                        readonly property bool active: page.wpConfig.shared.transition === modelData.id
-                        objectName: "wp-tr-shared-" + (modelData.id || "none")
-                        look: page.kit
-                        width: Math.floor((parent.width - 24) / 4)
-                        height: 36
-                        glyph: active ? "\ue73e" : ""
-                        label: modelData.name
-                        fill: active
-                            ? (modelData.id === "random" ? page.kit.pink : page.kit.yellow)
-                            : page.kit.paper
-                        onClicked: page.updateShared({ transition: modelData.id })
-                    }
-                }
-            }
-
-            Column {
-                visible: page.wpConfig.shared.transition !== ""
-                width: parent.width
-                spacing: 6
-                RowLayout {
-                    width: parent.width
-                    SectionLabel { text: "ANIMATION DURATION" }
-                    Item { Layout.fillWidth: true }
-                    Tag { look: page.kit; fill: page.kit.inset; label: (page.wpConfig.shared.duration ?? 800) + " ms" }
-                }
-                RowLayout {
-                    width: parent.width
-                    spacing: 10
-                    BrutSlider {
-                        Layout.fillWidth: true
-                        look: page.kit
-                        from: 0; to: 3000; stepSize: 50
-                        value: page.wpConfig.shared.duration ?? 800
-                        Accessible.name: "Transition duration in milliseconds"
-                        onMoved: page.updateShared({ duration: Math.round(value) })
-                    }
-                    BrutField {
-                        Layout.preferredWidth: 68
-                        horizontalAlignment: TextInput.AlignHCenter
-                        leftPadding: 6; rightPadding: 6
-                        look: page.kit
-                        Accessible.name: "Transition duration ms"
-                        text: String(page.wpConfig.shared.duration ?? 800)
-                        validator: IntValidator { bottom: 0; top: 3000 }
-                        onTextEdited: if (acceptableInput) page.updateShared({ duration: Number(text) })
-                        onEditingFinished: text = Qt.binding(() => String(page.wpConfig.shared.duration ?? 800))
-                    }
-                }
+                kit: page.kit
+                prefix: "wp"
+                profile: page.wpConfig.shared
+                onPatch: changes => page.updateShared(changes)
             }
         }
 
@@ -907,56 +844,12 @@ Column {
         CardBox {
             visible: page.wpConfig.shared.transition === "random"
 
-            RowLayout {
+            TransitionPool {
                 width: parent.width
-                spacing: 10
-                Column {
-                    Layout.fillWidth: true
-                    spacing: 2
-                    Text {
-                        text: "Random Transition Pool"
-                        font: page.kit.titleFont; color: page.kit.text
-                    }
-                    Text {
-                        text: (page.wpConfig.shared.randomPool?.length ?? 0) + " of " + Model.allTransitionIds.length + " effects included when picking a random transition."
-                        font: page.kit.smallFont; color: page.kit.secondary
-                    }
-                }
-                Raised {
-                    look: page.kit; height: 30
-                    label: "Select all"
-                    fill: page.kit.paper
-                    onClicked: page.updateShared({ randomPool: Model.allTransitionIds.slice() })
-                }
-                Raised {
-                    look: page.kit; height: 30
-                    label: "Only 1"
-                    fill: page.kit.paper
-                    onClicked: page.updateShared({ randomPool: [Model.allTransitionIds[0]] })
-                }
-            }
-
-            Grid {
-                width: parent.width
-                columns: 4
-                columnSpacing: 8
-                rowSpacing: 8
-
-                Repeater {
-                    model: Model.wallpaperTransitions
-                    delegate: Raised {
-                        required property var modelData
-                        readonly property bool included: (page.wpConfig.shared.randomPool ?? Model.allTransitionIds).includes(modelData.id)
-                        objectName: "wp-pool-shared-" + modelData.id
-                        look: page.kit
-                        width: Math.floor((parent.width - 24) / 4)
-                        height: 34
-                        glyph: included ? "\ue73e" : ""
-                        label: modelData.name
-                        fill: included ? page.kit.green : page.kit.inset
-                        onClicked: page.updateShared({ randomPool: page.togglePoolItem(page.wpConfig.shared.randomPool, modelData.id) })
-                    }
-                }
+                kit: page.kit
+                prefix: "wp"
+                profile: page.wpConfig.shared
+                onPatch: changes => page.updateShared(changes)
             }
         }
     }

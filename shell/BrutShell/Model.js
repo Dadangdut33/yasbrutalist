@@ -17,6 +17,7 @@
 .import "model/QuickControl.js" as QuickControl
 .import "model/QuickMenu.js" as QuickMenu
 .import "model/Validation.js" as Validation
+.import "model/Transitions.js" as Transitions
 .import "model/Wallpaper.js" as Wallpaper
 .import "model/WidgetEditor.js" as WidgetEditor
 .import "model/Widgets.js" as Widgets
@@ -253,7 +254,10 @@ var validate = Validation.validate
 
 var matugenModes = Wallpaper.matugenModes
 var matugenSchemes = Wallpaper.matugenSchemes
-var wallpaperTransitions = Wallpaper.wallpaperTransitions
+var themeTransitionSettings = Transitions.themeSettings
+var transitionEffects = Transitions.effects
+var transitionChoices = Transitions.choices
+var wallpaperTransitions = Transitions.effects
 var allTransitionIds = Wallpaper.allTransitionIds
 var wallpaperTransitionChoices = Wallpaper.wallpaperTransitionChoices
 var wallpaperEngines = Wallpaper.wallpaperEngines
@@ -268,7 +272,7 @@ var defaultWallpaperProfile = Wallpaper.defaultWallpaperProfile
 var normalizeWallpaperProfile = Wallpaper.normalizeWallpaperProfile
 var wallpaperSettings = Wallpaper.wallpaperSettings
 var monitorWallpaper = Wallpaper.monitorWallpaper
-var pickTransition = Wallpaper.pickTransition
+var pickTransition = Transitions.pickTransition
 var backdropSettings = Wallpaper.backdropSettings
 var exportTokens = Wallpaper.exportTokens
 var themeSyncAppIds = Wallpaper.themeSyncAppIds

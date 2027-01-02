@@ -1166,6 +1166,20 @@ Column {
 
     // ==================== SUB-TAB 3: MOTION ====================
     CardBox {
+        visible: page.subTab === 3
+        heading: "Theme transitions"
+        subtitle: "Choose how new colors appear across bars, desktop widgets and windows. Wallpaper effects are separate."
+        Loader {
+            width: parent.width
+            active: page.subTab === 3
+            sourceComponent: ThemeTransitionEditor {
+                kit: page.kit
+                profile: Model.themeTransitionSettings(page.win.draft)
+                onEdited: value => page.win.setValue(page.win.draft, "themeTransition", value)
+            }
+        }
+    }
+    CardBox {
         id: motionPreviewCard
         visible: page.subTab === 3
         heading: "Live motion preview"

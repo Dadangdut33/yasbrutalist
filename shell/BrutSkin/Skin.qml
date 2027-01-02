@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Yasb
 import Yasb.Common
+import "../BrutShell/model/Transitions.js" as Transitions
 
 // The color sets and the one in use, shared by the theme, the layout and the widgets on every screen.
 // "text" is for paper and neutral buttons, "onFill" for colored fills, "ink" for outlines and shadows.
@@ -172,7 +173,31 @@ QtObject {
     // last palette just long enough to capture a frame for the reveal.
     property var _displayed: null
     readonly property var live: _paletteColors(_displayed ?? current)
-    readonly property int transitionMs: _ready ? Motion.ms(420) : 0
+    property var themeTransition: Transitions.themeSettings(null)
+    readonly property int transitionMs: _ready && themeTransition.transition !== ""
+        ? Motion.ms(themeTransition.duration) : 0
+    property int _duration: 0
+    property var _effects: ({})
+
+    // Draw once per switch. Every window on a display shares its effect.
+    function effectFor(screenName) {
+        return _effects[screenName] ?? _effects.shared
+    }
+
+    function _chooseEffects() {
+        const cfg = themeTransition
+        const shared = Transitions.pickTransition(cfg)
+        const effects = { shared: shared }
+        if (cfg.transition === "random" && cfg.differentTransitionPerMonitor) {
+            let pool = []
+            for (const screen of Qt.application.screens) {
+                if (!pool.length) pool = cfg.randomPool.slice()
+                const i = Math.floor(Math.random() * pool.length)
+                effects[screen.name] = pool.splice(i, 1)[0]
+            }
+        }
+        _effects = effects
+    }
     property int _revision: 0
     property int _waiting: 0
     property real reveal: 1
@@ -185,7 +210,11 @@ QtObject {
         _deadline.stop()
         _wipe.stop()
         _waiting = 0
-        if (transitionMs > 0 && current !== _displayed) captureTheme(_revision)
+        _duration = transitionMs
+        if (_duration > 0 && current !== _displayed) {
+            _chooseEffects()
+            captureTheme(_revision)
+        }
         if (_waiting) _deadline.start()
         else _applyTheme(false)
     }
@@ -222,7 +251,7 @@ QtObject {
         target: skin
         property: "reveal"
         from: 0; to: 1
-        duration: skin.transitionMs
+        duration: skin._duration
         easing.type: Easing.InOutSine
     }
 

@@ -1,3 +1,4 @@
 singleton Skin 1.0 Skin.qml
 singleton Motion 1.0 Motion.qml
 ThemeReveal 1.0 components/ThemeReveal.qml
+ThemeTransitionFrame 1.0 components/ThemeTransitionFrame/ThemeTransitionFrame.qml

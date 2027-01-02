@@ -190,7 +190,7 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 - Screen time & Network Traffic tracker
 - Built-in **Dock** or optional **Windhawk Windows 11 Taskbar Styler** integration.
 - **OSD** positions can be set separately for volume, brightness, media, Do Not Disturb and lock keys. Choose an event under **Settings → OSD → Placement & Style**, then pick a spot on the monitor.
-- Dynamic **Themes, Wallpapers & Triggers** with live wallpaper theming, transitions, and automated wallpaper rotation. The wallpaper chooser presents 48 results per page. Use Page Up and Page Down to browse, or search the whole library.
+- Dynamic **Themes, Wallpapers & Triggers** with live wallpaper theming, transitions, and automated wallpaper rotation. Under **Appearance → Motion**, preview theme transitions, set their duration or pick a random effect per display from your selection. The wallpaper chooser presents 48 results per page. Use Page Up and Page Down to browse, or search the whole library.
 
 ### Hardware readings and processes
 

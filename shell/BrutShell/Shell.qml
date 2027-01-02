@@ -641,6 +641,10 @@ QtObject {
     }
     readonly property Binding skinBackdropMode: Binding { target: Skin; property: "backdropMode"; value: shell.liveBackdrop.mode }
     readonly property Binding skinBlurEnabled: Binding { target: Skin; property: "blurEnabled"; value: shell.liveBackdrop.blur }
+    readonly property Binding themeMotion: Binding {
+        target: Skin; property: "themeTransition"
+        value: Model.themeTransitionSettings(shell.editor ? shell.editor.draft : shell.state)
+    }
     readonly property Binding popupMotion: Binding {
         target: Motion; property: "popupEffect"
         value: (shell.editor ? shell.editor.draft : shell.state)?.popupEffect ?? "slide"

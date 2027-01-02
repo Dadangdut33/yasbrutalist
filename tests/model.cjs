@@ -10,6 +10,23 @@ assert.deepEqual(m.parse(yaml.replaceAll("\n","\r\n")), state)
 assert.equal(m.parse(yaml + "# external change"), null)
 assert.equal(m.parse("garbage"), null)
 assert.equal(m.normalize("\ufeff" + yaml.replaceAll("\n", "\r\n")), m.normalize(yaml))
+// Existing layouts keep the original sweep. Wallpaper and theme effects share
+// a catalog, but their choices and random pools are saved independently.
+const themeState = m.defaults()
+const themeDefaults = m.themeTransitionSettings(themeState)
+assert.equal(themeDefaults.transition, "sweep")
+assert.equal(themeDefaults.duration, 420)
+assert.deepEqual(themeDefaults.randomPool, m.allTransitionIds)
+for (const { id } of m.transitionChoices) {
+    themeState.themeTransition = { transition: id, duration: 650, randomPool: ["circle", "split"], differentTransitionPerMonitor: true }
+    assert.equal(m.validate(themeState), "")
+    assert.deepEqual(m.themeTransitionSettings(m.parse(m.render(themeState))), themeState.themeTransition)
+}
+assert.equal(m.wallpaperSettings(themeState).shared.duration, 800)
+assert.equal(m.themeTransitionSettings({themeTransition: {transition: "wrong", randomPool: []}}).transition, "sweep")
+assert.equal(m.themeTransitionSettings({themeTransition: {duration: 0}}).duration, 0)
+for (const bad of [{duration: -1}, {duration: 3001}, {randomPool: []}, {randomPool: ["invalid"]}, {transition: "unknown"}])
+    assert.match(m.validate({...themeState, themeTransition: bad}), /theme/i)
 const layout = m.defaults()
 layout.bars[0].edge = "left"
 layout.dock.enabled = true

@@ -904,6 +904,31 @@ for window, vertical in ((_horizontal, False), (_vertical, True)):
     expected = (_target_paper, _start_paper) if vertical else (_start_paper, _target_paper)
     assert (right, bottom) == expected, (vertical, right, bottom, expected)
 wait_for_reveal(lambda: reveal_progress() == 1)
+# Exercise each transition on actual captured items, including the non-GPU masks.
+for i, style in enumerate(("circle", "circle_top", "diamond", "split", "drops", "zoom",
+                           "dive", "hyperspeed", "transform", "random")):
+    cfg = {"transition": style, "duration": 380, "randomPool": ["split"]}
+    evaluate(editor, f'setValue(subject.draft, "themeTransition", {json.dumps(cfg)})')
+    assert evaluate(host, "skin.transitionMs").toInt() == 380
+    previous, target = (_target_paper, _start_paper) if i % 2 == 0 else (_start_paper, _target_paper)
+    evaluate(host, f'skin.select("{_orig_theme if i % 2 == 0 else _alt_theme}")')
+    wait_for_reveal(lambda: 0.32 < reveal_progress() < 0.63)
+    assert evaluate(host, 'skin.effectFor("")').toString() == ("split" if style == "random" else style)
+    frame = _horizontal.grabWindow()
+    if style in ("circle", "diamond", "split", "random"):
+        assert frame.pixelColor(110, 70).name() == target, style
+        assert frame.pixelColor(4, 4).name() == previous, style
+    elif style in ("circle_top", "drops"):
+        assert frame.pixelColor(110, 5).name() == target, style
+        assert frame.pixelColor(110, 135).name() == previous, style
+    else:
+        assert frame.pixelColor(110, 70).name() not in (previous, target), style
+    wait_for_reveal(lambda: reveal_progress() == 1)
+if dual_toasts:
+    evaluate(editor, 'setValue(subject.draft, "themeTransition", {transition:"random", randomPool:["circle","split"], differentTransitionPerMonitor:true})')
+    evaluate(host, "skin._chooseEffects()")
+    assert evaluate(host, 'skin.effectFor("Main") !== subject.skin.effectFor("Left")').toBool()
+editor.reloadFile()
 for window in (_horizontal, _vertical):
     assert window.grabWindow().pixelColor(8, 8).name() == _target_paper
     assert window.findChild(QObject, "theme-reveal").property("snapshot") is None
@@ -2663,6 +2688,31 @@ lookup("settings-scroll").setProperty("contentY", 0)
 QTest.qWait(50)
 editor.setProperty("page", 4)
 QTest.qWait(80)
+hit("appearance-subtab-3")
+scroll_to("theme-tr-shared-random")
+hit("theme-tr-shared-random")
+assert evaluate(editor, "draft.themeTransition.transition").toString() == "random"
+scroll_to("theme-pool-first")
+hit("theme-pool-first")
+assert evaluate(editor, "draft.themeTransition.randomPool.join()").toString() == "circle"
+assert not evaluate(editor, "draft.wallpaper.shared.randomPool.includes('circle')").toBool()
+scroll_to("theme-effect-per-monitor")
+hit("theme-effect-per-monitor")
+assert evaluate(editor, "draft.themeTransition.differentTransitionPerMonitor").toBool()
+scroll_to("theme-duration")
+evaluate(lookup("theme-duration"), 'text = "520"')
+evaluate(lookup("theme-duration"), "textEdited()")
+assert evaluate(host, "skin.transitionMs").toInt() == 520
+scroll_to("theme-transition-preview")
+before_preview = evaluate(host, "skin.currentId").toString()
+hit("theme-transition-preview")
+sample = lookup("theme-transition-sample")
+wait_for_reveal(lambda: 0 < sample.property("progress") < 1)
+assert sample.property("effect") == "circle"
+assert evaluate(host, "skin.currentId").toString() == before_preview
+hit("theme-tr-shared-none")
+assert evaluate(host, "skin.transitionMs").toInt() == 0
+scroll_to("appearance-subtab-1")
 hit("appearance-subtab-1")
 QTest.qWait(60)
 scroll_to("matugen-enabled")
