@@ -10,17 +10,52 @@ function Get-RunningBar {
     Get-Process -Name yasb -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session
 }
 
-function Stop-RunningBar {
+function Stop-InstallHelpers([string]$InstallDir) {
+    if (!$InstallDir) { return }
+    $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    $prefix = ((Get-CanonicalPath $InstallDir).Replace('\', '/').TrimEnd('/') + '/').ToLowerInvariant()
+    $targets = @()
+    try {
+        $procs = Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -ErrorAction SilentlyContinue
+        foreach ($p in $procs) {
+            if (!$p -or [int]$p.ProcessId -eq $PID) { continue }
+            $cmd = [string]$p.CommandLine
+            if (!$cmd) { continue }
+            if ($cmd.Replace('\', '/').ToLowerInvariant().Contains($prefix)) {
+                $live = Get-Process -Id ([int]$p.ProcessId) -ErrorAction SilentlyContinue
+                if ($live -and $live.SessionId -eq $session) { $targets += $live }
+            }
+        }
+    } catch {}
+    foreach ($proc in $targets) {
+        try {
+            if (!$proc.HasExited) {
+                $null = $proc.Handle
+                Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            }
+        } catch {}
+    }
+    foreach ($proc in $targets) {
+        try {
+            if (!$proc.HasExited) { [void]$proc.WaitForExit(5000) }
+        } catch {}
+    }
+    if ($targets.Count) { Start-Sleep -Milliseconds 250 }
+}
+
+function Stop-RunningBar([string]$InstallDir = '') {
     $bars = @(Get-RunningBar)
-    if (!$bars.Count) { return }
-    foreach ($bar in $bars) {
-        if (!$bar.HasExited) { $null = $bar.Handle }
+    if ($bars.Count) {
+        foreach ($bar in $bars) {
+            if (!$bar.HasExited) { $null = $bar.Handle }
+        }
+        & yasbc stop | Out-Null
+        foreach ($bar in $bars) {
+            if (!$bar.HasExited -and !$bar.WaitForExit(25000)) { throw 'YASB did not finish closing.' }
+        }
+        if (Get-RunningBar) { throw 'Another YASB session started.' }
     }
-    & yasbc stop | Out-Null
-    foreach ($bar in $bars) {
-        if (!$bar.HasExited -and !$bar.WaitForExit(25000)) { throw 'YASB did not finish closing.' }
-    }
-    if (Get-RunningBar) { throw 'Another YASB session started.' }
+    if ($InstallDir) { Stop-InstallHelpers $InstallDir }
 }
 
 # The app has confirmed this exact addon. Send one answer, then EOF.
@@ -104,7 +139,7 @@ function Invoke-AddonTransfer([string]$Snapshot, [string]$Operation) {
     $installStarted = $false
     $deferSettings = $false
     try {
-        Stop-RunningBar
+        Stop-RunningBar $dest
         if ($hash -ne (Get-SnapshotHash $current)) { throw 'Settings changed while YASB was closing.' }
         if ($Operation -eq 'update') {
             $before = [IO.File]::ReadAllText($manifestPath) | ConvertFrom-Json
@@ -151,7 +186,7 @@ function Invoke-AddonTransfer([string]$Snapshot, [string]$Operation) {
         # A failed unpack may have left no working shell to start. Restore the
         # verified snapshot, leaving unrelated files and the backup untouched.
         if ($installStarted) {
-            Stop-RunningBar
+            Stop-RunningBar $dest
             foreach ($key in $meta.files) {
                 Assert-SnapshotPath $files $key
                 Assert-SnapshotPath $dest $key
@@ -167,7 +202,7 @@ function Invoke-AddonTransfer([string]$Snapshot, [string]$Operation) {
     } finally {
         if ($installStarted -and $Operation -ne 'zip') {
             # Some versions of yasbc restart the bar even when it was stopped.
-            try { Stop-RunningBar } finally {
+            try { Stop-RunningBar $dest } finally {
                 foreach ($name in @('config.yaml','config.yaml.bak')) {
                     if ($deferSettings -and $name -eq 'config.yaml') { continue }
                     $src = Join-Path $files $name
