@@ -21,12 +21,14 @@ Rectangle {
 
         // Dedicated Live Preview Stage reflecting real widget options & colors
         Rectangle {
+            id: previewStage
             width: parent.width
-            height: Math.max(66, liveStagePreview.height + 24)
+            height: Math.max(66, Math.round(liveStagePreview.height * liveStagePreview.scale) + 26)
             radius: 10
             color: page.kit.face
             border.width: 2
             border.color: page.kit.ink
+            clip: true
 
             Text {
                 anchors { left: parent.left; top: parent.top; leftMargin: 10; topMargin: 6 }
@@ -40,12 +42,14 @@ Rectangle {
                 objectName: "inspector-live-preview"
                 meterObjectName: "inspector-meter-preview"
                 anchors.centerIn: parent
+                anchors.verticalCenterOffset: 4
                 widgetName: page.activeWidget
                 kit: page.kit
                 bar: page.bar
                 draft: page.win.draft
                 vertical: page.vertical
                 compact: false
+                scale: width > previewStage.width - 20 ? (previewStage.width - 20) / width : 1
             }
         }
 

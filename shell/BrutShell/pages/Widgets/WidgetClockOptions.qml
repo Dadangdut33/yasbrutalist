@@ -12,9 +12,13 @@ Column {
 
     Text { text: "Clock & date format"; font: page.kit.strongFont; color: page.kit.text }
 
-    Row {
+    Grid {
+        id: clkFmtGrid
         width: parent.width
-        spacing: 14
+        columns: width >= 430 ? 2 : 1
+        columnSpacing: 12
+        rowSpacing: 12
+        readonly property real cellW: Math.floor((width - columnSpacing * (columns - 1)) / columns)
         Repeater {
             model: [
                 { key: "format", caption: "Bar & popup time format", fallback: Model.options.BrutClock.format[0], presets: Model.options.BrutClock.format },
@@ -24,7 +28,7 @@ Column {
                 id: clkField
                 required property var modelData
                 readonly property string currentText: page.bar.settings.BrutClock?.[modelData.key] ?? modelData.fallback
-                width: (parent.width - 14) / 2
+                width: clkFmtGrid.cellW
                 spacing: 6
 
                 Text { text: clkField.modelData.caption; font: page.kit.smallFont; color: page.kit.secondary }
@@ -69,7 +73,8 @@ Column {
     Column {
         width: parent.width; spacing: 8
         Text { text: "Popup orientation"; font: page.kit.strongFont; color: page.kit.text }
-        Row {
+        Flow {
+            width: parent.width
             spacing: 8
             Repeater {
                 model: [
@@ -92,7 +97,8 @@ Column {
     Column {
         width: parent.width; spacing: 8
         Text { text: "Left-click action"; font: page.kit.strongFont; color: page.kit.text }
-        Row {
+        Flow {
+            width: parent.width
             spacing: 10
             Repeater {
                 model: [
@@ -115,7 +121,9 @@ Column {
         width: parent.width; spacing: 8
         Text { text: "Popup sections"; font: page.kit.strongFont; color: page.kit.text }
         Grid {
-            width: parent.width; columns: 2; columnSpacing: 12; rowSpacing: 10
+            id: clkSecGrid
+            width: parent.width; columns: width >= 430 ? 2 : 1; columnSpacing: 10; rowSpacing: 10
+            readonly property real cellW: Math.floor((width - columnSpacing * (columns - 1)) / columns)
             Repeater {
                 model: [
                     { key: "showAnalog", label: "Show analog clock dial", def: true },
@@ -127,7 +135,7 @@ Column {
                     id: clkSw
                     required property var modelData
                     readonly property bool val: page.bar.settings.BrutClock?.[modelData.key] ?? modelData.def
-                    width: Math.floor((parent.width - 12) / 2); height: 44; radius: 9
+                    width: clkSecGrid.cellW; height: 44; radius: 9
                     color: page.kit.inset; border.width: 2; border.color: page.kit.ink
                     Text {
                         x: 12; width: parent.width - 72; anchors.verticalCenter: parent.verticalCenter

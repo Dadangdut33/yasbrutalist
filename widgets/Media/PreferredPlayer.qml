@@ -12,17 +12,30 @@ QtObject {
     readonly property var config: Model.lyricsSettings(Shell.state)
     readonly property string mediaApp: LyricsStore.runtimeMedia ?? config.mediaApp
     readonly property string lyricsApp: LyricsStore.runtimeLyrics ?? config.lyricsApp
+    readonly property string mediaRule: LyricsStore.runtimeMediaRule ?? config.mediaRule
+    readonly property string lyricsRule: LyricsStore.runtimeLyricsRule ?? config.lyricsRule
     readonly property string preferred: (forLyrics && lyricsApp ? lyricsApp : mediaApp).trim().toLowerCase()
-    readonly property bool matches: !!preferred && [sourcePlayer.appName, sourcePlayer.appId, sourcePlayer.process].some(s =>
-        String(s || "").toLowerCase().replace(/\.exe$/, "") === preferred.replace(/\.exe$/, ""))
+    // When Lyrics follows Media player (lyricsApp is empty), inherit mediaRule; otherwise use lyricsRule.
+    readonly property string activeRule: (forLyrics && lyricsApp) ? lyricsRule : mediaRule
+    readonly property bool enforced: activeRule === "enforce" && !!preferred
+    readonly property bool matches: !!preferred && Model.matchesMediaApp(
+        preferred, sourcePlayer.appName, sourcePlayer.appId, sourcePlayer.process)
+    readonly property bool blocked: enforced && !matches
+    readonly property bool allowPlayback: !blocked
     property int remaining: 0
     property bool manual: false
     property bool ready: false
     readonly property bool selecting: remaining > 0
+
+    function _remember() {
+        if (sourcePlayer?.available) LyricsStore.rememberSession(sourcePlayer)
+    }
     function selectPreferred() {
         if (!ready) return
+        _remember()
         scan.stop()
-        remaining = !manual && preferred && sourcePlayer.available && !matches && sourcePlayer.sessionCount > 1 ? sourcePlayer.sessionCount : 0
+        remaining = (!manual || enforced) && preferred && sourcePlayer.available && !matches && sourcePlayer.sessionCount > 1
+            ? sourcePlayer.sessionCount : 0
         if (remaining) scan.restart()
     }
     function choose(delta) {
@@ -36,6 +49,7 @@ QtObject {
     readonly property Timer scan: Timer {
         interval: 140
         onTriggered: {
+            session._remember()
             if (!session.remaining || session.matches) { session.remaining = 0; return }
             session.remaining--
             session.sourcePlayer.switchSession(1)
@@ -43,10 +57,18 @@ QtObject {
         }
     }
     onPreferredChanged: { manual = false; selectPreferred() }
-    onMatchesChanged: if (matches) { remaining = 0; scan.stop() }
+    onActiveRuleChanged: { manual = false; selectPreferred() }
+    onMatchesChanged: {
+        _remember()
+        if (matches) { remaining = 0; scan.stop() }
+        else if (enforced && !selecting) selectPreferred()
+    }
     // Native NowPlaying shares a single playerChanged signal across fields.
     // Only restart selection for an actual change to session availability.
     readonly property int sessions: sourcePlayer.available ? sourcePlayer.sessionCount : 0
     onSessionsChanged: { manual = false; selectPreferred() }
+    readonly property string activeAppSig: sourcePlayer.available
+        ? (String(sourcePlayer.appName || "") + "|" + String(sourcePlayer.process || "") + "|" + (sourcePlayer.playing ? "1" : "0")) : ""
+    onActiveAppSigChanged: _remember()
     Component.onCompleted: { ready = true; selectPreferred() }
 }

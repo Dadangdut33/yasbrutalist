@@ -57,6 +57,7 @@ QtObject {
     property Window wallpaperPicker: null
     property Window clipboardPlus: null
     property Window screenTimeReminderWin: null
+    property Window powerMenuOverlay: null
     // Read the foreground HWND before creating a tool window changes focus.
     readonly property ActiveWindowTracker pasteTarget: ActiveWindowTracker { monitorExclusive: false }
     property Window onboarding: null
@@ -215,7 +216,7 @@ QtObject {
         for (const proc of [
             privacyWatcher, hotkeyDaemon, nativeSuppressor, lockKeysDaemon, backdropDaemon,
             taskbarKeeper, taskbarRunner, clipboardHelper, dwmRunner, customCmdRunner, autoUpdateProc,
-            aiUsage?.proc, fileShelf?.scanner, github?.fetchProc, github?.authProc,
+            aiUsage?.proc, fileShelf?.scanner, fileShelf?.cleaner, github?.fetchProc, github?.authProc,
             matugen?.checker, matugen?.runner, themeSync?.detectProc, themeSync?.exportProc,
             ClipboardStore?.watchRunner, ClipboardStore?.pollRunner, ClipboardStore?.copyRunner, ClipboardStore?.openRunner
         ]) {
@@ -240,7 +241,7 @@ QtObject {
                 } catch (_) {}
             }
         }
-        for (const w of [editor, desktopEditor, quickDrawer, dashboardDrawer, launcherOverlay, quickDeckOverlay, wallpaperPicker, clipboardPlus, screenTimeReminderWin, adminWindow, onboarding, osdOverlay, toastStack, center]) {
+        for (const w of [editor, desktopEditor, quickDrawer, dashboardDrawer, launcherOverlay, quickDeckOverlay, wallpaperPicker, clipboardPlus, screenTimeReminderWin, powerMenuOverlay, adminWindow, onboarding, osdOverlay, toastStack, center]) {
             if (!w) continue
             try {
                 if (typeof w.hideAll === "function") w.hideAll()
@@ -319,6 +320,25 @@ QtObject {
     property var imeState: ({ langId: 0, primary: 0, supported: false, open: false, conv: 0, hwnd: 0 })
     property int _imeWatchers: 0
     signal everythingSearchResult(string seq, var payload)
+    // Follow actual instances so hidden windows and missing monitors reserve no space.
+    property var barInstances: []
+    function visibleBarInsets(display) {
+        const result = { left: 0, right: 0, top: 0, bottom: 0 }
+        if (!display || screenCovered(display)) return result
+        for (const item of barInstances) {
+            if (!item?.visible || !item.spec) continue
+            const host = item.barWindow
+            if (!host?.visible || (item.screenName || host.screen?.name || Qt.application.screens[0]?.name) !== display.name) continue
+            const edge = item.edge
+            const x = host.x - display.virtualX
+            const y = host.y - display.virtualY
+            const extent = edge === "left" ? x + host.width : edge === "right" ? display.width - x
+                : edge === "top" ? y + host.height : display.height - y
+            result[edge] = Math.max(result[edge], Math.min(Model.depth(item.spec), extent))
+        }
+        return result
+    }
+
     property var coveredScreens: []
     function screenCovered(display) {
         if (!display || shuttingDown) return false
@@ -456,8 +476,12 @@ QtObject {
         return typeof seq === "string" ? seq : ""
     }
 
+    property string lastUiSound: ""
+    property int uiSoundCount: 0
     function playUiSound(soundName, noStop) {
         if (shuttingDown || !soundName) return
+        lastUiSound = String(soundName)
+        uiSoundCount += 1
         const wavPath = decodeURIComponent(Qt.resolvedUrl("sounds/" + soundName + ".wav").toString().replace("file:///", ""))
         if (enqueueDaemonCmd({ action: "sound", wav: wavPath, noStop: !!noStop })) return
         // Instant fallback if backdrop daemon is still starting up
@@ -1081,10 +1105,38 @@ QtObject {
         return toastStack
     }
 
+    property var _osdSuppressUntil: ({})
+    function suppressOsd(kind, ms) {
+        const k = String(kind || "")
+        if (!k) return
+        const until = Date.now() + Math.max(150, Number(ms) || 900)
+        const next = Object.assign({}, _osdSuppressUntil)
+        next[k] = Math.max(Number(next[k] || 0), until)
+        _osdSuppressUntil = next
+    }
+    function isOsdSuppressed(kind) {
+        const k = String(kind || "")
+        if (!k) return false
+        if (Number(_osdSuppressUntil[k] || 0) > Date.now()) return true
+        if (quickDrawer?.visible) {
+            const dk = quickDrawer.kind
+            if (k === "volume" && (dk === "volume" || dk === "volumeBrightness" || dk === "controlCenter")) return true
+            if (k === "brightness" && (dk === "brightness" || dk === "volumeBrightness" || dk === "controlCenter")) return true
+        }
+        return false
+    }
+
     function showOsd(kind, title, value, subtitle, icon, screenName) {
         const host = ensureOsd()
         if (host && typeof host.trigger === "function")
             host.trigger(kind, title, value, subtitle || "", icon || "", screenName || "")
+    }
+
+    function playOsdFeedbackSound(kind, level) {
+        const host = ensureOsd()
+        if (host && typeof host.playFeedbackSound === "function")
+            return host.playFeedbackSound(kind, level)
+        return ""
     }
 
     function showToast(appName, title, body, urgency, icon) {
@@ -1316,13 +1368,19 @@ QtObject {
         dashboardDrawer.openDashboard(targetScreen, edge || "top", align || "center", !!pinned, trigRect, closeDelay)
     }
 
-    function openQuickOverlay(kind, display, edge, align, pinned, trigRect, closeDelay) {
+    function openQuickOverlay(kind, display, edge, align, pinned, trigRect, closeDelay, options) {
         if (kind === "dashboard") {
             openDashboard(display, edge || "top", align || "center", pinned, trigRect, closeDelay)
             return
         }
         if (kind === "launcher") {
-            openLauncher(display?.name ?? "")
+            const opts = Model.hotzonePopupOptions("launcher", options)
+            openLauncher(display?.name ?? "", {
+                mode: opts.launcherMode,
+                edge: edge || "top",
+                align: align || "center",
+                anchorRect: trigRect
+            })
             return
         }
         if (kind === "quickDeck") {
@@ -1330,7 +1388,7 @@ QtObject {
             return
         }
         if (kind === "wallpapers") {
-            openWallpaperPicker(display?.name ?? "", edge)
+            openWallpaperPicker(display?.name ?? "", edge, Model.hotzonePopupOptions("wallpapers", options))
             return
         }
         if (kind === "clipboardPlus") {
@@ -1351,7 +1409,7 @@ QtObject {
             quickDrawer.closeDrawer()
             return
         }
-        quickDrawer.openDrawer(kind, targetScreen, edge || "right", align || "center", !!pinned, trigRect, closeDelay)
+        quickDrawer.openDrawer(kind, targetScreen, edge || "right", align || "center", !!pinned, trigRect, closeDelay, options)
     }
 
     function toggleQuickOverlay(kind, screenName) {
@@ -1360,7 +1418,7 @@ QtObject {
         openQuickOverlay(kind, display, kind === "dashboard" ? "top" : "right", "center", true)
     }
 
-    function openWallpaperPicker(screenName, edge) {
+    function openWallpaperPicker(screenName, edge, options) {
         const themeObj = activeTheme
         if (!themeObj) return
         if (!wallpaperPicker) {
@@ -1373,10 +1431,10 @@ QtObject {
             wallpaperPicker.closePicker()
             return
         }
-        wallpaperPicker.openPicker(screenName || Qt.application.screens[0]?.name || "", edge)
+        wallpaperPicker.openPicker(screenName || Qt.application.screens[0]?.name || "", edge, options)
     }
 
-    function openLauncher(screenName) {
+    function openLauncher(screenName, options) {
         const themeObj = activeTheme
         if (!themeObj) return
         if (!launcherOverlay) {
@@ -1385,11 +1443,13 @@ QtObject {
             launcherOverlay = comp.createObject(null, { theme: themeObj })
         }
         if (!launcherOverlay) return
-        if (launcherOverlay.visible) {
+        const targetName = screenName || Qt.application.screens[0]?.name || ""
+        const targetMode = (options && options.mode === "popup") ? "popup" : "overlay"
+        if (launcherOverlay.visible && launcherOverlay.presentation === targetMode && (launcherOverlay.display?.name ?? "") === targetName) {
             launcherOverlay.closeLauncher()
             return
         }
-        launcherOverlay.openLauncher(screenName || Qt.application.screens[0]?.name || "")
+        launcherOverlay.openLauncher(targetName, options)
     }
 
     function openQuickDeck(screenName) {
@@ -1484,6 +1544,43 @@ QtObject {
         else editor.page = 0
     }
 
+    function openPowerMenu(origin, opts) {
+        if (shuttingDown) return null
+        const themeObj = activeTheme
+        if (!themeObj) return null
+        if (powerMenuOverlay) {
+            try { powerMenuOverlay.dismiss("") } catch (_) {
+                try { powerMenuOverlay.close() } catch (__) {}
+            }
+            powerMenuOverlay = null
+            return null
+        }
+        const scrs = Qt.application.screens
+        let screen = null
+        if (origin) {
+            if (origin.Screen) screen = origin.Screen
+            else if (origin.screenName) screen = scrs.find(s => s.name === origin.screenName) ?? null
+            else if (origin.virtualX !== undefined && origin.width !== undefined) screen = origin
+        }
+        if (!screen) screen = scrs[0]
+        if (!screen) return null
+        const backdropWin = origin?.Window?.window ?? origin?.bar?.Window?.window ?? hostBar?.Window?.window ?? null
+        const comp = Qt.createComponent(Qt.resolvedUrl("overlays/PowerMenuOverlay.qml"))
+        if (comp.status !== Component.Ready) { console.error(comp.errorString()); return null }
+        const props = Object.assign({
+            theme: themeObj,
+            area: Qt.rect(screen.virtualX, screen.virtualY, screen.width, screen.height),
+            backdropBar: backdropWin
+        }, opts || {})
+        const win = comp.createObject(null, props)
+        if (!win) return null
+        powerMenuOverlay = win
+        win.closed.connect(() => {
+            if (shell.powerMenuOverlay === win) shell.powerMenuOverlay = null
+        })
+        return win
+    }
+
     signal dismissBarPopups()
     function closeOpenPopups() {
         dismissBarPopups()
@@ -1492,6 +1589,7 @@ QtObject {
         if (quickDrawer?.visible) { try { quickDrawer.closeDrawer() } catch (_) {} }
         if (quickDeckOverlay?.visible) { try { quickDeckOverlay.closeDeck() } catch (_) {} }
         if (wallpaperPicker?.visible) { try { wallpaperPicker.closePicker() } catch (_) {} }
+        if (powerMenuOverlay?.visible) { try { powerMenuOverlay.dismiss("") } catch (_) {} }
     }
 
     property var activeBarContextMenu: null
@@ -1694,7 +1792,7 @@ QtObject {
             return
         }
         switch (actionId) {
-        case "launcher": openLauncher(screenName); break
+        case "launcher": openLauncher(screenName, { mode: "overlay" }); break
         case "quickDeck": openQuickDeck(screenName); break
         case "dashboard": toggleQuickOverlay("dashboard", screenName); break
         case "wallpapers": openWallpaperPicker(screenName); break

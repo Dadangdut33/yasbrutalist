@@ -17,7 +17,18 @@ Column {
     readonly property var config: Model.fileShelfSettings(win.draft)
     readonly property var service: Shell.fileShelf
     property int browsingIndex: -1
+    property bool cachePathCopied: false
     spacing: 16
+
+    TextEdit { id: copyHelper; visible: false }
+    Timer { id: copiedReset; interval: 1800; onTriggered: page.cachePathCopied = false }
+    function copyCachePath() {
+        copyHelper.text = service.displayCachePath
+        copyHelper.selectAll()
+        copyHelper.copy()
+        page.cachePathCopied = true
+        copiedReset.restart()
+    }
 
     Component.onCompleted: {
         if ((service.items?.length ?? 0) === 0 && !service.scanning)
@@ -304,6 +315,69 @@ Column {
         }
     }
 
+    // 4. Index cache storage & clear
+    Box {
+        Text { text: "Index cache"; font: page.kit.titleFont; color: page.kit.text }
+        Hint {
+            width: parent.width
+            text: "File shelf caches scanned folder entries locally so opening Recent files is instant. Folder modification times automatically refresh stale entries."
+        }
+        Rectangle {
+            width: parent.width; height: 48; radius: 10
+            color: page.kit.inset; border.width: 2; border.color: page.kit.ink
+            Row {
+                x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+                Tag {
+                    look: page.kit; fill: page.kit.sky
+                    label: page.service.items.length + " cached"
+                }
+                Tag {
+                    objectName: "fileshelf-cache-size"
+                    look: page.kit; fill: page.kit.face
+                    label: page.service.cacheSizeLabel
+                }
+            }
+            Raised {
+                objectName: "fileshelf-clear-cache"
+                anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                look: page.kit; height: 30
+                glyph: "\ue74d"; label: "Clear cache"
+                fill: page.kit.coral
+                enabled: page.service.cacheSizeBytes > 0 || page.service.items.length > 0
+                Accessible.name: "Clear File shelf cache"
+                onClicked: page.win.askConfirm(
+                    "Clear File shelf cache?",
+                    "Remove the cached file index from disk and memory? Your actual files are never touched.",
+                    "Clear cache",
+                    () => page.service.clearCache()
+                )
+            }
+        }
+        Row {
+            width: parent.width; spacing: 8
+            BrutField {
+                objectName: "fileshelf-cache-path"
+                width: parent.width - copyCacheBtn.width - 8
+                look: page.kit
+                readOnly: true
+                selectByMouse: true
+                text: page.service.displayCachePath
+                Accessible.name: "File shelf cache file location"
+            }
+            Raised {
+                id: copyCacheBtn
+                objectName: "fileshelf-cache-copy"
+                look: page.kit
+                label: page.cachePathCopied ? "Copied!" : "Copy path"
+                onClicked: page.copyCachePath()
+            }
+        }
+        Raised {
+            label: "Open cache folder"; look: page.kit
+            onClicked: Shell.openLocalPath(page.service.displayCachePath.replace(/[\\/][^\\/]+$/, ""))
+        }
+    }
+
     component ShelfOptions: Column {
         id: options
         required property var config
@@ -318,6 +392,12 @@ Column {
                 look: page.kit; height: 32; label: "Recent"
                 fill: options.config.defaultView === "recent" ? page.kit.yellow : page.kit.face
                 onClicked: options.change({ defaultView: "recent" })
+            }
+            Raised {
+                objectName: options.prefix + "fileshelf-default-gallery"
+                look: page.kit; height: 32; label: "Gallery"
+                fill: options.config.defaultView === "gallery" ? page.kit.yellow : page.kit.face
+                onClicked: options.change({ defaultView: "gallery" })
             }
             Raised {
                 objectName: options.prefix + "fileshelf-default-grouped"

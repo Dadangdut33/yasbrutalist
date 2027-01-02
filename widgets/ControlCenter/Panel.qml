@@ -9,6 +9,7 @@ import "../../shell/BrutKit"
 import "../../shell/BrutShell"
 import "../../shell/BrutSkin"
 import "../../shell/BrutShell/Model.js" as Model
+import "../Media"
 import "../Weather/WeatherIcons.js" as WeatherIcons
 
 // Clean single-view Neo-Brutalist Control Center popup (reverted from tabbed hub).
@@ -31,21 +32,26 @@ MotionPopup {
     property bool paletteOpen: false
     property bool weatherSearchOpen: false
     property bool editMode: false
-    property bool powerOpen: false
-    property string confirmPowerAction: ""
     property var tileOrderDraft: Model.tileOrder(Shell.state ?? {})
     property var tileSizesDraft: Model.copy(Shell.state?.tileSizes ?? {})
     readonly property var hiddenTiles: Model.quickTiles.filter(k => !tileOrderDraft.includes(k))
     readonly property var activeDevice: devices === "Microphone" ? mic : sound
     readonly property string weatherUnits: panel.host?.spec?.settings?.Weather?.units
         ?? panel.host?.spec?.settings?.BrutClock?.units ?? "metric"
+    readonly property var menuCfg: (panel.anchor && panel.anchor.settings) ? panel.anchor.settings : null
+    readonly property bool showMenuPower: menuCfg?.menuPower !== false
+    readonly property bool showMenuSpeaker: menuCfg?.menuSpeaker !== false
+    readonly property bool showMenuBrightness: menuCfg?.menuBrightness !== false
+    readonly property bool showMenuTiles: menuCfg?.menuTiles !== false
+    readonly property bool showMenuWeather: menuCfg?.menuWeather !== false
+    readonly property bool showMenuMedia: menuCfg?.menuMedia !== false
 
     property bool flushLeft: false
     property bool flushRight: false
     property bool flushTop: false
     property bool flushBottom: false
     title: "Control center"
-    width: 428 + shadowSize
+    width: 414 + shadowSize
     height: Math.min(content.implicitHeight + 36, Math.max(340, (display?.height ?? 800) - (connected ? 48 : 110))) + shadowSize
     backdropItem: panelSurface
 
@@ -86,22 +92,10 @@ MotionPopup {
         tileOrderDraft = tileOrderDraft.concat([key])
         commitTileDraft()
     }
-    function runPowerAction(actionId, destructive) {
-        if (destructive && confirmPowerAction !== actionId) {
-            confirmPowerAction = actionId
-            return
-        }
-        confirmPowerAction = ""
-        powerOpen = false
-        hide()
-        powerSession.run(actionId)
-    }
 
     function showPanel() {
         devices = ""
         editMode = false
-        powerOpen = false
-        confirmPowerAction = ""
         syncTileDraft()
         refreshMediaArt(true)
         probePlayingSession()
@@ -139,13 +133,14 @@ MotionPopup {
     DisplayBrightness { id: light; window: panel.host?.Window.window; pollInterval: 5000 }
     NowPlaying {
         id: player
+        readonly property PreferredPlayer selection: PreferredPlayer { sourcePlayer: player }
         objectName: "cc-media-source"
         positionInterval: panel.visible ? 1000 : 0
         onTitleChanged: panel.refreshMediaArt(false)
         onArtistChanged: panel.refreshMediaArt(false)
         onAppIdChanged: panel.refreshMediaArt(false)
     }
-    readonly property bool hasMedia: player.available && !!(player.title || player.artist || player.playing)
+    readonly property bool hasMedia: player.available && player.selection.allowPlayback && !!(player.title || player.artist || player.playing)
     property bool mediaArtRefreshing: false
     property string lastMediaArtKey: ""
     property int mediaProbeRem: 0
@@ -158,7 +153,7 @@ MotionPopup {
         ccArtTimer.restart()
     }
     function probePlayingSession() {
-        if (typeof player.switchSession !== "function") return
+        if (player.selection.preferred || typeof player.switchSession !== "function") return
         const count = player.sessionCount ?? 0
         if (count <= 1 || (player.playing && (player.title || player.artist))) return
         mediaProbeRem = Math.min(count - 1, 6)
@@ -171,7 +166,7 @@ MotionPopup {
         interval: 70
         repeat: false
         onTriggered: {
-            if (typeof player.switchSession !== "function") return
+            if (player.selection.preferred || typeof player.switchSession !== "function") return
             if (player.playing && (player.title || player.artist)) {
                 panel.mediaProbeRem = 0; panel.mediaProbeSteps = 0; return
             }
@@ -185,7 +180,6 @@ MotionPopup {
         }
     }
     WeatherForecast { id: weather; locationId: "weather"; units: panel.weatherUnits; hideDecimal: true }
-    PowerSession { id: powerSession }
 
     readonly property var quick: ({
         "Wi-Fi": ["\ue701", wifi.available ? (wifi.enabled ? net.primary.ssid || "On" : "Off") : "Settings", wifi.enabled],
@@ -212,6 +206,7 @@ MotionPopup {
         signal adjust(int amount)
         signal toggle()
         signal expand()
+        width: parent.width
         spacing: 10
         Key {
             width: 36; glyph: line.glyph; Accessible.name: line.caption
@@ -219,7 +214,7 @@ MotionPopup {
         }
         BrutSlider {
             anchors.verticalCenter: parent.verticalCenter
-            look: panel.kit; width: 224; enabled: line.available
+            look: panel.kit; width: Math.max(80, line.width - 36 - 46 - 34 - 30 - 3); enabled: line.available
             activeFocusOnTab: true; Accessible.name: line.caption
             from: 0; to: 100; stepSize: 1; value: line.level
             onMoved: line.adjust(Math.round(value))
@@ -242,7 +237,7 @@ MotionPopup {
     Rectangle {
         visible: !panel.connected
         x: panel.kit.shadow; y: x
-        width: 428
+        width: 414
         height: panel.height - x
         radius: 16
         color: panel.kit.slab
@@ -252,7 +247,7 @@ MotionPopup {
     // Main surface (attaches flush to bar/frame edge when Skin.popupConnected)
     Rectangle {
         id: panelSurface
-        width: 428
+        width: 414
         height: panel.height - panel.shadowSize
         radius: 16
         readonly property string edge: panel.host?.edge ?? "top"
@@ -288,7 +283,7 @@ MotionPopup {
             Column {
                 id: content
                 x: 2; y: 2
-                width: 380
+                width: ccScroll.width - 2 * x
                 spacing: 12
 
                 // Top header
@@ -306,20 +301,23 @@ MotionPopup {
                         }
                     }
                     Row {
-                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        anchors { right: parent.right; rightMargin: 3; verticalCenter: parent.verticalCenter }
                         spacing: 6
                         Key {
                             objectName: "cc-power-btn"
+                            visible: panel.showMenuPower
                             width: 34; glyph: "\ue7e8"
-                            fill: panel.powerOpen ? panel.kit.coral : panel.kit.face
-                            Accessible.name: "Power options"
+                            fill: panel.kit.coral
+                            Accessible.name: "Power menu"
                             onClicked: {
-                                panel.powerOpen = !panel.powerOpen
-                                panel.confirmPowerAction = ""
+                                const targetBar = panel.host
+                                panel.hide()
+                                Shell.openPowerMenu(targetBar)
                             }
                         }
                         Key {
                             objectName: "cc-edit-btn"
+                            visible: panel.showMenuTiles
                             width: 34; glyph: panel.editMode ? "\ue73e" : "\ue70f"
                             fill: panel.editMode ? panel.kit.yellow : panel.kit.face
                             Accessible.name: panel.editMode ? "Finish editing tiles" : "Edit quick tiles inline"
@@ -333,91 +331,10 @@ MotionPopup {
                     }
                 }
 
-                // Inline Power Actions Drawer
-                Rectangle {
-                    objectName: "cc-power-drawer"
-                    visible: panel.powerOpen
-                    width: parent.width
-                    height: pwrCol.implicitHeight + 18
-                    radius: 10
-                    color: panel.kit.inset
-                    border.width: 2; border.color: panel.kit.ink
-
-                    Column {
-                        id: pwrCol
-                        x: 10; y: 9; width: parent.width - 20; spacing: 8
-
-                        Item {
-                            width: parent.width; height: 22
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "Power actions"
-                                font: panel.kit.strongFont; color: panel.kit.text
-                            }
-                            Text {
-                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                text: panel.confirmPowerAction ? "Click again to confirm" : "Lock, sleep or restart"
-                                font: panel.kit.smallFont
-                                color: panel.confirmPowerAction ? panel.kit.coral : panel.kit.secondary
-                            }
-                        }
-
-                        Flow {
-                            width: parent.width; spacing: 6
-                            Repeater {
-                                model: [
-                                    { id: "lock", label: "Lock", glyph: "\ue72e", color: "yellow", destructive: false },
-                                    { id: "sleep", label: "Sleep", glyph: "\ue708", color: "sky", destructive: false },
-                                    { id: "signout", label: "Sign out", glyph: "\uf3b1", color: "purple", destructive: true },
-                                    { id: "restart", label: "Restart", glyph: "\ue777", color: "orange", destructive: true },
-                                    { id: "shutdown", label: "Shut down", glyph: "\ue7e8", color: "coral", destructive: true }
-                                ]
-                                delegate: Key {
-                                    required property var modelData
-                                    objectName: "cc-power-" + modelData.id
-                                    height: 30
-                                    glyph: modelData.glyph; glyphSize: 13
-                                    label: modelData.label
-                                    fill: panel.confirmPowerAction === modelData.id
-                                        ? panel.kit.danger
-                                        : (panel.kit[modelData.color] ?? panel.kit.face)
-                                    onClicked: panel.runPowerAction(modelData.id, modelData.destructive)
-                                }
-                            }
-                        }
-
-                        // Inline destructive action confirmation strip
-                        Rectangle {
-                            objectName: "cc-power-confirm"
-                            visible: panel.confirmPowerAction !== ""
-                            width: parent.width; height: 38; radius: 8
-                            color: panel.kit.paper
-                            border.width: 2; border.color: panel.kit.ink
-                            Text {
-                                x: 10; anchors.verticalCenter: parent.verticalCenter
-                                text: "Confirm " + panel.confirmPowerAction + "?"
-                                font: panel.kit.strongFont; color: panel.kit.text
-                            }
-                            Row {
-                                anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                                spacing: 6
-                                Key {
-                                    height: 26; label: "Cancel"
-                                    onClicked: panel.confirmPowerAction = ""
-                                }
-                                Key {
-                                    objectName: "cc-power-confirm-go"
-                                    height: 26; label: "Confirm"
-                                    fill: panel.kit.coral
-                                    onClicked: panel.runPowerAction(panel.confirmPowerAction, false)
-                                }
-                            }
-                        }
-                    }
-                }
-
                 // Speaker slider + inline expandable output devices
                 Level {
+                    objectName: "cc-speaker-row"
+                    visible: panel.showMenuSpeaker
                     glyph: sound.muted ? "\ue74f" : "\ue767"
                     caption: "Speaker"
                     level: sound.volume
@@ -429,7 +346,7 @@ MotionPopup {
                 }
 
                 Rectangle {
-                    visible: panel.devices === "Speaker"
+                    visible: panel.showMenuSpeaker && panel.devices === "Speaker"
                     width: parent.width
                     height: devCol.implicitHeight + 16
                     radius: 10
@@ -462,6 +379,8 @@ MotionPopup {
 
                 // Brightness slider
                 Level {
+                    objectName: "cc-brightness-row"
+                    visible: panel.showMenuBrightness
                     glyph: "\ue706"
                     caption: "Brightness"
                     level: light.brightness
@@ -474,7 +393,7 @@ MotionPopup {
                 // Direct Inline Tile Editor (shown when editMode is active)
                 Rectangle {
                     objectName: "cc-inline-editor"
-                    visible: panel.editMode
+                    visible: panel.showMenuTiles && panel.editMode
                     width: parent.width
                     height: edCol.implicitHeight + 20
                     radius: 10
@@ -595,7 +514,9 @@ MotionPopup {
 
                 // Customizable Quick Tiles Grid
                 Flow {
-                    visible: !panel.editMode
+                    id: tileGrid
+                    objectName: "cc-tiles-grid"
+                    visible: panel.showMenuTiles && !panel.editMode
                     width: parent.width
                     spacing: 10
                     Repeater {
@@ -607,7 +528,7 @@ MotionPopup {
                             readonly property string szName: panel.tileSizesDraft[modelData] || "standard"
                             readonly property int span: szName === "compact" ? 1 : szName === "wide" ? 4 : 2
                             objectName: "control-" + modelData
-                            width: Math.floor((380 + 10) * span / 4) - 10
+                            width: Math.floor((tileGrid.width + tileGrid.spacing) * span / 4) - tileGrid.spacing
                             height: 58
                             ToolTip.visible: hovered && span === 1
                             ToolTip.text: Accessible.name
@@ -697,7 +618,7 @@ MotionPopup {
                                     required property var modelData
                                     readonly property bool active: Skin.current.id === modelData.id
                                     objectName: "cc-palette-" + modelData.id
-                                    width: 118
+                                    width: 116
                                     height: 40; padding: 0
                                     Accessible.name: "Palette " + modelData.name
                                     onClicked: Skin.select(modelData.id)
@@ -742,6 +663,7 @@ MotionPopup {
                 Rectangle {
                     id: ccWeatherCard
                     objectName: "cc-weather-card"
+                    visible: panel.showMenuWeather
                     readonly property color cardFill: Skin.isDark ? Qt.tint(panel.kit.face, Qt.alpha(panel.kit.accent, 0.16)) : panel.kit.sky
                     readonly property color cardFg: Skin.isDark ? panel.kit.text : panel.kit.onFill
                     width: parent.width
@@ -825,13 +747,13 @@ MotionPopup {
                     readonly property color cardSub: Skin.isDark ? panel.kit.secondary : panel.kit.onFill
                     width: parent.width; height: (player.sessionCount ?? 0) > 1 ? 82 : 70; radius: 10
                     color: cardBg; border.width: 2; border.color: panel.kit.ink
-                    visible: panel.hasMedia
+                    visible: panel.showMenuMedia && panel.hasMedia
 
                     WheelHandler {
                         onWheel: event => {
                             const delta = event.angleDelta.y || event.angleDelta.x
                             if (delta !== 0 && typeof player.switchSession === "function")
-                                player.switchSession(delta > 0 ? -1 : 1)
+                                player.selection.choose(delta > 0 ? -1 : 1)
                         }
                     }
 
@@ -870,7 +792,7 @@ MotionPopup {
                                 color: panel.kit.accent
                                 MouseArea {
                                     anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                    onClicked: if (typeof player.switchSession === "function") player.switchSession(1)
+                                    onClicked: if (typeof player.switchSession === "function") player.selection.choose(1)
                                 }
                             }
                         }

@@ -1,5 +1,9 @@
 # Yasbrutalist
 
+## README images
+
+- Store screenshots and documentation previews in `screenshots/` on the independent `assets` branch. Keep them out of `nightly`, `master` and install bundles. Push images before linking them from the README using `https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/<filename>`. Verify the links. Never merge the assets branch into a code branch.
+
 ## Changelog
 
 - Write release notes as announcements. Lead with the feature name or what changed (“New”, “Added”, “Improved”, “Fixed”) and describe the benefit in the same bullet. Avoid a list of instructions.

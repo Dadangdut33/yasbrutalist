@@ -61,7 +61,7 @@ function shelfOptions(cfg) {
         maxPerCategory: cfg.maxPerCategory === 0 ? 0 : Number.isInteger(cfg.maxPerCategory) ? Math.max(10, Math.min(1000, cfg.maxPerCategory)) : 60,
         maxDepth: cfg.maxDepth === 0 ? 0 : Number.isInteger(cfg.maxDepth) ? Math.max(1, Math.min(15, cfg.maxDepth)) : 3,
         showHidden: !!cfg.showHidden,
-        defaultView: cfg.defaultView === "grouped" ? "grouped" : "recent"
+        defaultView: ["recent", "gallery", "grouped"].includes(cfg.defaultView) ? cfg.defaultView : "recent"
     }
 }
 
@@ -143,7 +143,7 @@ function validateDashboard(state) {
             return "Keep 1–12 named folders in File shelf."
         for (const opts of [fs, ...(fs.categories ?? []).map(c => c.options).filter(o => o !== undefined)]) {
             if (!opts || typeof opts !== "object" || Array.isArray(opts)
-                || (opts.defaultView !== undefined && !["recent","grouped"].includes(opts.defaultView))
+                || (opts.defaultView !== undefined && !["recent","gallery","grouped"].includes(opts.defaultView))
                 || (opts.showHidden !== undefined && typeof opts.showHidden !== "boolean"))
                 return "Check the folder’s display and scanning settings."
             if (opts.maxPerSubfolder !== undefined && (!Number.isInteger(opts.maxPerSubfolder) || opts.maxPerSubfolder < 0 || opts.maxPerSubfolder > 1000))

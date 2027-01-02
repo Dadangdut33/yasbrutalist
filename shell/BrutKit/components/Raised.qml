@@ -20,7 +20,13 @@ Item {
 
     signal clicked
 
-    implicitWidth: Math.max(30, caption.implicitWidth + 18
+    TextMetrics {
+        id: captionMetrics
+        font: raised.look.strongFont
+        text: raised.label
+    }
+
+    implicitWidth: Math.max(30, (raised.label !== "" ? Math.ceil(captionMetrics.advanceWidth) + 2 : 0) + 18
         + (picture.visible ? 24 : 0) + (icon.visible ? icon.implicitWidth + 6 : 0))
     implicitHeight: 30
     opacity: enabled ? 1 : 0.45
@@ -83,7 +89,7 @@ Item {
                 id: caption
                 anchors.verticalCenter: parent.verticalCenter
                 visible: text !== ""
-                width: Math.min(implicitWidth, Math.max(0, raised.width - 18 - (picture.visible ? 24 : 0) - (icon.visible ? icon.implicitWidth + 6 : 0)))
+                width: Math.min(Math.ceil(captionMetrics.advanceWidth) + 2, Math.max(0, raised.width - 18 - (picture.visible ? 24 : 0) - (icon.visible ? icon.implicitWidth + 6 : 0)))
                 elide: Text.ElideRight
                 text: raised.label
                 textFormat: Text.PlainText

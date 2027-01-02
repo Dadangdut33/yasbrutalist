@@ -24,6 +24,32 @@ QtObject {
     // null follows the saved preference. Empty strings explicitly select Auto / Follow.
     property var runtimeMedia: null
     property var runtimeLyrics: null
+    property var runtimeMediaRule: null
+    property var runtimeLyricsRule: null
+    // Active / recently seen Windows media apps reported by NowPlaying sessions.
+    property var seenApps: []
+    function rememberSession(player) {
+        if (!player || !player.available) return
+        const name = String(player.appName || "").trim()
+        const proc = String(player.process || "").trim()
+        const appId = String(player.appId || "").trim()
+        const label = name || proc.replace(/\.exe$/i, "") || appId
+        if (!label) return
+        const key = (proc || label).toLowerCase().replace(/\.exe$/, "")
+        const next = seenApps.slice()
+        const idx = next.findIndex(e => e.key === key)
+        const entry = {
+            key: key,
+            id: name || proc.replace(/\.exe$/i, "") || appId,
+            label: label,
+            process: proc,
+            appId: appId,
+            playing: !!player.playing
+        }
+        if (idx >= 0) next[idx] = entry
+        else next.unshift(entry)
+        seenApps = next.slice(0, 16)
+    }
     property var offsets: ({})
     function adjust(key, ms) {
         if (!key) return

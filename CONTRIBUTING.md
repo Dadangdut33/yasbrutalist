@@ -12,6 +12,21 @@ Thanks for helping improve **Yasbrutalist**! This guide covers our branch model,
 
 ---
 
+## README screenshots
+
+Screenshots live in `screenshots/` on the independent [assets branch](https://github.com/Dadangdut33/yasbrutalist/tree/assets/screenshots). This keeps source downloads and shell updates small. Keep runtime files on the code branches.
+
+Use a separate worktree so you can edit the README and its images side by side.
+
+```powershell
+git fetch origin assets
+git worktree add ../yasbrutalist-assets assets
+```
+
+Save previews in `../yasbrutalist-assets/screenshots/`. Check for private information, then commit the images there and publish them to `assets` first. For contributions from a fork, target the upstream `assets` branch with the image pull request.
+
+Link the published image from `README.md` on `nightly` using `https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/bar-styles.png` as the pattern. Verify the image loads before submitting the README change. Keep the branches separate.
+
 ## Repository Layout
 
 Keep clear boundaries between shell internals, real YASB widgets, layouts, and themes:

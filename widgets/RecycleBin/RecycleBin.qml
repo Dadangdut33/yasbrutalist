@@ -26,7 +26,10 @@ Item {
     readonly property QtObject settings: QtObject {
         property bool showCount: true
         property bool showSize: false
-        property bool hideWhenEmpty: false
+        property string showRule: "always" // "always" | "either" | "both" | "items" | "size"
+        property int minItems: 1
+        property int minSizeMB: 100
+        property bool hideWhenEmpty: false // legacy compatibility
         property int iconSize: root.theme.bar.iconFont.pixelSize
         property color textColor: root.look.onFill
     }
@@ -36,7 +39,20 @@ Item {
     RecycleBin { id: bin }
 
     readonly property bool isEmpty: (bin.itemCount ?? 0) === 0
-    readonly property bool shown: !settings.hideWhenEmpty || !isEmpty
+    readonly property string effectiveRule: settings.showRule && settings.showRule !== "always"
+        ? settings.showRule
+        : (settings.hideWhenEmpty ? "items" : "always")
+    readonly property bool meetsItems: (bin.itemCount ?? 0) >= Math.max(0, settings.minItems)
+    readonly property bool meetsSize: (bin.sizeBytes ?? 0) >= Math.max(0, settings.minSizeMB) * 1048576
+    readonly property bool shown: {
+        switch (effectiveRule) {
+        case "either": return meetsItems || meetsSize
+        case "both": return meetsItems && meetsSize
+        case "items": return meetsItems
+        case "size": return meetsSize
+        default: return true
+        }
+    }
 
     function formatSize(bytes) {
         const units = ["B", "KB", "MB", "GB", "TB"]

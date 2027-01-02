@@ -43,6 +43,95 @@ function hotzoneTarget(zone) {
 
 var hotzonePopupIds = hotzonePopups.map(p => p.id)
 var hotzoneAligns = ["start", "center", "end"]
+var launcherDisplayModes = ["popup", "overlay"]
+var hotzoneNoteTones = ["yellow", "pink", "sky", "green", "purple"]
+var hotzoneTaskFilters = ["all", "active", "done"]
+var hotzoneControlCenterTiles = ["Wi-Fi", "Bluetooth", "Microphone", "Do not disturb", "Palette", "Screenshot", "Wallpapers", "Network", "Display"]
+var hotzoneDefaultControlCenterTiles = ["Wi-Fi", "Bluetooth", "Microphone", "Do not disturb", "Palette", "Wallpapers"]
+var hotzoneOptionPopups = ["volume", "brightness", "volumeBrightness", "controlCenter", "launcher", "wallpapers", "notes", "tasks"]
+
+function hotzoneHasOptions(popup) {
+    return hotzoneOptionPopups.includes(popup)
+}
+
+function normalizeControlCenterTiles(rawTiles) {
+    if (!Array.isArray(rawTiles)) return hotzoneDefaultControlCenterTiles.slice()
+    const clean = []
+    for (const t of rawTiles) {
+        if (hotzoneControlCenterTiles.includes(t) && !clean.includes(t)) clean.push(t)
+    }
+    return clean
+}
+
+function hotzonePopupOptions(popup, raw) {
+    const o = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}
+    const step = (v, fallback) => Number.isInteger(v) ? Math.max(1, Math.min(20, v)) : fallback
+    switch (popup) {
+    case "volume":
+        return {
+            volumeStep: step(o.volumeStep, 4),
+            invertWheel: !!o.invertWheel,
+            showDevices: o.showDevices !== false
+        }
+    case "brightness":
+        return {
+            brightnessStep: step(o.brightnessStep, 4),
+            invertWheel: !!o.invertWheel
+        }
+    case "volumeBrightness":
+        return {
+            volumeStep: step(o.volumeStep, 4),
+            brightnessStep: step(o.brightnessStep, 4),
+            invertWheel: !!o.invertWheel,
+            showDevices: o.showDevices !== false
+        }
+    case "controlCenter":
+        return {
+            volumeStep: step(o.volumeStep, 4),
+            brightnessStep: step(o.brightnessStep, 4),
+            invertWheel: !!o.invertWheel,
+            showPower: o.showPower !== false,
+            showVolume: o.showVolume !== false,
+            showBrightness: o.showBrightness !== false,
+            showTiles: o.showTiles !== false,
+            showWeather: o.showWeather !== false,
+            showMedia: o.showMedia !== false,
+            tiles: normalizeControlCenterTiles(o.tiles)
+        }
+    case "launcher":
+        return {
+            launcherMode: launcherDisplayModes.includes(o.launcherMode) ? o.launcherMode : "popup"
+        }
+    case "wallpapers":
+        return {
+            startExpanded: o.startExpanded !== false
+        }
+    case "notes":
+        return {
+            defaultTone: hotzoneNoteTones.includes(o.defaultTone) ? o.defaultTone : "yellow"
+        }
+    case "tasks":
+        return {
+            defaultFilter: hotzoneTaskFilters.includes(o.defaultFilter) ? o.defaultFilter : "all"
+        }
+    default:
+        return {}
+    }
+}
+
+function compactHotzoneOptions(popup, raw) {
+    if (!hotzoneHasOptions(popup) || !raw || typeof raw !== "object" || Array.isArray(raw)) return null
+    const defs = hotzonePopupOptions(popup, {})
+    const norm = hotzonePopupOptions(popup, raw)
+    const out = {}
+    for (const k of Object.keys(defs)) {
+        const diff = Array.isArray(defs[k])
+            ? JSON.stringify(norm[k]) !== JSON.stringify(defs[k])
+            : norm[k] !== defs[k]
+        if (diff) out[k] = norm[k]
+    }
+    return Object.keys(out).length > 0 ? out : null
+}
 
 function defaultHotzoneList() {
     return []
@@ -153,6 +242,8 @@ function normalizeHotzone(raw, fallbackId) {
         closeDelay: Number.isInteger(z.closeDelay) ? Math.max(80, Math.min(1500, z.closeDelay)) : 280
     }
     if (motion) base.motionCommand = z.motionCommand
+    const cleanOpts = compactHotzoneOptions(popup, z.options)
+    if (cleanOpts) base.options = cleanOpts
     if (free) {
         const fw = typeof z.fw === "number" ? Math.max(0.01, Math.min(1.0, z.fw)) : 0.30
         const fh = typeof z.fh === "number" ? Math.max(0.01, Math.min(1.0, z.fh)) : 0.05
@@ -198,6 +289,41 @@ function validateHotzones(state) {
                 return "Hotzone hover delay must be between 0 and 1500 ms."
             if (z.closeDelay !== undefined && (!Number.isInteger(z.closeDelay) || z.closeDelay < 80 || z.closeDelay > 1500))
                 return "Hotzone close delay must be between 80 and 1500 ms."
+            if (z.options !== undefined) {
+                if (!z.options || typeof z.options !== "object" || Array.isArray(z.options))
+                    return "Invalid hotzone popup options."
+                const o = z.options
+                if (o.volumeStep !== undefined && (!Number.isInteger(o.volumeStep) || o.volumeStep < 1 || o.volumeStep > 20))
+                    return "Hotzone volume scroll step must be between 1 and 20%."
+                if (o.brightnessStep !== undefined && (!Number.isInteger(o.brightnessStep) || o.brightnessStep < 1 || o.brightnessStep > 20))
+                    return "Hotzone brightness scroll step must be between 1 and 20%."
+                if (o.invertWheel !== undefined && typeof o.invertWheel !== "boolean")
+                    return "Choose a valid hotzone scroll direction setting."
+                if (o.showDevices !== undefined && typeof o.showDevices !== "boolean")
+                    return "Choose whether to show audio devices in the hotzone."
+                if (o.showPower !== undefined && typeof o.showPower !== "boolean")
+                    return "Choose whether to show the power button in the Control Center hotzone."
+                if (o.showVolume !== undefined && typeof o.showVolume !== "boolean")
+                    return "Choose whether to show volume in the Control Center hotzone."
+                if (o.showBrightness !== undefined && typeof o.showBrightness !== "boolean")
+                    return "Choose whether to show brightness in the Control Center hotzone."
+                if (o.showTiles !== undefined && typeof o.showTiles !== "boolean")
+                    return "Choose whether to show quick tiles in the Control Center hotzone."
+                if (o.showWeather !== undefined && typeof o.showWeather !== "boolean")
+                    return "Choose whether to show weather in the Control Center hotzone."
+                if (o.showMedia !== undefined && typeof o.showMedia !== "boolean")
+                    return "Choose whether to show media controls in the Control Center hotzone."
+                if (o.tiles !== undefined && (!Array.isArray(o.tiles) || o.tiles.some((t, i, a) => !hotzoneControlCenterTiles.includes(t) || a.indexOf(t) !== i)))
+                    return "Choose valid quick tiles for the Control Center hotzone."
+                if (o.launcherMode !== undefined && !launcherDisplayModes.includes(o.launcherMode))
+                    return "Choose a valid Launcher display mode for this hotzone."
+                if (o.startExpanded !== undefined && typeof o.startExpanded !== "boolean")
+                    return "Choose whether Wallpaper chooser starts expanded."
+                if (o.defaultTone !== undefined && !hotzoneNoteTones.includes(o.defaultTone))
+                    return "Choose a valid default quick-note color."
+                if (o.defaultFilter !== undefined && !hotzoneTaskFilters.includes(o.defaultFilter))
+                    return "Choose a valid default task filter."
+            }
         }
     }
     return ""

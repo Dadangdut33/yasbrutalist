@@ -41,7 +41,7 @@ Meter {
     vertical: meter.bar.vertical
     name: spec.label
     glyph: spec.icon
-    mode: spec.mode === "inherit" ? meter.settings.display : spec.mode
+    mode: Model.meterMode(meter.settings, { sensor: spec })
     iconFont: meter.bar.theme.bar.iconFont
     labelFont: meter.bar.theme.bar.font
     ink: spec.color ? Model.resolvedColor(Skin.current, spec.color, "text") : meter.settings.textColor

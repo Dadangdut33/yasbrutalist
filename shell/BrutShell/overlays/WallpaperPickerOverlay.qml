@@ -152,14 +152,14 @@ Window {
         y = Math.round(side === "top" ? top : side === "bottom" ? bottom : (top + bottom) / 2)
     }
 
-    function openPicker(screenName, edge) {
+    function openPicker(screenName, edge, opts) {
         originEdge = String(edge ?? "").split("-")[0]
         const scrs = Qt.application.screens
         let idx = screenName ? scrs.findIndex(s => s.name === screenName) : -1
         if (idx < 0) idx = 0
         display = scrs[idx] ?? scrs[0]
         targetScreen = display?.name || ("display-" + idx)
-        expanded = true
+        expanded = opts && typeof opts.startExpanded === "boolean" ? opts.startExpanded : true
         place()
         query = ""
         selectedIndex = 0

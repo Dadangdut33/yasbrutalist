@@ -126,8 +126,14 @@ Column {
         if (!h.zones[index]) return
         const prev = h.zones[index]
         const next = Object.assign({}, prev, patch)
-        if (patch.popup) delete next.motionCommand
-        if (patch.motionCommand) next.popup = ""
+        if (patch.popup) {
+            delete next.motionCommand
+            if (patch.popup !== prev.popup) delete next.options
+        }
+        if (patch.motionCommand) {
+            next.popup = ""
+            delete next.options
+        }
         if (Model.hotzoneTarget(next) && !Model.hotzoneTarget(prev) && patch.enabled === undefined) {
             next.enabled = true
         }
@@ -147,6 +153,19 @@ Column {
             }
         }
         h.zones[index] = next
+        win.refresh()
+    }
+
+    readonly property string currentPopup: currentZone?.popup ?? ""
+    readonly property var currentPopupOpts: Model.hotzonePopupOptions(currentPopup, currentZone?.options)
+
+    function patchZoneOption(index, key, val) {
+        const h = ensureHotzones()
+        if (!h.zones[index]) return
+        const prev = h.zones[index]
+        const nextOpts = Object.assign({}, prev.options ?? {})
+        nextOpts[key] = val
+        h.zones[index] = Object.assign({}, prev, { options: nextOpts })
         win.refresh()
     }
 
@@ -764,7 +783,7 @@ Column {
                         const scrs = Qt.application.screens
                         const disp = scrs.find(s => s.name === cz.screen) ?? scrs[0]
                         const edgeOut = Model.isFree(cz.edge) ? "top" : cz.edge
-                        Shell.openQuickOverlay(cz.popup, disp, edgeOut, cz.align, true)
+                        Shell.openQuickOverlay(cz.popup, disp, edgeOut, cz.align, true, undefined, cz.closeDelay ?? 280, cz.options)
                     }
                 }
                 Raised {
@@ -980,6 +999,315 @@ Column {
                                     motionCommand: page.selectedTarget.id + (modelData ? " --scope " + modelData : "")
                                 })
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Contextual per-popup settings (only shown when the assigned popup has dedicated options)
+        Rectangle {
+            objectName: "hz-popup-options-card"
+            visible: !page.motionCommand && Model.hotzoneHasOptions(page.currentPopup)
+            width: parent.width
+            height: popupOptsCol.implicitHeight + 24
+            radius: 10
+            color: page.kit.inset
+            border.width: 2; border.color: page.kit.ink
+
+            Column {
+                id: popupOptsCol
+                x: 12; y: 12
+                width: parent.width - 24
+                spacing: 10
+
+                Item {
+                    width: parent.width; height: 22
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: (page.selectedTarget?.name ?? "Popup") + " settings"
+                        font: page.kit.strongFont; color: page.kit.text
+                    }
+                    Tag {
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        look: page.kit
+                        fill: page.kit.paper
+                        label: "Per hotzone"
+                    }
+                }
+
+                // Volume scroll step
+                Row {
+                    visible: page.currentPopup === "volume" || page.currentPopup === "volumeBrightness" || page.currentPopup === "controlCenter"
+                    width: parent.width; height: 30; spacing: 12
+                    Text {
+                        width: 196; anchors.verticalCenter: parent.verticalCenter
+                        text: "Volume scroll step · " + (page.currentPopupOpts.volumeStep ?? 4) + "%"
+                        font: page.kit.strongFont; color: page.kit.text
+                    }
+                    BrutSlider {
+                        objectName: "hz-opt-volumeStep"
+                        width: parent.width - 208; anchors.verticalCenter: parent.verticalCenter
+                        look: page.kit; from: 1; to: 20; stepSize: 1
+                        value: page.currentPopupOpts.volumeStep ?? 4
+                        onMoved: page.patchZoneOption(page.selectedIndex, "volumeStep", Math.round(value))
+                    }
+                }
+
+                // Brightness scroll step
+                Row {
+                    visible: page.currentPopup === "brightness" || page.currentPopup === "volumeBrightness" || page.currentPopup === "controlCenter"
+                    width: parent.width; height: 30; spacing: 12
+                    Text {
+                        width: 196; anchors.verticalCenter: parent.verticalCenter
+                        text: "Brightness scroll step · " + (page.currentPopupOpts.brightnessStep ?? 4) + "%"
+                        font: page.kit.strongFont; color: page.kit.text
+                    }
+                    BrutSlider {
+                        objectName: "hz-opt-brightnessStep"
+                        width: parent.width - 208; anchors.verticalCenter: parent.verticalCenter
+                        look: page.kit; from: 1; to: 20; stepSize: 1
+                        value: page.currentPopupOpts.brightnessStep ?? 4
+                        onMoved: page.patchZoneOption(page.selectedIndex, "brightnessStep", Math.round(value))
+                    }
+                }
+
+                // Boolean toggles for Volume / Brightness / Control Center / Wallpapers
+                Flow {
+                    visible: page.currentPopup === "volume" || page.currentPopup === "brightness"
+                        || page.currentPopup === "volumeBrightness" || page.currentPopup === "controlCenter"
+                        || page.currentPopup === "wallpapers"
+                    width: parent.width; spacing: 10
+
+                    Rectangle {
+                        visible: page.currentPopup === "volume" || page.currentPopup === "brightness"
+                            || page.currentPopup === "volumeBrightness" || page.currentPopup === "controlCenter"
+                        width: Math.floor((parent.width - 10) / 2); height: 40; radius: 8
+                        color: page.kit.paper; border.width: 2; border.color: page.kit.ink
+                        Text { x: 10; width: parent.width - 66; anchors.verticalCenter: parent.verticalCenter; text: "Invert scroll direction"; font: page.kit.strongFont; color: page.kit.text; elide: Text.ElideRight }
+                        BrutSwitch {
+                            objectName: "hz-opt-invertWheel"
+                            look: page.kit; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                            checked: !!page.currentPopupOpts.invertWheel
+                            onClicked: page.patchZoneOption(page.selectedIndex, "invertWheel", !checked)
+                        }
+                    }
+
+                    Rectangle {
+                        visible: page.currentPopup === "volume" || page.currentPopup === "volumeBrightness"
+                        width: Math.floor((parent.width - 10) / 2); height: 40; radius: 8
+                        color: page.kit.paper; border.width: 2; border.color: page.kit.ink
+                        Text { x: 10; width: parent.width - 66; anchors.verticalCenter: parent.verticalCenter; text: "Show output devices"; font: page.kit.strongFont; color: page.kit.text; elide: Text.ElideRight }
+                        BrutSwitch {
+                            objectName: "hz-opt-showDevices"
+                            look: page.kit; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                            checked: page.currentPopupOpts.showDevices !== false
+                            onClicked: page.patchZoneOption(page.selectedIndex, "showDevices", !checked)
+                        }
+                    }
+
+                    Rectangle {
+                        visible: page.currentPopup === "controlCenter"
+                        width: Math.floor((parent.width - 10) / 2); height: 40; radius: 8
+                        color: page.kit.paper; border.width: 2; border.color: page.kit.ink
+                        Text { x: 10; width: parent.width - 66; anchors.verticalCenter: parent.verticalCenter; text: "Show power button"; font: page.kit.strongFont; color: page.kit.text; elide: Text.ElideRight }
+                        BrutSwitch {
+                            objectName: "hz-opt-showPower"
+                            look: page.kit; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                            checked: page.currentPopupOpts.showPower !== false
+                            onClicked: page.patchZoneOption(page.selectedIndex, "showPower", !checked)
+                        }
+                    }
+
+                    Rectangle {
+                        visible: page.currentPopup === "controlCenter"
+                        width: Math.floor((parent.width - 10) / 2); height: 40; radius: 8
+                        color: page.kit.paper; border.width: 2; border.color: page.kit.ink
+                        Text { x: 10; width: parent.width - 66; anchors.verticalCenter: parent.verticalCenter; text: "Show volume slider"; font: page.kit.strongFont; color: page.kit.text; elide: Text.ElideRight }
+                        BrutSwitch {
+                            objectName: "hz-opt-showVolume"
+                            look: page.kit; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                            checked: page.currentPopupOpts.showVolume !== false
+                            onClicked: page.patchZoneOption(page.selectedIndex, "showVolume", !checked)
+                        }
+                    }
+
+                    Rectangle {
+                        visible: page.currentPopup === "controlCenter"
+                        width: Math.floor((parent.width - 10) / 2); height: 40; radius: 8
+                        color: page.kit.paper; border.width: 2; border.color: page.kit.ink
+                        Text { x: 10; width: parent.width - 66; anchors.verticalCenter: parent.verticalCenter; text: "Show brightness slider"; font: page.kit.strongFont; color: page.kit.text; elide: Text.ElideRight }
+                        BrutSwitch {
+                            objectName: "hz-opt-showBrightness"
+                            look: page.kit; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                            checked: page.currentPopupOpts.showBrightness !== false
+                            onClicked: page.patchZoneOption(page.selectedIndex, "showBrightness", !checked)
+                        }
+                    }
+
+                    Rectangle {
+                        visible: page.currentPopup === "controlCenter"
+                        width: Math.floor((parent.width - 10) / 2); height: 40; radius: 8
+                        color: page.kit.paper; border.width: 2; border.color: page.kit.ink
+                        Text { x: 10; width: parent.width - 66; anchors.verticalCenter: parent.verticalCenter; text: "Show quick tiles"; font: page.kit.strongFont; color: page.kit.text; elide: Text.ElideRight }
+                        BrutSwitch {
+                            objectName: "hz-opt-showTiles"
+                            look: page.kit; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                            checked: page.currentPopupOpts.showTiles !== false
+                            onClicked: page.patchZoneOption(page.selectedIndex, "showTiles", !checked)
+                        }
+                    }
+
+                    Rectangle {
+                        visible: page.currentPopup === "controlCenter"
+                        width: Math.floor((parent.width - 10) / 2); height: 40; radius: 8
+                        color: page.kit.paper; border.width: 2; border.color: page.kit.ink
+                        Text { x: 10; width: parent.width - 66; anchors.verticalCenter: parent.verticalCenter; text: "Show weather card"; font: page.kit.strongFont; color: page.kit.text; elide: Text.ElideRight }
+                        BrutSwitch {
+                            objectName: "hz-opt-showWeather"
+                            look: page.kit; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                            checked: page.currentPopupOpts.showWeather !== false
+                            onClicked: page.patchZoneOption(page.selectedIndex, "showWeather", !checked)
+                        }
+                    }
+
+                    Rectangle {
+                        visible: page.currentPopup === "controlCenter"
+                        width: Math.floor((parent.width - 10) / 2); height: 40; radius: 8
+                        color: page.kit.paper; border.width: 2; border.color: page.kit.ink
+                        Text { x: 10; width: parent.width - 66; anchors.verticalCenter: parent.verticalCenter; text: "Show now playing"; font: page.kit.strongFont; color: page.kit.text; elide: Text.ElideRight }
+                        BrutSwitch {
+                            objectName: "hz-opt-showMedia"
+                            look: page.kit; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                            checked: page.currentPopupOpts.showMedia !== false
+                            onClicked: page.patchZoneOption(page.selectedIndex, "showMedia", !checked)
+                        }
+                    }
+
+                    Rectangle {
+                        visible: page.currentPopup === "wallpapers"
+                        width: parent.width; height: 40; radius: 8
+                        color: page.kit.paper; border.width: 2; border.color: page.kit.ink
+                        Text { x: 10; width: parent.width - 66; anchors.verticalCenter: parent.verticalCenter; text: "Open expanded wallpaper grid (off = compact strip)"; font: page.kit.strongFont; color: page.kit.text; elide: Text.ElideRight }
+                        BrutSwitch {
+                            objectName: "hz-opt-startExpanded"
+                            look: page.kit; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                            checked: page.currentPopupOpts.startExpanded !== false
+                            onClicked: page.patchZoneOption(page.selectedIndex, "startExpanded", !checked)
+                        }
+                    }
+                }
+
+                // Selectable Quick Tiles for Control Center hotzone
+                Column {
+                    visible: page.currentPopup === "controlCenter" && page.currentPopupOpts.showTiles !== false
+                    width: parent.width; spacing: 6
+                    Text { text: "Quick tiles to show:"; font: page.kit.strongFont; color: page.kit.text }
+                    Flow {
+                        width: parent.width; spacing: 6
+                        Repeater {
+                            model: Model.hotzoneControlCenterTiles
+                            delegate: Raised {
+                                required property string modelData
+                                readonly property var activeList: Array.isArray(page.currentPopupOpts.tiles) ? page.currentPopupOpts.tiles : Model.hotzoneDefaultControlCenterTiles
+                                readonly property bool chosen: activeList.includes(modelData)
+                                objectName: "hz-opt-cc-tile-" + modelData
+                                look: page.kit; height: 28
+                                label: (chosen ? "✓ " : "+ ") + modelData
+                                fill: chosen ? page.kit.green : page.kit.paper
+                                onClicked: {
+                                    const next = chosen
+                                        ? activeList.filter(t => t !== modelData)
+                                        : activeList.concat([modelData])
+                                    page.patchZoneOption(page.selectedIndex, "tiles", next)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Launcher display mode (Anchored popup vs Centered overlay)
+                Column {
+                    visible: page.currentPopup === "launcher"
+                    width: parent.width; spacing: 8
+                    Row {
+                        width: parent.width; spacing: 10
+                        Repeater {
+                            model: [
+                                { id: "popup", name: "Anchored popup", desc: "Opens beside this hotzone without dimming" },
+                                { id: "overlay", name: "Centered overlay", desc: "Full-screen dimmed spotlight window" }
+                            ]
+                            delegate: AbstractButton {
+                                id: lmCard
+                                required property var modelData
+                                readonly property bool active: (page.currentPopupOpts.launcherMode || "popup") === modelData.id
+                                objectName: "hz-opt-launcherMode-" + modelData.id
+                                width: Math.floor((parent.width - 10) / 2); height: 58; padding: 0
+                                onClicked: page.patchZoneOption(page.selectedIndex, "launcherMode", modelData.id)
+                                background: Rectangle {
+                                    radius: 9
+                                    color: lmCard.active ? page.kit.yellow : (lmCard.hovered ? page.kit.highlight : page.kit.paper)
+                                    border.width: lmCard.active ? 3 : 2; border.color: page.kit.ink
+                                }
+                                contentItem: Item {
+                                    Column {
+                                        anchors.centerIn: parent; width: parent.width - 16; spacing: 2
+                                        Text {
+                                            width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+                                            text: lmCard.modelData.name; font: page.kit.strongFont
+                                            color: lmCard.active ? Skin.readable(page.kit.yellow, page.kit.onFill) : page.kit.text
+                                        }
+                                        Text {
+                                            width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+                                            text: lmCard.modelData.desc; font: page.kit.smallFont
+                                            color: lmCard.active ? Qt.alpha(Skin.readable(page.kit.yellow, page.kit.onFill), 0.85) : page.kit.secondary
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        width: parent.width; wrapMode: Text.Wrap
+                        text: "Hotzones default to Anchored popup. Launching via a global keybind always opens in Centered overlay mode."
+                        font: page.kit.smallFont; color: page.kit.secondary
+                    }
+                }
+
+                // Notes default color
+                Row {
+                    visible: page.currentPopup === "notes"
+                    width: parent.width; spacing: 8
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: "New note color:"; font: page.kit.strongFont; color: page.kit.text }
+                    Repeater {
+                        model: Model.hotzoneNoteTones
+                        delegate: Raised {
+                            required property string modelData
+                            objectName: "hz-opt-defaultTone-" + modelData
+                            look: page.kit; height: 28
+                            label: page.win.friendly(modelData)
+                            fill: (page.currentPopupOpts.defaultTone || "yellow") === modelData
+                                ? Model.resolvedColor(Skin.current, modelData, "yellow")
+                                : page.kit.paper
+                            onClicked: page.patchZoneOption(page.selectedIndex, "defaultTone", modelData)
+                        }
+                    }
+                }
+
+                // Tasks initial filter
+                Row {
+                    visible: page.currentPopup === "tasks"
+                    width: parent.width; spacing: 8
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: "Initial task filter:"; font: page.kit.strongFont; color: page.kit.text }
+                    Repeater {
+                        model: Model.hotzoneTaskFilters
+                        delegate: Raised {
+                            required property string modelData
+                            objectName: "hz-opt-defaultFilter-" + modelData
+                            look: page.kit; height: 28
+                            label: page.win.friendly(modelData)
+                            fill: (page.currentPopupOpts.defaultFilter || "all") === modelData ? page.kit.sky : page.kit.paper
+                            onClicked: page.patchZoneOption(page.selectedIndex, "defaultFilter", modelData)
                         }
                     }
                 }

@@ -88,6 +88,68 @@ Assert-ShortcutEvent 0x20 $true $true
 Assert-ShortcutEvent 0x20 $false $true
 Assert-ShortcutEvent 0xA4 $false $false
 
+# Regression tests for overridden/blocked Win+* shortcuts and stale-modifier recovery:
+# 1. Holding Win (even 200ms+ or when OS GetAsyncKeyState returns 0 because of another hook/game)
+#    must still block and trigger Win+Space / Win+V, and auto-repeat must NOT double-fire consumed keys.
+# 2. A desktop switch (Lock/Unlock/UAC via RequestHookStateReset) or genuinely abandoned modifier (>1.5s
+#    with no repeat and OS reporting up) must clear stale Win so plain Space/Y never fire spuriously.
+$null = [YbHotkeyDaemon]::Configure(@('quickDeck=win+space', 'clipboardPlus=win+v', 'wallpapers=win+y'), @('win+space', 'win+v', 'win+w'))
+$t0 = 10000
+$osZero = [Func[uint32]]{ return [uint32]0 }
+$osWin = [Func[uint32]]{ return [uint32]8 }
+[string]$a = ''; [bool]$m = $false
+if ([YbHotkeyDaemon]::MatchKey(0x5B, $true, $t0, [ref]$a, [ref]$m)) { throw 'Win down must not be consumed' }
+# 250ms later, even if OS GetAsyncKeyState reports 0, Win+V MUST still be blocked and trigger clipboardPlus.
+[YbHotkeyDaemon]::ReconcileState(0x56, $true, $osZero, $t0 + 250)
+if (-not [YbHotkeyDaemon]::MatchKey(0x56, $true, $t0 + 250, [ref]$a, [ref]$m) -or $a -ne 'clipboardPlus' -or -not $m) {
+    throw "Win+V must trigger and block even at +250ms when OS async state is 0 (a=$a m=$m)"
+}
+# Auto-repeat of consumed V 300ms later MUST stay suppressed (action must be empty, still consumed).
+[YbHotkeyDaemon]::ReconcileState(0x56, $true, $osZero, $t0 + 550)
+if (-not [YbHotkeyDaemon]::MatchKey(0x56, $true, $t0 + 550, [ref]$a, [ref]$m) -or [string]$a -ne '' -or $m) {
+    throw "Consumed V auto-repeat must not double-fire (a=$a m=$m)"
+}
+if (-not [YbHotkeyDaemon]::MatchKey(0x56, $false, $t0 + 600, [ref]$a, [ref]$m)) { throw 'V key-up must be consumed' }
+# Block-only Win+W must also block at +800ms even if OS async state is 0.
+[YbHotkeyDaemon]::ReconcileState(0x57, $true, $osZero, $t0 + 800)
+if (-not [YbHotkeyDaemon]::MatchKey(0x57, $true, $t0 + 800, [ref]$a, [ref]$m) -or [string]$a -ne '' -or -not $m) {
+    throw "Block-only Win+W must still block at +800ms (a=$a m=$m)"
+}
+if (-not [YbHotkeyDaemon]::MatchKey(0x57, $false, $t0 + 850, [ref]$a, [ref]$m)) { throw 'W key-up must be consumed' }
+# Holding Win continuously with hardware repeats keeps Win alive past 2s even when OS async state is 0.
+[void][YbHotkeyDaemon]::MatchKey(0x5B, $true, $t0 + 1800, [ref]$a, [ref]$m)
+[YbHotkeyDaemon]::ReconcileState(0x20, $true, $osZero, $t0 + 2100)
+if (-not [YbHotkeyDaemon]::MatchKey(0x20, $true, $t0 + 2100, [ref]$a, [ref]$m) -or $a -ne 'quickDeck' -or -not $m) {
+    throw "Win+Space must work while Win auto-repeats (a=$a m=$m)"
+}
+# Simulate missed Space key-up AND missed Win key-up (3000ms later, no repeats, OS reports UP).
+[YbHotkeyDaemon]::ReconcileState(0x20, $true, $osZero, $t0 + 5100)
+if ([YbHotkeyDaemon]::MatchKey(0x20, $true, $t0 + 5100, [ref]$a, [ref]$m) -or [string]$a -ne '') {
+    throw "Plain Space after abandoned Win+Space must pass through (a=$a)"
+}
+[void][YbHotkeyDaemon]::MatchKey(0x20, $false, $t0 + 5150, [ref]$a, [ref]$m)
+# Desktop switch / elevation boundary reset clears stale Win immediately.
+[void][YbHotkeyDaemon]::MatchKey(0x5B, $true, $t0 + 5200, [ref]$a, [ref]$m)
+[YbHotkeyDaemon]::RequestHookStateReset()
+[YbHotkeyDaemon]::ReconcileState(0x59, $true, $osWin, $t0 + 5250)
+if ([YbHotkeyDaemon]::MatchKey(0x59, $true, $t0 + 5250, [ref]$a, [ref]$m) -or [string]$a -ne '') {
+    throw "Plain Y after desktop-switch reset must pass through (a=$a)"
+}
+[void][YbHotkeyDaemon]::MatchKey(0x59, $false, $t0 + 5280, [ref]$a, [ref]$m)
+# Real Win+Space and Win+Y continue working cleanly afterward.
+[void][YbHotkeyDaemon]::MatchKey(0x5B, $true, $t0 + 5300, [ref]$a, [ref]$m)
+[YbHotkeyDaemon]::ReconcileState(0x20, $true, $osWin, $t0 + 5400)
+if (-not [YbHotkeyDaemon]::MatchKey(0x20, $true, $t0 + 5400, [ref]$a, [ref]$m) -or $a -ne 'quickDeck' -or -not $m) {
+    throw 'Win+Space must recover cleanly after reset'
+}
+[void][YbHotkeyDaemon]::MatchKey(0x20, $false, $t0 + 5450, [ref]$a, [ref]$m)
+[YbHotkeyDaemon]::ReconcileState(0x59, $true, $osWin, $t0 + 5500)
+if (-not [YbHotkeyDaemon]::MatchKey(0x59, $true, $t0 + 5500, [ref]$a, [ref]$m) -or $a -ne 'wallpapers' -or -not $m) {
+    throw 'Win+Y must recover cleanly after reset'
+}
+[void][YbHotkeyDaemon]::MatchKey(0x59, $false, $t0 + 5550, [ref]$a, [ref]$m)
+[void][YbHotkeyDaemon]::MatchKey(0x5B, $false, $t0 + 5600, [ref]$a, [ref]$m)
+
 # Verify the non-elevated end of the handshake without a UAC prompt. Only
 # numeric chord codes cross the boundary; action names stay in this process.
 $flags = [Reflection.BindingFlags]'NonPublic, Static'
@@ -137,7 +199,7 @@ if ($isUserApp.Invoke($null, $outArgs)) { throw 'Null window accepted as user ap
 # Verify out-of-context foreground, switch-end, and restore hooks register and unhook cleanly.
 $winEventDelegate = [YbHotkeyDaemon].GetNestedType('WinEventProc')
 $noop = [Delegate]::CreateDelegate($winEventDelegate, [YbHotkeyDaemon].GetMethod('OnForegroundEvent', $flags))
-foreach ($range in @(@(3, 3), @(21, 23))) {
+foreach ($range in @(@(3, 3), @(21, 23), @(0x0020, 0x0020))) {
     $hookHandle = [YbHotkeyDaemon]::SetWinEventHook($range[0], $range[1], [IntPtr]::Zero, $noop, 0, 0, 2)
     if ($hookHandle -eq [IntPtr]::Zero) { throw "SetWinEventHook($($range[0])..$($range[1])) failed" }
     if (![YbHotkeyDaemon]::UnhookWinEvent($hookHandle)) { throw "UnhookWinEvent($($range[0])..$($range[1])) failed" }

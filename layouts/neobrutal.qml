@@ -49,6 +49,7 @@ Bar {
     // WidgetSlot creates each widget with its own Settings object, including
     // stock YASB widgets. Apply overrides once after the synchronous loaders run.
     Component.onCompleted: {
+        Shell.barInstances = Shell.barInstances.concat([bar])
         if (!Shell.desktopTheme) Shell.desktopTheme = bar.theme
         if (!Shell.hostBar) Shell.hostBar = bar
         if (!Shell.source) Shell.refreshSource()
@@ -57,6 +58,7 @@ Bar {
         Qt.callLater(applyOptions)
     }
     Component.onDestruction: {
+        if (Shell) Shell.barInstances = Shell.barInstances.filter(item => item && item !== bar)
         if (Shell.hostBar === bar) Shell.hostBar = null
     }
     property bool _optionsAppliedOnce: false

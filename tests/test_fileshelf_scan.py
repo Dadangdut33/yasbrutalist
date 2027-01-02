@@ -84,11 +84,13 @@ class FileShelfScanTests(unittest.TestCase):
             self.assertEqual(deep_item["tag"], "a/b/c/d/e/f/g/h")
             self.assertTrue(cache.exists())
             self.assertTrue(Path(str(cache) + ".meta").exists())
+            self.assertGreater(cold.get("cacheBytes", 0), 0)
 
             warm_unchanged = run_scan(cfg, cache_path=cache, have_cached=True)
             self.assertTrue(warm_unchanged["ok"])
             self.assertTrue(warm_unchanged["cached"])
             self.assertTrue(warm_unchanged["unchanged"])
+            self.assertGreater(warm_unchanged.get("cacheBytes", 0), 0)
 
             warm_stream = run_scan(cfg, cache_path=cache, have_cached=False)
             self.assertTrue(warm_stream["ok"])
@@ -106,6 +108,23 @@ class FileShelfScanTests(unittest.TestCase):
             self.assertFalse(refreshed.get("unchanged", False))
             self.assertFalse(refreshed["cached"])
             self.assertEqual(len(refreshed["items"]), 4)
+
+            # -ClearCache deletes both cache and .meta files and reports 0 bytes
+            clr_proc = subprocess.run(
+                [
+                    "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                    "-File", str(SCRIPT), "-ClearCache", "-CachePath", str(cache),
+                ],
+                capture_output=True, text=True, timeout=20, check=True,
+            )
+            clr_lines = [ln.strip() for ln in clr_proc.stdout.splitlines() if ln.strip().startswith("{")]
+            self.assertTrue(clr_lines)
+            clr = json.loads(clr_lines[-1])
+            self.assertTrue(clr["ok"])
+            self.assertTrue(clr["cleared"])
+            self.assertEqual(clr["cacheBytes"], 0)
+            self.assertFalse(cache.exists())
+            self.assertFalse(Path(str(cache) + ".meta").exists())
 
 
 if __name__ == "__main__":

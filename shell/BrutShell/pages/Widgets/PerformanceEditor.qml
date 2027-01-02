@@ -107,46 +107,54 @@ Column {
                     width: parent.width - 24
                     spacing: 10
 
-                    // Top toggle + badge + display mode + quick GPU/Drive picker
-                    Row {
-                        width: parent.width; spacing: 10
+                    // Top toggle + badge + display mode (responsive Flow so nothing clips in 2-column studio)
+                    Item {
+                        width: parent.width
+                        height: 32
 
-                        BrutSwitch {
-                            objectName: "setting-Performance-" + meterCard.modelData.key
-                            look: perfStudio.kit
-                            anchors.verticalCenter: parent.verticalCenter
-                            activeFocusOnTab: true
-                            Accessible.name: meterCard.modelData.label
-                            checked: meterCard.on
-                            Keys.onSpacePressed: clicked()
-                            onClicked: perfStudio.change(meterCard.modelData.key, !checked)
-                        }
+                        Row {
+                            anchors { left: parent.left; right: modeCombo.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            spacing: 8
 
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 30; height: 30; radius: 7
-                            color: meterCard.on ? meterCard.effColor : perfStudio.kit.face
-                            border.width: 1.5; border.color: perfStudio.kit.ink
+                            BrutSwitch {
+                                objectName: "setting-Performance-" + meterCard.modelData.key
+                                look: perfStudio.kit
+                                anchors.verticalCenter: parent.verticalCenter
+                                activeFocusOnTab: true
+                                Accessible.name: meterCard.modelData.label
+                                checked: meterCard.on
+                                Keys.onSpacePressed: clicked()
+                                onClicked: perfStudio.change(meterCard.modelData.key, !checked)
+                            }
+
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 28; height: 28; radius: 7
+                                color: meterCard.on ? meterCard.effColor : perfStudio.kit.face
+                                border.width: 1.5; border.color: perfStudio.kit.ink
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: meterCard.effIcon
+                                    font.family: perfStudio.kit.iconFont.family; font.pixelSize: 13
+                                    color: meterCard.on ? Skin.readable(parent.color, perfStudio.kit.onFill) : perfStudio.kit.secondary
+                                }
+                            }
+
                             Text {
-                                anchors.centerIn: parent
-                                text: meterCard.effIcon
-                                font.family: perfStudio.kit.iconFont.family; font.pixelSize: 14
-                                color: meterCard.on ? Skin.readable(parent.color, perfStudio.kit.onFill) : perfStudio.kit.secondary
+                                width: Math.max(60, parent.width - 96)
+                                elide: Text.ElideRight
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: meterCard.modelData.label
+                                font: perfStudio.kit.strongFont; color: perfStudio.kit.text
                             }
                         }
 
-                        Text {
-                            width: 162
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: meterCard.modelData.label
-                            font: perfStudio.kit.strongFont; color: perfStudio.kit.text
-                        }
-
                         BrutCombo {
+                            id: modeCombo
                             objectName: "perf-mode-" + meterCard.modelData.key
                             look: perfStudio.kit
-                            width: 152; height: 30
-                            anchors.verticalCenter: parent.verticalCenter
+                            width: 146; height: 30
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                             enabled: meterCard.on
                             opacity: enabled ? 1 : 0.45
                             model: Model.options.Performance.display
@@ -160,37 +168,37 @@ Column {
                             Accessible.name: meterCard.modelData.label + " style"
                             onActivated: idx => perfStudio.change(meterCard.modelData.modeKey, model[idx])
                         }
+                    }
 
-                        // GPU indices quick toggles
-                        Row {
-                            visible: meterCard.modelData.extra === "gpuIndex"
-                            spacing: 6
-                            anchors.verticalCenter: parent.verticalCenter
-                            Text { text: "GPUs:"; font: perfStudio.kit.smallFont; color: perfStudio.kit.secondary; anchors.verticalCenter: parent.verticalCenter }
-                            Repeater {
-                                model: Model.options.Performance.gpuIndex
-                                delegate: Raised {
-                                    required property int modelData
-                                    readonly property var selectedList: perfStudio.enabledGpuList
-                                    readonly property bool picked: selectedList.includes(modelData)
-                                    objectName: "perf-gpu-" + modelData
-                                    look: perfStudio.kit; height: 28; width: 40
-                                    label: "#" + modelData
-                                    Accessible.name: "Toggle GPU " + modelData
-                                    fill: picked ? perfStudio.kit.yellow : perfStudio.kit.face
-                                    onClicked: {
-                                        const cur = selectedList.slice()
-                                        const idx = cur.indexOf(modelData)
-                                        if (idx >= 0) {
-                                            if (cur.length <= 1) return
-                                            cur.splice(idx, 1)
-                                        } else {
-                                            cur.push(modelData)
-                                            cur.sort((a, b) => a - b)
-                                        }
-                                        perfStudio.edited({gpus: cur, gpuIndex: cur[0]})
-                                        perfStudio.selectedGpuTab = modelData
+                    // GPU indices quick toggles
+                    Flow {
+                        visible: meterCard.modelData.extra === "gpuIndex"
+                        width: parent.width
+                        spacing: 6
+                        Text { text: "GPUs:"; height: 28; verticalAlignment: Text.AlignVCenter; font: perfStudio.kit.smallFont; color: perfStudio.kit.secondary }
+                        Repeater {
+                            model: Model.options.Performance.gpuIndex
+                            delegate: Raised {
+                                required property int modelData
+                                readonly property var selectedList: perfStudio.enabledGpuList
+                                readonly property bool picked: selectedList.includes(modelData)
+                                objectName: "perf-gpu-" + modelData
+                                look: perfStudio.kit; height: 28; width: 40
+                                label: "#" + modelData
+                                Accessible.name: "Toggle GPU " + modelData
+                                fill: picked ? perfStudio.kit.yellow : perfStudio.kit.face
+                                onClicked: {
+                                    const cur = selectedList.slice()
+                                    const idx = cur.indexOf(modelData)
+                                    if (idx >= 0) {
+                                        if (cur.length <= 1) return
+                                        cur.splice(idx, 1)
+                                    } else {
+                                        cur.push(modelData)
+                                        cur.sort((a, b) => a - b)
                                     }
+                                    perfStudio.edited({gpus: cur, gpuIndex: cur[0]})
+                                    perfStudio.selectedGpuTab = modelData
                                 }
                             }
                         }
@@ -277,10 +285,10 @@ Column {
                     }
 
                     // Per-metric Color Swatch row (skipped on GPU when 2+ GPUs are active — handled individually below)
-                    Row {
+                    Flow {
                         visible: meterCard.on && !(meterCard.modelData.key === "gpu" && perfStudio.enabledGpuList.length > 1)
-                        width: parent.width; height: 28; spacing: 6
-                        Text { text: "Color:"; width: 44; font: perfStudio.kit.smallFont; color: perfStudio.kit.secondary; anchors.verticalCenter: parent.verticalCenter }
+                        width: parent.width; spacing: 6
+                        Text { text: "Color:"; width: 44; height: 24; verticalAlignment: Text.AlignVCenter; font: perfStudio.kit.smallFont; color: perfStudio.kit.secondary }
                         Raised {
                             objectName: "perf-color-" + meterCard.modelData.key + "-auto"
                             look: perfStudio.kit; height: 24; label: "Auto"
@@ -293,7 +301,7 @@ Column {
                                 id: pSw
                                 required property string modelData
                                 objectName: "perf-color-" + meterCard.modelData.key + "-" + modelData
-                                width: 22; height: 22; y: 2
+                                width: 22; height: 22
                                 onClicked: perfStudio.change(meterCard.modelData.colorKey, modelData)
                                 background: Rectangle {
                                     radius: 5
@@ -305,7 +313,7 @@ Column {
                         }
                         ColorPickButton {
                             look: perfStudio.kit
-                            swatchSize: 24; y: 1
+                            swatchSize: 24
                             dialogTitle: meterCard.modelData.label + " color"
                             currentColor: meterCard.effColor
                             onPicked: hex => perfStudio.change(meterCard.modelData.colorKey, hex)
@@ -365,27 +373,30 @@ Column {
                                         spacing: 8
 
                                         // GPU header: Badge + Custom Label + Style Override
-                                        Row {
+                                        Flow {
                                             width: parent.width; spacing: 8
-                                            Rectangle {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                width: 28; height: 28; radius: 7
-                                                color: gCard.effCol; border.width: 1.5; border.color: perfStudio.kit.ink
-                                                Text {
-                                                    anchors.centerIn: parent
-                                                    text: gCard.gs.icon || perfStudio.perfOpts.gpuIcon || perfStudio.defGlyphs.gpu
-                                                    font.family: perfStudio.kit.iconFont.family; font.pixelSize: 13
-                                                    color: Skin.readable(parent.color, perfStudio.kit.onFill)
+                                            Row {
+                                                spacing: 6; height: 28
+                                                Rectangle {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    width: 28; height: 28; radius: 7
+                                                    color: gCard.effCol; border.width: 1.5; border.color: perfStudio.kit.ink
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: gCard.gs.icon || perfStudio.perfOpts.gpuIcon || perfStudio.defGlyphs.gpu
+                                                        font.family: perfStudio.kit.iconFont.family; font.pixelSize: 13
+                                                        color: Skin.readable(parent.color, perfStudio.kit.onFill)
+                                                    }
                                                 }
-                                            }
-                                            Text {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                text: "GPU #" + gCard.gpuId
-                                                font: perfStudio.kit.strongFont; color: perfStudio.kit.text
+                                                Text {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: "GPU #" + gCard.gpuId
+                                                    font: perfStudio.kit.strongFont; color: perfStudio.kit.text
+                                                }
                                             }
                                             BrutField {
                                                 objectName: "perf-gpu-label-" + gCard.gpuId
-                                                look: perfStudio.kit; width: 112; height: 28
+                                                look: perfStudio.kit; width: 108; height: 28
                                                 placeholderText: perfStudio.enabledGpuList.length > 1 ? ("Label (G" + gCard.gpuId + ")") : "Label (GPU)"
                                                 maximumLength: 12
                                                 text: gCard.gs.label
@@ -393,14 +404,11 @@ Column {
                                             }
                                             BrutCombo {
                                                 objectName: "perf-gpu-mode-" + gCard.gpuId
-                                                look: perfStudio.kit; width: 138; height: 28
+                                                look: perfStudio.kit; width: 136; height: 28
                                                 model: Model.options.Performance.display
-                                                readonly property string resolvedGpuMode: {
-                                                    if (gCard.gs.mode && gCard.gs.mode !== "inherit" && model.includes(gCard.gs.mode)) return gCard.gs.mode
-                                                    const fb = perfStudio.perfOpts.gpuMode
-                                                    if (fb && fb !== "inherit" && model.includes(fb)) return fb
-                                                    return perfStudio.perfOpts.display ?? model[0]
-                                                }
+                                                readonly property string resolvedGpuMode: Model.meterMode(perfStudio.perfOpts, {
+                                                    kind: "gpu", gpuIdx: gCard.gpuId
+                                                })
                                                 currentIndex: Math.max(0, model.indexOf(resolvedGpuMode))
                                                 Accessible.name: "GPU " + gCard.gpuId + " display style"
                                                 onActivated: idx => perfStudio.setGpuStyleField(gCard.gpuId, "mode", model[idx])
@@ -433,9 +441,9 @@ Column {
                                         }
 
                                         // Per-GPU Color Swatches
-                                        Row {
-                                            width: parent.width; height: 26; spacing: 6
-                                            Text { text: "Color:"; width: 46; font: perfStudio.kit.smallFont; color: perfStudio.kit.secondary; anchors.verticalCenter: parent.verticalCenter }
+                                        Flow {
+                                            width: parent.width; spacing: 6
+                                            Text { text: "Color:"; width: 46; height: 24; verticalAlignment: Text.AlignVCenter; font: perfStudio.kit.smallFont; color: perfStudio.kit.secondary }
                                             Raised {
                                                 objectName: "perf-color-gpu" + gCard.gpuId + "-auto"
                                                 look: perfStudio.kit; height: 24; label: "Auto"
@@ -448,7 +456,7 @@ Column {
                                                     id: gSw
                                                     required property string modelData
                                                     objectName: "perf-color-gpu" + gCard.gpuId + "-" + modelData
-                                                    width: 22; height: 22; y: 2
+                                                    width: 22; height: 22
                                                     onClicked: perfStudio.setGpuStyleField(gCard.gpuId, "color", modelData)
                                                     background: Rectangle {
                                                         radius: 5
@@ -460,7 +468,7 @@ Column {
                                             }
                                             ColorPickButton {
                                                 look: perfStudio.kit
-                                                swatchSize: 24; y: 1
+                                                swatchSize: 24
                                                 dialogTitle: "GPU #" + gCard.gpuId + " color"
                                                 currentColor: Model.resolvedColor(Skin.current, gCard.gs.color || gCard.defTone, gCard.defTone)
                                                 onPicked: hex => perfStudio.setGpuStyleField(gCard.gpuId, "color", hex)
@@ -468,10 +476,10 @@ Column {
                                         }
 
                                         // Optional Per-GPU VRAM Color Swatches when VRAM is enabled
-                                        Row {
+                                        Flow {
                                             visible: perfStudio.perfOpts.vram ?? false
-                                            width: parent.width; height: 26; spacing: 6
-                                            Text { text: "VRAM:"; width: 46; font: perfStudio.kit.smallFont; color: perfStudio.kit.secondary; anchors.verticalCenter: parent.verticalCenter }
+                                            width: parent.width; spacing: 6
+                                            Text { text: "VRAM:"; width: 46; height: 24; verticalAlignment: Text.AlignVCenter; font: perfStudio.kit.smallFont; color: perfStudio.kit.secondary }
                                             Raised {
                                                 objectName: "perf-vram-color-gpu" + gCard.gpuId + "-auto"
                                                 look: perfStudio.kit; height: 24; label: "Auto"
@@ -484,7 +492,7 @@ Column {
                                                     id: vSw
                                                     required property string modelData
                                                     objectName: "perf-vram-color-gpu" + gCard.gpuId + "-" + modelData
-                                                    width: 22; height: 22; y: 2
+                                                    width: 22; height: 22
                                                     onClicked: perfStudio.setGpuStyleField(gCard.gpuId, "vramColor", modelData)
                                                     background: Rectangle {
                                                         radius: 5
@@ -496,7 +504,7 @@ Column {
                                             }
                                             ColorPickButton {
                                                 look: perfStudio.kit
-                                                swatchSize: 24; y: 1
+                                                swatchSize: 24
                                                 dialogTitle: "GPU #" + gCard.gpuId + " VRAM color"
                                                 currentColor: Model.resolvedColor(Skin.current, gCard.gs.vramColor || gCard.defVramTone, gCard.defVramTone)
                                                 onPicked: hex => perfStudio.setGpuStyleField(gCard.gpuId, "vramColor", hex)

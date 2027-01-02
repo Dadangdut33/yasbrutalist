@@ -21,6 +21,7 @@ QtObject {
         smallFont.family: "Segoe UI"
     }
     readonly property var cfg: Shell.liveOsd
+    readonly property var activeCfg: Model.osdConfigFor(cfg, kind)
     readonly property int shadowSize: 5
 
     property bool armed: false
@@ -62,20 +63,68 @@ QtObject {
         }
     }
 
-    readonly property bool verticalStyle: cfg.style === "vertical"
-    readonly property bool cardStyle: cfg.style === "card"
-    readonly property int cardW: verticalStyle ? 74 : (cardStyle ? 316 : 284)
-    readonly property int cardH: verticalStyle ? 224 : (cardStyle ? 98 : 62)
+    readonly property bool verticalStyle: activeCfg.style === "vertical"
+    readonly property bool cardStyle: activeCfg.style === "card"
+    readonly property bool hasLevel: level >= 0
+    readonly property bool hasMeter: hasLevel && activeCfg.showBar
+    readonly property int cardW: verticalStyle ? (hasMeter ? 60 : 84) : (cardStyle ? 324 : 284)
+    readonly property int cardH: verticalStyle
+        ? (hasMeter ? (activeCfg.showPercent ? 204 : 180) : 118)
+        : (cardStyle ? (hasMeter ? 104 : 82) : 62)
 
     readonly property bool isLockOff: kind === "lock-off"
+    readonly property bool isDndOff: kind === "dnd" && heading.toLowerCase().includes("off")
+    readonly property bool isMediaPaused: kind === "media" && heading.toLowerCase().includes("pause")
+
+    readonly property string statusTagText: {
+        if (hasLevel) return level <= 0 && kind === "volume" ? "MUTED" : (level + "%")
+        if (kind === "lock-on") return "ON"
+        if (kind === "lock-off") return "OFF"
+        if (kind === "dnd") return isDndOff ? "OFF" : "ON"
+        if (kind === "media") return isMediaPaused ? "PAUSED" : "PLAYING"
+        return ""
+    }
+
+    readonly property color statusTagFill: {
+        if (kind === "volume" && level <= 0) return kit.coral
+        if (kind === "lock-off" || isDndOff || isMediaPaused) return kit.inset
+        if (kind === "lock-on") return kit.green
+        return badgeTone
+    }
+
+    readonly property string cardHeadingText: {
+        if (kind === "lock-on" || kind === "lock-off")
+            return heading.replace(/\s+(On|Off)$/i, "").trim() || heading
+        if (kind === "dnd") return "Do Not Disturb"
+        return heading
+    }
+
+    readonly property string verticalTitleText: {
+        if (kind === "lock-on" || kind === "lock-off") {
+            const base = heading.replace(/\s+(On|Off)$/i, "").trim()
+            if (/^scroll/i.test(base)) return "Scroll"
+            if (/^insert/i.test(base)) return "Insert"
+            return base || heading
+        }
+        if (kind === "dnd") return "DND"
+        if (kind === "media") return subtitle || heading
+        if (kind === "brightness") return "Bright"
+        return heading
+    }
+
     readonly property color badgeTone: {
         if (kind === "volume") return level <= 0 ? kit.coral : kit.accent
         if (kind === "brightness") return kit.yellow
-        if (kind === "media") return kit.pink
-        if (kind === "dnd") return kit.purple
+        if (kind === "media") return isMediaPaused ? kit.inset : kit.pink
+        if (kind === "dnd") return isDndOff ? kit.inset : kit.purple
         if (kind === "lock-on") return kit.yellow
         if (kind === "lock-off") return kit.inset
         return kit.green
+    }
+    readonly property color accentStripeTone: {
+        if (kind === "lock-off") return kit.coral
+        if (isDndOff || isMediaPaused) return kit.secondary
+        return badgeTone
     }
 
     component OsdBadge: Rectangle {
@@ -91,7 +140,9 @@ QtObject {
             text: ctrl.glyph
             font.family: ctrl.kit.iconFont.family
             font.pixelSize: badge.glyphSize
-            color: ctrl.isLockOff ? ctrl.kit.secondary : ctrl.kit.onFill
+            color: (ctrl.isLockOff || ctrl.isDndOff || ctrl.isMediaPaused)
+                ? ctrl.kit.secondary
+                : Skin.readable(ctrl.badgeTone, ctrl.kit.onFill)
             opacity: ctrl.isLockOff ? 0.52 : 1.0
         }
 
@@ -123,7 +174,7 @@ QtObject {
     readonly property var targetScreens: {
         const scrs = Qt.application.screens
         if (!scrs || scrs.length === 0) return []
-        const pref = cfg.screen || "cursor"
+        const pref = activeCfg.screen || "cursor"
         if (pref === "all") return Array.from(scrs)
         if (requestedScreen) {
             const exact = scrs.find(s => s.name === requestedScreen)
@@ -141,13 +192,27 @@ QtObject {
     property double lastContinuousSoundAt: 0
 
     function shouldPlaySound(k) {
-        if (!cfg.sound) return false
-        if (k === "volume") return cfg.soundVolume !== false
-        if (k === "brightness") return cfg.soundBrightness !== false
-        if (k === "media") return !!cfg.soundMedia
-        if (k === "dnd") return cfg.soundDnd !== false
-        if (k === "lock-on" || k === "lock-off") return cfg.soundLocks !== false
-        return true
+        return !!Model.osdConfigFor(cfg, k).sound
+    }
+
+    function playFeedbackSound(k, lvl) {
+        if (Shell.shuttingDown) return ""
+        const kindName = String(k || "custom")
+        const eff = Model.osdConfigFor(cfg, kindName)
+        if (!eff.sound) return ""
+        const st = eff.soundStyle || "pop"
+        const numLevel = (typeof lvl === "number" && isFinite(lvl)) ? Math.max(-1, Math.min(100, Math.round(lvl))) : -1
+        const isContinuous = (kindName === "volume" && numLevel > 0) || kindName === "brightness"
+        const now = Date.now()
+        if (isContinuous && (now - lastContinuousSoundAt) < 60) return ""
+        if (isContinuous) lastContinuousSoundAt = now
+        let wav = "pop"
+        if (kindName === "lock-on") wav = st === "glass" ? "glass" : "toggle_on"
+        else if (kindName === "lock-off" || (kindName === "volume" && numLevel <= 0)) wav = "toggle_off"
+        else if (st === "marimba") wav = "toggle_on"
+        else if (st === "glass") wav = "glass"
+        Shell.playUiSound(wav, isContinuous)
+        return wav
     }
 
     function volumeGlyph(v, m) {
@@ -171,23 +236,11 @@ QtObject {
             reveal = 0
             active = true
         }
+        const eff = Model.osdConfigFor(cfg, kind)
         showAnim.restart()
-        dismissTimer.interval = Math.max(600, Math.min(8000, cfg.duration ?? 1800))
+        dismissTimer.interval = Math.max(600, Math.min(8000, eff.duration ?? 1800))
         dismissTimer.restart()
-        if (shouldPlaySound(kind)) {
-            const st = cfg.soundStyle || "pop"
-            const isContinuous = (kind === "volume" && level > 0) || kind === "brightness"
-            const now = Date.now()
-            if (!isContinuous || (now - lastContinuousSoundAt) >= 60) {
-                if (isContinuous) lastContinuousSoundAt = now
-                let wav = "pop"
-                if (kind === "lock-on") wav = st === "glass" ? "glass" : "toggle_on"
-                else if (kind === "lock-off" || (kind === "volume" && level <= 0)) wav = "toggle_off"
-                else if (st === "marimba") wav = "toggle_on"
-                else if (st === "glass") wav = "glass"
-                Shell.playUiSound(wav, isContinuous)
-            }
-        }
+        playFeedbackSound(kind, level)
     }
 
     function hideAll() {
@@ -245,14 +298,14 @@ QtObject {
             if (!ctrl.armed) { ctrl.lastVol = volume; return }
             if (volume === ctrl.lastVol) return
             ctrl.lastVol = volume
-            if (ctrl.cfg.enabled && ctrl.cfg.volume)
+            if (ctrl.cfg.enabled && ctrl.cfg.volume && !Shell.isOsdSuppressed("volume"))
                 ctrl.trigger("volume", muted ? "Muted" : "Volume", muted ? 0 : volume, deviceName, ctrl.volumeGlyph(volume, muted), "")
         }
         onMutedChanged: {
             if (!ctrl.armed) { ctrl.lastMuted = muted; return }
             if (muted === ctrl.lastMuted) return
             ctrl.lastMuted = muted
-            if (ctrl.cfg.enabled && ctrl.cfg.volume)
+            if (ctrl.cfg.enabled && ctrl.cfg.volume && !Shell.isOsdSuppressed("volume"))
                 ctrl.trigger("volume", muted ? "Muted" : "Volume", muted ? 0 : volume, deviceName, ctrl.volumeGlyph(volume, muted), "")
         }
     }
@@ -266,7 +319,7 @@ QtObject {
             if (!ctrl.armed) { ctrl.lastBri = brightness; return }
             if (brightness === ctrl.lastBri) return
             ctrl.lastBri = brightness
-            if (ctrl.cfg.enabled && ctrl.cfg.brightness && available)
+            if (ctrl.cfg.enabled && ctrl.cfg.brightness && available && !Shell.isOsdSuppressed("brightness"))
                 ctrl.trigger("brightness", "Brightness", brightness, "Display", "\ue706", "")
         }
     }
@@ -330,8 +383,13 @@ QtObject {
             required property var modelData
             required property int index
             readonly property var scr: modelData ?? Qt.application.screens[0]
-            readonly property int off: Math.max(8, Math.min(180, ctrl.cfg.offset ?? 48))
-            readonly property string pos: Model.osdPosition(ctrl.cfg, ctrl.kind)
+            readonly property var insets: ctrl.activeCfg.afterBars ? Shell.visibleBarInsets(scr)
+                : ({ left: 0, right: 0, top: 0, bottom: 0 })
+            readonly property int offX: Math.max(0, Math.min(320, ctrl.activeCfg.offsetX ?? ctrl.activeCfg.offset ?? 48))
+            readonly property int offY: Math.max(0, Math.min(320, ctrl.activeCfg.offsetY ?? ctrl.activeCfg.offset ?? 48))
+            readonly property int shiftX: Math.max(-320, Math.min(320, ctrl.activeCfg.shiftX ?? 0))
+            readonly property int shiftY: Math.max(-320, Math.min(320, ctrl.activeCfg.shiftY ?? 0))
+            readonly property string pos: ctrl.activeCfg.position
 
             title: "Yasbrutalist OSD"
             objectName: index === 0 ? "yasbrutalist-osd" : ("yasbrutalist-osd-" + index)
@@ -343,18 +401,22 @@ QtObject {
             width: ctrl.cardW + ctrl.shadowSize
             height: ctrl.cardH + ctrl.shadowSize
             x: {
-                const vx = scr?.virtualX ?? 0
-                const sw = scr?.width ?? 1280
-                if (pos === "top-left" || pos === "bottom-left" || pos === "left-center") return vx + off
-                if (pos === "top-right" || pos === "bottom-right" || pos === "right-center") return vx + sw - width - off
-                return vx + Math.round((sw - width) / 2)
+                const vx = (scr?.virtualX ?? 0) + insets.left
+                const sw = (scr?.width ?? 1280) - insets.left - insets.right
+                let target
+                if (pos === "top-left" || pos === "bottom-left" || pos === "left-center") target = vx + offX
+                else if (pos === "top-right" || pos === "bottom-right" || pos === "right-center") target = vx + sw - width - offX
+                else target = vx + Math.round((sw - width) / 2) + shiftX
+                return Math.max(vx, Math.min(vx + sw - width, target))
             }
             y: {
-                const vy = scr?.virtualY ?? 0
-                const sh = scr?.height ?? 720
-                if (pos.startsWith("top")) return vy + off
-                if (pos === "left-center" || pos === "right-center") return vy + Math.round((sh - height) / 2)
-                return vy + sh - height - off
+                const vy = (scr?.virtualY ?? 0) + insets.top
+                const sh = (scr?.height ?? 720) - insets.top - insets.bottom
+                let target
+                if (pos.startsWith("top")) target = vy + offY
+                else if (pos === "left-center" || pos === "right-center") target = vy + Math.round((sh - height) / 2) + shiftY
+                else target = vy + sh - height - offY
+                return Math.max(vy, Math.min(vy + sh - height, target))
             }
             visible: !!scr && ctrl.active && !Shell.shuttingDown
             Component.onCompleted: if (visible) raise()
@@ -397,18 +459,22 @@ QtObject {
                         }
 
                         Column {
-                            width: parent.width - (ctrl.level >= 0 && ctrl.cfg.showPercent ? 104 : 52)
+                            readonly property int rightSlotW: (ctrl.hasLevel && ctrl.activeCfg.showPercent)
+                                ? 52
+                                : (!ctrl.hasLevel && ctrl.statusTagText !== "" ? pillStatusTag.width + 10 : 0)
+                            width: Math.max(60, parent.width - 50 - rightSlotW)
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 5
 
                             Text {
                                 width: parent.width; elide: Text.ElideRight
-                                text: ctrl.heading; textFormat: Text.PlainText
+                                text: ctrl.hasLevel ? ctrl.heading : ctrl.cardHeadingText
+                                textFormat: Text.PlainText
                                 font: ctrl.kit.strongFont; color: ctrl.kit.text
                             }
 
                             Rectangle {
-                                visible: ctrl.level >= 0 && ctrl.cfg.showBar
+                                visible: ctrl.hasMeter
                                 width: parent.width; height: 11; radius: 5
                                 color: ctrl.kit.inset
                                 border.width: 2; border.color: ctrl.kit.ink
@@ -421,7 +487,7 @@ QtObject {
                             }
 
                             Text {
-                                visible: (ctrl.level < 0 || !ctrl.cfg.showBar) && ctrl.subtitle !== ""
+                                visible: !ctrl.hasMeter && ctrl.subtitle !== ""
                                 width: parent.width; elide: Text.ElideRight
                                 text: ctrl.subtitle; textFormat: Text.PlainText
                                 font: ctrl.kit.smallFont; color: ctrl.kit.secondary
@@ -429,7 +495,7 @@ QtObject {
                         }
 
                         Text {
-                            visible: ctrl.level >= 0 && ctrl.cfg.showPercent
+                            visible: ctrl.hasLevel && ctrl.activeCfg.showPercent
                             width: 44
                             anchors.verticalCenter: parent.verticalCenter
                             horizontalAlignment: Text.AlignRight
@@ -437,29 +503,98 @@ QtObject {
                             font.family: "Cascadia Mono"; font.pixelSize: 15; font.weight: Font.Black
                             color: ctrl.kit.text
                         }
+
+                        Rectangle {
+                            id: pillStatusTag
+                            visible: !ctrl.hasLevel && ctrl.statusTagText !== ""
+                            anchors.verticalCenter: parent.verticalCenter
+                            height: 22; width: pillTagTxt.implicitWidth + 14; radius: 6
+                            color: ctrl.statusTagFill
+                            border.width: 1.5; border.color: ctrl.kit.ink
+                            Text {
+                                id: pillTagTxt
+                                anchors.centerIn: parent
+                                text: ctrl.statusTagText
+                                font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black; font.letterSpacing: 0.4
+                                color: Qt.colorEqual(ctrl.statusTagFill, ctrl.kit.inset)
+                                    ? ctrl.kit.text
+                                    : Skin.readable(ctrl.statusTagFill, ctrl.kit.onFill)
+                            }
+                        }
                     }
 
-                    // 2. CARD STYLE
-                    Column {
+                    // 2. CARD STYLE (adaptive height, left accent bar, state pill, full-width titles)
+                    Row {
                         visible: ctrl.cardStyle
-                        anchors { fill: parent; margins: 14 }
-                        spacing: 10
+                        anchors { fill: parent; margins: 12 }
+                        spacing: 11
 
-                        Item {
-                            width: parent.width; height: 42
-                            Row {
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 10
+                        // Crisp neo-brutalist vertical accent stripe
+                        Rectangle {
+                            width: 6
+                            height: parent.height
+                            radius: 3
+                            color: ctrl.accentStripeTone
+                            border.width: 1.5; border.color: ctrl.kit.ink
+                        }
+
+                        Column {
+                            width: parent.width - 17
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 10
+
+                            Item {
+                                width: parent.width
+                                height: 46
+
                                 OsdBadge {
-                                    width: 40; height: 40; radius: 10
-                                    glyphSize: 18
+                                    id: cardBadge
+                                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                                    width: 44; height: 44; radius: 11
+                                    glyphSize: 19
                                 }
+
+                                // Right-side metric pill (72% / MUTED) or status tag (ON / OFF / PLAYING / PAUSED)
+                                Rectangle {
+                                    id: cardRightPill
+                                    visible: (ctrl.hasLevel && ctrl.activeCfg.showPercent) || (!ctrl.hasLevel && ctrl.statusTagText !== "")
+                                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                    height: ctrl.hasLevel ? 30 : 24
+                                    width: cardPillTxt.implicitWidth + (ctrl.hasLevel ? 16 : 14)
+                                    radius: 8
+                                    color: ctrl.hasLevel
+                                        ? (ctrl.kind === "volume" && ctrl.level <= 0 ? ctrl.kit.coral : ctrl.kit.inset)
+                                        : ctrl.statusTagFill
+                                    border.width: 2; border.color: ctrl.kit.ink
+
+                                    Text {
+                                        id: cardPillTxt
+                                        anchors.centerIn: parent
+                                        text: ctrl.hasLevel
+                                            ? (ctrl.kind === "volume" && ctrl.level <= 0 ? "MUTE" : (ctrl.level + "%"))
+                                            : ctrl.statusTagText
+                                        font.family: ctrl.hasLevel ? "Cascadia Mono" : "Segoe UI"
+                                        font.pixelSize: ctrl.hasLevel ? 15 : 10
+                                        font.weight: Font.Black
+                                        font.letterSpacing: ctrl.hasLevel ? 0 : 0.5
+                                        color: Qt.colorEqual(parent.color, ctrl.kit.inset)
+                                            ? ctrl.kit.text
+                                            : Skin.readable(parent.color, ctrl.kit.onFill)
+                                    }
+                                }
+
                                 Column {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 172; spacing: 1
+                                    anchors {
+                                        left: cardBadge.right; leftMargin: 10
+                                        right: cardRightPill.visible ? cardRightPill.left : parent.right
+                                        rightMargin: cardRightPill.visible ? 10 : 0
+                                        verticalCenter: parent.verticalCenter
+                                    }
+                                    spacing: 2
+
                                     Text {
                                         width: parent.width; elide: Text.ElideRight
-                                        text: ctrl.heading; textFormat: Text.PlainText
+                                        text: ctrl.cardHeadingText; textFormat: Text.PlainText
                                         font: ctrl.kit.titleFont; color: ctrl.kit.text
                                     }
                                     Text {
@@ -470,45 +605,42 @@ QtObject {
                                     }
                                 }
                             }
-                            Text {
-                                visible: ctrl.level >= 0 && ctrl.cfg.showPercent
-                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                text: ctrl.level + "%"
-                                font.family: "Cascadia Mono"; font.pixelSize: 20; font.weight: Font.Black
-                                color: ctrl.kit.text
-                            }
-                        }
 
-                        Rectangle {
-                            visible: ctrl.level >= 0 && ctrl.cfg.showBar
-                            width: parent.width; height: 16; radius: 7
-                            color: ctrl.kit.inset
-                            border.width: 2; border.color: ctrl.kit.ink
                             Rectangle {
-                                x: 2; y: 2; height: parent.height - 4; radius: 4
-                                width: Math.max(0, Math.round((parent.width - 4) * Math.max(0, ctrl.level) / 100))
-                                color: ctrl.badgeTone
-                                Behavior on width { enabled: Motion.speed > 0; NumberAnimation { duration: Motion.ms(75) } }
+                                visible: ctrl.hasMeter
+                                width: parent.width; height: 16; radius: 7
+                                color: ctrl.kit.inset
+                                border.width: 2; border.color: ctrl.kit.ink
+                                Rectangle {
+                                    x: 2; y: 2; height: parent.height - 4; radius: 4
+                                    width: Math.max(0, Math.round((parent.width - 4) * Math.max(0, ctrl.level) / 100))
+                                    color: ctrl.badgeTone
+                                    Behavior on width { enabled: Motion.speed > 0; NumberAnimation { duration: Motion.ms(75) } }
+                                }
                             }
                         }
                     }
 
-                    // 3. VERTICAL BAR STYLE
+                    // 3. VERTICAL BAR STYLE (slim balanced gauge for meter events; compact totem for status events)
                     Column {
                         visible: ctrl.verticalStyle
-                        anchors { fill: parent; margins: 12 }
-                        spacing: 10
+                        anchors.centerIn: parent
+                        width: parent.width - 14
+                        spacing: ctrl.hasMeter ? 8 : 7
 
                         OsdBadge {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: 44; height: 44; radius: 11
-                            glyphSize: 20
+                            width: ctrl.hasMeter ? 38 : 42
+                            height: ctrl.hasMeter ? 38 : 42
+                            radius: 10
+                            glyphSize: ctrl.hasMeter ? 17 : 19
                         }
 
+                        // Chunky upright gauge for Volume / Brightness
                         Rectangle {
-                            visible: ctrl.level >= 0 && ctrl.cfg.showBar
+                            visible: ctrl.hasMeter
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: 20; height: 106; radius: 8
+                            width: 30; height: 116; radius: 9
                             color: ctrl.kit.inset
                             border.width: 2; border.color: ctrl.kit.ink
                             Rectangle {
@@ -516,16 +648,54 @@ QtObject {
                                 width: parent.width - 4
                                 height: Math.max(0, Math.round((parent.height - 4) * Math.max(0, ctrl.level) / 100))
                                 y: parent.height - 2 - height
-                                radius: 5
+                                radius: 6
                                 color: ctrl.badgeTone
                                 Behavior on height { enabled: Motion.speed > 0; NumberAnimation { duration: Motion.ms(75) } }
                             }
                         }
 
+                        // Crisp numeric percentage / MUTE readout under the gauge
                         Text {
+                            visible: ctrl.hasMeter && ctrl.activeCfg.showPercent
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: ctrl.level >= 0 && ctrl.cfg.showPercent ? (ctrl.level + "%") : ctrl.heading.slice(0, 6)
-                            font.family: "Cascadia Mono"; font.pixelSize: 13; font.weight: Font.Black
+                            text: (ctrl.kind === "volume" && ctrl.level <= 0) ? "MUTE" : (ctrl.level + "%")
+                            font.family: "Cascadia Mono"; font.pixelSize: 12; font.weight: Font.Black
+                            color: ctrl.kit.text
+                        }
+
+                        // Compact status pill + clean short title for Media / DND / Lock keys (and no-bar mode)
+                        Rectangle {
+                            objectName: "osd-vertical-status-pill"
+                            visible: !ctrl.hasMeter && ctrl.statusTagText !== ""
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            height: 20; width: Math.min(parent.width, vertTagTxt.implicitWidth + 12); radius: 6
+                            color: ctrl.statusTagFill
+                            border.width: 1.5; border.color: ctrl.kit.ink
+                            Text {
+                                id: vertTagTxt
+                                anchors.centerIn: parent
+                                width: Math.min(implicitWidth, parent.width - 8)
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                                text: ctrl.statusTagText
+                                font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black; font.letterSpacing: 0.4
+                                color: Qt.colorEqual(ctrl.statusTagFill, ctrl.kit.inset)
+                                    ? ctrl.kit.text
+                                    : Skin.readable(ctrl.statusTagFill, ctrl.kit.onFill)
+                            }
+                        }
+
+                        Text {
+                            objectName: "osd-vertical-title"
+                            visible: !ctrl.hasMeter
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            maximumLineCount: 2
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideRight
+                            text: ctrl.verticalTitleText
+                            textFormat: Text.PlainText
+                            font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold
                             color: ctrl.kit.text
                         }
                     }

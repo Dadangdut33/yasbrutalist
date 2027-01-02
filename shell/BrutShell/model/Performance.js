@@ -185,8 +185,17 @@ function barMeters(widget, settings) {
 }
 
 function meterMode(settings, entry) {
-    const gpu = entry.kind === "gpu" ? gpuStyle(settings, entry.gpuIdx).mode : ""
-    const mode = entry.sensor?.mode || (gpu && gpu !== "inherit" ? gpu : settings[entry.kind + "Mode"])
+    const sensor = entry.sensor
+    if (sensor?.mode && sensor.mode !== "inherit") return sensor.mode
+    // A sensor belongs to its device even if the usage meter is hidden.
+    const device = sensor?.device
+    const kind = device?.startsWith("gpu") ? "gpu" : (device || entry.kind)
+    const gpuIdx = device && kind === "gpu" ? Number(device.slice(3)) : entry.gpuIdx
+    if (kind === "gpu" && gpuIdx >= 0) {
+        const mode = gpuStyle(settings, gpuIdx).mode
+        if (mode !== "inherit") return mode
+    }
+    const mode = settings[kind + "Mode"]
     return mode && mode !== "inherit" ? mode : settings.display || "icon + text"
 }
 

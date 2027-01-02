@@ -431,48 +431,129 @@ Item {
         }
     }
 
+    // Faithful match to Systray.qml: chevron toggle + sample pinned app icon tiles
     Component {
         id: trayComp
         GridLayout {
+            id: trayGrid
+            readonly property bool chevronAfter: root.opt("labelPosition", "left") === "right"
             columns: root.vertical ? 1 : 4
-            rowSpacing: 3; columnSpacing: 5
+            rowSpacing: 4; columnSpacing: 5
+
+            Text {
+                visible: !trayGrid.chevronAfter
+                Layout.alignment: Qt.AlignCenter
+                text: "\ue972"
+                rotation: root.vertical ? -90 : 0
+                font.family: root.kit.iconFont.family; font.pixelSize: 12
+                color: root.chipFg
+            }
+
             Repeater {
-                model: ["\ue701", "\ue767", "\ue702"]
-                delegate: Text {
-                    required property string modelData
+                model: [
+                    { glyph: "\ue8f2", tone: root.kit.sky },
+                    { glyph: "\ue713", tone: root.kit.green },
+                    { glyph: "\ue715", tone: root.kit.pink }
+                ]
+                delegate: Rectangle {
+                    required property var modelData
                     Layout.alignment: Qt.AlignCenter
-                    text: modelData
-                    font.family: root.kit.iconFont.family; font.pixelSize: 13
-                    color: root.chipFg
+                    Layout.preferredWidth: 16; Layout.preferredHeight: 16; radius: 4
+                    color: modelData.tone
+                    border.width: 1; border.color: root.kit.ink
+                    Text {
+                        anchors.centerIn: parent
+                        text: modelData.glyph
+                        font.family: root.kit.iconFont.family; font.pixelSize: 9
+                        color: Skin.readable(modelData.tone, root.kit.onFill)
+                    }
                 }
             }
+
             Text {
-                visible: !!root.opt("showBattery", false)
+                visible: trayGrid.chevronAfter
                 Layout.alignment: Qt.AlignCenter
-                text: "\ue858"
-                font.family: root.kit.iconFont.family; font.pixelSize: 13
+                text: "\ue972"
+                rotation: root.vertical ? -90 : 0
+                font.family: root.kit.iconFont.family; font.pixelSize: 12
                 color: root.chipFg
             }
         }
     }
 
+    // Faithful match to ControlCenter.qml: optional Network / Volume / Bluetooth / Battery (+ %) or fallback \ue9e9
     Component {
         id: ccComp
         GridLayout {
-            columns: root.vertical ? 1 : 2
-            rowSpacing: 2; columnSpacing: 5
+            id: ccGrid
+            readonly property bool showNet: !!root.opt("showNetwork", false)
+            readonly property bool showVol: !!root.opt("showVolume", false)
+            readonly property bool showVolPct: showVol && !!root.opt("showVolumePercent", false)
+            readonly property bool showBt: !!root.opt("showBluetooth", false)
+            readonly property bool showBat: !!root.opt("showBattery", false)
+            readonly property bool showBatPct: showBat && !!root.opt("showBatteryPercent", false)
+            readonly property bool hasAny: showNet || showVol || showBt || showBat
+            columns: root.vertical ? 1 : 6
+            rowSpacing: 3; columnSpacing: 5
+
             Text {
+                visible: !ccGrid.hasAny
                 Layout.alignment: Qt.AlignCenter
                 text: "\ue9e9"
                 font.family: root.kit.iconFont.family; font.pixelSize: 15
                 color: root.chipFg
             }
             Text {
-                visible: !!root.opt("showVolume", false)
+                visible: ccGrid.showNet
                 Layout.alignment: Qt.AlignCenter
-                text: "68%"
-                font.family: "Segoe UI"; font.pixelSize: root.vertical ? 10 : 11; font.weight: Font.Bold
+                text: "\ue701"
+                font.family: root.kit.iconFont.family; font.pixelSize: 13
                 color: root.chipFg
+            }
+            GridLayout {
+                visible: ccGrid.showVol
+                Layout.alignment: Qt.AlignCenter
+                columns: root.vertical ? 1 : 2
+                rowSpacing: 1; columnSpacing: 3
+                Text {
+                    Layout.alignment: Qt.AlignCenter
+                    text: "\ue994"
+                    font.family: root.kit.iconFont.family; font.pixelSize: 13
+                    color: root.chipFg
+                }
+                Text {
+                    visible: ccGrid.showVolPct
+                    Layout.alignment: Qt.AlignCenter
+                    text: "68%"
+                    font.family: "Segoe UI"; font.pixelSize: root.vertical ? 9 : 11; font.weight: Font.Bold
+                    color: root.chipFg
+                }
+            }
+            Text {
+                visible: ccGrid.showBt
+                Layout.alignment: Qt.AlignCenter
+                text: "\ue702"
+                font.family: root.kit.iconFont.family; font.pixelSize: 13
+                color: root.chipFg
+            }
+            GridLayout {
+                visible: ccGrid.showBat
+                Layout.alignment: Qt.AlignCenter
+                columns: root.vertical ? 1 : 2
+                rowSpacing: 1; columnSpacing: 3
+                Text {
+                    Layout.alignment: Qt.AlignCenter
+                    text: "\ue858"
+                    font.family: root.kit.iconFont.family; font.pixelSize: 13
+                    color: root.chipFg
+                }
+                Text {
+                    visible: ccGrid.showBatPct
+                    Layout.alignment: Qt.AlignCenter
+                    text: "84%"
+                    font.family: "Segoe UI"; font.pixelSize: root.vertical ? 9 : 11; font.weight: Font.Bold
+                    color: root.chipFg
+                }
             }
         }
     }

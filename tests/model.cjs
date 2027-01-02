@@ -1422,6 +1422,123 @@ assert.equal(m.osdPosition(positioned,"volume"), "top-right")
 assert.equal(m.osdPosition(positioned,"lock-off"), "top-center")
 assert.equal(m.osdPosition(positioned,"brightness"), "bottom-left")
 assert.equal(m.osdPosition(positioned,"media"), "bottom-left")
+// Full per-function OSD overrides (style, screen, duration, offset, showPercent, showBar, sound, soundStyle)
+const perKindOsd = m.osdSettings({
+    osd: {
+        position: "bottom-center", style: "pill", screen: "cursor", duration: 1800, offset: 48,
+        showPercent: true, showBar: true, sound: false, soundStyle: "pop",
+        overrides: {
+            volume: { position: "right-center", style: "vertical", screen: "primary", duration: 1200, offset: 20, showPercent: false, showBar: true, sound: true, soundStyle: "glass" },
+            media: { style: "card", position: "top-center", showBar: false }
+        }
+    }
+})
+assert.equal(m.osdHasOverrides(perKindOsd, "volume"), true)
+assert.equal(m.osdOverrideCount(perKindOsd, "volume"), 9)
+assert.equal(m.osdHasOverrides(perKindOsd, "brightness"), false)
+const volCfg = m.osdConfigFor(perKindOsd, "volume")
+assert.equal(volCfg.style, "vertical")
+assert.equal(volCfg.position, "right-center")
+assert.equal(volCfg.screen, "primary")
+assert.equal(volCfg.duration, 1200)
+assert.equal(volCfg.offset, 20)
+assert.equal(volCfg.afterBars, false)
+const barMargins = m.osdSettings({ osd: { afterBars: true, overrides: { volume: { afterBars: false } } } })
+assert.equal(m.osdConfigFor(barMargins, "volume").afterBars, false)
+assert.equal(m.osdConfigFor(barMargins, "brightness").afterBars, true)
+assert.match(m.validate({ ...m.defaults(), osd: { afterBars: 1 } }), /bar spacing/)
+assert.match(m.validate({ ...m.defaults(), osd: { overrides: { media: { afterBars: "yes" } } } }), /bar spacing/)
+assert.equal(volCfg.offsetX, 20)
+assert.equal(volCfg.offsetY, 20)
+assert.equal(volCfg.showPercent, false)
+assert.equal(volCfg.sound, true)
+assert.equal(volCfg.soundStyle, "glass")
+// Separate X/Y margins and center shifts with directional axis metadata
+const xyOsd = m.osdSettings({
+    osd: {
+        position: "bottom-center", offset: 48, offsetX: 72, offsetY: 36, shiftX: -24, shiftY: 16,
+        overrides: {
+            volume: { position: "top-right", offsetX: 96, offsetY: 28 },
+            brightness: { position: "left-center", offsetX: 60, shiftY: -40 }
+        }
+    }
+})
+assert.equal(m.validate({ ...m.defaults(), osd: xyOsd }), "")
+assert.equal(m.osdConfigFor(xyOsd, "volume").offsetX, 96)
+assert.equal(m.osdConfigFor(xyOsd, "volume").offsetY, 28)
+assert.equal(m.osdConfigFor(xyOsd, "brightness").offsetX, 60)
+assert.equal(m.osdConfigFor(xyOsd, "brightness").shiftY, -40)
+assert.equal(m.osdConfigFor(xyOsd, "media").offsetX, 72)
+assert.equal(m.osdConfigFor(xyOsd, "media").shiftX, -24)
+assert.equal(m.osdAxisMeta("top-left").xEdge, "left")
+assert.equal(m.osdAxisMeta("top-left").yEdge, "top")
+assert.equal(m.osdAxisMeta("bottom-center").xEdge, "center")
+assert.equal(m.osdAxisMeta("bottom-center").yEdge, "bottom")
+assert.equal(m.osdAxisMeta("right-center").xEdge, "right")
+assert.equal(m.osdAxisMeta("right-center").yEdge, "center")
+assert.match(m.validate({ ...m.defaults(), osd: { offsetX: 999 } }), /horizontal margin/)
+assert.match(m.validate({ ...m.defaults(), osd: { overrides: { volume: { shiftY: -999 } } } }), /vertical offset/)
+const mediaCfg = m.osdConfigFor(perKindOsd, "media")
+assert.equal(mediaCfg.style, "card")
+assert.equal(mediaCfg.position, "top-center")
+assert.equal(mediaCfg.showBar, false)
+assert.equal(mediaCfg.duration, 1800)
+const briCfg = m.osdConfigFor(perKindOsd, "brightness")
+assert.equal(briCfg.style, "pill")
+assert.equal(briCfg.position, "bottom-center")
+assert.equal(briCfg.sound, false)
+const badOsdOv = { ...m.defaults(), osd: { overrides: { volume: { style: "bogus" } } } }
+assert.match(m.validate(badOsdOv), /OSD style/)
+const badOsdDur = { ...m.defaults(), osd: { overrides: { media: { duration: 100 } } } }
+assert.match(m.validate(badOsdDur), /duration/)
+const goodOsdOv = { ...m.defaults(), osd: perKindOsd }
+assert.equal(m.validate(goodOsdOv), "")
+// ControlCenter quick-status indicator + menu visibility options and Systray pinning options
+assert.deepEqual(Object.keys(m.options.ControlCenter), [
+    "showNetwork", "showVolume", "showVolumePercent", "showBluetooth", "showBattery", "showBatteryPercent",
+    "menuPower", "menuSpeaker", "menuBrightness", "menuTiles", "menuWeather", "menuMedia"
+])
+assert.equal(m.options.Systray.showBattery, undefined)
+assert.ok(Array.isArray(m.options.Systray.labelPosition) && Array.isArray(m.options.Systray.pinModifier))
+assert.deepEqual(m.options.RecycleBin.showRule, ["always", "either", "both", "items", "size"])
+assert.ok(Array.isArray(m.options.RecycleBin.minItems) && Array.isArray(m.options.RecycleBin.minSizeMB))
+const oldBin = m.defaults()
+oldBin.bars[0].settings = { RecycleBin: { hideWhenEmpty: true, showCount: false } }
+assert.deepEqual(m.parse(m.render(oldBin)).bars[0].settings.RecycleBin, { showRule: "items", showCount: false })
+oldBin.bars[0].settings.RecycleBin.showRule = "always"
+assert.equal(m.parse(m.render(oldBin)).bars[0].settings.RecycleBin.showRule, "always")
+// Per-popup hotzone options and Launcher popup/overlay display modes
+assert.deepEqual(m.options.Launcher.displayMode, ["popup", "overlay"])
+assert.deepEqual(m.options.Taskbar.launcherMode, ["popup", "overlay"])
+assert.equal(m.hotzoneHasOptions("volume"), true)
+assert.equal(m.hotzoneHasOptions("launcher"), true)
+assert.equal(m.hotzoneHasOptions("dashboard"), false)
+assert.deepEqual(m.hotzonePopupOptions("launcher", {}), { launcherMode: "popup" })
+assert.deepEqual(m.hotzonePopupOptions("volume", { volumeStep: 10, invertWheel: true, showDevices: false }), { volumeStep: 10, invertWheel: true, showDevices: false })
+const ccDef = m.hotzonePopupOptions("controlCenter", {})
+assert.equal(ccDef.showPower, true)
+assert.equal(ccDef.showVolume, true)
+assert.equal(ccDef.showTiles, true)
+assert.equal(ccDef.showMedia, true)
+assert.ok(Array.isArray(ccDef.tiles) && ccDef.tiles.length === 6)
+const hzWithOpts = m.hotzoneSettings({
+    hotzones: {
+        enabled: true,
+        zones: [
+            { id: "z-vol", popup: "volume", edge: "right", options: { volumeStep: 10, invertWheel: true, launcherMode: "overlay" } },
+            { id: "z-ln", popup: "launcher", edge: "top-left", options: { launcherMode: "overlay" } },
+            { id: "z-cc", popup: "controlCenter", edge: "top-right", options: { volumeStep: 6, brightnessStep: 8, showWeather: false, showPower: false, tiles: ["Wi-Fi", "Palette"] } }
+        ]
+    }
+})
+assert.deepEqual(hzWithOpts.zones[0].options, { volumeStep: 10, invertWheel: true })
+assert.deepEqual(hzWithOpts.zones[1].options, { launcherMode: "overlay" })
+assert.deepEqual(hzWithOpts.zones[2].options, { volumeStep: 6, brightnessStep: 8, showPower: false, showWeather: false, tiles: ["Wi-Fi", "Palette"] })
+assert.equal(m.validate({ ...m.defaults(), hotzones: hzWithOpts }), "")
+assert.match(m.validate({ ...m.defaults(), hotzones: { enabled: true, zones: [{ id: "z1", popup: "volume", edge: "right", align: "center", options: { volumeStep: 99 } }] } }), /volume scroll step/)
+assert.match(m.validate({ ...m.defaults(), hotzones: { enabled: true, zones: [{ id: "z2", popup: "launcher", edge: "left", align: "center", options: { launcherMode: "bogus" } }] } }), /Launcher display mode/)
+assert.match(m.validate({ ...m.defaults(), hotzones: { enabled: true, zones: [{ id: "z3", popup: "notes", edge: "bottom", align: "center", options: { defaultTone: "neon" } }] } }), /quick-note color/)
+assert.match(m.validate({ ...m.defaults(), hotzones: { enabled: true, zones: [{ id: "z4", popup: "controlCenter", edge: "top-right", options: { tiles: ["NotATile"] } }] } }), /quick tiles/)
 for (const hardwareProvider of m.hardwareProviders) {
     const draft = {...m.defaults(), hardwareProvider}
     assert.equal(m.validate(draft), "")
@@ -1443,6 +1560,20 @@ const barReadings = m.barMeters("Performance", grouped)
 assert.equal(barReadings.map(x => x.id).join(","), "cpu,cpuTemp,memory,gpu-0,gpu-1,gpu1Power,disk-C,disk-D")
 assert.equal(m.meterMode(grouped,barReadings[4]),"value only")
 assert.equal(m.meterMode(grouped,barReadings[5]),"graph + text")
+const inherited = { display: "text", cpuMode: "graph", gpuMode: "ring", gpus: [0, 1],
+    gpuStyles: { 0: { mode: "ring + text" } }, sensors: { gpu0Temp: { mode: "inherit", enabled: true } } }
+const sensorModes = () => Object.fromEntries(m.sensorOptions("Performance", inherited)
+    .map(sensor => [sensor.key, m.meterMode(inherited, { sensor })]))
+assert.equal(sensorModes().cpuTemp, "graph")
+assert.equal(sensorModes().gpu0Temp, "ring + text")
+assert.equal(sensorModes().gpu0Power, "ring + text")
+assert.equal(sensorModes().gpu1Temp, "ring")
+assert.equal(sensorModes().memoryPower, "text")
+assert.equal(sensorModes().diskTemp, "text")
+inherited.gpuStyles[0].mode = "inherit"
+assert.equal(sensorModes().gpu0Temp, "ring")
+inherited.gpuMode = "inherit"
+assert.equal(sensorModes().gpu0Temp, "text")
 meters.sensors.cpuTemp.mode = "value only"
 assert.equal(m.validate(sensorState),"")
 assert.equal(m.parse(m.render(sensorState)).bars[0].settings.Performance.sensors.cpuTemp.mode,"value only")
@@ -1478,5 +1609,34 @@ assert.match(m.validate(sensorState),/sensor/)
     assert.equal(m.optionControlSpec("Recording", "password", m.options.Recording.password).control, "password")
     assert.equal(m.optionControlSpec("Recording", "host", m.options.Recording.host).control, "text")
     assert.equal(m.optionControlSpec("Recording", "port", m.options.Recording.port).control, "number")
+}
+// FileShelf gallery default view + Lyrics playback source rules & app matching
+{
+    const fsState = m.defaults()
+    fsState.fileShelf = Object.assign({}, m.fileShelfSettings(fsState), { defaultView: "gallery" })
+    assert.equal(m.validate(fsState), "")
+    assert.equal(m.fileShelfSettings(m.parse(m.render(fsState))).defaultView, "gallery")
+    fsState.fileShelf.defaultView = "bogus"
+    assert.ok(m.validate(fsState))
+
+    const lyrState = m.defaults()
+    const defLyr = m.lyricsSettings(lyrState)
+    assert.equal(defLyr.mediaRule, "priority")
+    assert.equal(defLyr.lyricsRule, "priority")
+    lyrState.lyrics = Object.assign({}, defLyr, { mediaApp: "Spotify", mediaRule: "enforce", lyricsApp: "Apple Music", lyricsRule: "priority" })
+    assert.equal(m.validate(lyrState), "")
+    const lyrRoundTrip = m.lyricsSettings(m.parse(m.render(lyrState)))
+    assert.equal(lyrRoundTrip.mediaApp, "Spotify")
+    assert.equal(lyrRoundTrip.mediaRule, "enforce")
+    assert.equal(lyrRoundTrip.lyricsApp, "Apple Music")
+    assert.equal(lyrRoundTrip.lyricsRule, "priority")
+    lyrState.lyrics.mediaRule = "strict"
+    assert.match(m.validate(lyrState), /Priority or Enforce/)
+
+    assert.equal(m.matchesMediaApp("Spotify", "Spotify", "", "Spotify.exe"), true)
+    assert.equal(m.matchesMediaApp("Spotify", "", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", ""), true)
+    assert.equal(m.matchesMediaApp("Apple Music", "", "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App", ""), true)
+    assert.equal(m.matchesMediaApp("Audio.exe", "Audio", "mock.app", ""), true)
+    assert.equal(m.matchesMediaApp("Spotify", "Google Chrome", "chrome.exe", "chrome.exe"), false)
 }
 console.log("Shell model tests passed")

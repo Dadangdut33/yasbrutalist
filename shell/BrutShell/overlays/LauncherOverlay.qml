@@ -17,6 +17,11 @@ Window {
     required property var theme
     property var display: Qt.application.screens[0]
     property string mode: "apps"
+    property string presentation: "overlay" // "overlay" | "popup"
+    property string anchorEdge: "top"
+    property string anchorAlign: "center"
+    property rect anchorRect: Qt.rect(0, 0, 0, 0)
+    property bool opening: false
     property real reveal: 0
     property bool searchPulse: false
     property bool localApps: false
@@ -154,30 +159,108 @@ Window {
     ]
     readonly property var currentModeMeta: modeList.find(m => m.id === mode) ?? modeList[0]
 
+    readonly property bool isPopup: presentation === "popup"
+    readonly property bool connected: isPopup && Skin.popupConnected
+    readonly property var insets: Model.safeInsets(Shell.state, display?.name ?? "", Qt.application.screens[0]?.name ?? "")
+    readonly property string effectiveEdge: {
+        if (anchorEdge === "top-left" || anchorEdge === "top-right") return "top"
+        if (anchorEdge === "bottom-left" || anchorEdge === "bottom-right") return "bottom"
+        return (anchorEdge === "left" || anchorEdge === "right" || anchorEdge === "bottom" || anchorEdge === "top") ? anchorEdge : "top"
+    }
+    readonly property string effectiveAlign: {
+        if (anchorEdge === "top-left" || anchorEdge === "bottom-left") return "start"
+        if (anchorEdge === "top-right" || anchorEdge === "bottom-right") return "end"
+        return anchorAlign || "center"
+    }
+    readonly property int shadowSize: isPopup ? (connected || Skin.popupOpacity < 1 ? 0 : kit.shadow) : 8
+    readonly property int popupW: Math.min(680, Math.max(380, (display?.width ?? 1280) - insets.left - insets.right - (connected ? 0 : 24)))
+    readonly property int popupH: Math.min(520, Math.max(340, (display?.height ?? 720) - insets.top - insets.bottom - (connected ? 0 : 24)))
+
     title: "Yasbrutalist Launcher"
     objectName: "launcher-overlay"
     screen: display ?? Qt.application.screens[0]
     transientParent: null
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
     color: "transparent"
-    x: display?.virtualX ?? 0
-    y: display?.virtualY ?? 0
-    width: display?.width ?? 1280
-    height: display?.height ?? 720
+    width: isPopup ? (popupW + shadowSize) : (display?.width ?? 1280)
+    height: isPopup ? (popupH + shadowSize) : (display?.height ?? 720)
     visible: false
 
-    function openLauncher(screenName) {
+    function place() {
+        const scr = display ?? Qt.application.screens[0]
+        if (!scr) return
+        if (launcher.screen !== scr) launcher.screen = scr
+        if (!isPopup) {
+            x = scr.virtualX
+            y = scr.virtualY
+            return
+        }
+        const w = Math.max(320, popupW + shadowSize)
+        const h = Math.max(280, popupH + shadowSize)
+        const pad = connected ? 0 : 12
+        const minX = scr.virtualX + insets.left + pad
+        const maxX = Math.max(minX, scr.virtualX + scr.width - w - insets.right - pad)
+        const minY = scr.virtualY + insets.top + pad
+        const maxY = Math.max(minY, scr.virtualY + scr.height - h - insets.bottom - pad)
+        let tx = Math.round((minX + maxX) / 2)
+        let ty = Math.round((minY + maxY) / 2)
+        if (effectiveEdge === "left") {
+            tx = minX
+            ty = anchorRect.height > 0
+                ? Math.round(anchorRect.y + (anchorRect.height - h) / 2)
+                : (effectiveAlign === "start" ? minY : effectiveAlign === "end" ? maxY : Math.round((minY + maxY) / 2))
+        } else if (effectiveEdge === "right") {
+            tx = maxX
+            ty = anchorRect.height > 0
+                ? Math.round(anchorRect.y + (anchorRect.height - h) / 2)
+                : (effectiveAlign === "start" ? minY : effectiveAlign === "end" ? maxY : Math.round((minY + maxY) / 2))
+        } else if (effectiveEdge === "top") {
+            ty = minY
+            tx = anchorRect.width > 0
+                ? Math.round(anchorRect.x + (anchorRect.width - w) / 2)
+                : (effectiveAlign === "start" ? minX : effectiveAlign === "end" ? maxX : Math.round((minX + maxX) / 2))
+        } else if (effectiveEdge === "bottom") {
+            ty = maxY
+            tx = anchorRect.width > 0
+                ? Math.round(anchorRect.x + (anchorRect.width - w) / 2)
+                : (effectiveAlign === "start" ? minX : effectiveAlign === "end" ? maxX : Math.round((minX + maxX) / 2))
+        }
+        x = Math.round(Math.max(minX, Math.min(tx, maxX)))
+        y = Math.round(Math.max(minY, Math.min(ty, maxY)))
+    }
+
+    onWidthChanged: if (visible) place()
+    onHeightChanged: if (visible) place()
+    onActiveChanged: {
+        if (!active && visible && isPopup && !opening && !resultMenu.visible) {
+            Qt.callLater(() => {
+                if (launcher.visible && launcher.isPopup && !launcher.active && !launcher.opening && !resultMenu.visible)
+                    launcher.closeLauncher()
+            })
+        }
+    }
+
+    function openLauncher(screenName, options) {
         const scrs = Qt.application.screens
         display = scrs.find(s => s.name === screenName) ?? scrs[0]
+        const opts = (options && typeof options === "object") ? options : ({})
+        presentation = opts.mode === "popup" ? "popup" : "overlay"
+        anchorEdge = opts.edge || "top"
+        anchorAlign = opts.align || "center"
+        anchorRect = opts.anchorRect ?? Qt.rect(0, 0, 0, 0)
+        opening = true
         if (!preferences.remember || (mode === "files" && !preferences.files)) mode = "apps"
         queryField.text = ""
+        place()
         show()
         raise()
         requestActivate()
+        Qt.callLater(place)
         if (typeof search.activate === "function") search.activate(launcher)
         queryField.forceActiveFocus()
         runSearch()
         revealAnim.restart()
+        openGuard.restart()
     }
 
     function closeLauncher() {
@@ -185,6 +268,14 @@ Window {
         if (typeof search.deactivate === "function") search.deactivate()
         hide()
         reveal = 0
+        opening = false
+    }
+
+    Timer {
+        id: openGuard
+        interval: 220
+        repeat: false
+        onTriggered: launcher.opening = false
     }
 
     Timer {
@@ -421,41 +512,56 @@ Window {
         }
     }
 
-    // Translucent backdrop scrim — clicking anywhere outside closes the launcher
+    // Translucent backdrop scrim in overlay mode; transparent anchored popup surface in popup mode
     Rectangle {
         anchors.fill: parent
         opacity: launcher.reveal
-        color: Skin.isDark ? Qt.rgba(0.04, 0.04, 0.07, 0.62) : Qt.rgba(0.10, 0.09, 0.07, 0.36)
+        color: launcher.isPopup ? "transparent" : (Skin.isDark ? Qt.rgba(0.04, 0.04, 0.07, 0.62) : Qt.rgba(0.10, 0.09, 0.07, 0.36))
 
         MouseArea {
             objectName: "launcher-scrim"
+            visible: !launcher.isPopup
             anchors.fill: parent
             onClicked: launcher.closeLauncher()
         }
 
-        // Centered neo-brutalist launcher slab + card
+        // Neo-brutalist launcher slab + card (centered spotlight in overlay mode, anchored card in popup mode)
         Item {
             id: cardHost
-            width: Math.min(690, parent.width - 40)
-            height: Math.min(560, parent.height - 96)
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.max(48, Math.round((parent.height - height) * 0.28))
+            width: launcher.isPopup ? launcher.popupW : Math.min(690, parent.width - 40)
+            height: launcher.isPopup ? launcher.popupH : Math.min(560, parent.height - 96)
+            x: launcher.isPopup ? 0 : Math.round((parent.width - width) / 2)
+            y: launcher.isPopup ? 0 : Math.max(48, Math.round((parent.height - height) * 0.28))
             scale: Motion.zoom(launcher.reveal)
-            transform: Translate { y: -Motion.slide(launcher.reveal) }
+            transform: Translate {
+                x: launcher.isPopup
+                    ? (launcher.effectiveEdge === "left" ? -Motion.slide(launcher.reveal) : launcher.effectiveEdge === "right" ? Motion.slide(launcher.reveal) : 0)
+                    : 0
+                y: launcher.isPopup
+                    ? (launcher.effectiveEdge === "top" ? -Motion.slide(launcher.reveal) : launcher.effectiveEdge === "bottom" ? Motion.slide(launcher.reveal) : 0)
+                    : -Motion.slide(launcher.reveal)
+            }
 
-            // Hard offset ink shadow
+            // Hard offset shadow (hidden in connected popup mode)
             Rectangle {
-                x: 8; y: 8
+                visible: launcher.shadowSize > 0
+                x: launcher.shadowSize; y: launcher.shadowSize
                 width: parent.width; height: parent.height
-                radius: 16
-                color: launcher.kit.ink
+                radius: launcher.isPopup ? 14 : 16
+                color: launcher.isPopup ? launcher.kit.slab : launcher.kit.ink
+                border.width: launcher.isPopup ? 2 : 0; border.color: launcher.kit.ink
             }
 
             Rectangle {
                 anchors.fill: parent
-                radius: 16
-                color: Qt.alpha(launcher.kit.paper, Math.max(0.94, Skin.popupOpacity))
-                border.width: 3
+                readonly property real baseR: launcher.isPopup ? 14 : 16
+                radius: baseR
+                topLeftRadius: launcher.connected && (launcher.effectiveEdge === "top" || launcher.effectiveEdge === "left") ? 0 : baseR
+                topRightRadius: launcher.connected && (launcher.effectiveEdge === "top" || launcher.effectiveEdge === "right") ? 0 : baseR
+                bottomLeftRadius: launcher.connected && (launcher.effectiveEdge === "bottom" || launcher.effectiveEdge === "left") ? 0 : baseR
+                bottomRightRadius: launcher.connected && (launcher.effectiveEdge === "bottom" || launcher.effectiveEdge === "right") ? 0 : baseR
+                color: Qt.alpha(launcher.kit.paper, launcher.isPopup ? Skin.popupOpacity : Math.max(0.94, Skin.popupOpacity))
+                border.width: launcher.isPopup ? 2 : 3
                 border.color: launcher.kit.ink
                 clip: true
 

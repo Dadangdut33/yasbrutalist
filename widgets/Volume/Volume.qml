@@ -350,11 +350,15 @@ Item {
                         }
 
                         Raised {
+                            objectName: "volume-devices-btn"
                             anchors.right: parent.right
                             anchors.rightMargin: 3
+                            anchors.verticalCenter: parent.verticalCenter
                             visible: audio.devices.length > 1
                             look: volume.look
-                            glyph: popup.devicesOpen ? volume.settings.popupIcons.collapse : volume.settings.popupIcons.expand
+                            height: 30
+                            glyph: popup.devicesOpen ? volume.settings.popupIcons.collapse : volume.settings.popupIcons.device
+                            label: "Devices"
                             fill: popup.devicesOpen ? volume.look.accent : volume.look.face
                             Accessible.name: popup.devicesOpen ? "Hide output devices" : "Choose output device"
                             onClicked: popup.devicesOpen = !popup.devicesOpen
@@ -383,6 +387,12 @@ Item {
                             textFormat: Text.PlainText
                             font: volume.look.smallFont
                             color: volume.look.secondary
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: audio.devices.length > 1
+                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: popup.devicesOpen = !popup.devicesOpen
+                            }
                         }
                     }
 

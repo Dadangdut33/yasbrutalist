@@ -15,12 +15,12 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 
 <br />
 
-<img src="assets/screenshots/top-bar-hero.png" alt="Yasbrutalist Neo-Brutalist Top Bar" width="96%" />
+<img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/top-bar-hero.png" alt="Yasbrutalist Neo-Brutalist Top Bar" width="96%" />
 
 <br />
 <br />
 
-<img src="assets/screenshots/settings-paper.png" alt="Yasbrutalist Shell Settings — Paper theme" width="88%" />
+<img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/settings-paper.png" alt="Yasbrutalist Shell Settings — Paper theme" width="88%" />
 
 </div>
 
@@ -40,77 +40,82 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 ## Showcase
 
 <p align="center">
-  <img src="assets/screenshots/desktop-full.png" alt="Yasbrutalist Full Desktop — Top bar, desktop widgets, dashboard and dock" width="96%" /><br />
+  <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/desktop-full.png" alt="Yasbrutalist Full Desktop — Top bar, desktop widgets, dashboard and dock" width="96%" /><br />
   <sub><b>Full Desktop</b> — Modular top bar, desktop widgets (Clock, Pomodoro, Weather Graph, Music + Synced Lyrics, Audio Visualizer, Polaroid Collage), Dashboard &amp; Dock</sub>
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/bar-styles.png" alt="The same widgets in Island groups, Separated chips, a Connected strip and a desktop Frame" width="96%" /><br />
+  <sub><b>Bar styles</b> — Choose Island, Separated, Connected or Frame for each bar.</sub>
 </p>
 
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="assets/screenshots/dashboard.png" alt="Dashboard Overview" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/dashboard.png" alt="Dashboard Overview" /><br />
       <sub><b>Dashboard</b> — Rearrangeable tabs (Overview, Media, Performance, Weather, Screen time, Network &amp; Files) + auto-collapsing quick shortcuts</sub>
     </td>
     <td width="50%" align="center">
-      <img src="assets/screenshots/screen-time.png" alt="Screen Time & App Activity" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/screen-time.png" alt="Screen Time & App Activity" /><br />
       <sub><b>Screen Time</b> — Daily limits, 7/30-day trends, per-app usage breakdown &amp; daily app timers</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="assets/screenshots/file-shelf.png" alt="File Shelf Grouped View" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/file-shelf.png" alt="File Shelf Grouped View" /><br />
       <sub><b>File Shelf</b> — Watched folders (Downloads, Screenshots &amp; custom) with auto subfolder tags, Recent &amp; Grouped views</sub>
     </td>
     <td width="50%" align="center">
-      <img src="assets/screenshots/launcher-files.png" alt="App & Everything 1.5a File Launcher" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/launcher-files.png" alt="App & Everything 1.5a File Launcher" /><br />
       <sub><b>Launcher &amp; Everything Search</b> — Instant apps, Everything 1.4/1.5a files (<code>/</code>), windows (<code>w</code>), settings (<code>@</code>), commands (<code>&gt;</code>) &amp; calc (<code>=</code>)</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="assets/screenshots/system-monitor-studio.png" alt="System Monitor Multi-GPU & Icon Studio" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/system-monitor-studio.png" alt="System Monitor Multi-GPU & Icon Studio" /><br />
       <sub><b>System Monitor Studio</b> — Custom metric icons &amp; independent per-GPU labels, styles and colors</sub>
     </td>
     <td width="50%" align="center">
-      <img src="assets/screenshots/matugen-studio.png" alt="Matugen Wallpaper Palette Studio" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/matugen-studio.png" alt="Matugen Wallpaper Palette Studio" /><br />
       <sub><b>Matugen Palette Studio</b> — Live wallpaper color extraction with Smart mode, schemes &amp; copyable palette swatches</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="assets/screenshots/network-history.png" alt="Network Usage History" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/network-history.png" alt="Network Usage History" /><br />
       <sub><b>Network History</b> — Adapter totals, hourly/daily/monthly charts, peak speeds &amp; configurable or unlimited retention</sub>
     </td>
     <td width="50%" align="center">
-      <img src="assets/screenshots/gallery-canvas.png" alt="Gallery Canvas Editor" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/gallery-canvas.png" alt="Gallery Canvas Editor" /><br />
       <sub><b>Gallery Canvas Editor</b> — Freeform overlapping &amp; rotatable photo frames with layer ordering and per-image random timing</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="assets/screenshots/clipboard-plus.png" alt="Clipboard+ Workspace" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/clipboard-plus.png" alt="Clipboard+ Workspace" /><br />
       <sub><b>Clipboard+</b> — Categorized history, pinned sidebar, ToDo, sticky notes &amp; emoji picker</sub>
     </td>
     <td width="50%" align="center">
-      <img src="assets/screenshots/bar-menu-studio.png" alt="Bar Menu Studio" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/bar-menu-studio.png" alt="Bar Menu Studio" /><br />
       <sub><b>Bar Menu Studio</b> — Live clickable builder with custom commands &amp; URLs</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="assets/screenshots/dashboard-perf.png" alt="Dashboard Multi-Drive Performance" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/dashboard-perf.png" alt="Dashboard Multi-Drive Performance" /><br />
       <sub><b>Performance</b> — Customizable metrics &amp; multi-drive storage</sub>
     </td>
     <td width="50%" align="center">
-      <img src="assets/screenshots/windhawk-styler.png" alt="Windhawk Windows 11 Taskbar Styler" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/windhawk-styler.png" alt="Windhawk Windows 11 Taskbar Styler" /><br />
       <sub><b>Dock &amp; Windhawk Styler</b> — Built-in dock or native Win11 taskbar theme generator</sub>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="assets/screenshots/control-center.png" alt="Control Center" width="31%" />
-  <img src="assets/screenshots/weather.png" alt="Weather Hourly Graph" width="31%" />
-  <img src="assets/screenshots/toasts.png" alt="Notification Toasts" width="31%" />
+  <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/control-center.png" alt="Control Center" width="31%" />
+  <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/weather.png" alt="Weather Hourly Graph" width="31%" />
+  <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/toasts.png" alt="Notification Toasts" width="31%" />
 </p>
 
 <details>
@@ -119,29 +124,29 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 <table>
   <tr>
     <td width="33%" align="center" valign="top">
-      <img src="assets/screenshots/keyboard-input.png" alt="Keyboard input popup" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/keyboard-input.png" alt="Keyboard input popup" /><br />
       <sub><b>Keyboard input</b> — Switch the active window’s keyboard layout.</sub>
     </td>
     <td width="33%" align="center" valign="top">
-      <img src="assets/screenshots/privacy.png" alt="Privacy popup" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/privacy.png" alt="Privacy popup" /><br />
       <sub><b>Privacy</b> — See which apps use the microphone, camera or screen.</sub>
     </td>
     <td width="33%" align="center" valign="top">
-      <img src="assets/screenshots/pomodoro.png" alt="Pomodoro popup" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/pomodoro.png" alt="Pomodoro popup" /><br />
       <sub><b>Pomodoro</b> — Start a focus session or take a timed break.</sub>
     </td>
   </tr>
   <tr>
     <td width="33%" align="center" valign="top">
-      <img src="assets/screenshots/calendar.png" alt="Calendar popup" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/calendar.png" alt="Calendar popup" /><br />
       <sub><b>Calendar</b> — Select a day to see events or add a reminder.</sub>
     </td>
     <td width="33%" align="center" valign="top">
-      <img src="assets/screenshots/komorebi.png" alt="Komorebi popup" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/komorebi.png" alt="Komorebi popup" /><br />
       <sub><b>Komorebi</b> — Change the workspace layout and manage tiling.</sub>
     </td>
     <td width="33%" align="center" valign="top">
-      <img src="assets/screenshots/glazewm.png" alt="GlazeWM v3 popup" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/glazewm.png" alt="GlazeWM v3 popup" /><br />
       <sub><b>GlazeWM v3</b> — Switch workspaces and control the focused window.</sub>
     </td>
   </tr>
@@ -154,21 +159,21 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="assets/screenshots/screen-time-timer.png" alt="Set App Timer Wheel Picker" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/screen-time-timer.png" alt="Set App Timer Wheel Picker" /><br />
       <sub><b>Daily App Timers</b> — Scrollable hour &amp; minute wheel picker with midnight reset</sub>
     </td>
     <td width="50%" align="center">
-      <img src="assets/screenshots/settings-night.png" alt="Bar Widgets in Night theme" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/settings-night.png" alt="Bar Widgets in Night theme" /><br />
       <sub><b>Bar Widgets</b> — Drag-and-drop sections, grouping &amp; per-bar colors</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="assets/screenshots/launcher.png" alt="Launcher Apps View" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/launcher.png" alt="Launcher Apps View" /><br />
       <sub><b>Launcher</b> — Instant in-memory app search &amp; customizable quick footer</sub>
     </td>
     <td width="50%" align="center">
-      <img src="assets/screenshots/weather-detailed.png" alt="Detailed Weather Forecast" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/weather-detailed.png" alt="Detailed Weather Forecast" /><br />
       <sub><b>Detailed Forecast</b> — Atmospheric grid &amp; collapsible 7-day breakdown</sub>
     </td>
   </tr>
@@ -204,7 +209,7 @@ In **Settings → Bar widgets**, open **System monitor**, **CPU**, **GPU**, **Me
 <table>
   <tr>
     <td width="42%" align="center" valign="middle">
-      <img src="assets/screenshots/motionwm.png" alt="MotionWM control popup with 10-layout picker and Overview" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/motionwm.png" alt="MotionWM control popup with 10-layout picker and Overview" /><br />
       <sub><b>MotionWM Control</b> — Live layout picker &amp; Overview</sub>
     </td>
     <td width="58%" valign="top">
@@ -219,7 +224,7 @@ In **Settings → Bar widgets**, open **System monitor**, **CPU**, **GPU**, **Me
   </tr>
   <tr>
     <td width="42%" align="center" valign="middle">
-      <img src="assets/screenshots/komorebi.png" alt="Komorebi control popup with 9-layout picker and tiling controls" /><br />
+      <img src="https://raw.githubusercontent.com/Dadangdut33/yasbrutalist/assets/screenshots/komorebi.png" alt="Komorebi control popup with 9-layout picker and tiling controls" /><br />
       <sub><b>Komorebi Control</b> — 9-layout picker, daemon controls &amp; <code>whkdrc</code> viewer</sub>
     </td>
     <td width="58%" valign="top">
