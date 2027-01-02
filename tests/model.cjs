@@ -1422,6 +1422,48 @@ assert.equal(m.osdPosition(positioned,"volume"), "top-right")
 assert.equal(m.osdPosition(positioned,"lock-off"), "top-center")
 assert.equal(m.osdPosition(positioned,"brightness"), "bottom-left")
 assert.equal(m.osdPosition(positioned,"media"), "bottom-left")
+// Full per-function OSD overrides (style, screen, duration, offset, showPercent, showBar, sound, soundStyle)
+const perKindOsd = m.osdSettings({
+    osd: {
+        position: "bottom-center", style: "pill", screen: "cursor", duration: 1800, offset: 48,
+        showPercent: true, showBar: true, sound: false, soundStyle: "pop",
+        overrides: {
+            volume: { position: "right-center", style: "vertical", screen: "primary", duration: 1200, offset: 20, showPercent: false, showBar: true, sound: true, soundStyle: "glass" },
+            media: { style: "card", position: "top-center", showBar: false }
+        }
+    }
+})
+assert.equal(m.osdHasOverrides(perKindOsd, "volume"), true)
+assert.equal(m.osdOverrideCount(perKindOsd, "volume"), 9)
+assert.equal(m.osdHasOverrides(perKindOsd, "brightness"), false)
+const volCfg = m.osdConfigFor(perKindOsd, "volume")
+assert.equal(volCfg.style, "vertical")
+assert.equal(volCfg.position, "right-center")
+assert.equal(volCfg.screen, "primary")
+assert.equal(volCfg.duration, 1200)
+assert.equal(volCfg.offset, 20)
+assert.equal(volCfg.showPercent, false)
+assert.equal(volCfg.sound, true)
+assert.equal(volCfg.soundStyle, "glass")
+const mediaCfg = m.osdConfigFor(perKindOsd, "media")
+assert.equal(mediaCfg.style, "card")
+assert.equal(mediaCfg.position, "top-center")
+assert.equal(mediaCfg.showBar, false)
+assert.equal(mediaCfg.duration, 1800)
+const briCfg = m.osdConfigFor(perKindOsd, "brightness")
+assert.equal(briCfg.style, "pill")
+assert.equal(briCfg.position, "bottom-center")
+assert.equal(briCfg.sound, false)
+const badOsdOv = { ...m.defaults(), osd: { overrides: { volume: { style: "bogus" } } } }
+assert.match(m.validate(badOsdOv), /OSD style/)
+const badOsdDur = { ...m.defaults(), osd: { overrides: { media: { duration: 100 } } } }
+assert.match(m.validate(badOsdDur), /duration/)
+const goodOsdOv = { ...m.defaults(), osd: perKindOsd }
+assert.equal(m.validate(goodOsdOv), "")
+// ControlCenter quick-status indicator options and Systray pinning options
+assert.deepEqual(Object.keys(m.options.ControlCenter), ["showNetwork", "showVolume", "showVolumePercent", "showBluetooth", "showBattery", "showBatteryPercent"])
+assert.equal(m.options.Systray.showBattery, undefined)
+assert.ok(Array.isArray(m.options.Systray.labelPosition) && Array.isArray(m.options.Systray.pinModifier))
 for (const hardwareProvider of m.hardwareProviders) {
     const draft = {...m.defaults(), hardwareProvider}
     assert.equal(m.validate(draft), "")

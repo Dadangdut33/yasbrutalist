@@ -351,7 +351,45 @@ services = {
         function refresh() {}
     """,
     "WifiNetworks": "property bool watching; property bool enabled; property bool available: true; function setEnabled(b) { enabled = b }",
-    "NetworkConnections": 'property var primary: ({ssid:"Wi-Fi",name:"Local",connectivity:"internet"})',
+    "NetworkConnections": 'property int signalInterval: 1000; property var primary: ({kind:"wifi",signal:85,ssid:"Wi-Fi",name:"Local",connectivity:"internet"})',
+    "SystrayModel": """
+        property string screenName: ""
+        property bool showBattery: false
+        property bool showVolume: false
+        property bool showNetwork: false
+        property var hideIcons: []
+        property bool useHook: true
+        property bool menuOpen: false
+        readonly property ListModel pinnedIcons: ListModel {
+            ListElement { iconId: 101; tip: "Discord"; source: "" }
+        }
+        readonly property ListModel unpinnedIcons: ListModel {
+            ListElement { iconId: 201; tip: "Steam"; source: "" }
+            ListElement { iconId: 202; tip: "OBS Studio"; source: "" }
+        }
+        function togglePinned(id) {
+            for (let i = 0; i < unpinnedIcons.count; ++i) {
+                const it = unpinnedIcons.get(i)
+                if (it.iconId === id) {
+                    pinnedIcons.append({ iconId: it.iconId, tip: it.tip, source: it.source })
+                    unpinnedIcons.remove(i)
+                    return
+                }
+            }
+            for (let i = 0; i < pinnedIcons.count; ++i) {
+                const it = pinnedIcons.get(i)
+                if (it.iconId === id) {
+                    unpinnedIcons.append({ iconId: it.iconId, tip: it.tip, source: it.source })
+                    pinnedIcons.remove(i)
+                    return
+                }
+            }
+        }
+        function moveIcon(id, pinned, idx) { togglePinned(id) }
+        function click(id, btn) {}
+        function doubleClick(id) {}
+        function refresh() {}
+    """,
     "BluetoothMonitor": "property bool watching; property bool busy; property bool radioOn: true; property var connected: [{name:'Headphones'}]; function setRadio(b) { radioOn = b }",
     "DisplayBrightness": "property QtObject window; property int pollInterval; property int brightness: 55; property bool available: true; function setBrightness(v) { brightness = v }",
     "DoNotDisturb": "property bool active; property bool available: true; function toggle(m) { active = !active }",
@@ -658,6 +696,8 @@ QtObject {
     property QtObject center: Shell.center
     property QtObject toastStack: Shell.toastStack
     property QtObject osdOverlay: Shell.osdOverlay
+    function ensureOsd() { return Shell.ensureOsd() }
+    function isOsdSuppressed(kind) { return Shell.isOsdSuppressed(kind) }
     function coverScreen(on) {
         const s = Qt.application.screens[0]
         Shell.coveredScreens = on ? [[s.virtualX, s.virtualY]] : []
@@ -1788,15 +1828,35 @@ assert lookup("nav-group-layout").isVisible()
 assert lookup("nav-group-system").isVisible()
 hit("nav-page-1")  # widgets (redesigned WidgetsPage with selected-bar switcher)
 QTest.qWait(120)
-assert lookup("widgets-active-bar-tag").isVisible()
+# Header add-bar / remove-bar controls were moved into BarsPage and must not appear on WidgetsPage
+assert editor.findChild(QObject, "add-bar") is None, "add-bar should only live in BarsPage, not the Settings header"
+assert editor.findChild(QObject, "remove-bar") is None, "remove-bar should only live in BarsPage, not the Settings header"
+active_bar_tag = lookup("widgets-active-bar-tag")
+assert active_bar_tag.isVisible()
+assert "widget" not in str(active_bar_tag.property("label")).lower(), f"Redundant widget count should be removed from active bar tag: {active_bar_tag.property('label')}"
 assert lookup("widgets-bar-card-bar-1").isVisible()
-# Horizontal 2-column Bar Widgets Studio: live bar rail on the left, Widget Catalogue side-by-side on the right
+# Horizontal 2-column Bar Widgets Studio: bar rail on the left, Widget Catalogue side-by-side on the right
 rail_item = lookup("widgets-live-rail")
 cat_card = lookup("widget-catalog-card")
 assert rail_item.isVisible() and cat_card.isVisible()
-assert cat_card.mapToScene(QPointF(0, 0)).x() >= rail_item.mapToScene(QPointF(rail_item.width(), 0)).x(), "Catalogue must render to the right of the live bar rail"
+assert cat_card.mapToScene(QPointF(0, 0)).x() >= rail_item.mapToScene(QPointF(rail_item.width(), 0)).x(), "Catalogue must render to the right of the bar rail"
+# Orientation and multi-add controls are compact icon-only buttons
+for icon_btn_name in ("catalog-orient-horizontal", "catalog-orient-vertical", "catalog-stay-toggle"):
+    ib = lookup(icon_btn_name)
+    assert ib.isVisible() and ib.width() <= 36 and ib.height() <= 36, f"{icon_btn_name} should be a compact icon button ({ib.width()}x{ib.height()})"
 assert lookup("catalog-preview-BrutClock").isVisible()
 assert lookup("catalog-preview-Weather").isVisible()
+# Disabled bar shows clear OFF indicator pill + active Disabled tag in Bar Widgets
+evaluate(editor, "draft.bars[1].enabled = false; subject.refresh()")
+QTest.qWait(60)
+off_pill = lookup("widgets-bar-disabled-bar-1")
+off_tag = lookup("widgets-active-bar-disabled-tag")
+assert off_pill.isVisible(), "Disabled bar must show OFF pill in WidgetsPage switcher"
+assert off_tag.isVisible(), "Active disabled bar must show Disabled tag"
+evaluate(editor, "draft.bars[1].enabled = true; delete subject.draft.bars[1].enabled; subject.refresh()")
+QTest.qWait(60)
+assert not off_pill.isVisible()
+assert not off_tag.isVisible()
 if os.environ.get("SHELL_PREVIEWS"):
     editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "page-1-catalog-default.png"))
 # Verify Bar Widgets contrast helper handles hex strings cleanly (no white-on-white)
@@ -1804,7 +1864,29 @@ wp_item = lookup("widgets-page")
 assert evaluate(wp_item, 'contrastFor("#ffffff")').toString().lower() == "#141210"
 assert evaluate(wp_item, 'contrastFor("#121216")').toString().lower() == "#f7f4ee"
 assert evaluate(wp_item, 'resolvedChipFg("BrutClock")').toString() != evaluate(wp_item, 'resolvedChipBg("BrutClock")').toString()
-# Multi-add toggle keeps the catalogue open while adding widgets to the live rail on the left
+# Drag-and-drop directly from Widget Catalogue into the Left lane on the Bar Rail
+drag_src = lookup("catalog-drag-Divider")
+assert drag_src.isVisible()
+assert not evaluate(editor, "bar.left.includes('Divider')").toBool()
+evaluate(wp_item, "startCatalogDrag('Divider', subject.lanesView.lanes.itemAt(0), 20, 20)")
+QTest.qWait(40)
+assert evaluate(wp_item, "dragFromCatalog").toBool() is True
+assert evaluate(wp_item, "dropSlot").toString() == "left"
+assert lookup("widgets-drag-ghost").isVisible()
+evaluate(wp_item, "finishDrag()")
+QTest.qWait(50)
+assert evaluate(editor, "bar.left.includes('Divider')").toBool(), "Dragging Divider from catalog onto Left lane must add it there"
+assert lookup("widget-catalog-card").isVisible(), "Catalog drag-drop keeps catalogue open for further drops"
+hit("widget-Divider")
+QTest.qWait(40)
+evaluate(lookup("widget-remove-Divider"), "clicked()")
+QTest.qWait(40)
+hit("confirm-accept")
+QTest.qWait(50)
+assert not evaluate(editor, "bar.left.includes('Divider')").toBool()
+evaluate(lookup("open-catalog"), "clicked()")
+QTest.qWait(50)
+# Multi-add toggle keeps the catalogue open while adding widgets to the rail on the left
 evaluate(lookup("catalog-stay-toggle"), "clicked()")
 QTest.qWait(40)
 assert evaluate(wp_item, "stayInCatalog").toBool() is True
@@ -2363,15 +2445,54 @@ lookup("settings-scroll").setProperty("contentY", 0)
 QTest.qWait(50)
 hit("osd-style-card")
 hit("osd-pos-top-center")
+# Customize Volume independently (style + position) while Brightness inherits defaults
 evaluate(lookup("osd-placement-kind"), "activated(1)")
+QTest.qWait(40)
 hit("osd-pos-top-right")
+hit("osd-style-vertical")
+QTest.qWait(40)
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "page-12-osd-per-kind.png"))
 hit("osd-test-volume")
 QTest.qWait(220)
 osd_win = next((w for w in app.topLevelWindows() if w.objectName() == "yasbrutalist-osd" and w.isVisible()), None)
 assert osd_win is not None, "OSD preview window should appear when clicking Test Volume"
 assert osd_win.property("pos") == "top-right"
+assert osd_win.width() == 81, f"Volume vertical meter style should be 76+5=81px wide, got {osd_win.width()}"
+# Brightness must still use Default style (card = 324+5=329px) and Default position (top-center)
+hit("osd-test-brightness")
+QTest.qWait(160)
+osd_bri_win = next((w for w in app.topLevelWindows() if w.objectName() == "yasbrutalist-osd" and w.isVisible()), None)
+assert osd_bri_win is not None and osd_bri_win.property("pos") == "top-center" and osd_bri_win.width() == 329
+# Card style for non-meter event (Media) must adapt height cleanly without empty meter void
+hit("osd-test-media")
+QTest.qWait(140)
+osd_media_win = next((w for w in app.topLevelWindows() if w.objectName() == "yasbrutalist-osd" and w.isVisible()), None)
+assert osd_media_win is not None and osd_media_win.width() == 329 and osd_media_win.height() == 87, f"Card non-meter OSD should be compact 329x87, got {osd_media_win.width()}x{osd_media_win.height()}"
+if os.environ.get("SHELL_PREVIEWS"):
+    osd_media_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "osd-card-media.png"))
+# Vertical style for non-meter event (Locks) must render compact totem with status pill and clean title
+evaluate(lookup("osd-placement-kind"), "activated(5)")
+QTest.qWait(40)
+hit("osd-style-vertical")
+QTest.qWait(40)
+hit("osd-test-capslock")
+QTest.qWait(140)
+osd_vlock = next((w for w in app.topLevelWindows() if w.objectName() == "yasbrutalist-osd" and w.isVisible()), None)
+assert osd_vlock is not None and osd_vlock.width() == 91 and osd_vlock.height() == 131, f"Vertical non-meter OSD should be compact totem 91x131, got {osd_vlock.width()}x{osd_vlock.height()}"
+if os.environ.get("SHELL_PREVIEWS"):
+    osd_vlock.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "osd-vertical-lock.png"))
 evaluate(lookup("osd-reset-placement"), "clicked()")
+QTest.qWait(40)
+# Back to Volume and reset all Volume overrides to default
+evaluate(lookup("osd-placement-kind"), "activated(1)")
+QTest.qWait(40)
+hit("osd-test-volume")
+QTest.qWait(120)
+evaluate(lookup("osd-reset-placement"), "clicked()")
+QTest.qWait(80)
 assert osd_win.property("pos") == "top-center"
+assert osd_win.width() == 329, f"Resetting Volume overrides should return to default card style, got {osd_win.width()}"
 evaluate(lookup("osd-placement-kind"), "activated(0)")
 if os.environ.get("SHELL_PREVIEWS"):
     osd_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "osd-preview.png"))
@@ -3118,12 +3239,55 @@ for panel in [bar, bar2]:
                 assert item.implicitWidth() <= 34, (name, mode, item.implicitWidth())
             else:
                 assert item.implicitHeight() <= 26, (name, mode, item.implicitHeight())
-    for name in ["Media", "Lyrics", "SpeakerWave", "Visualizer", "ControlCenter", "Clipboard", "Notes", "Tasks", "Weather", "WallpaperChooser"]:
+    for name in ["Media", "Lyrics", "SpeakerWave", "Visualizer", "ControlCenter", "Systray", "Clipboard", "Notes", "Tasks", "Weather", "WallpaperChooser"]:
         item = create(f"widgets/{name}/{name}.qml", bar=panel)
         items.append(item)
         item.setParentItem(surface.contentItem())
         QTest.qWait(40)
         assert item.implicitWidth() > 0 and item.implicitHeight() > 0
+        if name == "ControlCenter" and panel is bar:
+            cc_generic = find_w(item, "cc-generic-icon")
+            assert cc_generic is not None and cc_generic.isVisible(), "ControlCenter should show generic icon when all indicators are off"
+            evaluate(item, "settings.showNetwork = true; subject.settings.showVolume = true; subject.settings.showVolumePercent = true; subject.settings.showBluetooth = true; subject.settings.showBattery = true; subject.settings.showBatteryPercent = true")
+            QTest.qWait(50)
+            assert not cc_generic.isVisible(), "ControlCenter generic icon should hide once indicators are enabled"
+            assert find_w(item, "cc-network-icon") is not None
+            assert find_w(item, "cc-volume-group") is not None
+            assert find_w(item, "cc-volume-percent") is not None
+            assert find_w(item, "cc-bluetooth-icon") is not None
+            assert find_w(item, "cc-battery-group") is not None
+            cc_bat_pct = find_w(item, "cc-battery-percent")
+            assert cc_bat_pct is not None and "%" in str(cc_bat_pct.property("text"))
+            evaluate(item, "settings.showNetwork = false; subject.settings.showVolume = false; subject.settings.showVolumePercent = false; subject.settings.showBluetooth = false; subject.settings.showBattery = false; subject.settings.showBatteryPercent = false")
+            QTest.qWait(40)
+            assert cc_generic.isVisible(), "ControlCenter should fall back to generic icon when all indicators are turned off"
+        if name == "Systray" and panel is bar:
+            item.openPopup()
+            QTest.qWait(90)
+            st_win = next((w for w in app.topLevelWindows() if w.title() == "Systray" and w.isVisible()), None)
+            assert st_win is not None, "Systray popup should open"
+            pin_btn = lookup("systray-pin-mode", st_win)
+            evaluate(pin_btn, "clicked()")
+            QTest.qWait(60)
+            assert evaluate(item, "pinMode").toBool() is True
+            assert lookup("systray-pinned-section", st_win).isVisible()
+            if os.environ.get("SHELL_PREVIEWS"):
+                st_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "systray-pin-mode.png"))
+            # Pin unpinned tray icon 201 (Steam) onto the bar and verify it moves from unpinned -> pinned
+            assert evaluate(item, "pinnedCount").toInt() == 1 and evaluate(item, "unpinnedCount").toInt() == 2
+            pin_201 = lookup("tray-pin-btn-201", st_win)
+            QTest.mouseClick(st_win, Qt.LeftButton, Qt.NoModifier, pin_201.mapToScene(QPoint(8, 8)).toPoint())
+            QTest.qWait(60)
+            assert evaluate(item, "pinnedCount").toInt() == 2 and evaluate(item, "unpinnedCount").toInt() == 1
+            # Unpin 201 back to the popup
+            QTest.mouseClick(st_win, Qt.LeftButton, Qt.NoModifier, lookup("tray-pin-btn-201", st_win).mapToScene(QPoint(8, 8)).toPoint())
+            QTest.qWait(60)
+            assert evaluate(item, "pinnedCount").toInt() == 1 and evaluate(item, "unpinnedCount").toInt() == 2
+            evaluate(pin_btn, "clicked()")
+            QTest.qWait(40)
+            assert evaluate(item, "pinMode").toBool() is False
+            item.togglePopup()
+            QTest.qWait(50)
         if name == "Weather" and panel is bar:
             item.togglePopup()
             QTest.qWait(100)
@@ -3349,6 +3513,18 @@ for panel in [bar, bar2]:
                 src_btn = lookup("media-source-picker", mp_win)
                 evaluate(src_btn, "clicked()")
                 QTest.qWait(70)
+                media_combo = lookup("runtime-media-combo", mp_win)
+                lyrics_combo = lookup("runtime-lyrics-combo", mp_win)
+                assert media_combo.isVisible() and lyrics_combo.isVisible(), "Media popup source picker must show app dropdown combos"
+                assert lookup("runtime-scan-apps", mp_win).isVisible()
+                if os.environ.get("SHELL_PREVIEWS"):
+                    mp_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "media-source-menu.png"))
+                # Pick Custom app... from both combos and verify custom fields open and apply cleanly
+                evaluate(media_combo, "activated(subject.count - 1)")
+                evaluate(lyrics_combo, "activated(subject.count - 1)")
+                QTest.qWait(40)
+                assert lookup("runtime-media-source", mp_win).isVisible()
+                assert lookup("runtime-lyrics-source", mp_win).isVisible()
                 lookup("runtime-media-source", mp_win).setProperty("text", "Audio.exe")
                 lookup("runtime-lyrics-source", mp_win).setProperty("text", "Other")
                 evaluate(lookup("apply-media-source", mp_win), "clicked()")
@@ -3475,8 +3651,24 @@ for ov_kind in ["volume", "brightness", "volumeBrightness", "controlCenter", "no
     ov_win = next(w for w in app.topLevelWindows() if w.objectName() == "quick-overlay-drawer" and w.isVisible())
     if ov_kind in ("volume", "brightness"):
         assert ov_win.width() <= 100, (ov_kind, ov_win.width())
+    if ov_kind == "volume":
+        evaluate(host2, "ensureOsd().hideAll()")
+        assert evaluate(host2, 'isOsdSuppressed("volume")').toBool() is True
+        assert evaluate(host2, 'isOsdSuppressed("brightness")').toBool() is False
+        evaluate(host2, "ensureOsd().audio.volume = (subject.ensureOsd().audio.volume + 5) % 90 + 5")
+        QTest.qWait(40)
+        assert evaluate(host2, "ensureOsd().active").toBool() is False, "Volume OSD must stay hidden while hotzone volume drawer is open"
+    if ov_kind == "brightness":
+        evaluate(host2, "ensureOsd().hideAll()")
+        assert evaluate(host2, 'isOsdSuppressed("brightness")').toBool() is True
+        assert evaluate(host2, 'isOsdSuppressed("volume")').toBool() is False
+        evaluate(host2, "ensureOsd().light.brightness = (subject.ensureOsd().light.brightness + 5) % 90 + 5")
+        QTest.qWait(40)
+        assert evaluate(host2, "ensureOsd().active").toBool() is False, "Brightness OSD must stay hidden while hotzone brightness drawer is open"
     if ov_kind == "volumeBrightness":
         assert 120 <= ov_win.width() <= 180, (ov_kind, ov_win.width())
+        assert evaluate(host2, 'isOsdSuppressed("volume")').toBool() is True
+        assert evaluate(host2, 'isOsdSuppressed("brightness")').toBool() is True
     # Item 11: Expanding Volume output devices on the right edge must NEVER clip offscreen!
     if ov_kind in ("volume", "volumeBrightness"):
         ov_scr = ov_win.screen().geometry()

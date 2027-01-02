@@ -74,7 +74,8 @@ var options = {
     Visualizer: {style: spectrumStyles, length: [84], barCount: [21], autoStretch: [false, true],
         sensitivity: [65], smoothness: [32], autoGain: toggles, hideIdle: toggles, hideNoMedia: [false, true],
         idleAfter: [2000], framerate: spectrumRates},
-    ControlCenter: {showVolume: [false, true]},
+    ControlCenter: {showNetwork: [false, true], showVolume: [false, true], showVolumePercent: [false, true],
+        showBluetooth: [false, true], showBattery: [false, true], showBatteryPercent: [false, true]},
     Cpu: Object.assign({}, Performance.meterOptions, {graphGrid: toggles}),
     Memory: Object.assign({}, Performance.meterOptions, {updateInterval: [5000, 1000, 2000, 10000], graphGrid: toggles}),
     Gpu: Object.assign({}, Performance.meterOptions, {gpuIndex: [0, 1, 2, 3]}),
@@ -89,7 +90,7 @@ var options = {
         vramColor: [""].concat(Appearance.colors), diskColor: [""].concat(Appearance.colors),
         cpuIcon: [""], memoryIcon: [""], gpuIcon: [""], vramIcon: [""], diskIcon: [""]
     }),
-    Systray: {iconsPerRow: [5, 4, 6, 8], showBattery: [false, true]},
+    Systray: {iconsPerRow: [5, 4, 6, 8], labelPosition: ["left", "right"], pinModifier: ["alt", "ctrl", "shift"]},
     Volume: {scrollStep: [2, 1, 5, 10], invertWheel: [false, true], showValue: [false, true]},
     VolumeBrightness: {volumeStep: [2, 1, 5, 10], brightnessStep: [5, 2, 10, 15], invertWheel: [false, true], showValues: [false, true], iconSize: [15, 18, 20, 22]},
     Network: {hideIfEthernet: [false, true], signalInterval: [1000, 2000, 5000]},

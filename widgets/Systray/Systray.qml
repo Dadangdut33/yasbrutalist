@@ -99,12 +99,16 @@ Item {
     readonly property string mimeType: "application/x-yasb-systray-icon"
     // While an icon is dragged, from the bar or the popup
     property bool dragging: false
+    // Interactive pin management mode inside the tray popup (click any entry to pin/unpin onto the bar)
+    property bool pinMode: false
 
     function clamp(value: real, low: real, high: real): real {
         return Math.max(low, Math.min(value, high))
     }
 
     readonly property bool popupOpen: popup.visible
+    readonly property int pinnedCount: tray.pinnedIcons.count
+    readonly property int unpinnedCount: tray.unpinnedIcons.count
 
     // The popup keeps its gap from the whole widget and lines up with its anchor, the button
     function placePopup() {
@@ -234,6 +238,10 @@ Item {
         property int padding: 4
         // Open the popup on drag start so it can receive the icon.
         property bool opensPopup: false
+        // Whether this button represents a pinned entry (for pin-mode badge & quick-pin action).
+        property bool isPinned: false
+        // Show one-click corner pin button inside the popup (never on the bar itself).
+        property bool showPinBadge: false
         readonly property bool dragOver: {
             if (!dropArea || !dropArea.containsDrag)
                 return false
@@ -294,12 +302,50 @@ Item {
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
             onTapped: (point, mouseButton) => {
                 const leftClick = mouseButton === Qt.LeftButton
-                if (leftClick && (tap.point.modifiers & systray.pinKey))
+                if (leftClick && (systray.pinMode || (tap.point.modifiers & systray.pinKey)))
                     tray.togglePinned(button.iconId)
                 else if (leftClick && tap.tapCount === 2)
                     tray.doubleClick(button.iconId)
                 else
                     tray.click(button.iconId, mouseButton)
+            }
+        }
+
+        // One-click pin / unpin corner badge inside the popup (visible on hover or throughout pinMode)
+        Rectangle {
+            id: pinBadge
+            objectName: "tray-pin-btn-" + button.iconId
+            visible: button.showPinBadge && !systray.dragging && (systray.pinMode || hover.hovered || pinBadgeArea.containsMouse)
+            anchors { top: parent.top; right: parent.right; margins: 1 }
+            width: 16; height: 16; radius: 4
+            z: 3
+            color: button.isPinned
+                ? (pinBadgeArea.containsMouse ? systray.look.coral : systray.look.yellow)
+                : (pinBadgeArea.containsMouse ? systray.look.green : systray.look.paper)
+            border.width: 1.5
+            border.color: systray.look.ink
+
+            Text {
+                anchors.centerIn: parent
+                text: button.isPinned ? "\ue711" : "\ue718"
+                font.family: systray.look.iconFont.family
+                font.pixelSize: 8
+                color: Skin.readable(pinBadge.color, systray.look.onFill)
+            }
+
+            MouseArea {
+                id: pinBadgeArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: tray.togglePinned(button.iconId)
+            }
+
+            ToolTip {
+                popupType: Popup.Window
+                visible: pinBadgeArea.containsMouse
+                delay: 250
+                text: button.isPinned ? "Unpin from bar" : "Pin to bar"
             }
         }
 
@@ -312,9 +358,11 @@ Item {
 
         ToolTip {
             popupType: Popup.Window
-            visible: !button.opensPopup && systray.settings.tooltip && hover.hovered && !systray.dragging && button.tip !== ""
+            visible: !button.opensPopup && systray.settings.tooltip && hover.hovered && !pinBadgeArea.containsMouse && !systray.dragging && button.tip !== ""
             delay: 400
-            text: button.tip
+            text: systray.pinMode
+                ? (button.tip + (button.isPinned ? " — click to unpin from bar" : " — click to pin to bar"))
+                : button.tip
             // Away from the bar's edge
             y: systray.edge === "bottom" ? -implicitHeight - 6 : button.height + 6
         }
@@ -452,6 +500,7 @@ Item {
                     delegate: TrayButton {
                         dropArea: pinnedDrop
                         opensPopup: true
+                        isPinned: true
                     }
                 }
             }
@@ -504,6 +553,16 @@ Item {
 
                 BrutMenuItem {
                     look: systray.look
+                    glyph: "\ue718"
+                    text: "Pin icons to bar…"
+                    onTriggered: {
+                        systray.pinMode = true
+                        systray.openPopup()
+                    }
+                }
+
+                BrutMenuItem {
+                    look: systray.look
                     glyph: "\ue72c"
                     text: "Refresh Systray"
                     onTriggered: tray.refresh()
@@ -520,29 +579,32 @@ Item {
         id: popup
 
         readonly property int iconCount: unpinnedRepeater.count
+        readonly property int pinnedCount: popupPinnedRepeater.count
         readonly property int cell: systray.settings.iconSize + 20
-        readonly property int columns: Math.max(1, Math.min(systray.settings.iconsPerRow, iconCount))
+        readonly property int columns: Math.max(1, Math.min(systray.settings.iconsPerRow, Math.max(iconCount, systray.pinMode ? pinnedCount : 0)))
         readonly property int rows: Math.max(1, Math.ceil(iconCount / columns))
-        // Wide enough for "No icons" while there are none
-        readonly property int gridWidth: iconCount > 0 ? columns * cell : 120
+        // Wide enough for the header toolbar and empty-state text
+        readonly property int gridWidth: Math.max(176, columns * cell)
         // Drop area padding on both sides
-        readonly property int frame: 2 * 8
+        readonly property int frame: 2 * 10
 
         objectName: "menu"
         title: "Systray"
         width: gridWidth + frame + (Skin.popupConnected ? 0 : systray.look.shadow)
-        height: rows * cell + frame + (Skin.popupConnected ? 0 : systray.look.shadow)
+        height: popupCol.implicitHeight + frame + (Skin.popupConnected ? 0 : systray.look.shadow)
         anchor: toggle
         font: systray.settings.popupFont
         theme: systray.theme
         backdropItem: card.backdropTarget
-        // Keep the popup open during a drag or while an icon's app shows its menu.
-        pinned: systray.dragging || tray.menuOpen
+        // Keep the popup open during drag, app context menu, or interactive pin mode.
+        pinned: systray.dragging || tray.menuOpen || systray.pinMode
         onVisibleChanged: {
-            if (!visible)
+            if (!visible) {
                 reveal = 0
-            else
+                systray.pinMode = false
+            } else {
                 Qt.callLater(systray.placePopup)
+            }
         }
 
         Item {
@@ -555,36 +617,170 @@ Item {
                 look: systray.look
                 width: popup.gridWidth + popup.frame
                 attachEdge: systray.edge
-                inset: 8
+                inset: 10
                 fill: systray.settings.popupColor
 
-                DropArea {
-                    id: unpinnedDrop
-
+                Column {
+                    id: popupCol
                     width: popup.gridWidth
-                    height: popup.rows * popup.cell
-                    keys: [systray.mimeType]
-                    onDropped: drop => systray.dropIcon(drop, false, unpinnedRepeater, unpinnedDrop, false)
+                    spacing: 8
 
-                    Text {
-                        anchors.centerIn: parent
-                        visible: popup.iconCount === 0
-                        text: systray.dragging ? "Drop here" : "No icons"
-                        color: systray.settings.popupTertiaryTextColor
-                        font: systray.settings.popupSmallFont
+                    // Compact header with one-click Pin Mode & Refresh controls
+                    Item {
+                        width: parent.width
+                        height: 24
+
+                        Text {
+                            anchors { left: parent.left; right: trayHeaderBtns.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                            text: systray.pinMode ? "Pin to bar" : "System tray"
+                            font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
+                            color: systray.settings.popupTextColor
+                            elide: Text.ElideRight
+                        }
+
+                        Row {
+                            id: trayHeaderBtns
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            spacing: 4
+
+                            AbstractButton {
+                                id: pinModeBtn
+                                objectName: "systray-pin-mode"
+                                width: 24; height: 22; padding: 0
+                                Accessible.name: systray.pinMode ? "Finish pinning tray icons" : "Pin tray icons to bar"
+                                onClicked: systray.pinMode = !systray.pinMode
+                                background: Rectangle {
+                                    radius: 6
+                                    color: systray.pinMode ? systray.look.yellow : (pinModeBtn.hovered ? systray.look.highlight : systray.look.face)
+                                    border.width: 1.5; border.color: systray.look.ink
+                                }
+                                contentItem: Text {
+                                    text: systray.pinMode ? "\ue73e" : "\ue718"
+                                    font.family: systray.look.iconFont.family; font.pixelSize: 10
+                                    color: systray.pinMode ? Skin.readable(systray.look.yellow, systray.look.onFill) : systray.look.text
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                }
+                                ToolTip {
+                                    popupType: Popup.Window
+                                    visible: pinModeBtn.hovered
+                                    delay: 250
+                                    text: systray.pinMode ? "Done pinning" : "Pin / unpin icons on the bar"
+                                }
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            }
+
+                            AbstractButton {
+                                id: refreshBtn
+                                objectName: "systray-refresh"
+                                width: 24; height: 22; padding: 0
+                                Accessible.name: "Refresh system tray"
+                                onClicked: tray.refresh()
+                                background: Rectangle {
+                                    radius: 6
+                                    color: refreshBtn.hovered ? systray.look.highlight : systray.look.face
+                                    border.width: 1.5; border.color: systray.look.ink
+                                }
+                                contentItem: Text {
+                                    text: "\ue72c"
+                                    font.family: systray.look.iconFont.family; font.pixelSize: 10
+                                    color: systray.look.text
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                }
+                                ToolTip {
+                                    popupType: Popup.Window
+                                    visible: refreshBtn.hovered
+                                    delay: 250
+                                    text: "Refresh tray icons"
+                                }
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            }
+                        }
                     }
 
-                    Grid {
-                        columns: popup.columns
+                    // Pinned-on-bar management section (visible while Pin Mode is active)
+                    Rectangle {
+                        objectName: "systray-pinned-section"
+                        visible: systray.pinMode
+                        width: parent.width
+                        height: pinSecCol.implicitHeight + 12
+                        radius: 8
+                        color: Qt.alpha(systray.look.yellow, 0.16)
+                        border.width: 1.5; border.color: systray.look.ink
 
-                        Repeater {
-                            id: unpinnedRepeater
+                        Column {
+                            id: pinSecCol
+                            x: 6; y: 6
+                            width: parent.width - 12
+                            spacing: 4
 
-                            model: tray.unpinnedIcons
+                            Text {
+                                text: "ON BAR (" + popup.pinnedCount + ") · click to unpin"
+                                font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black; font.letterSpacing: 0.4
+                                color: systray.settings.popupTertiaryTextColor
+                            }
 
-                            delegate: TrayButton {
-                                dropArea: unpinnedDrop
-                                padding: 10
+                            Text {
+                                visible: popup.pinnedCount === 0
+                                text: "Click any app below to pin it to the bar."
+                                width: parent.width; wrapMode: Text.WordWrap
+                                font.family: "Segoe UI"; font.pixelSize: 11
+                                color: systray.settings.popupTertiaryTextColor
+                            }
+
+                            Flow {
+                                visible: popup.pinnedCount > 0
+                                width: parent.width
+                                spacing: 2
+                                Repeater {
+                                    id: popupPinnedRepeater
+                                    model: tray.pinnedIcons
+                                    delegate: TrayButton {
+                                        padding: 8
+                                        isPinned: true
+                                        showPinBadge: true
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        visible: systray.pinMode
+                        text: "IN TRAY (" + popup.iconCount + ") · click to pin"
+                        font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black; font.letterSpacing: 0.4
+                        color: systray.settings.popupTertiaryTextColor
+                    }
+
+                    DropArea {
+                        id: unpinnedDrop
+
+                        width: popup.gridWidth
+                        height: Math.max(popup.cell, popup.rows * popup.cell)
+                        keys: [systray.mimeType]
+                        onDropped: drop => systray.dropIcon(drop, false, unpinnedRepeater, unpinnedDrop, false)
+
+                        Text {
+                            anchors.centerIn: parent
+                            visible: popup.iconCount === 0
+                            text: systray.dragging ? "Drop here" : (systray.pinMode ? "All icons are pinned" : "No icons")
+                            color: systray.settings.popupTertiaryTextColor
+                            font: systray.settings.popupSmallFont
+                        }
+
+                        Grid {
+                            columns: popup.columns
+
+                            Repeater {
+                                id: unpinnedRepeater
+
+                                model: tray.unpinnedIcons
+
+                                delegate: TrayButton {
+                                    dropArea: unpinnedDrop
+                                    padding: 10
+                                    isPinned: false
+                                    showPinBadge: true
+                                }
                             }
                         }
                     }
