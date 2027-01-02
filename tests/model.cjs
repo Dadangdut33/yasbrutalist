@@ -1510,6 +1510,35 @@ assert.equal(m.parse(m.render(oldBin)).bars[0].settings.RecycleBin.showRule, "al
 // Per-popup hotzone options and Launcher popup/overlay display modes
 assert.deepEqual(m.options.Launcher.displayMode, ["popup", "overlay"])
 assert.deepEqual(m.options.Taskbar.launcherMode, ["popup", "overlay"])
+assert.equal(m.hotzoneHasOptions("volume"), true)
+assert.equal(m.hotzoneHasOptions("launcher"), true)
+assert.equal(m.hotzoneHasOptions("dashboard"), false)
+assert.deepEqual(m.hotzonePopupOptions("launcher", {}), { launcherMode: "popup" })
+assert.deepEqual(m.hotzonePopupOptions("volume", { volumeStep: 10, invertWheel: true, showDevices: false }), { volumeStep: 10, invertWheel: true, showDevices: false })
+const ccDef = m.hotzonePopupOptions("controlCenter", {})
+assert.equal(ccDef.showPower, true)
+assert.equal(ccDef.showVolume, true)
+assert.equal(ccDef.showTiles, true)
+assert.equal(ccDef.showMedia, true)
+assert.ok(Array.isArray(ccDef.tiles) && ccDef.tiles.length === 6)
+const hzWithOpts = m.hotzoneSettings({
+    hotzones: {
+        enabled: true,
+        zones: [
+            { id: "z-vol", popup: "volume", edge: "right", options: { volumeStep: 10, invertWheel: true, launcherMode: "overlay" } },
+            { id: "z-ln", popup: "launcher", edge: "top-left", options: { launcherMode: "overlay" } },
+            { id: "z-cc", popup: "controlCenter", edge: "top-right", options: { volumeStep: 6, brightnessStep: 8, showWeather: false, showPower: false, tiles: ["Wi-Fi", "Palette"] } }
+        ]
+    }
+})
+assert.deepEqual(hzWithOpts.zones[0].options, { volumeStep: 10, invertWheel: true })
+assert.deepEqual(hzWithOpts.zones[1].options, { launcherMode: "overlay" })
+assert.deepEqual(hzWithOpts.zones[2].options, { volumeStep: 6, brightnessStep: 8, showPower: false, showWeather: false, tiles: ["Wi-Fi", "Palette"] })
+assert.equal(m.validate({ ...m.defaults(), hotzones: hzWithOpts }), "")
+assert.match(m.validate({ ...m.defaults(), hotzones: { enabled: true, zones: [{ id: "z1", popup: "volume", edge: "right", align: "center", options: { volumeStep: 99 } }] } }), /volume scroll step/)
+assert.match(m.validate({ ...m.defaults(), hotzones: { enabled: true, zones: [{ id: "z2", popup: "launcher", edge: "left", align: "center", options: { launcherMode: "bogus" } }] } }), /Launcher display mode/)
+assert.match(m.validate({ ...m.defaults(), hotzones: { enabled: true, zones: [{ id: "z3", popup: "notes", edge: "bottom", align: "center", options: { defaultTone: "neon" } }] } }), /quick-note color/)
+assert.match(m.validate({ ...m.defaults(), hotzones: { enabled: true, zones: [{ id: "z4", popup: "controlCenter", edge: "top-right", options: { tiles: ["NotATile"] } }] } }), /quick tiles/)
 for (const hardwareProvider of m.hardwareProviders) {
     const draft = {...m.defaults(), hardwareProvider}
     assert.equal(m.validate(draft), "")

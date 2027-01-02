@@ -1368,13 +1368,19 @@ QtObject {
         dashboardDrawer.openDashboard(targetScreen, edge || "top", align || "center", !!pinned, trigRect, closeDelay)
     }
 
-    function openQuickOverlay(kind, display, edge, align, pinned, trigRect, closeDelay) {
+    function openQuickOverlay(kind, display, edge, align, pinned, trigRect, closeDelay, options) {
         if (kind === "dashboard") {
             openDashboard(display, edge || "top", align || "center", pinned, trigRect, closeDelay)
             return
         }
         if (kind === "launcher") {
-            openLauncher(display?.name ?? "")
+            const opts = Model.hotzonePopupOptions("launcher", options)
+            openLauncher(display?.name ?? "", {
+                mode: opts.launcherMode,
+                edge: edge || "top",
+                align: align || "center",
+                anchorRect: trigRect
+            })
             return
         }
         if (kind === "quickDeck") {
@@ -1382,7 +1388,7 @@ QtObject {
             return
         }
         if (kind === "wallpapers") {
-            openWallpaperPicker(display?.name ?? "", edge)
+            openWallpaperPicker(display?.name ?? "", edge, Model.hotzonePopupOptions("wallpapers", options))
             return
         }
         if (kind === "clipboardPlus") {
@@ -1403,7 +1409,7 @@ QtObject {
             quickDrawer.closeDrawer()
             return
         }
-        quickDrawer.openDrawer(kind, targetScreen, edge || "right", align || "center", !!pinned, trigRect, closeDelay)
+        quickDrawer.openDrawer(kind, targetScreen, edge || "right", align || "center", !!pinned, trigRect, closeDelay, options)
     }
 
     function toggleQuickOverlay(kind, screenName) {
@@ -1412,7 +1418,7 @@ QtObject {
         openQuickOverlay(kind, display, kind === "dashboard" ? "top" : "right", "center", true)
     }
 
-    function openWallpaperPicker(screenName, edge) {
+    function openWallpaperPicker(screenName, edge, options) {
         const themeObj = activeTheme
         if (!themeObj) return
         if (!wallpaperPicker) {
@@ -1425,7 +1431,7 @@ QtObject {
             wallpaperPicker.closePicker()
             return
         }
-        wallpaperPicker.openPicker(screenName || Qt.application.screens[0]?.name || "", edge)
+        wallpaperPicker.openPicker(screenName || Qt.application.screens[0]?.name || "", edge, options)
     }
 
     function openLauncher(screenName, options) {

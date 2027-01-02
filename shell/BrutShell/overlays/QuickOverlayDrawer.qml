@@ -25,10 +25,14 @@ Window {
     property bool pinned: false
     property bool opening: false
     property bool devicesOpen: false
+    property bool ccDevicesOpen: false
+    property bool ccPaletteOpen: false
     property real reveal: 0
     property rect triggerRect: Qt.rect(0, 0, 0, 0)
     property int closeDelay: 280
     property int outsideCount: 0
+    property var zoneOptions: ({})
+    readonly property var popupOpts: Model.hotzonePopupOptions(kind, zoneOptions)
 
     readonly property bool isCompactOsd: kind === "volume" || kind === "brightness" || kind === "volumeBrightness"
     readonly property bool connected: Skin.popupConnected
@@ -127,12 +131,19 @@ Window {
         y = Math.round(Math.max(minY, Math.min(ty, maxY)))
     }
 
-    function openDrawer(newKind, targetScreen, newEdge, newAlign, shouldPin, trigRect, customCloseDelay) {
+    function openDrawer(newKind, targetScreen, newEdge, newAlign, shouldPin, trigRect, customCloseDelay, options) {
         closeTimer.stop()
         graceTimer.stop()
         outsideCount = 0
         kind = newKind || "volume"
+        zoneOptions = (options && typeof options === "object") ? options : ({})
         devicesOpen = false
+        ccDevicesOpen = false
+        ccPaletteOpen = false
+        if (kind === "tasks") {
+            const df = popupOpts.defaultFilter || "all"
+            taskFilter = df === "active" ? 1 : df === "done" ? 2 : 0
+        }
         if (targetScreen) display = targetScreen
         edge = newEdge || "right"
         align = newAlign || "center"
@@ -174,6 +185,8 @@ Window {
         reveal = 0
         pinned = false
         devicesOpen = false
+        ccDevicesOpen = false
+        ccPaletteOpen = false
     }
 
     function maybeRelease() {
@@ -296,6 +309,7 @@ Window {
     }
 
     AudioOutput { id: audio }
+    AudioInput { id: mic }
     DisplayBrightness { id: brightness; window: drawer; pollInterval: 0 }
 
     function setVolumeWithFeedback(v) {
@@ -324,9 +338,57 @@ Window {
         if (changed) Shell.playOsdFeedbackSound("brightness", next)
     }
     WifiNetworks { id: wifi; watching: drawer.visible && drawer.kind === "controlCenter" }
+    NetworkConnections { id: net }
     BluetoothMonitor { id: bt; watching: drawer.visible && drawer.kind === "controlCenter" }
     DoNotDisturb { id: dnd }
+    NowPlaying {
+        id: ccPlayer
+        positionInterval: drawer.visible && drawer.kind === "controlCenter" ? 1000 : 0
+    }
     WeatherForecast { id: weather; locationId: "weather"; units: "metric"; hideDecimal: true }
+
+    readonly property var ccTiles: Array.isArray(popupOpts.tiles) ? popupOpts.tiles : Model.hotzoneDefaultControlCenterTiles
+    readonly property bool ccHasMedia: ccPlayer.available && !!(ccPlayer.title || ccPlayer.artist || ccPlayer.playing)
+
+    function ccTileMeta(key) {
+        switch (key) {
+        case "Wi-Fi": return { glyph: "\ue701", sub: wifi.available ? (wifi.enabled ? (net.primary.ssid || "On") : "Off") : "Settings", active: wifi.enabled, enabled: true }
+        case "Bluetooth": return { glyph: "\ue702", sub: bt.busy ? "Working…" : (bt.radioOn ? "On" : "Off"), active: bt.radioOn, enabled: true }
+        case "Microphone": return { glyph: "\ue720", sub: !mic.available ? "No input" : (mic.muted ? "Muted" : "Live"), active: mic.available && !mic.muted, enabled: mic.available }
+        case "Do not disturb": return { glyph: "\ue708", sub: dnd.available ? (dnd.active ? "On" : "Off") : "Unavailable", active: dnd.active, enabled: dnd.available }
+        case "Palette": return { glyph: "\ue790", sub: Skin.current.name, active: drawer.ccPaletteOpen, enabled: true }
+        case "Screenshot": return { glyph: "\ue722", sub: "Capture screen", active: false, enabled: true }
+        case "Wallpapers": return { glyph: "\ue91b", sub: "Gallery", active: false, enabled: true }
+        case "Network": return { glyph: "\ue774", sub: net.primary.name || "Connections", active: net.primary.connectivity === "internet", enabled: true }
+        case "Display": return { glyph: "\ue7f4", sub: drawer.display?.name || "Primary", active: false, enabled: true }
+        default: return { glyph: "\ue9e9", sub: "", active: false, enabled: true }
+        }
+    }
+
+    function runCcTile(key) {
+        switch (key) {
+        case "Wi-Fi":
+            if (wifi.available) wifi.setEnabled(!wifi.enabled)
+            else { closeDrawer(); Qt.openUrlExternally("ms-settings:network-wifi") }
+            break
+        case "Bluetooth": bt.setRadio(!bt.radioOn); break
+        case "Microphone": mic.toggleMute(); break
+        case "Do not disturb": dnd.toggle("priority"); break
+        case "Palette": drawer.ccPaletteOpen = !drawer.ccPaletteOpen; break
+        case "Screenshot":
+            closeDrawer()
+            if (Shell.hostBar?.context && typeof Shell.hostBar.context.screenshot === "function")
+                Shell.hostBar.context.screenshot()
+            else Qt.openUrlExternally("ms-screenclip:")
+            break
+        case "Wallpapers":
+            closeDrawer()
+            Shell.openWallpaperPicker(drawer.display?.name ?? "", drawer.effectiveEdge)
+            break
+        case "Network": closeDrawer(); Qt.openUrlExternally("ms-settings:network-status"); break
+        case "Display": closeDrawer(); Qt.openUrlExternally("ms-settings:display"); break
+        }
+    }
 
     TextEdit { id: clipHelper; visible: false }
     property int taskFilter: 0
@@ -348,6 +410,9 @@ Window {
         required property color fillColor
         property bool available: true
         property bool dimmed: false
+        property int scrollStep: 4
+        property bool invertWheel: false
+        readonly property color activeFill: !available || dimmed ? drawer.kit.tertiary : fillColor
         signal moved(int next)
         signal iconClicked()
         spacing: 8
@@ -374,7 +439,7 @@ Window {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 2 }
                 height: vp.available ? Math.max(36, Math.round((parent.height - 4) * Math.max(0, Math.min(100, vp.value)) / 100)) : 36
                 radius: 11
-                color: !vp.available || vp.dimmed ? drawer.kit.tertiary : vp.fillColor
+                color: vp.activeFill
                 Behavior on height {
                     enabled: !dragArea.pressed
                     NumberAnimation { duration: Motion.ms(110); easing.type: Easing.OutCubic }
@@ -392,7 +457,13 @@ Window {
                 }
                 onPressed: mouse => applyY(mouse.y)
                 onPositionChanged: mouse => { if (pressed) applyY(mouse.y) }
-                onWheel: wheel => vp.moved(Math.max(0, Math.min(100, vp.value + (wheel.angleDelta.y > 0 ? 4 : -4))))
+                onWheel: wheel => {
+                    const delta = wheel.angleDelta.y || wheel.angleDelta.x
+                    if (delta !== 0) {
+                        const step = ((delta > 0) !== vp.invertWheel) ? vp.scrollStep : -vp.scrollStep
+                        vp.moved(Math.max(0, Math.min(100, vp.value + step)))
+                    }
+                }
             }
 
             Rectangle {
@@ -403,7 +474,7 @@ Window {
                     anchors.centerIn: parent
                     text: vp.glyph
                     font.family: drawer.kit.iconFont.family; font.pixelSize: 16
-                    color: drawer.kit.onFill
+                    color: Skin.readable(vp.activeFill, drawer.kit.onFill)
                 }
                 HoverHandler { id: iconHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: vp.iconClicked() }
@@ -474,6 +545,8 @@ Window {
                         fillColor: drawer.kit.accent
                         available: audio.available
                         dimmed: audio.muted
+                        scrollStep: drawer.popupOpts.volumeStep ?? 4
+                        invertWheel: !!drawer.popupOpts.invertWheel
                         onMoved: v => drawer.setVolumeWithFeedback(v)
                         onIconClicked: drawer.toggleMuteWithFeedback()
                     }
@@ -485,13 +558,15 @@ Window {
                         glyph: "\ue706"
                         fillColor: drawer.kit.yellow
                         available: brightness.available
+                        scrollStep: drawer.popupOpts.brightnessStep ?? 4
+                        invertWheel: !!drawer.popupOpts.invertWheel
                         onMoved: v => drawer.setBrightnessWithFeedback(v)
                         onIconClicked: Qt.openUrlExternally("ms-settings:display")
                     }
 
                     // Optional expandable device selector beside the vertical pill(s)
                     Column {
-                        visible: (drawer.kind === "volume" || drawer.kind === "volumeBrightness") && drawer.devicesOpen
+                        visible: (drawer.kind === "volume" || drawer.kind === "volumeBrightness") && drawer.popupOpts.showDevices !== false && drawer.devicesOpen
                         width: 132
                         spacing: 6
                         Text { text: "Output"; font: drawer.kit.smallFont; color: drawer.kit.secondary }
@@ -510,7 +585,7 @@ Window {
                 }
 
                 Raised {
-                    visible: (drawer.kind === "volume" || drawer.kind === "volumeBrightness") && audio.devices.length > 0
+                    visible: (drawer.kind === "volume" || drawer.kind === "volumeBrightness") && drawer.popupOpts.showDevices !== false && audio.devices.length > 0
                     objectName: "drawer-vol-devices"
                     anchors.horizontalCenter: parent.horizontalCenter
                     look: drawer.kit
@@ -546,7 +621,7 @@ Window {
                             Text {
                                 anchors.centerIn: parent
                                 font.family: drawer.kit.iconFont.family; font.pixelSize: 13
-                                color: drawer.kit.onFill
+                                color: Skin.readable(parent.color, drawer.kit.onFill)
                                 text: ({ controlCenter: "\ue9e9", notes: "\ue70b", tasks: "\ue73a" })[drawer.kind] ?? "\ue9e9"
                             }
                         }
@@ -561,7 +636,33 @@ Window {
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         spacing: 6
                         Raised {
+                            objectName: "drawer-cc-power"
+                            visible: drawer.kind === "controlCenter" && drawer.popupOpts.showPower !== false
+                            look: drawer.kit
+                            width: 30; height: 28
+                            glyph: "\ue7e8"
+                            fill: drawer.kit.coral
+                            Accessible.name: "Power menu"
+                            onClicked: {
+                                drawer.closeDrawer()
+                                Shell.openPowerMenu({ screenName: drawer.display?.name })
+                            }
+                        }
+                        Raised {
+                            objectName: "drawer-cc-settings"
+                            visible: drawer.kind === "controlCenter"
+                            look: drawer.kit
+                            width: 30; height: 28
+                            glyph: "\ue713"
+                            Accessible.name: "Shell settings"
+                            onClicked: {
+                                drawer.closeDrawer()
+                                Shell.openSettingsPage(0)
+                            }
+                        }
+                        Raised {
                             objectName: "drawer-pin"
+                            visible: drawer.kind !== "controlCenter"
                             look: drawer.kit
                             width: 30; height: 28
                             glyph: "\ue718"
@@ -583,45 +684,105 @@ Window {
                     }
                 }
 
-                // COMPACT CONTROL CENTER PANEL
+                // COMPACT CONTROL CENTER PANEL (mirrors Control Center bar widget with per-hotzone customization)
                 Column {
                     visible: drawer.kind === "controlCenter"
                     width: parent.width
                     spacing: 10
 
                     Row {
+                        objectName: "drawer-cc-volume-row"
+                        visible: drawer.popupOpts.showVolume !== false
                         width: parent.width; spacing: 8
                         Raised {
                             look: drawer.kit; width: 34; height: 30
                             glyph: audio.muted ? "\ue74f" : "\ue767"
                             onClicked: drawer.toggleMuteWithFeedback()
                         }
-                        BrutSlider {
-                            look: drawer.kit; width: parent.width - 92
-                            anchors.verticalCenter: parent.verticalCenter
-                            from: 0; to: 100; stepSize: 1; value: audio.volume
-                            onMoved: drawer.setVolumeWithFeedback(Math.round(value))
+                        Item {
+                            width: parent.width - (audio.devices.length > 0 ? 128 : 92); height: 30
+                            BrutSlider {
+                                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
+                                look: drawer.kit
+                                from: 0; to: 100; stepSize: 1; value: audio.volume
+                                onMoved: drawer.setVolumeWithFeedback(Math.round(value))
+                            }
+                            WheelHandler {
+                                onWheel: wheel => {
+                                    const d = wheel.angleDelta.y || wheel.angleDelta.x
+                                    if (d === 0) return
+                                    const s = drawer.popupOpts.volumeStep ?? 4
+                                    const step = ((d > 0) !== !!drawer.popupOpts.invertWheel) ? s : -s
+                                    drawer.setVolumeWithFeedback(audio.volume + step)
+                                }
+                            }
                         }
                         Text {
-                            width: 42; anchors.verticalCenter: parent.verticalCenter
+                            width: 40; anchors.verticalCenter: parent.verticalCenter
                             horizontalAlignment: Text.AlignRight
                             text: audio.volume + "%"; font: drawer.kit.strongFont; color: drawer.kit.text
+                        }
+                        Raised {
+                            objectName: "drawer-cc-devices-btn"
+                            visible: audio.devices.length > 0
+                            look: drawer.kit; width: 30; height: 30
+                            glyph: drawer.ccDevicesOpen ? "\ue70e" : "\ue76c"
+                            fill: drawer.ccDevicesOpen ? drawer.kit.yellow : drawer.kit.face
+                            Accessible.name: "Audio output devices"
+                            onClicked: drawer.ccDevicesOpen = !drawer.ccDevicesOpen
+                        }
+                    }
+
+                    Rectangle {
+                        visible: drawer.popupOpts.showVolume !== false && drawer.ccDevicesOpen && audio.devices.length > 0
+                        width: parent.width
+                        height: ccDevCol.implicitHeight + 14
+                        radius: 9
+                        color: drawer.kit.inset
+                        border.width: 2; border.color: drawer.kit.ink
+                        Column {
+                            id: ccDevCol
+                            x: 8; y: 7; width: parent.width - 16; spacing: 5
+                            Text { text: "Output devices"; font: drawer.kit.smallFont; color: drawer.kit.secondary }
+                            Repeater {
+                                model: audio.devices.slice(0, 5)
+                                delegate: Raised {
+                                    required property var modelData
+                                    look: drawer.kit; width: parent.width - 3; height: 28
+                                    label: (modelData.current ? "✓  " : "") + (modelData.name ?? "")
+                                    fill: modelData.current ? drawer.kit.green : drawer.kit.face
+                                    onClicked: { audio.setDevice(modelData.id); drawer.ccDevicesOpen = false }
+                                }
+                            }
                         }
                     }
 
                     Row {
-                        visible: brightness.available
+                        objectName: "drawer-cc-brightness-row"
+                        visible: brightness.available && drawer.popupOpts.showBrightness !== false
                         width: parent.width; spacing: 8
                         Raised {
                             look: drawer.kit; width: 34; height: 30
                             glyph: "\ue706"
                             onClicked: Qt.openUrlExternally("ms-settings:display")
                         }
-                        BrutSlider {
-                            look: drawer.kit; width: parent.width - 92
-                            anchors.verticalCenter: parent.verticalCenter
-                            from: 0; to: 100; stepSize: 1; value: Math.max(0, brightness.brightness)
-                            onMoved: drawer.setBrightnessWithFeedback(Math.round(value))
+                        Item {
+                            width: parent.width - 92; height: 30
+                            BrutSlider {
+                                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
+                                look: drawer.kit
+                                from: 0; to: 100; stepSize: 1; value: Math.max(0, brightness.brightness)
+                                onMoved: drawer.setBrightnessWithFeedback(Math.round(value))
+                            }
+                            WheelHandler {
+                                onWheel: wheel => {
+                                    const d = wheel.angleDelta.y || wheel.angleDelta.x
+                                    if (d === 0) return
+                                    const s = drawer.popupOpts.brightnessStep ?? 4
+                                    const step = ((d > 0) !== !!drawer.popupOpts.invertWheel) ? s : -s
+                                    drawer.setBrightnessWithFeedback(brightness.brightness + step)
+                                }
+                            }
                         }
                         Text {
                             width: 42; anchors.verticalCenter: parent.verticalCenter
@@ -631,58 +792,160 @@ Window {
                     }
 
                     Grid {
+                        objectName: "drawer-cc-tiles"
+                        visible: drawer.popupOpts.showTiles !== false && drawer.ccTiles.length > 0
                         width: parent.width
                         columns: 2
                         spacing: 8
-                        Raised {
-                            look: drawer.kit; width: (parent.width - 8) / 2; height: 36
-                            glyph: "\ue701"; label: wifi.enabled ? "Wi-Fi: On" : "Wi-Fi: Off"
-                            fill: wifi.enabled ? drawer.kit.green : drawer.kit.face
-                            onClicked: if (wifi.available) wifi.setEnabled(!wifi.enabled)
+                        Repeater {
+                            model: drawer.ccTiles
+                            delegate: AbstractButton {
+                                id: ccTile
+                                required property string modelData
+                                readonly property var meta: drawer.ccTileMeta(modelData)
+                                readonly property color bg: meta.active ? drawer.kit.green : (hovered ? drawer.kit.highlight : drawer.kit.face)
+                                readonly property color fg: meta.active ? Skin.readable(drawer.kit.green, drawer.kit.onFill) : drawer.kit.text
+                                objectName: "drawer-cc-tile-" + modelData
+                                width: Math.floor((parent.width - 8) / 2); height: 50; padding: 0
+                                enabled: meta.enabled
+                                opacity: enabled ? 1 : 0.55
+                                Accessible.name: modelData + " " + meta.sub
+                                onClicked: drawer.runCcTile(modelData)
+                                background: Rectangle {
+                                    radius: 9
+                                    color: ccTile.bg
+                                    border.width: ccTile.hovered || ccTile.activeFocus ? 3 : 2
+                                    border.color: drawer.kit.ink
+                                }
+                                contentItem: Item {
+                                    Row {
+                                        anchors { fill: parent; leftMargin: 10; rightMargin: 8 }
+                                        spacing: 8
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: ccTile.meta.glyph
+                                            font.family: drawer.kit.iconFont.family; font.pixelSize: 16
+                                            color: ccTile.fg
+                                        }
+                                        Column {
+                                            width: parent.width - 28
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            Text {
+                                                width: parent.width; elide: Text.ElideRight
+                                                text: ccTile.modelData; font: drawer.kit.strongFont; color: ccTile.fg
+                                            }
+                                            Text {
+                                                width: parent.width; elide: Text.ElideRight
+                                                text: ccTile.meta.sub; font: drawer.kit.smallFont
+                                                color: ccTile.meta.active ? Qt.alpha(ccTile.fg, 0.86) : drawer.kit.secondary
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        Raised {
-                            look: drawer.kit; width: (parent.width - 8) / 2; height: 36
-                            glyph: "\ue702"; label: bt.radioOn ? "Bluetooth: On" : "Bluetooth: Off"
-                            fill: bt.radioOn ? drawer.kit.green : drawer.kit.face
-                            onClicked: bt.setRadio(!bt.radioOn)
-                        }
-                        Raised {
-                            look: drawer.kit; width: (parent.width - 8) / 2; height: 36
-                            glyph: "\ue708"; label: dnd.active ? "DND: On" : "DND: Off"
-                            fill: dnd.active ? drawer.kit.green : drawer.kit.face
-                            onClicked: dnd.toggle("priority")
-                        }
-                        Raised {
-                            look: drawer.kit; width: (parent.width - 8) / 2; height: 36
-                            glyph: "\ue91b"; label: "Wallpapers"
-                            fill: drawer.kit.teal
-                            onClicked: { drawer.closeDrawer(); Shell.openWallpaperPicker(drawer.display?.name ?? "", drawer.effectiveEdge) }
+                    }
+
+                    // Inline Palette quick-switcher when Palette tile is clicked
+                    Rectangle {
+                        visible: drawer.ccPaletteOpen
+                        width: parent.width
+                        height: ccPalCol.implicitHeight + 16
+                        radius: 9
+                        color: drawer.kit.inset
+                        border.width: 2; border.color: drawer.kit.ink
+                        Column {
+                            id: ccPalCol
+                            x: 8; y: 8; width: parent.width - 16; spacing: 6
+                            Item {
+                                width: parent.width; height: 22
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: "Palette · " + Skin.current.name; font: drawer.kit.strongFont; color: drawer.kit.text }
+                                Raised { anchors { right: parent.right; verticalCenter: parent.verticalCenter } look: drawer.kit; height: 22; label: "Done"; onClicked: drawer.ccPaletteOpen = false }
+                            }
+                            Flow {
+                                width: parent.width; spacing: 6
+                                Repeater {
+                                    model: Skin.themes
+                                    delegate: Raised {
+                                        required property var modelData
+                                        look: drawer.kit; height: 26
+                                        label: modelData.name
+                                        fill: Skin.current.id === modelData.id ? drawer.kit.yellow : drawer.kit.paper
+                                        onClicked: Skin.select(modelData.id)
+                                    }
+                                }
+                            }
                         }
                     }
 
                     Rectangle {
+                        id: ccWeatherCard
+                        objectName: "drawer-cc-weather"
+                        visible: drawer.popupOpts.showWeather !== false
+                        readonly property color weatherFill: Skin.isDark ? Qt.tint(drawer.kit.face, Qt.alpha(drawer.kit.accent, 0.16)) : drawer.kit.sky
+                        readonly property color weatherFg: Skin.readable(weatherFill, drawer.kit.onFill)
                         width: parent.width; height: 48; radius: 8
-                        color: drawer.kit.sky; border.width: 2; border.color: drawer.kit.ink
+                        color: weatherFill; border.width: 2; border.color: drawer.kit.ink
                         Row {
                             anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
                             spacing: 10
                             Text {
+                                objectName: "drawer-cc-weather-temp"
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: weather.ready ? (weather.values.temp ?? "--") : "--"
                                 font.family: "Segoe UI"; font.pixelSize: 22; font.weight: Font.Black
-                                color: drawer.kit.onFill
+                                color: ccWeatherCard.weatherFg
                             }
                             Column {
                                 anchors.verticalCenter: parent.verticalCenter
                                 Text {
+                                    objectName: "drawer-cc-weather-loc"
                                     text: weather.hasLocation ? (weather.location.name || "Weather") : "Weather"
-                                    font: drawer.kit.strongFont; color: drawer.kit.onFill
+                                    font: drawer.kit.strongFont; color: ccWeatherCard.weatherFg
                                 }
                                 Text {
                                     text: weather.ready ? (weather.values.condition_text ?? "") : "Set location in Weather widget"
-                                    font: drawer.kit.smallFont; color: drawer.kit.onFill
+                                    font: drawer.kit.smallFont; color: Qt.alpha(ccWeatherCard.weatherFg, 0.86)
                                 }
                             }
+                        }
+                    }
+
+                    // Compact Now Playing bar matching Control Center widget
+                    Rectangle {
+                        id: ccMediaRow
+                        objectName: "drawer-cc-media"
+                        visible: drawer.popupOpts.showMedia !== false && drawer.ccHasMedia
+                        readonly property color mediaBg: Skin.isDark ? drawer.kit.face : drawer.kit.pink
+                        readonly property color mediaFg: Skin.readable(mediaBg, drawer.kit.onFill)
+                        width: parent.width; height: 58; radius: 9
+                        color: mediaBg; border.width: 2; border.color: drawer.kit.ink
+
+                        Rectangle {
+                            x: 8; anchors.verticalCenter: parent.verticalCenter
+                            width: 42; height: 42; radius: 7
+                            color: drawer.kit.inset; border.width: 2; border.color: drawer.kit.ink; clip: true
+                            Image {
+                                anchors.fill: parent; cache: false; asynchronous: false
+                                source: drawer.ccHasMedia ? ccPlayer.thumbnail : ""
+                                fillMode: Image.PreserveAspectCrop
+                                Text {
+                                    visible: parent.status !== Image.Ready; anchors.centerIn: parent
+                                    text: "\ue8d6"; font.family: drawer.kit.iconFont.family; font.pixelSize: 18; color: drawer.kit.text
+                                }
+                            }
+                        }
+                        Column {
+                            x: 58; width: parent.width - 174; anchors.verticalCenter: parent.verticalCenter; spacing: 1
+                            Text { width: parent.width; elide: Text.ElideRight; text: ccPlayer.title || ccPlayer.appName || ""; textFormat: Text.PlainText; font: drawer.kit.strongFont; color: ccMediaRow.mediaFg }
+                            Text { width: parent.width; elide: Text.ElideRight; text: ccPlayer.artist || ccPlayer.appName || ""; textFormat: Text.PlainText; font: drawer.kit.smallFont; color: Qt.alpha(ccMediaRow.mediaFg, 0.82) }
+                        }
+                        Row {
+                            anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            spacing: 6
+                            Raised { look: drawer.kit; width: 28; height: 28; glyph: "\uf8ac"; enabled: ccPlayer.canPrevious; onClicked: ccPlayer.previous() }
+                            Raised { look: drawer.kit; width: 28; height: 28; glyph: ccPlayer.playing ? "\uf8ae" : "\uf5b0"; fill: ccPlayer.playing ? drawer.kit.accent : drawer.kit.face; enabled: ccPlayer.canPlayPause; onClicked: ccPlayer.playPause() }
+                            Raised { look: drawer.kit; width: 28; height: 28; glyph: "\uf8ad"; enabled: ccPlayer.canNext; onClicked: ccPlayer.next() }
                         }
                     }
                 }
@@ -706,7 +969,7 @@ Window {
                             onAccepted: {
                                 const t = text.trim()
                                 if (!t) return
-                                NotesStore.add(t, "yellow")
+                                NotesStore.add(t, drawer.popupOpts.defaultTone || "yellow")
                                 text = ""
                             }
                         }
@@ -716,7 +979,7 @@ Window {
                             onClicked: {
                                 const t = quickNoteInput.text.trim()
                                 if (!t) return
-                                NotesStore.add(t, "yellow")
+                                NotesStore.add(t, drawer.popupOpts.defaultTone || "yellow")
                                 quickNoteInput.text = ""
                             }
                         }
@@ -765,7 +1028,7 @@ Window {
                                         text: nRow.modelData.text ?? ""
                                         textFormat: Text.PlainText
                                         font: drawer.kit.strongFont
-                                        color: drawer.kit.onFill
+                                        color: Skin.readable(nRow.color, drawer.kit.onFill)
                                     }
 
                                     Row {

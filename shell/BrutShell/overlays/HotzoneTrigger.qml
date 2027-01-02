@@ -26,7 +26,7 @@ Window {
             fired = true
             Shell.motionWm.command(motionCommand)
         } else if (zone.popup) {
-            Shell.openQuickOverlay(zone.popup, display, effectiveEdge, zone.align, clicked, globalRect, zone.closeDelay ?? 280)
+            Shell.openQuickOverlay(zone.popup, display, effectiveEdge, zone.align, clicked, globalRect, zone.closeDelay ?? 280, zone.options)
         }
     }
 

@@ -699,6 +699,11 @@ QtObject {
     function ensureOsd() { return Shell.ensureOsd() }
     function isOsdSuppressed(kind) { return Shell.isOsdSuppressed(kind) }
     function clearOsdSuppress() { Shell._osdSuppressUntil = ({}) }
+    function openHotzonePopup(kind, edge, options, screenName = "") {
+        const target = Qt.application.screens.find(s => s.name === screenName) ?? Qt.application.screens[0]
+        Shell.openQuickOverlay(kind, target, edge || "right", "center", true, Qt.rect(0, 0, 0, 0), 280, options || ({}))
+    }
+    function triggerHotkey(actionId) { Shell.triggerAction(actionId, "") }
     property string lastUiSound: Shell.lastUiSound
     property int uiSoundCount: Shell.uiSoundCount
     function getOsdRaw() { return JSON.parse(JSON.stringify((Shell.editor ? Shell.editor.draft : Shell.state).osd ?? ({}))) }
@@ -1424,6 +1429,41 @@ if dual_toasts:
     host.pushToastRaw("Test", "Primary only", "Do not redirect to a different screen")
     QTest.qWait(50)
     assert not visible_toast_windows()
+    assert not errors, errors
+    # A bar on the negative-coordinate display must only move that display's OSD.
+    host.coverScreen(False)
+    secondary = next(screen for screen in app.screens() if screen.geometry().x() < 0)
+    bounds = secondary.geometry()
+    context.setProperty("screenName", secondary.name())
+    native_bar = QQuickWindow()
+    native_bar.setScreen(secondary)
+    native_bar.setGeometry(bounds.x(), bounds.y() + 6, bounds.width(), 48)
+    bar.setParentItem(native_bar.contentItem())
+    native_bar.show()
+    evaluate(host, 'setOsdConfig({screen:"all", position:"top-left", afterBars:true, offset:12})')
+    evaluate(host, 'ensureOsd().trigger("volume", "Volume", 50, "", "", "")')
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        meters = {w.screen().name(): w for w in app.topLevelWindows()
+                  if w.objectName().startswith("yasbrutalist-osd") and w.isVisible()}
+        if len(meters) == 2:
+            break
+        QTest.qWait(10)
+    assert len(meters) == 2
+    assert meters["Main"].y() == 12
+    left_meter = meters[secondary.name()]
+    assert left_meter.x() == bounds.x() + 12
+    assert left_meter.y() == bounds.y() + 54 + 12, left_meter.geometry()
+    host.coverAllScreens()
+    assert left_meter.y() == bounds.y() + 12
+    host.coverScreen(False)
+    evaluate(host, "ensureOsd().hideAll()")
+    evaluate(host, 'openHotzonePopup("controlCenter", "right", {}, "Left")')
+    drawer = next(w for w in app.topLevelWindows() if w.objectName() == "quick-overlay-drawer" and w.isVisible())
+    find_w(drawer.contentItem(), "drawer-cc-power").clicked.emit()
+    power = next(w for w in app.topLevelWindows() if w.objectName() == "power-menu-overlay" and w.isVisible())
+    assert power.geometry() == bounds, power.geometry()
+    evaluate(power, 'dismiss("")')
     assert not errors, errors
     print("Dual-screen toast test passed", flush=True)
     temp.cleanup()
@@ -2243,6 +2283,28 @@ QTest.qWait(70)
 assert evaluate(editor, "draft.hotzones.zones.length").toInt() == 2
 assert evaluate(editor, "draft.hotzones.zones[1].edge").toString() == "free"
 assert evaluate(editor, "draft.hotzones.zones[1].popup").toString() == ""
+scroll_to("hz-popup-volume")
+hit("hz-popup-volume")
+QTest.qWait(60)
+assert lookup("hz-popup-options-card") is not None and lookup("hz-popup-options-card").isVisible()
+scroll_to("hz-opt-volumeStep")
+evaluate(lookup("hz-opt-volumeStep"), "value = 10; subject.moved()")
+hit("hz-opt-invertWheel")
+QTest.qWait(50)
+assert evaluate(editor, "draft.hotzones.zones[1].options.volumeStep").toInt() == 10
+assert evaluate(editor, "draft.hotzones.zones[1].options.invertWheel").toBool() is True
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "page-hotzones-volume-opts.png"))
+scroll_to("hz-popup-launcher")
+hit("hz-popup-launcher")
+QTest.qWait(60)
+assert evaluate(editor, "draft.hotzones.zones[1].options").isUndefined(), "Switching hotzone popup must clear stale options"
+scroll_to("hz-opt-launcherMode-overlay")
+hit("hz-opt-launcherMode-overlay")
+QTest.qWait(50)
+assert evaluate(editor, "draft.hotzones.zones[1].options.launcherMode").toString() == "overlay"
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "page-hotzones-launcher-opts.png"))
 scroll_to("hz-popup-notes")
 hit("hz-popup-notes")
 QTest.qWait(60)
@@ -3801,7 +3863,11 @@ for ov_kind in ["volume", "brightness", "volumeBrightness", "controlCenter", "no
         assert ov_win.x() >= ov_scr.x() and ov_win.x() + ov_win.width() <= ov_scr.x() + ov_scr.width(), (ov_win.x(), ov_win.width(), ov_scr)
         ov_win.setProperty("devicesOpen", False)
         QTest.qWait(50)
-    if os.environ.get("SHELL_PREVIEWS") and ov_kind in ("volume", "brightness", "volumeBrightness", "notes"):
+    if ov_kind == "controlCenter":
+        assert not find_w(ov_win.contentItem(), "drawer-pin").isVisible(), "Control center hotzone must not show pin icon"
+        assert find_w(ov_win.contentItem(), "drawer-cc-power").isVisible(), "Control center hotzone must show power button"
+        assert find_w(ov_win.contentItem(), "drawer-cc-tiles").isVisible()
+    if os.environ.get("SHELL_PREVIEWS") and ov_kind in ("volume", "brightness", "volumeBrightness", "controlCenter", "notes"):
         ov_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"quick-drawer-{ov_kind}.png"))
     # Verify cursor leaving bounds auto-closes hover-opened drawer reliably
     ov_win.setProperty("pinned", False)
@@ -3809,6 +3875,29 @@ for ov_kind in ["volume", "brightness", "volumeBrightness", "controlCenter", "no
         ov_win.handleCursorPoint("-9999 -9999")
     QTest.qWait(40)
     assert not ov_win.isVisible(), f"Drawer {ov_kind} failed to auto-close when cursor left bounds"
+
+# Verify per-hotzone popup options take effect at runtime (scroll step, hide devices, hide weather/brightness/power/tiles)
+evaluate(host2, 'openHotzonePopup("volume", "right", { volumeStep: 10, invertWheel: true, showDevices: false })')
+QTest.qWait(80)
+ov_custom = next(w for w in app.topLevelWindows() if w.objectName() == "quick-overlay-drawer" and w.isVisible())
+v_slider = lookup("drawer-vol-slider", ov_custom)
+assert v_slider is not None and v_slider.property("scrollStep") == 10 and v_slider.property("invertWheel") is True
+assert not find_w(ov_custom.contentItem(), "drawer-vol-devices").isVisible()
+ov_custom.closeDrawer()
+QTest.qWait(40)
+evaluate(host2, 'openHotzonePopup("controlCenter", "top-right", { showPower: false, showVolume: false, showWeather: false, showBrightness: false, showMedia: false, tiles: ["Wi-Fi", "Palette"], volumeStep: 8 })')
+QTest.qWait(80)
+ov_custom = next(w for w in app.topLevelWindows() if w.objectName() == "quick-overlay-drawer" and w.isVisible())
+assert not find_w(ov_custom.contentItem(), "drawer-cc-power").isVisible()
+assert not find_w(ov_custom.contentItem(), "drawer-cc-volume-row").isVisible()
+assert not find_w(ov_custom.contentItem(), "drawer-cc-weather").isVisible()
+assert not find_w(ov_custom.contentItem(), "drawer-cc-brightness-row").isVisible()
+assert not find_w(ov_custom.contentItem(), "drawer-cc-media").isVisible()
+assert find_w(ov_custom.contentItem(), "drawer-cc-tile-Wi-Fi").isVisible()
+assert find_w(ov_custom.contentItem(), "drawer-cc-tile-Palette").isVisible()
+assert find_w(ov_custom.contentItem(), "drawer-cc-tile-Bluetooth") is None
+ov_custom.closeDrawer()
+QTest.qWait(40)
 
 # Exercise keybind-openable Quick Control overlay (quickDeck) + launcher-style backdrop & click-outside close
 host2.openOverlay("quickDeck")
@@ -4126,6 +4215,27 @@ assert lookup("launcher-result-0", ln_win).property("title") == "README.md"
 if os.environ.get("SHELL_PREVIEWS"):
     ln_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "launcher-files-ev.png"))
 ln_win.closeLauncher()
+QTest.qWait(40)
+
+# Verify Launcher 2 modes: hotzone defaults to anchored popup (no fullscreen scrim), can switch to overlay, and keybind is ALWAYS overlay
+evaluate(host2, 'openHotzonePopup("launcher", "left", {})')
+QTest.qWait(140)
+ln_pop = next(w for w in app.topLevelWindows() if w.objectName() == "launcher-overlay" and w.isVisible())
+assert ln_pop.property("presentation") == "popup", ln_pop.property("presentation")
+assert ln_pop.width() < ln_pop.screen().geometry().width(), (ln_pop.width(), ln_pop.screen().geometry().width())
+assert not find_w(ln_pop.contentItem(), "launcher-scrim").isVisible(), "Popup mode must not render fullscreen backdrop scrim"
+if os.environ.get("SHELL_PREVIEWS"):
+    ln_pop.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "launcher-popup.png"))
+evaluate(host2, 'openHotzonePopup("launcher", "left", { launcherMode: "overlay" })')
+QTest.qWait(120)
+assert ln_pop.property("presentation") == "overlay"
+assert ln_pop.width() == ln_pop.screen().geometry().width()
+ln_pop.closeLauncher()
+QTest.qWait(40)
+evaluate(host2, 'triggerHotkey("launcher")')
+QTest.qWait(120)
+assert ln_pop.isVisible() and ln_pop.property("presentation") == "overlay", "Keybind must always launch Launcher in overlay mode"
+ln_pop.closeLauncher()
 QTest.qWait(40)
 
 # Exercise Onboarding & Changelog window

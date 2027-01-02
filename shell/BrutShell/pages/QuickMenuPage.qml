@@ -187,6 +187,7 @@ Column {
         Hint { text: "Start in Apps. Use / for files, w for windows, @ for settings, > for commands or = for calculations." }
         Option { field: "recent"; title: "Show recently launched apps" }
         Option { field: "remember"; title: "Remember the last search tab until YASB restarts" }
+        Hint { text: "Bar widgets and hotzones default to Anchored popup (configurable in Bar Widgets and Hotzones). Global keybinds always open as Centered overlay." }
     }
     Card {
         visible: page.launcher
