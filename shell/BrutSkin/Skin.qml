@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Yasb
 import Yasb.Common
+import "../BrutShell/model/Transitions.js" as Transitions
 
 // The color sets and the one in use, shared by the theme, the layout and the widgets on every screen.
 // "text" is for paper and neutral buttons, "onFill" for colored fills, "ink" for outlines and shadows.
@@ -167,6 +168,151 @@ QtObject {
     readonly property var themes: staticThemes.concat(matugenTheme ? [matugenTheme] : [], customThemes)
     property string currentId: "paper"
     readonly property var current: themes.find(entry => entry.id === currentId) ?? staticThemes[0]
+    property bool _ready: false
+    // Exports and selection use current immediately. Visible surfaces keep their
+    // last palette just long enough to capture a frame for the reveal.
+    property var _displayed: null
+    readonly property var live: _paletteColors(_displayed ?? current)
+    property var themeTransition: Transitions.themeSettings(null)
+    readonly property int transitionMs: _ready && themeTransition.transition !== ""
+        ? Motion.ms(themeTransition.duration) : 0
+    property int _duration: 0
+    property var _effects: ({})
+
+    // Draw once per switch. Every window on a display shares its effect.
+    function effectFor(screenName) {
+        return _effects[screenName] ?? _effects.shared
+    }
+
+    function _chooseEffects() {
+        const cfg = themeTransition
+        const shared = Transitions.pickTransition(cfg)
+        const effects = { shared: shared }
+        if (cfg.transition === "random" && cfg.differentTransitionPerMonitor) {
+            let pool = []
+            for (const screen of Qt.application.screens) {
+                if (!pool.length) pool = cfg.randomPool.slice()
+                const i = Math.floor(Math.random() * pool.length)
+                effects[screen.name] = pool.splice(i, 1)[0]
+            }
+        }
+        _effects = effects
+    }
+    property int _revision: 0
+    property int _waiting: 0
+    property real reveal: 1
+    signal captureTheme(int revision)
+    signal showTheme(int revision)
+
+    onCurrentChanged: {
+        if (!_ready) return
+        _revision++
+        _deadline.stop()
+        _wipe.stop()
+        _waiting = 0
+        _duration = transitionMs
+        if (_duration > 0 && current !== _displayed) {
+            _chooseEffects()
+            captureTheme(_revision)
+        }
+        if (_waiting) _deadline.start()
+        else _applyTheme(false)
+    }
+
+    onTransitionMsChanged: {
+        if (_ready && transitionMs === 0 && (_waiting || _wipe.running)) {
+            _wipe.stop()
+            _applyTheme(false)
+        }
+    }
+
+    function frameReady(revision) {
+        if (revision !== _revision || !_waiting) return
+        if (--_waiting === 0) _applyTheme(true)
+    }
+
+    function _applyTheme(animate) {
+        _deadline.stop()
+        _waiting = 0
+        _displayed = current
+        const run = animate && transitionMs > 0
+        showTheme(run ? _revision : -1)
+        reveal = run ? 0 : 1
+        if (run) _wipe.restart()
+    }
+
+    // A hidden or destroyed window may never finish a grab. Never delay the
+    // switch indefinitely or let a late callback replace a newer theme.
+    readonly property Timer _deadline: Timer {
+        interval: 90
+        onTriggered: skin._applyTheme(true)
+    }
+    readonly property NumberAnimation _wipe: NumberAnimation {
+        target: skin
+        property: "reveal"
+        from: 0; to: 1
+        duration: skin._duration
+        easing.type: Easing.InOutSine
+    }
+
+    function _paletteColors(entry) {
+        const src = entry ?? staticThemes[0]
+        const paper = Qt.color(src.paper)
+        const ink = Qt.color(src.ink)
+        const accent = Qt.color(src.accent)
+        const green = Qt.color(src.green)
+        const slab = Qt.color(src.slab)
+        return {
+            name: src.name,
+            id: src.id,
+            dark: _isDarkPalette(src),
+            adaptive: function(lightKey, darkKey) { return this[this.dark ? darkKey : lightKey] ?? this.face },
+            paper: paper,
+            frame: src.frame ? Qt.color(src.frame) : paper,
+            face: Qt.color(src.face),
+            inset: Qt.color(src.inset),
+            ink: ink,
+            text: Qt.color(src.text),
+            secondary: Qt.color(src.secondary),
+            tertiary: Qt.color(src.tertiary),
+            disabled: Qt.color(src.disabled),
+            onFill: Qt.color(src.onFill),
+            accent: accent,
+            highlight: Qt.color(src.highlight),
+            pressed: Qt.color(src.pressed),
+            success: Qt.color(src.success),
+            warning: Qt.color(src.warning),
+            critical: Qt.color(src.critical),
+            slab: slab,
+            yellow: Qt.color(src.yellow),
+            pink: Qt.color(src.pink),
+            green: green,
+            purple: Qt.color(src.purple),
+            coral: Qt.color(src.coral),
+            sky: src.sky ? Qt.color(src.sky) : accent,
+            teal: src.teal ? Qt.color(src.teal) : green,
+            orange: src.orange ? Qt.color(src.orange) : slab,
+            lime: src.lime ? Qt.color(src.lime) : green,
+            tray: src.tray ? Qt.color(src.tray) : ink,
+            trayText: src.trayText ? Qt.color(src.trayText) : paper
+        }
+    }
+
+    function palettesForMode(dark) {
+        return themes.filter(t => _isDarkPalette(t) === dark)
+    }
+
+    function paletteForMode(dark, preferred) {
+        const choices = palettesForMode(dark)
+        return choices.find(t => t.id === preferred) ?? choices[0]
+    }
+
+    function _isDarkPalette(entry) {
+        const cur = entry ?? staticThemes[0]
+        if (cur.dark !== undefined) return !!cur.dark
+        if (cur.mode) return cur.mode !== "light"
+        return ["night", "cyber", "frappe", "macchiato", "mocha", "gruvbox", "nord", "rosepine", "tokyonight"].includes(cur.id)
+    }
 
     readonly property string dataConfigId: {
         try {
@@ -402,10 +548,7 @@ QtObject {
     property real barOpacity: 1.0
     property real popupOpacity: 1.0
     property real settingsOpacity: 1.0
-    readonly property bool isDark: current.dark !== undefined
-        ? !!current.dark
-        : (current.mode ? current.mode !== "light"
-            : ["night", "cyber", "frappe", "macchiato", "mocha", "gruvbox", "nord", "rosepine", "tokyonight"].includes(current.id))
+    readonly property bool isDark: _isDarkPalette(current)
 
     Component.onCompleted: {
         try {
@@ -436,5 +579,7 @@ QtObject {
             const saved = FileStore.read(file)
             if (saved) currentId = JSON.parse(saved).theme ?? "paper"
         } catch (_) {}
+        _displayed = current
+        Qt.callLater(() => { skin._ready = true })
     }
 }

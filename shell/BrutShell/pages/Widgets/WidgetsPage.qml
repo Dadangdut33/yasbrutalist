@@ -55,7 +55,7 @@ Column {
     }
 
     function widgetCategory(name) {
-        if (["Cpu", "Memory", "Gpu", "Disk", "Performance", "AiUsage", "Battery", "Network", "NetworkTraffic", "PowerPlan", "Privacy", "Systray", "ActiveKeys", "KeyboardInput"].includes(name))
+        if (["Cpu", "Memory", "Gpu", "Disk", "Performance", "AiUsage", "Battery", "Network", "Bluetooth", "Display", "Accessibility", "AirplaneMode", "NetworkTraffic", "PowerPlan", "Privacy", "Systray", "ActiveKeys", "KeyboardInput"].includes(name))
             return "system"
         if (["Media", "Lyrics", "Visualizer", "Volume", "VolumeBrightness", "Recording"].includes(name))
             return "media"
@@ -225,6 +225,24 @@ Column {
         updateDrop(sourceItem, localX, localY)
     }
 
+    function ungroupAll(keys) {
+        if (!Array.isArray(keys) || !keys.length) return
+        const names = keys.map(Model.label)
+        for (const k of keys) Model.detach(bar, k)
+        notify("Ungrouped " + names.join(" + "), "")
+        win.refresh()
+    }
+
+    function collectDropRows(container, out) {
+        if (!container) return
+        for (let ci = 0; ci < container.children.length; ++ci) {
+            const child = container.children[ci]
+            if (!child) continue
+            if (child.widgetKey !== undefined) out.push(child)
+            else if (child.rowsContainer) collectDropRows(child.rowsContainer, out)
+        }
+    }
+
     function updateDrop(globalItem, localX, localY) {
         updateDragGhost(globalItem, localX, localY)
         const flick = layoutEditor.railFlickable
@@ -247,12 +265,12 @@ Column {
                 const pt = globalItem.mapToItem(lane, localX, localY)
                 if (pt.x < -16 || pt.x > lane.width + 16 || pt.y < -4 || pt.y > lane.height + 4) continue
                 bestSlot = lane.slotName
-                const chips = lane.chipContainer
+                const rows = []
+                collectDropRows(lane.chipContainer, rows)
                 const count = bar[bestSlot].length
                 bestIndex = count
-                for (let ci = 0; ci < chips.children.length; ++ci) {
-                    const child = chips.children[ci]
-                    if (!child || child.widgetKey === undefined) continue
+                for (let ci = 0; ci < rows.length; ++ci) {
+                    const child = rows[ci]
                     const cp = globalItem.mapToItem(child, localX, localY)
                     if (cp.y >= -4 && cp.y <= child.height + 4) {
                         bestIndex = cp.y > child.height * 0.65 ? Math.min(count, child.chipIndex + 1) : child.chipIndex

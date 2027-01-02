@@ -78,6 +78,13 @@ QtObject {
             }
             const built = Skin.buildMatugenTheme(data.matugen, data.mode || "dark", data.image || "")
             Skin.applyMatugen(built, service.pendingSwitch)
+            // GDI+ may not decode WebP. Only use a palette for the latest Shell Layer selection.
+            const wp = Shell.wallpapers
+            const source = (wp.accentSource || "").replace(/\\/g, "/").toLowerCase()
+            if (wp.useShellLayer && wp.config.syncWindows && built?.accent && source.endsWith(".webp")
+                    && source === (data.image || "").replace(/\\/g, "/").toLowerCase()) {
+                Shell.syncWindowsAccent("", built.accent)
+            }
             service.lastImage = data.image || ""
             service.currentWallpaper = data.image || service.currentWallpaper
             const name = (data.image || "").replace(/\\/g, "/").split("/").pop() || "wallpaper"

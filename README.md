@@ -189,8 +189,10 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 - **Built in Launcher** with in-memory app indexing, and optional direct **Everything 1.4 & 1.5a** IPC integration
 - Screen time & Network Traffic tracker
 - Built-in **Dock** or optional **Windhawk Windows 11 Taskbar Styler** integration.
+- **Settings → Control center** brings the bar panel and Quick Control together. Share custom commands and choose whether Screenshot opens Snipping Tool, saves a bar image, or runs a command. Each panel keeps its own layout.
+- **Appearance → Themes** sets the light and dark palettes for the Theme toggle. The Palette tile offers direct access to all themes.
 - **OSD** positions can be set separately for volume, brightness, media, Do Not Disturb and lock keys. Choose an event under **Settings → OSD → Placement & Style**, then pick a spot on the monitor.
-- Dynamic **Themes, Wallpapers & Triggers** with live wallpaper theming, transitions, and automated wallpaper rotation. The wallpaper chooser presents 48 results per page. Use Page Up and Page Down to browse, or search the whole library.
+- Dynamic **Themes, Wallpapers & Triggers** with live wallpaper theming, transitions, and automated wallpaper rotation. Under **Appearance → Motion**, preview theme transitions, set their duration or pick a random effect per display from your selection. The wallpaper chooser presents 48 results per page. Use Page Up and Page Down to browse, or search the whole library.
 
 ### Hardware readings and processes
 

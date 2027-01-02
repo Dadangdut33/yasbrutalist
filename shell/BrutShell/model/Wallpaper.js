@@ -1,4 +1,5 @@
 .pragma library
+.import "Transitions.js" as Transitions
 
 var matugenModes = ["dark", "light", "smart"]
 var matugenSchemes = [
@@ -13,20 +14,43 @@ var matugenSchemes = [
     { id: "scheme-monochrome", name: "Monochrome" },
     { id: "scheme-smart", name: "Smart" }
 ]
-var wallpaperTransitions = [
-    { id: "circle", name: "Circle" },
-    { id: "circle_top", name: "Circle top" },
-    { id: "diamond", name: "Diamond" },
-    { id: "split", name: "Split" },
-    { id: "zoom", name: "Zoom" },
-    { id: "hyperspeed", name: "Hyperspeed" },
-    { id: "sweep", name: "Sweep" },
-    { id: "drops", name: "Drops" },
-    { id: "dive", name: "Dive" },
-    { id: "transform", name: "Transform" }
+var allTransitionIds = Transitions.ids
+var wallpaperTransitionChoices = Transitions.choices
+var wallpaperEngines = [
+    {
+        id: "windows",
+        name: "Windows Native",
+        icon: "\ue7f4",
+        tag: "Low RAM",
+        summary: "Uses Windows' built-in desktop wallpaper via YASB.",
+        desc: "Uses Windows' built-in desktop wallpaper via YASB. Native Mica & Task View support; transitions may show a brief Windows handoff shift.",
+        bullets: [
+            "Lowest RAM & VRAM usage",
+            "Native Mica, Task View & Explorer support",
+            "Transitions may show a subtle Windows shift"
+        ]
+    },
+    {
+        id: "shell",
+        name: "Shell Layer",
+        icon: "\ue91b",
+        tag: "Zero flicker",
+        summary: "GPU wallpaper surface drawn behind your desktop icons.",
+        desc: "Renders crisp GPU transitions directly behind desktop icons with zero post-transition flicker and simultaneous multi-monitor updates.",
+        bullets: [
+            "Zero post-transition flicker & lossless quality",
+            "Simultaneous multi-monitor GPU transitions",
+            "Uses ~20–60 MB extra RAM/VRAM"
+        ]
+    }
 ]
-var allTransitionIds = wallpaperTransitions.map(t => t.id)
-var wallpaperTransitionChoices = [{ id: "random", name: "Random" }].concat(wallpaperTransitions, [{ id: "", name: "None" }])
+var wallpaperEngineIds = wallpaperEngines.map(e => e.id)
+var wallpaperFillModes = [
+    { id: "cover", name: "Fill (Cover)" },
+    { id: "contain", name: "Fit" },
+    { id: "stretch", name: "Stretch" }
+]
+var wallpaperFillModeIds = wallpaperFillModes.map(m => m.id)
 var intervalPresets = [1, 5, 15, 30, 60, 120]
 var backdropModes = [
     { id: "none", name: "Off (Solid)", desc: "Crisp opaque solid paper surfaces." },
@@ -90,7 +114,16 @@ function wallpaperSettings(state) {
             monitors[name] = Object.assign({ custom: !!entry.custom }, normalizeWallpaperProfile(entry, shared))
         }
     }
-    return { shared: shared, monitors: monitors, shortcutEffects: w.shortcutEffects !== false }
+    const engine = wallpaperEngineIds.includes(w.engine) ? w.engine : "windows"
+    const fillMode = wallpaperFillModeIds.includes(w.fillMode) ? w.fillMode : "cover"
+    return {
+        engine: engine,
+        syncWindows: w.syncWindows !== false,
+        fillMode: fillMode,
+        shared: shared,
+        monitors: monitors,
+        shortcutEffects: w.shortcutEffects !== false
+    }
 }
 
 function monitorWallpaper(state, screenName) {
@@ -98,17 +131,6 @@ function monitorWallpaper(state, screenName) {
     const entry = cfg.monitors[screenName]
     if (entry?.custom) return entry
     return Object.assign({ custom: false }, cfg.shared)
-}
-
-function pickTransition(profile, randVal) {
-    if (!profile) return ""
-    if (profile.transition !== "random") return profile.transition ?? ""
-    const pool = Array.isArray(profile.randomPool) && profile.randomPool.length
-        ? profile.randomPool.filter(id => allTransitionIds.includes(id))
-        : allTransitionIds
-    if (!pool.length) return ""
-    const r = typeof randVal === "number" ? randVal : Math.random()
-    return pool[Math.floor(Math.max(0, Math.min(0.999999, r)) * pool.length)]
 }
 
 function backdropSettings(state) {
@@ -176,6 +198,10 @@ function validateWallpaper(state) {
             return "Choose a valid Matugen color scheme."
     }
     if (state.wallpaper !== undefined) {
+        if (state.wallpaper.engine !== undefined && !wallpaperEngineIds.includes(state.wallpaper.engine))
+            return "Choose a valid wallpaper engine."
+        if (state.wallpaper.fillMode !== undefined && !wallpaperFillModeIds.includes(state.wallpaper.fillMode))
+            return "Choose a valid wallpaper fit mode."
         const checkProfile = (p, labelName) => {
             if (!p) return ""
             if (p.interval !== undefined && (!Number.isInteger(p.interval) || p.interval < 1 || p.interval > 1440))

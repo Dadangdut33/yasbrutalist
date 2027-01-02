@@ -1,6 +1,58 @@
 {
-  "current": "0.5.4",
+  "current": "0.6.0",
   "releases": [
+    {
+      "version": "0.6.0",
+      "tag": "v0.6.0",
+      "date": "2027-01-02",
+      "title": "What’s new in v0.6.0",
+      "highlights": [
+        {
+          "category": "Network usage & screen time",
+          "items": [
+            "New desktop widgets show network usage and screen time history, including how today's screen time compares with your daily limit.",
+            "History stays on your PC. You can pause recording in Network or Screen time settings. Adding a widget leaves recording preferences unchanged."
+          ]
+        },
+        {
+          "category": "Desktop widgets",
+          "items": [
+            "New Quick add lets you search for widgets on each monitor. The full gallery groups widgets by category.",
+            "Added direct editing for desktop notes, with an option to keep typing while the note is locked in place.",
+            "Added options to keep Gallery and Collage arrows visible, reveal them on hover or hide them while keeping them clickable."
+          ]
+        },
+        {
+          "category": "Media & lyrics",
+          "items": [
+            "Added separate app priority lists for playback and lyrics. Each can fall back to the next available player.",
+            "Added a choice to save playback sources from the Media popup or use them for the current session only."
+          ]
+        },
+        {
+          "category": "GitHub",
+          "items": [
+            "Added optional month labels to contribution heatmaps on the desktop, dashboard and bar.",
+            "Added controls for which profile details and contribution stats appear on each desktop widget."
+          ]
+        },
+        {
+          "category": "Updates",
+          "items": [
+            "Added a way to switch from Nightly to Stable even when Nightly is newer. A warning explains what may change before you confirm."
+          ]
+        },
+        {
+          "category": "Fixes",
+          "items": [
+            "Fixed saved playback sources appearing as Auto when Windows refreshed its app list.",
+            "Fixed GitHub desktop totals overlapping the heatmap and added space around the grid.",
+            "Fixed hard-to-see widget icons in monitor previews and the desktop widget list.",
+            "Fixed Files forgetting your last view. The dashboard and each bar now remember your choice for each category."
+          ]
+        }
+      ]
+    },
     {
       "version": "0.5.4",
       "tag": "v0.5.4",

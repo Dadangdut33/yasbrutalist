@@ -40,10 +40,10 @@ Item {
     }
 
     readonly property color resolvedDownloadColor: settings.downloadColor
-        ? Model.resolvedColor(Skin.current, settings.downloadColor, "text")
+        ? Model.resolvedColor(Skin.live, settings.downloadColor, "text")
         : settings.textColor
     readonly property color resolvedUploadColor: settings.uploadColor
-        ? Model.resolvedColor(Skin.current, settings.uploadColor, "text")
+        ? Model.resolvedColor(Skin.live, settings.uploadColor, "text")
         : settings.textColor
 
     property var downSamples: []

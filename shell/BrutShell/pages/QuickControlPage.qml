@@ -19,6 +19,9 @@ Column {
 
     readonly property var cfg: Model.quickControlSettings(win.draft)
     readonly property var resolvedActions: Model.quickControlResolvedActions(win.draft)
+    readonly property var panelTiles: Model.tileOrder(win.draft)
+    readonly property var availableActions: Model.quickControlActions.concat(Model.customControls(win.draft)
+        .map(s => ({ id: s.id, glyph: s.icon || "\ue8a7", title: s.name }))).filter(a => !cfg.actions.includes(a.id))
     readonly property var hk: Model.hotkeySettings(win.draft)
     readonly property var qcHotkey: hk.items?.quickDeck ?? ({ enabled: false, keys: "Alt+Shift+Q" })
 
@@ -37,7 +40,7 @@ Column {
         if (idx >= 0) {
             if (list.length <= 1) return
             list.splice(idx, 1)
-            shortcuts = shortcuts.filter(s => list.includes(s.id))
+            shortcuts = shortcuts.filter(s => list.includes(s.id) || s.id.startsWith("launch:"))
         } else {
             list.push(id)
         }
@@ -62,7 +65,7 @@ Column {
             const list = cur.actions.slice()
             const creating = !list.includes(entry.id)
             if (creating) list.push(entry.id)
-            const edits = cur.shortcuts.filter(s => s.id !== entry.id && list.includes(s.id))
+            const edits = cur.shortcuts.filter(s => s.id !== entry.id)
             if (entry.command || entry.image || entry.icon) edits.push(entry)
             page.updateQuickControl({ actions: list, shortcuts: edits })
         }
@@ -113,7 +116,7 @@ Column {
 
         Text {
             width: parent.width; wrapMode: Text.WordWrap
-            text: "A fast keybind-openable overlay for master volume, microphone, display brightness, per-app volume mixing, media playback, and one-tap system toggles."
+            text: "Customize the keyboard shortcut overlay. Screenshot settings and shared commands are on the Bar panel tab."
             font: page.kit.smallFont; color: page.kit.secondary
         }
 
@@ -141,7 +144,9 @@ Column {
                 label: "Reset defaults"
                 fill: page.kit.paper
                 onClicked: {
-                    delete page.win.draft.quickControl
+                    const shared = Model.customControls(page.win.draft).filter(s => page.panelTiles.includes(s.id))
+                    if (shared.length) page.win.draft.quickControl = { shortcuts: shared }
+                    else delete page.win.draft.quickControl
                     page.win.refresh()
                 }
             }
@@ -250,6 +255,29 @@ Column {
         }
 
         Column {
+            visible: page.cfg.showSliders
+            width: parent.width; spacing: 6
+            Item {
+                width: parent.width; height: 20
+                Text { text: "Slider scroll step"; font: page.kit.strongFont; color: page.kit.text }
+                Text { anchors.right: parent.right; text: page.cfg.scrollStep + "%"; font: page.kit.strongFont; color: page.kit.text }
+            }
+            BrutSlider {
+                objectName: "qc-scroll-step-slider"
+                look: page.kit; width: parent.width
+                from: 1; to: 20; stepSize: 1
+                value: page.cfg.scrollStep
+                Accessible.name: "Quick Control slider scroll step"
+                onMoved: page.updateQuickControl({ scrollStep: Math.round(value) })
+            }
+            Text {
+                width: parent.width; wrapMode: Text.WordWrap
+                text: "Amount changed per mouse-wheel tick on master volume, microphone, and brightness sliders."
+                font: page.kit.smallFont; color: page.kit.secondary
+            }
+        }
+
+        Column {
             visible: page.cfg.showMixer
             width: parent.width; spacing: 6
             Item {
@@ -281,7 +309,7 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(120, parent.width - addCustomBtn.width - 12)
                 wrapMode: Text.WordWrap
-                text: "Reorder active tiles, customize any tile's icon or image, or add custom app/command launch entries."
+                text: "Custom entries can also be added to the Control Center grid."
                 font: page.kit.smallFont; color: page.kit.secondary
             }
             Raised {
@@ -376,13 +404,13 @@ Column {
         }
 
         Column {
-            visible: Model.quickControlActions.some(a => !page.cfg.actions.includes(a.id))
+            visible: page.availableActions.length > 0
             width: parent.width; spacing: 8
-            Text { text: "Available built-in actions"; font: page.kit.strongFont; color: page.kit.text }
+            Text { text: "Available actions"; font: page.kit.strongFont; color: page.kit.text }
             Flow {
                 width: parent.width; spacing: 8
                 Repeater {
-                    model: Model.quickControlActions.filter(a => !page.cfg.actions.includes(a.id))
+                    model: page.availableActions
                     delegate: Raised {
                         required property var modelData
                         objectName: "qc-action-add-" + modelData.id

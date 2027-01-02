@@ -13,6 +13,7 @@ Item {
 
     required property Look kit
     property bool wide: false
+    property bool showMonths: svc.config.showMonths
     signal openSettingsRequested()
 
     readonly property var svc: Shell.github
@@ -210,11 +211,14 @@ Item {
                         width: parent.width; height: 18
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - legend.width - 6
+                            elide: Text.ElideRight
                             text: panel.hoveredDayText || "LAST 16 WEEKS"
                             font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black
                             color: panel.hoveredDayText ? panel.kit.text : panel.kit.secondary
                         }
                         Row {
+                            id: legend
                             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                             spacing: 3
                             Text { text: "Less"; font.family: "Segoe UI"; font.pixelSize: 9; color: panel.kit.secondary; anchors.verticalCenter: parent.verticalCenter }
@@ -232,40 +236,19 @@ Item {
                         }
                     }
 
-                    // 16 columns x 7 rows (flow TopToBottom so columns are calendar weeks)
-                    Grid {
-                        id: ghHeatGrid
+                    ContributionCalendar {
                         width: parent.width
-                        rows: 7
-                        flow: Grid.TopToBottom
-                        columnSpacing: 4
-                        rowSpacing: 4
-                        readonly property int cellSize: Math.max(12, Math.floor((width - 15 * 4) / 16))
-                        Repeater {
-                            model: panel.svc.days.length ? panel.svc.days : 112
-                            delegate: Rectangle {
-                                id: cell
-                                required property var modelData
-                                readonly property bool hasObj: typeof modelData === "object" && modelData !== null
-                                readonly property int lv: hasObj ? (Number(modelData.level) || 0) : 0
-                                readonly property int cnt: hasObj ? (Number(modelData.count) || 0) : 0
-                                readonly property string dt: hasObj ? String(modelData.date || "") : ""
-                                width: ghHeatGrid.cellSize
-                                height: ghHeatGrid.cellSize
-                                radius: 3
-                                color: panel.svc.heatmapColors[lv]
-                                border.width: cellHover.hovered ? 2 : 1
-                                border.color: panel.kit.ink
-                                HoverHandler {
-                                    id: cellHover
-                                    onHoveredChanged: {
-                                        if (hovered && cell.dt)
-                                            panel.hoveredDayText = cell.cnt + (cell.cnt === 1 ? " contribution" : " contributions") + " on " + cell.dt
-                                        else if (!hovered && panel.hoveredDayText.endsWith(cell.dt))
-                                            panel.hoveredDayText = ""
-                                    }
-                                }
-                            }
+                        days: panel.svc.days.length ? panel.svc.days : Array(112).fill(0)
+                        colors: panel.svc.heatmapColors
+                        ink: panel.kit.ink
+                        labelColor: panel.kit.text
+                        showMonths: panel.showMonths
+                        interactive: true
+                        onDayHovered: (date, count, hovered) => {
+                            if (hovered)
+                                panel.hoveredDayText = count + (count === 1 ? " contribution" : " contributions") + " on " + date
+                            else if (panel.hoveredDayText.endsWith(date))
+                                panel.hoveredDayText = ""
                         }
                     }
                 }

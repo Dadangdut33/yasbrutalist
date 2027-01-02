@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
+import QtQuick.Layouts
 import Yasb
 import "../.."
 import "../../../BrutKit"
@@ -11,6 +12,7 @@ import "../../Model.js" as Model
 // First-time Onboarding wizard and What's New Changelog viewer.
 Window {
     id: guide
+    ThemeReveal {}
 
     required property var theme
     property int tab: 0 // 0 = Welcome onboarding, 1 = Changelog
@@ -385,7 +387,7 @@ Window {
                                     width: Math.floor((palCol.width - 16) / 3); height: 36
                                     padding: 0
                                     text: swatch.name
-                                    checked: Skin.currentId === modelData
+                                    checked: Skin.live.id === modelData
                                     Accessible.name: text
                                     onClicked: Skin.select(modelData)
                                     background: Rectangle {
@@ -713,7 +715,8 @@ Window {
                     color: guide.kit.face
                     border.width: 2; border.color: guide.kit.ink
 
-                    readonly property var wpShared: Model.wallpaperSettings(guide.currentState).shared
+                    readonly property var wpConfig: Model.wallpaperSettings(guide.currentState)
+                    readonly property var wpShared: wpConfig.shared
 
                     FolderDialog {
                         id: onbWpPicker
@@ -733,6 +736,78 @@ Window {
                         x: 16; y: 14; width: parent.width - 32; spacing: 10
 
                         Text { text: "Wallpapers"; font: guide.kit.titleFont; color: guide.kit.text }
+
+                        // 0. Wallpaper Engine choice (Windows Native vs Shell Layer)
+                        Column {
+                            width: parent.width; spacing: 8
+                            Text { text: "Wallpaper engine"; font: guide.kit.strongFont; color: guide.kit.text }
+                            RowLayout {
+                                width: parent.width; spacing: 10
+                                Repeater {
+                                    model: Model.wallpaperEngines
+                                    delegate: AbstractButton {
+                                        id: engBtn
+                                        required property var modelData
+                                        readonly property bool selected: wpOnbCard.wpConfig.engine === modelData.id
+                                        readonly property bool isShell: modelData.id === "shell"
+                                        objectName: "welcome-wp-engine-" + modelData.id
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        Layout.fillHeight: true
+                                        implicitHeight: engInner.implicitHeight + 24
+                                        padding: 0
+                                        activeFocusOnTab: true
+                                        Accessible.name: modelData.name + ", " + modelData.tag
+                                        Keys.onSpacePressed: clicked()
+                                        onClicked: guide.applyQuickPatch(s => {
+                                            const w = Model.wallpaperSettings(s)
+                                            w.engine = engBtn.modelData.id
+                                            s.wallpaper = w
+                                        }, "Wallpaper engine set to " + engBtn.modelData.name + ".")
+                                        background: Rectangle {
+                                            radius: 10
+                                            color: engBtn.selected ? guide.kit.paper : (engBtn.hovered ? guide.kit.highlight : guide.kit.inset)
+                                            border.width: engBtn.selected || engBtn.visualFocus ? 3 : 2
+                                            border.color: engBtn.visualFocus ? guide.kit.accent : guide.kit.ink
+                                        }
+                                        contentItem: Column {
+                                            id: engInner
+                                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+                                            spacing: 6
+                                            RowLayout {
+                                                width: parent.width; spacing: 8
+                                                Rectangle {
+                                                    Layout.preferredWidth: 28; Layout.preferredHeight: 28; radius: 7
+                                                    color: engBtn.isShell ? guide.kit.teal : guide.kit.yellow
+                                                    border.width: 1.5; border.color: guide.kit.ink
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: engBtn.modelData.icon || "\ue91b"
+                                                        font.family: guide.kit.iconFont.family; font.pixelSize: 14
+                                                        color: Skin.readable(parent.color, guide.kit.onFill)
+                                                    }
+                                                }
+                                                Text {
+                                                    Layout.fillWidth: true; elide: Text.ElideRight
+                                                    text: engBtn.modelData.name
+                                                    font: guide.kit.strongFont; color: guide.kit.text
+                                                }
+                                                Tag {
+                                                    look: guide.kit
+                                                    fill: engBtn.selected ? guide.kit.green : guide.kit.face
+                                                    label: engBtn.selected ? "✓ Active" : engBtn.modelData.tag
+                                                }
+                                            }
+                                            Text {
+                                                width: parent.width; wrapMode: Text.WordWrap
+                                                text: engBtn.modelData.summary || engBtn.modelData.desc
+                                                font: guide.kit.smallFont; color: guide.kit.secondary
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                         // 1. Source Folder
                         Column {

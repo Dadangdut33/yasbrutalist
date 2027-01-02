@@ -23,7 +23,7 @@ var barMenuActions = [
     { id: "diagnostics", label: "System Diagnostics", glyph: "\ue9d9", group: "Yasbrutalist", desc: "Inspect tools, storage paths and runtime health" },
     { id: "onboarding", label: "Welcome & Changelog", glyph: "\ue897", group: "Yasbrutalist", desc: "Open the first-run guide and release notes" },
     { id: "openConfigFolder", label: "Open Config Folder", glyph: "\ue8b7", group: "Yasbrutalist", desc: "Open the active YASB config directory in Explorer" },
-    { id: "togglePalette", label: "Switch Light / Dark", glyph: "\ue790", group: "Yasbrutalist", desc: "Toggle between Paper (Light) and Night (Dark) palettes" },
+    { id: "togglePalette", label: "Switch Light / Dark", glyph: "\ue790", group: "Yasbrutalist", desc: "Use the light and dark palettes selected in Appearance" },
     { id: "reloadYasb", label: "Reload YASB", glyph: "\ue72c", group: "Yasbrutalist", desc: "Reload bars and configuration cleanly" },
     { id: "exitYasb", label: "Exit YASB", glyph: "\ue8bb", group: "Yasbrutalist", desc: "Close YASB completely" }
 ]

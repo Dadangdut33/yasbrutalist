@@ -150,18 +150,19 @@ TileContent {
     function advancePhoto(delta) {
         const n = mediaImages.length
         if (n < 2) return
-        const next = (galleryIndex + delta + n) % n
-        if (shuffle && isCollage) {
+        const step = shuffle ? 1 : delta
+        const next = (galleryIndex + step + n) % n
+        if (shuffle && isMultiFrame) {
             deck = Model.shuffledPhotos(mediaImages, playback)
         } else {
-            if (shuffle && (delta > 0 ? next === 0 : next === n-1)) {
+            if (shuffle && next === 0) {
                 const previous = mediaImages.map((_, i) => playback[(i + galleryIndex - next + n) % n])
                 deck = Model.shuffledPhotos(mediaImages, previous)
             }
             galleryIndex = next
         }
         if (isMultiFrame) seedSlotPhotos()
-        runMediaTransition(delta)
+        runMediaTransition(step)
         schedulePhoto()
     }
     function collageImageAt(slotIdx) {

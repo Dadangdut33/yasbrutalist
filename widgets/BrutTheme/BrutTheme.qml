@@ -34,7 +34,7 @@ Item {
 
         required property var modelData
         required property Look look
-        readonly property bool chosen: Skin.current.id === modelData.id
+        readonly property bool chosen: Skin.live.id === modelData.id
 
         height: 62
         Accessible.role: Accessible.RadioButton

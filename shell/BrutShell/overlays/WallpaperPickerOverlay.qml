@@ -12,6 +12,7 @@ import "../Model.js" as Model
 // global hotkey, hotzone, or bar right-click menu.
 Window {
     id: picker
+    ThemeReveal {}
 
     required property var theme
     property var display: Qt.application.screens[0]
@@ -107,8 +108,11 @@ Window {
         const scrs = Qt.application.screens
         const lookupName = targetScreen === "all" ? (display?.name || scrs[0]?.name || "") : targetScreen
         let targetPath = ""
+        if (Model.wallpaperSettings(Shell.state).engine === "shell" && Shell.wallpaperLayer) {
+            targetPath = Shell.wallpaperLayer.currentPathFor(lookupName) || ""
+        }
         let libIdx = -1
-        if (lookupName && typeof lib.currentIndex === "function") {
+        if (!targetPath && lookupName && typeof lib.currentIndex === "function") {
             libIdx = lib.currentIndex(lookupName)
             if (libIdx >= 0 && libIdx < rawImages.length) targetPath = rawImages[libIdx]?.path || ""
         }
@@ -198,7 +202,7 @@ Window {
     onUseNativeBackdropChanged: refreshBackdrop()
     Connections {
         target: Shell
-        function onBackdropDaemonReadyChanged() { if (Shell.backdropDaemonReady) picker.refreshBackdrop() }
+        function onShellDaemonReadyChanged() { if (Shell.shellDaemonReady) picker.refreshBackdrop() }
     }
     Connections {
         target: Skin
@@ -232,7 +236,7 @@ Window {
     Timer {
         id: pendingSelection
         property var request
-        interval: 50
+        interval: 80
         onTriggered: {
             const r = request
             const idx = Shell.wallpapers.screens.findIndex((s, i) => (s.name || ("display-" + i)) === r.target)

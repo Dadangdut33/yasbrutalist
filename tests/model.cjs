@@ -10,6 +10,23 @@ assert.deepEqual(m.parse(yaml.replaceAll("\n","\r\n")), state)
 assert.equal(m.parse(yaml + "# external change"), null)
 assert.equal(m.parse("garbage"), null)
 assert.equal(m.normalize("\ufeff" + yaml.replaceAll("\n", "\r\n")), m.normalize(yaml))
+// Existing layouts keep the original sweep. Wallpaper and theme effects share
+// a catalog, but their choices and random pools are saved independently.
+const themeState = m.defaults()
+const themeDefaults = m.themeTransitionSettings(themeState)
+assert.equal(themeDefaults.transition, "sweep")
+assert.equal(themeDefaults.duration, 420)
+assert.deepEqual(themeDefaults.randomPool, m.allTransitionIds)
+for (const { id } of m.transitionChoices) {
+    themeState.themeTransition = { transition: id, duration: 650, randomPool: ["circle", "split"], differentTransitionPerMonitor: true }
+    assert.equal(m.validate(themeState), "")
+    assert.deepEqual(m.themeTransitionSettings(m.parse(m.render(themeState))), themeState.themeTransition)
+}
+assert.equal(m.wallpaperSettings(themeState).shared.duration, 800)
+assert.equal(m.themeTransitionSettings({themeTransition: {transition: "wrong", randomPool: []}}).transition, "sweep")
+assert.equal(m.themeTransitionSettings({themeTransition: {duration: 0}}).duration, 0)
+for (const bad of [{duration: -1}, {duration: 3001}, {randomPool: []}, {randomPool: ["invalid"]}, {transition: "unknown"}])
+    assert.match(m.validate({...themeState, themeTransition: bad}), /theme/i)
 const layout = m.defaults()
 layout.bars[0].edge = "left"
 layout.dock.enabled = true
@@ -74,6 +91,13 @@ state.dock.enabled = false
 assert.equal(m.validate(state, ["Main", "Secondary"]), "")
 a.screen = "Main"
 assert.ok(m.validate(state, ["Main", "Secondary"]))
+for (const kind of ["NetworkHistory", "ScreenTime"]) {
+    const tile = m.newTile(kind)
+    assert.equal(tile.historyDays, 7)
+    assert.equal(m.validate({...m.defaults(), desktop:[{...tile, historyDays:30}]}), "")
+    assert.match(m.validate({...m.defaults(), desktop:[{...tile, historyDays:0}]}), /history range/)
+}
+assert.deepEqual(m.desktopCatalog.map(item => item.kind).sort(), [...m.desktopKinds].sort())
 const card = m.newTile("Note")
 m.editTile(card, 2000, -10, 200, 1920, 1080)
 assert.equal(card.size, 150)
@@ -291,6 +315,24 @@ assert.equal(m.validate(rich), "")
 assert.deepEqual(m.parse(m.render(rich)), m.copy(rich))
 assert.equal(m.wallpaperSettings(rich).shared.differentImagePerMonitor, true)
 assert.equal(m.wallpaperSettings(rich).shared.differentTransitionPerMonitor, true)
+assert.equal(m.wallpaperSettings(rich).engine, "windows")
+assert.equal(m.wallpaperSettings(rich).syncWindows, true)
+assert.equal(m.wallpaperSettings(rich).fillMode, "cover")
+rich.wallpaper.engine = "shell"
+rich.wallpaper.syncWindows = false
+rich.wallpaper.fillMode = "contain"
+assert.equal(m.validate(rich), "")
+assert.equal(m.wallpaperSettings(m.parse(m.render(rich))).engine, "shell")
+assert.equal(m.wallpaperSettings(m.parse(m.render(rich))).syncWindows, false)
+assert.equal(m.wallpaperSettings(m.parse(m.render(rich))).fillMode, "contain")
+rich.wallpaper.engine = "bogus"
+assert.match(m.validate(rich), /wallpaper engine/)
+rich.wallpaper.engine = "shell"
+rich.wallpaper.fillMode = "bogus"
+assert.match(m.validate(rich), /fit mode/)
+rich.wallpaper.engine = "windows"
+rich.wallpaper.syncWindows = true
+rich.wallpaper.fillMode = "cover"
 assert.equal(m.monitorWallpaper(rich, "MSI G27C4X").interval, 5)
 assert.equal(m.monitorWallpaper(rich, "ASUS VG249").interval, 30)
 // Auto frame color stays undefined when inheriting from frame leader and resolves to theme frame/paper
@@ -474,11 +516,32 @@ const defQc = m.quickControlSettings(m.defaults())
 assert.equal(defQc.backdropScrim, true)
 assert.equal(defQc.clickOutsideClose, true)
 assert.equal(defQc.width, 476)
+assert.equal(defQc.scrollStep, 2)
 assert.equal(defQc.showMixer, true)
 assert.deepEqual(defQc.actions, m.quickControlDefaultActions)
+assert.ok(defQc.actions.includes("palette"))
+assert.equal(m.screenshotSettings({}).mode, "snip")
+assert.equal(m.themeSwitchSettings({}).light, "paper")
+assert.equal(m.themeSwitchSettings({}).dark, "night")
+const sharedControls = m.defaults()
+sharedControls.screenshot = { mode: "command", command: "" }
+assert.match(m.validate(sharedControls), /screenshot command/i)
+sharedControls.screenshot.command = "capture.exe --region"
+sharedControls.themeSwitch = { light: "mint", dark: "nord" }
+sharedControls.quickTiles = ["Theme", "Screenshot", "launch:example"]
+sharedControls.quickControl = { actions: ["palette", "launch:example"], shortcuts: [
+    { id: "launch:example", name: "Terminal", command: "wt.exe" }
+] }
+assert.equal(m.validate(sharedControls), "")
+const controlsRoundTrip = m.parse(m.render(sharedControls))
+assert.equal(m.tileTitle(controlsRoundTrip, "launch:example"), "Terminal")
+assert.equal(m.screenshotSettings(controlsRoundTrip).command, "capture.exe --region")
+assert.equal(m.themeSwitchSettings(controlsRoundTrip).dark, "nord")
+assert.equal(m.themeSwitchSettings(controlsRoundTrip).light, "mint")
 const customQc = m.quickControlSettings({
     quickControl: {
         width: 999,
+        scrollStep: 99,
         backdropScrim: false,
         actions: ["dnd", "launch:1", "lock", "bogus", "dnd"],
         shortcuts: [
@@ -489,6 +552,9 @@ const customQc = m.quickControlSettings({
 })
 assert.equal(customQc.width, 620)
 assert.equal(customQc.backdropScrim, false)
+assert.equal(customQc.scrollStep, 20)
+assert.equal(m.quickControlSettings({ quickControl: { scrollStep: 0 } }).scrollStep, 1)
+assert.equal(m.quickControlSettings({ quickControl: { scrollStep: 6 } }).scrollStep, 6)
 assert.deepEqual(customQc.actions, ["dnd", "launch:1", "lock"])
 const resolvedQc = m.quickControlResolvedActions({ quickControl: customQc })
 assert.equal(resolvedQc.length, 3)
@@ -1037,6 +1103,9 @@ assert.ok(cal.parseIcs("invalid").error)
     assert.equal(m.validate(state),"")
     const again = m.parse(m.render(state))
     assert.equal(m.screenTimeSettings(again).enabled,false)
+    assert.equal(m.screenTimeSettings(again).dailyLimit, 5) // Legacy saved value
+    assert.equal(m.screenTimeSettings({screenTime:{goal:5, dailyLimit:3}}).dailyLimit, 3)
+    assert.match(m.validate({...state,screenTime:{dailyLimit:25}}), /daily limit/)
     assert.equal(again.desktop[0].minInterval,3)
     assert.deepEqual(Array.from(m.dashboardTabs(again),t => t.tab),[6,5,1])
     assert.ok(again.bars[0].right.includes("ScreenTime"))
@@ -1078,7 +1147,7 @@ assert.ok(cal.parseIcs("invalid").error)
 
     const unlim = m.defaults()
     unlim.networkHistory = {mode:"always", days:0, kib:0}
-    unlim.screenTime = {enabled:true, idle:5, goal:8, days:0}
+    unlim.screenTime = {enabled:true, idle:5, dailyLimit:8, days:0}
     if (!m.placed(unlim.bars[0]).includes("FileShelf")) unlim.bars[0].right.push("FileShelf")
     unlim.dashboardTabs = ["overview", "files", "wellbeing", "network"]
     unlim.fileShelf = {
@@ -1099,6 +1168,16 @@ assert.ok(cal.parseIcs("invalid").error)
     assert.ok(m.dashboardTabs(unlimAgain).some(t => t.id === "files" && t.tab === 7))
     assert.equal(unlimAgain.desktop[0].interactiveControls, true)
     assert.ok(m.validate({...unlim, desktop: [{...m.newTile("Music"), interactiveControls: "yes"}]}))
+    for (const kind of ["Gallery", "Collage"]) {
+        const tile = {...m.newTile(kind), clickThrough:true, interactiveControls:true}
+        assert.equal(tile.photoButtons, "always")
+        assert.match(m.validate({...unlim, desktop:[{...tile, photoButtons:"bad"}]}), /photo buttons/)
+        for (const photoButtons of ["hover", "hidden"]) {
+            const layout = {...unlim, desktop:[{...tile, photoButtons}]}
+            assert.equal(m.validate(layout), "")
+            assert.equal(m.parse(m.render(layout)).desktop[0].photoButtons, photoButtons)
+        }
+    }
     assert.ok(m.validate({...unlim, fileShelf: {categories: []}}))
     // Higher File shelf limits (up to 1000 files per folder, depth 1-15)
     const deepShelf = m.defaults()
@@ -1137,7 +1216,7 @@ assert.ok(cal.parseIcs("invalid").error)
     // Per-app Digital Wellbeing tracking, timers, v1/v2 decodeFull, and trackApps setting
     assert.equal(m.screenTimeSettings(m.defaults()).trackApps, true)
     const noApps = m.defaults()
-    noApps.screenTime = {enabled:true, idle:5, goal:8, days:30, trackApps:false}
+    noApps.screenTime = {enabled:true, idle:5, dailyLimit:8, days:30, trackApps:false}
     assert.equal(m.validate(noApps), "")
     assert.equal(m.screenTimeSettings(m.parse(m.render(noApps))).trackApps, false)
     assert.ok(m.validate({...noApps, screenTime: {trackApps: "yes"}}))
@@ -1156,11 +1235,13 @@ assert.ok(cal.parseIcs("invalid").error)
     appMap[oldDayKey] = {notepad: {name: "Notepad", ms: 60000, path: ""}}
     assert.equal(Object.keys(activity.trimApps(appMap, midnight + 10000, 0)).length, 2)
     assert.equal(Object.keys(activity.trimApps(appMap, midnight + 10000, 30)).length, 1)
-    const v2 = activity.decodeFull(JSON.stringify({version: 2, hours: [[midnight, 60000]], apps: appMap, timers: {chrome: 60}}))
+    const v2 = activity.decodeFull(JSON.stringify({version: 2, hours: [[midnight, 60000]], apps: appMap, timers: {chrome: 60}, timerInfoDismissed: true}))
     assert.equal(v2.timers.chrome, 60)
+    assert.equal(v2.timerInfoDismissed, true)
     assert.equal(v2.apps[String(midnight)].chrome.name, "Google Chrome")
     const v1 = activity.decodeFull(JSON.stringify({version: 1, hours: [[midnight, 60000]]}))
     assert.equal(v1.hours.length, 1)
+    assert.equal(v1.timerInfoDismissed, false)
     assert.equal(Object.keys(v1.apps).length, 0)
 
     // System monitor custom icons & per-GPU customization (gpuStyles)
@@ -1291,6 +1372,12 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
     assert.equal(m.options.GitHub.viewMode[0], "sparkline")
     assert.equal(m.options.GitHub.showLabel[0], false)
     assert.equal(m.options.GitHub.heatmapDays[0], 14)
+    assert.equal(m.options.GitHub.showMonths[0], false)
+    assert.equal(m.githubSettings(cfg).showMonths, true)
+    const board = m.newTile("GitHub")
+    assert.equal(m.tileBaseHeight("GitHub", board), m.tileBaseHeight("GitHub", {}))
+    assert.match(m.validate({...cfg, desktop:[{...board,showStars:"no"}]}), /GitHub board/)
+    cfg.desktop = [{...board,showMonths:false,showProfile:false,showStreak:false}]
     assert.equal(m.githubHeatmapDays(undefined), 14)
     assert.equal(m.githubHeatmapDays(0), 1)
     assert.equal(m.githubHeatmapDays(200), 112)
@@ -1300,15 +1387,19 @@ assert.ok(m.validate({...compactDashboard, dashboardCompactTabs:1}))
     assert.equal(m.githubSettings(cfg).heatmapColors[0], m.githubGreens[0])
     assert.equal(m.githubSettings(cfg).heatmapColors[1], "#abcdef")
     m.addBar(cfg)
-    cfg.github = {username: "octocat", heatmapPalette: "custom",
+    cfg.github = {username: "octocat", showMonths: false, heatmapPalette: "custom",
         heatmapColors: ["#123456", "#223456", "#323456", "#423456", "#523456"]}
     cfg.bars[0].left.push("GitHub")
     cfg.bars[1].right.push("GitHub")
-    cfg.bars[0].settings.GitHub = {viewMode: "sparkline", heatmapDays: 31, showLabel: false}
+    cfg.bars[0].settings.GitHub = {viewMode: "sparkline", heatmapDays: 31, showMonths: true, showLabel: false}
     cfg.bars[1].settings.GitHub = {viewMode: "sparkline", heatmapDays: 7, showLabel: true}
     const restored = m.parse(m.render(cfg))
     assert.equal(m.githubSettings(restored).heatmapPalette, "custom")
     assert.deepEqual(Array.from(m.githubSettings(restored).heatmapColors), cfg.github.heatmapColors)
+    assert.equal(m.githubSettings(restored).showMonths, false)
+    assert.equal(restored.desktop[0].showProfile, false)
+    assert.equal(restored.desktop[0].showMonths, false)
+    assert.equal(restored.bars[0].settings.GitHub.showMonths, true)
     assert.equal(restored.bars[0].settings.GitHub.heatmapDays, 31)
     assert.equal(restored.bars[1].settings.GitHub.heatmapDays, 7)
     assert.equal(restored.bars[1].settings.GitHub.showLabel, true)
@@ -1630,6 +1721,17 @@ assert.match(m.validate(sensorState),/sensor/)
     assert.equal(lyrRoundTrip.mediaRule, "enforce")
     assert.equal(lyrRoundTrip.lyricsApp, "Apple Music")
     assert.equal(lyrRoundTrip.lyricsRule, "priority")
+    const playback = m.playbackSources({...lyrRoundTrip, mediaFallbacks:[" VLC ", "vlc.exe", "Spotify.exe", "mpv"],
+        lyricsFallbacks:["Spotify", "VLC"]})
+    assert.deepEqual(playback.mediaFallbacks, ["VLC", "mpv"])
+    assert.deepEqual(m.playbackOrder(playback, "media"), ["Spotify"])
+    lyrState.lyrics = {...playback, mediaRule:"priority"}
+    const priorities = m.lyricsSettings(m.parse(m.render(lyrState)))
+    assert.deepEqual(m.playbackOrder(priorities, "media"), ["Spotify", "VLC", "mpv"])
+    assert.deepEqual(m.playbackOrder(priorities, "lyrics"), ["Apple Music", "Spotify", "VLC"])
+    assert.deepEqual(m.playbackSources({...priorities, mediaApp:""}).mediaFallbacks, [])
+    assert.match(m.validate({...lyrState, lyrics:{mediaFallbacks:"VLC"}}), /fallback apps/)
+    assert.match(m.validate({...lyrState, lyrics:{lyricsFallbacks:[null]}}), /fallback apps/)
     lyrState.lyrics.mediaRule = "strict"
     assert.match(m.validate(lyrState), /Priority or Enforce/)
 
@@ -1638,5 +1740,21 @@ assert.match(m.validate(sensorState),/sensor/)
     assert.equal(m.matchesMediaApp("Apple Music", "", "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App", ""), true)
     assert.equal(m.matchesMediaApp("Audio.exe", "Audio", "mock.app", ""), true)
     assert.equal(m.matchesMediaApp("Spotify", "Google Chrome", "chrome.exe", "chrome.exe"), false)
+}
+// Bluetooth, Display, Accessibility & AirplaneMode widgets + Control Center / Quick Control integration
+{
+    const sysState = m.defaults()
+    for (const w of ["Bluetooth", "Display", "Accessibility", "AirplaneMode"]) {
+        assert.ok(m.options[w], "Missing widget options for " + w)
+        assert.ok(m.labels[w], "Missing widget label for " + w)
+        assert.ok(m.meta(w).icon, "Missing widget meta icon for " + w)
+        sysState.bars[0].right.push(w)
+    }
+    sysState.quickTiles = ["Wi-Fi", "Bluetooth", "Display", "Accessibility", "Airplane mode", "Palette"]
+    sysState.quickControl = { actions: ["dnd", "wifi", "bt", "display", "accessibility", "airplane"] }
+    assert.equal(m.validate(sysState), "")
+    const rt = m.parse(m.render(sysState))
+    assert.deepEqual(m.tileOrder(rt), sysState.quickTiles)
+    assert.deepEqual(m.quickControlSettings(rt).actions, sysState.quickControl.actions)
 }
 console.log("Shell model tests passed")

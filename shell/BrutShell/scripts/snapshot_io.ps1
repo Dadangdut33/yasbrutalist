@@ -28,26 +28,31 @@ function Assert-SnapshotPath([string]$Root, [string]$Relative) {
     }
 }
 
-# Only retire known shell files when their replacements ship in this payload.
+# Clean-sync internal shell/ files: back up and retire any file in DestRoot\shell
+# that is no longer shipped in SourceRoot\shell (keeps config.yaml and custom widgets untouched).
 function Get-RelocatedShellFiles([string]$SourceRoot, [string]$DestRoot) {
-    $map = Join-Path $SourceRoot 'shell\BrutShell\scripts\qml_moves.json'
-    if (!(Test-Path -LiteralPath $map -PathType Leaf)) { return }
-    foreach ($group in (Get-Content -LiteralPath $map -Raw | ConvertFrom-Json)) {
-        foreach ($dir in @($group.source, $group.destination)) {
-            if ($dir -notmatch '^Brut(Kit|Menu|Shell)(/[a-zA-Z0-9_-]+)*$') { throw 'Invalid shell folder.' }
-        }
-        foreach ($name in $group.files) {
-            if ($name -notmatch '^[a-zA-Z0-9_-]+\.(qml|js)$') { throw 'Invalid shell filename.' }
-            $old = "shell/$($group.source)/$name"
-            $new = "shell/$($group.destination)/$name"
-            if ((Test-Path -LiteralPath (Join-Path $DestRoot $old) -PathType Leaf) -and
-                !(Test-Path -LiteralPath (Join-Path $SourceRoot $old)) -and
-                (Test-Path -LiteralPath (Join-Path $SourceRoot $new) -PathType Leaf)) {
-                Assert-SnapshotPath $DestRoot $old
-                $old
+    $srcShell = Join-Path $SourceRoot 'shell'
+    $dstShell = Join-Path $DestRoot 'shell'
+    if (!(Test-Path -LiteralPath (Join-Path $srcShell 'BrutShell\Shell.qml') -PathType Leaf)) { return }
+    if (!(Test-Path -LiteralPath $dstShell -PathType Container)) { return }
+    Assert-SnapshotPath $DestRoot 'shell'
+    $rootNorm = (Get-CanonicalPath $DestRoot).TrimEnd('\', '/')
+    $stack = New-Object System.Collections.Generic.Stack[string]
+    $stack.Push($dstShell)
+    $obsolete = New-Object System.Collections.Generic.List[string]
+    while ($stack.Count -gt 0) {
+        $dir = $stack.Pop()
+        foreach ($item in @(Get-ChildItem -LiteralPath $dir -Force -ErrorAction SilentlyContinue)) {
+            $rel = $item.FullName.Substring($rootNorm.Length).TrimStart('\', '/').Replace('\', '/')
+            Assert-SnapshotPath $DestRoot $rel
+            if ($item.PSIsContainer) {
+                $stack.Push($item.FullName)
+            } elseif (!(Test-Path -LiteralPath (Join-Path $SourceRoot $rel) -PathType Leaf)) {
+                $obsolete.Add($rel)
             }
         }
     }
+    $obsolete | Sort-Object
 }
 
 function Remove-RelocatedShellFile([string]$DestRoot, [string]$Relative, [string]$BackupDir) {
@@ -58,4 +63,11 @@ function Remove-RelocatedShellFile([string]$DestRoot, [string]$Relative, [string
         Copy-Item -LiteralPath $old -Destination $copy -ErrorAction Stop
     }
     Remove-Item -LiteralPath $old -Force -ErrorAction Stop
+    $shellRoot = (Get-CanonicalPath (Join-Path $DestRoot 'shell')).TrimEnd('\', '/')
+    $parent = Split-Path -Parent $old
+    while ($parent -and (Get-CanonicalPath $parent).TrimEnd('\', '/').StartsWith($shellRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        if (@(Get-ChildItem -LiteralPath $parent -Force -ErrorAction SilentlyContinue).Count -gt 0) { break }
+        Remove-Item -LiteralPath $parent -Force -ErrorAction SilentlyContinue
+        $parent = Split-Path -Parent $parent
+    }
 }

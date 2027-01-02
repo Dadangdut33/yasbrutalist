@@ -41,9 +41,9 @@ Item {
         property bool tooltip: true
         // Use the Explorer hook instead of the legacy tray window; the first widget sets this for all bars.
         property bool useHook: true
-        property color hoveredColor: Qt.alpha(Skin.current.trayText, 0.2)
+        property color hoveredColor: Qt.alpha(Skin.live.trayText, 0.2)
         // Text on the bar takes the theme's colour, and labels the bar's font; parts set in font replace the bar's
-        property color textColor: Skin.current.trayText
+        property color textColor: Skin.live.trayText
         property font font
         // Glyphs take the theme's icon font, each part unless the widget file sets it
         property font iconFont
@@ -51,7 +51,7 @@ Item {
         iconFont.weight: theme.bar.iconFont.weight
         iconFont.variableAxes: theme.bar.iconFont.variableAxes
         // The popup: the theme's, unless set here
-        property color popupColor: Skin.current.tray
+        property color popupColor: Skin.live.tray
         property color popupBorderColor: theme.popup.border
         property real popupRadius: theme.popup.radius
         property real popupGap: theme.popup.gap
@@ -72,8 +72,8 @@ Item {
         property font menuFont: theme.menu.font
         // Milliseconds the right-click menu takes to fade in
         property int menuOpenDuration: theme.menu.openDuration
-        property color popupTextColor: Skin.current.trayText
-        property color popupTertiaryTextColor: Qt.alpha(Skin.current.trayText, 0.75)
+        property color popupTextColor: Skin.live.trayText
+        property color popupTertiaryTextColor: Qt.alpha(Skin.live.trayText, 0.75)
     }
 
     required property BarBase bar

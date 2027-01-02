@@ -1,4 +1,4 @@
-param(
+﻿param(
     [ValidateSet('inspect', 'check', 'update', 'backup', 'restore', 'rollback', 'readSettings', 'migrate', 'reload')][string]$Action = 'inspect',
     [ValidateSet('release', 'nightly', 'main')][string]$Channel = 'release',
     [string]$Repo = 'Dadangdut33/yasbrutalist',
@@ -6,11 +6,79 @@ param(
     [string]$TargetDir = '',
     [switch]$IncludeConfig,
     [string]$StarterBase64 = '',
-    [switch]$SkipInventory
+    [switch]$SkipInventory,
+    [switch]$StreamProgress
 )
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
+
+function Write-StepProgress([int]$Percent, [string]$Step, [string]$Detail = '') {
+    if (!$StreamProgress) { return }
+    $p = [Math]::Max(0, [Math]::Min(100, $Percent))
+    $line = ConvertTo-Json -Compress -InputObject ([ordered]@{
+        progress = $true
+        percent  = $p
+        step     = $Step
+        detail   = $Detail
+    })
+    [Console]::Out.WriteLine($line)
+    [Console]::Out.Flush()
+}
+
+$progressCallback = if ($StreamProgress) {
+    { param([int]$pct, [string]$step, [string]$detail) Write-StepProgress $pct $step $detail }
+} else { $null }
+
+function Download-WithProgress([string]$Uri, [string]$OutFile, [int]$PctStart = 15, [int]$PctEnd = 55) {
+    if (!$StreamProgress) {
+        Invoke-WebRequest -Uri $Uri -Headers @{ 'User-Agent' = 'Yasbrutalist-Updater/1.0' } -OutFile $OutFile -TimeoutSec 30 -UseBasicParsing
+        return
+    }
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+    $req = [System.Net.HttpWebRequest]::Create($Uri)
+    $req.UserAgent = 'Yasbrutalist-Updater/1.0'
+    $req.Timeout = 30000
+    $req.ReadWriteTimeout = 30000
+    $req.AllowAutoRedirect = $true
+    $resp = $req.GetResponse()
+    try {
+        $total = $resp.ContentLength
+        $inStream = $resp.GetResponseStream()
+        $outStream = [IO.File]::Create($OutFile)
+        try {
+            $buf = New-Object byte[] 65536
+            [long]$done = 0
+            $lastPct = -1
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            Write-StepProgress $PctStart 'Downloading update package…' 'Connecting to GitHub…'
+            while (($read = $inStream.Read($buf, 0, $buf.Length)) -gt 0) {
+                $outStream.Write($buf, 0, $read)
+                $done += $read
+                $doneMb = [Math]::Round($done / 1MB, 2)
+                if ($total -gt 0) {
+                    $totalMb = [Math]::Round($total / 1MB, 2)
+                    $pct = [int][Math]::Round($PctStart + ($PctEnd - $PctStart) * [Math]::Min(1.0, ($done / [double]$total)))
+                    if ($pct -ne $lastPct -or $sw.ElapsedMilliseconds -ge 250) {
+                        $lastPct = $pct
+                        $sw.Restart()
+                        Write-StepProgress $pct 'Downloading update package…' ("{0:0.00} / {1:0.00} MB" -f $doneMb, $totalMb)
+                    }
+                } elseif ($sw.ElapsedMilliseconds -ge 250) {
+                    $sw.Restart()
+                    $estPct = [Math]::Min($PctEnd - 2, $PctStart + [int]([Math]::Min(35, $done / 150000)))
+                    Write-StepProgress $estPct 'Downloading update package…' ("{0:0.00} MB downloaded" -f $doneMb)
+                }
+            }
+            Write-StepProgress $PctEnd 'Download complete' ("{0:0.00} MB downloaded" -f ([Math]::Round($done / 1MB, 2)))
+        } finally {
+            $outStream.Dispose()
+            $inStream.Dispose()
+        }
+    } finally {
+        $resp.Dispose()
+    }
+}
 
 function Resolve-TargetDir {
     if ($TargetDir) { return [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $TargetDir -ErrorAction Stop).Path).TrimEnd('\', '/') }
@@ -64,6 +132,7 @@ $shellVersion = if ($manifest -and $manifest.shellVersion) { [string]$manifest.s
 $pkgVersion = if ($manifest -and $null -ne $manifest.version) { [int]$manifest.version } else { 0 }
 
 if ($Action -eq 'inspect') {
+    Write-StepProgress 10 'Inspecting installation…' 'Reading manifest and install metadata'
     $source = 'Manual / Local'
     if ($manifest.source) { $source = 'yasbc addons' }
     $installedAt = ''
@@ -76,7 +145,8 @@ if ($Action -eq 'inspect') {
         $source = 'Git checkout'
     }
     $starter = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($StarterBase64))
-    $allBackups = @(if (!$SkipInventory) { Get-BackupInventory $dest $starter })
+    $allBackups = @(if (!$SkipInventory) { Get-BackupInventory $dest $starter -OnProgress:$progressCallback })
+    Write-StepProgress 100 'Inspection complete' ''
     $available = @($allBackups | Where-Object { !$_.issue -and $_.fileCount -gt 0 })
     $publicBackups = @($allBackups | ForEach-Object {
         [ordered]@{
@@ -115,7 +185,8 @@ if ($Action -eq 'inspect') {
 
 if ($Action -eq 'backup') {
     try {
-        $res = New-FullBackup -DestRoot $dest -Tag 'manual'
+        $res = New-FullBackup -DestRoot $dest -Tag 'manual' -OnProgress:$progressCallback -PctStart 10 -PctEnd 95
+        Write-StepProgress 100 'Backup saved' "$($res.fileCount) files saved"
         ConvertTo-Json -Compress -InputObject @{
             ok         = $true
             backupName = $res.name
@@ -130,31 +201,37 @@ if ($Action -eq 'backup') {
 }
 
 if ($Action -eq 'reload') {
+    Write-StepProgress 50 'Reloading YASB…' 'Sending reload command to yasbc'
     $yasbc = Get-Command yasbc -ErrorAction SilentlyContinue
     if (-not $yasbc) {
         ConvertTo-Json -Compress -InputObject @{ ok = $false; error = 'yasbc was not found on PATH.' }
         exit 0
     }
     & $yasbc.Source reload 2>&1 | Out-Null
+    Write-StepProgress 100 'Reload requested' ''
     ConvertTo-Json -Compress -InputObject @{ ok = ($LASTEXITCODE -eq 0); message = 'Reload requested.' }
     exit 0
 }
 
 if ($Action -eq 'check') {
+    Write-StepProgress 20 'Checking GitHub for updates…' "Querying $Repo ($Channel)"
     $headers = @{ 'User-Agent' = 'Yasbrutalist-Updater/1.0'; 'Accept' = 'application/vnd.github+json' }
     try {
         if ($Channel -eq 'release') {
             $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers -TimeoutSec 12
+            Write-StepProgress 85 'Reading release details…' ([string]$rel.tag_name)
             if (!$rel.tag_name) { throw 'No stable version was returned.' }
             # The release body includes installation instructions after the notes.
             $notes = (([string]$rel.body -split '(?m)^(?:\*\*Full Changelog\*\*|## Install |## Downloads)', 2)[0]).Trim()
             $result = @{ ok = $true; revision = [string]$rel.tag_name; notes = $notes }
         } else {
             $head = @(Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/commits?sha=nightly&per_page=1" -Headers $headers -TimeoutSec 12)[0]
+            Write-StepProgress 85 'Reading latest nightly commit…' ''
             $sha = [string]($head.sha | Select-Object -First 1)
             if ($sha -notmatch '^[a-f0-9]{40}$') { throw 'No nightly build was returned.' }
             $result = @{ ok = $true; revision = $sha }
         }
+        Write-StepProgress 100 'Check complete' ''
     } catch {
         $message = if ($Channel -eq 'release' -and $_.Exception.Response.StatusCode -eq 404) {
             'No stable release is available from this repository. You can check Nightly separately.'
@@ -167,15 +244,18 @@ if ($Action -eq 'check') {
 
 if ($Action -in @('rollback','restore','readSettings')) {
     try {
+        Write-StepProgress 5 'Locating backup snapshot…' $Revision
         $entry = Get-BackupInventory $dest | Where-Object { (!$Revision -and !$_.issue) -or $_.name -eq $Revision } | Select-Object -First 1
         if (!$entry) { throw 'Backup not found. Refresh and try again.' }
         if ($entry.issue) { throw $entry.issue }
         if ($Action -eq 'readSettings') {
+            Write-StepProgress 45 'Verifying saved settings…' $entry.name
             $raw = Read-BackupSettings $entry
             if (!$raw.StartsWith('# Yasbrutalist v1 ')) { throw 'This backup has no Yasbrutalist settings.' }
+            Write-StepProgress 100 'Settings loaded' $entry.name
             $result = @{ok=$true; configText=$raw; backupName=$entry.name}
         } else {
-            $result = Restore-Snapshot $entry $dest -WithConfig:$IncludeConfig
+            $result = Restore-Snapshot $entry $dest -WithConfig:$IncludeConfig -OnProgress:$progressCallback
         }
         ConvertTo-Json -Compress -InputObject $result
     } catch {
@@ -188,6 +268,7 @@ if ($Action -in @('rollback','restore','readSettings')) {
 # and replace every script in it, including the updater itself.
 if ($Action -eq 'migrate' -or ($Action -eq 'update' -and $Channel -eq 'release' -and !$TargetDir -and $manifest.source)) {
     try {
+        Write-StepProgress 10 'Verifying YASB installation…' 'Checking yasbc and install path'
         $cli = Get-Command yasbc.exe -CommandType Application -ErrorAction Stop
         if ($TargetDir -or $manifest.id -ne 'dadangdut33.yasbrutalist' -or
             (& $cli.Source -c | Out-String).Trim() -ne $dest) { throw 'Select the active Yasbrutalist installation.' }
@@ -196,7 +277,7 @@ if ($Action -eq 'migrate' -or ($Action -eq 'update' -and $Channel -eq 'release' 
         if ($manifest.source -and $manifest.source.TrimEnd('/') -ne "https://github.com/$Repo") {
             throw 'The installed addon source does not match this repository.'
         }
-        $snapshot = New-FullBackup $dest "pre-$Action"
+        $snapshot = New-FullBackup $dest "pre-$Action" -OnProgress:$progressCallback -PctStart 18 -PctEnd 88
         if ($Action -eq 'update') {
             $request = @{
                 revision = $Revision
@@ -204,13 +285,16 @@ if ($Action -eq 'migrate' -or ($Action -eq 'update' -and $Channel -eq 'release' 
             }
             [IO.File]::WriteAllText((Join-Path $snapshot.path 'update-request.json'), ($request | ConvertTo-Json -Compress))
         }
+        Write-StepProgress 95 'Launching installer worker…' 'YASB will restart to apply the update'
         $result = Start-TransferWorker $snapshot $Action
+        Write-StepProgress 100 'Ready to restart YASB' ''
     } catch { $result = @{ok=$false; error=$_.Exception.Message} }
     ConvertTo-Json -Compress -InputObject $result
     exit 0
 }
 
 if ($Action -eq 'update') {
+    Write-StepProgress 8 'Preparing download…' "Resolving $Revision on GitHub"
     $headers = @{ 'User-Agent' = 'Yasbrutalist-Updater/1.0' }
     $downloadUrl = ''
     $sourceLabel = 'In-app updater'
@@ -248,11 +332,31 @@ if ($Action -eq 'update') {
     $extDir = Join-Path $tmp 'extract'
     try {
         New-Item -ItemType Directory -Force -Path $extDir | Out-Null
-        Invoke-WebRequest -Uri $downloadUrl -Headers $headers -OutFile $zipFile -TimeoutSec 30 -UseBasicParsing
-        # Expand-Archive from PowerShell 7 can load under Windows PowerShell 5.1
-        # and call an overwrite overload absent from .NET Framework. This GUID
-        # directory is empty, so use the two-argument API available on both.
-        [IO.Compression.ZipFile]::ExtractToDirectory($zipFile, $extDir)
+        Download-WithProgress $downloadUrl $zipFile 15 55
+        # Extract entry-by-entry so we stream extraction progress and remain compatible with both PS 5.1 and PS 7.
+        Write-StepProgress 56 'Extracting update archive…' ''
+        if ($StreamProgress) {
+            $zipArch = [IO.Compression.ZipFile]::OpenRead($zipFile)
+            try {
+                $entries = @($zipArch.Entries | Where-Object { $_.Name })
+                $zt = $entries.Count
+                $zi = 0
+                foreach ($member in $entries) {
+                    $zi++
+                    Assert-SnapshotPath $extDir $member.FullName
+                    $outPath = Join-Path $extDir $member.FullName
+                    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($outPath))
+                    [IO.Compression.ZipFileExtensions]::ExtractToFile($member, $outPath, $true)
+                    if ($zi -eq 1 -or $zi -eq $zt -or ($zi % 25) -eq 0) {
+                        $pct = if ($zt -gt 0) { [int][Math]::Round(56 + 14.0 * $zi / $zt) } else { 70 }
+                        Write-StepProgress $pct 'Extracting update archive…' "Extracted $zi of $zt files"
+                    }
+                }
+            } finally { $zipArch.Dispose() }
+        } else {
+            [IO.Compression.ZipFile]::ExtractToDirectory($zipFile, $extDir)
+        }
+        Write-StepProgress 72 'Verifying downloaded package…' 'Checking shell manifest and core files'
         $payloadRoot = $extDir
         if (-not (Test-Path -LiteralPath (Join-Path $payloadRoot 'manifest.json'))) {
             $sub = @(Get-ChildItem -LiteralPath $extDir -Directory | Select-Object -First 1)
@@ -287,13 +391,15 @@ if ($Action -eq 'update') {
                 (Get-CanonicalPath ((& yasbc -c | Out-String).Trim())) -ne $dest) {
                 throw 'Could not verify the active YASB installation.'
             }
-            $snapshot = New-FullBackup $dest 'pre-zip'
+            $snapshot = New-FullBackup $dest 'pre-zip' -OnProgress:$progressCallback -PctStart 74 -PctEnd 88
             $stage = Join-Path $snapshot.path 'payload'
             try {
-                $null = Copy-ShellPayload $payloadRoot $stage 'stage' -FullBackup
+                $null = Copy-ShellPayload $payloadRoot $stage 'stage' -FullBackup -OnProgress:$progressCallback -PctStart 88 -PctEnd 97
                 [IO.File]::Copy((Join-Path $PSScriptRoot 'payload_io.ps1'), (Join-Path $snapshot.path 'payload_io.ps1'))
                 [IO.File]::WriteAllText((Join-Path $snapshot.path 'update-request.json'), ($metaObj | ConvertTo-Json -Compress))
+                Write-StepProgress 98 'Launching update finisher…' 'YASB will restart briefly to swap files'
                 $result = Start-TransferWorker $snapshot 'zip'
+                Write-StepProgress 100 'Ready to restart YASB' ''
             } catch {
                 Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
                 throw
@@ -301,7 +407,8 @@ if ($Action -eq 'update') {
             ConvertTo-Json -Compress -InputObject $result
             return
         }
-        $res = Copy-ShellPayload -SourceRoot $payloadRoot -DestRoot $dest -BackupTag 'inapp'
+        $res = Copy-ShellPayload -SourceRoot $payloadRoot -DestRoot $dest -BackupTag 'inapp' -OnProgress:$progressCallback -PctStart 74 -PctEnd 96
+        Write-StepProgress 98 'Finalizing installation…' ''
         if ($res.backupDir -and (Test-Path -LiteralPath $metaPath)) {
             Copy-Item -LiteralPath $metaPath -Destination $res.backupDir
         }
@@ -311,6 +418,7 @@ if ($Action -eq 'update') {
         } else {
             "Updated $($res.copied) file(s) to v$newVer. Your config.yaml was preserved. Click Reload YASB to load changes."
         }
+        Write-StepProgress 100 'Update complete' ''
         ConvertTo-Json -Compress -InputObject @{
             ok           = $true
             updatedFiles = $res.copied

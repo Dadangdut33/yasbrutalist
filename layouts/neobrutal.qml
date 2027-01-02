@@ -13,6 +13,8 @@ import "../shell/BrutMenu"
 // widget in it sits on a raised chip.
 Bar {
     id: bar
+    // BarBase routes children into the padded slot area. Include the background and frame.
+    ThemeReveal { parent: bar; vertical: bar.vertical }
 
     // Use the shell's per-display scan so screen capture overlays stay transparent
     // to fullscreen detection. Keep the appbar registered during games.
@@ -40,7 +42,7 @@ Bar {
     readonly property int frameWidth: mode === "frame" ? cross : 8
     readonly property int startClearance: Model.extraTrim(Shell.bars, spec, vertical ? "top" : "left", screenName, Qt.application.screens[0]?.name)
     readonly property int endClearance: Model.extraTrim(Shell.bars, spec, vertical ? "bottom" : "right", screenName, Qt.application.screens[0]?.name)
-    readonly property color paper: Model.resolvedColor(Skin.current, spec?.color, "paper")
+    readonly property color paper: Model.resolvedColor(Skin.live, spec?.color, "paper")
 
     // Re-apply scoped widget settings & colors immediately whenever config.yaml updates,
     // even when YASB does not recreate the bar (e.g., edits stored in the header comment).
@@ -70,13 +72,18 @@ Bar {
 
     readonly property bool colorful: Shell.state?.colorfulWidgets === true
     function chipFillFor(name) {
+        const pal = Skin.live
         const group = Model.groupOf(spec, name)
         const leader = mode === "frame" ? name : (group?.[0] ?? name)
         const leaderType = Model.widgetType(leader)
         const fill = spec?.paint?.[leader]?.background
-        if (fill) return Model.resolvedColor(Skin.current, fill, "face")
+        if (fill) return Model.resolvedColor(pal, fill, "face")
         const tone = colorful && Model.colorfulTone(leaderType)
-        return tone && Skin.current[tone] ? Skin.current[tone] : (chipColors[leaderType] ?? chipColor)
+        if (tone && pal[tone]) return pal[tone]
+        const specKey = chipToneKeys[leaderType]
+        if (!specKey) return chipColor
+        if (Array.isArray(specKey)) return pal.adaptive(specKey[0], specKey[1])
+        return pal[specKey] ?? chipColor
     }
 
     function autoForegroundFor(name) {
@@ -128,7 +135,7 @@ Bar {
                     _paintedKeys[name] = true
                     for (const key of colorKeys) {
                         if (loader.item.settings[key] !== undefined)
-                            loader.item.settings[key] = Qt.binding(() => Model.resolvedColor(Skin.current, color, "text"))
+                            loader.item.settings[key] = Qt.binding(() => Model.resolvedColor(Skin.live, color, "text"))
                     }
                 } else if (base === "Divider") {
                     if (_paintedKeys[name]) {
@@ -242,44 +249,49 @@ Bar {
     }
 
     readonly property color ink: spec?.borderColor
-        ? Model.resolvedColor(Skin.current, spec.borderColor, "ink")
+        ? Model.resolvedColor(Skin.live, spec.borderColor, "ink")
         : theme.colors.border
     // Under the islands and popups: a colored slab with its own outline, which shows on a dark wallpaper
     // where a black shadow is lost. Chips cast a plain ink shadow onto the paper.
-    property color shadowColor: Skin.current.slab
+    property color shadowColor: Skin.live.slab
     property color chipColor: theme.colors.control
-    property var chipColors: ({
-        PowerMenu: Skin.current.yellow,
-        BrutTheme: Skin.current.slab,
-        Systray: Skin.current.tray,
-        Media: Skin.current.pink,
-        Lyrics: Skin.isDark ? Skin.current.face : Skin.current.pink,
-        Cpu: Skin.current.green,
-        Memory: Skin.current.purple,
-        BrutClock: theme.colors.accent,
-        Notifications: Skin.current.coral,
-        Clipboard: Skin.isDark ? Skin.current.face : Skin.current.sky,
-        ClipboardPlus: Skin.isDark ? Skin.current.face : Skin.current.sky,
-        Dashboard: Skin.current.accent,
-        Launcher: Skin.current.yellow,
-        Notes: Skin.isDark ? Skin.current.face : Skin.current.yellow,
-        Tasks: Skin.isDark ? Skin.current.face : Skin.current.teal,
-        Weather: Skin.isDark ? Skin.current.face : Skin.current.sky,
-        WallpaperChooser: Skin.isDark ? Skin.current.face : Skin.current.teal,
-        Pomodoro: Skin.current.coral,
-        NetworkTraffic: Skin.isDark ? Skin.current.face : Skin.current.sky,
-        Privacy: Skin.current.coral,
-        PowerPlan: Skin.isDark ? Skin.current.face : Skin.current.yellow,
-        RecycleBin: Skin.isDark ? Skin.current.face : Skin.current.orange,
-        VolumeBrightness: Skin.isDark ? Skin.current.face : Skin.current.yellow,
-        ScreenTime: Skin.isDark ? Skin.current.face : Skin.current.teal,
-        FileShelf: Skin.isDark ? Skin.current.face : Skin.current.sky,
-        KeyboardInput: Skin.isDark ? Skin.current.face : Skin.current.teal,
-        ActiveKeys: Skin.isDark ? Skin.current.face : Skin.current.yellow,
-        KomorebiControl: Skin.isDark ? Skin.current.face : Skin.current.purple,
-        GlazeWmControl: Skin.isDark ? Skin.current.face : Skin.current.teal,
-        MotionWmControl: Skin.isDark ? Skin.current.face : Skin.current.teal,
-        MotionWmKeybinds: Skin.isDark ? Skin.current.face : Skin.current.yellow
+    // Keep geometry independent of the palette. Pairs select the light or dark role.
+    readonly property var chipToneKeys: ({
+        PowerMenu: "yellow",
+        BrutTheme: "slab",
+        Systray: "tray",
+        Media: "pink",
+        Lyrics: ["pink", "face"],
+        Cpu: "green",
+        Memory: "purple",
+        BrutClock: "accent",
+        Notifications: "coral",
+        Clipboard: ["sky", "face"],
+        ClipboardPlus: ["sky", "face"],
+        Dashboard: "accent",
+        Launcher: "yellow",
+        Notes: ["yellow", "face"],
+        Tasks: ["teal", "face"],
+        Weather: ["sky", "face"],
+        WallpaperChooser: ["teal", "face"],
+        Pomodoro: "coral",
+        NetworkTraffic: ["sky", "face"],
+        Privacy: "coral",
+        PowerPlan: ["yellow", "face"],
+        Bluetooth: ["accent", "face"],
+        Display: ["sky", "face"],
+        Accessibility: ["purple", "face"],
+        AirplaneMode: ["yellow", "face"],
+        RecycleBin: ["orange", "face"],
+        VolumeBrightness: ["yellow", "face"],
+        ScreenTime: ["teal", "face"],
+        FileShelf: ["sky", "face"],
+        KeyboardInput: ["teal", "face"],
+        ActiveKeys: ["yellow", "face"],
+        KomorebiControl: ["purple", "face"],
+        GlazeWmControl: ["teal", "face"],
+        MotionWmControl: ["teal", "face"],
+        MotionWmKeybinds: ["yellow", "face"]
     })
     // Neighbors from this list share one chip, with a dot between them
     property list<string> capsule: ["Volume", "Network"]
@@ -405,17 +417,16 @@ Bar {
                 const background = spec?.paint?.[name]?.background
                 const group = Model.groupOf(spec, name)
                 const shared = group?.[0] ?? (!colorful && !background && mode !== "separated" && mode !== "frame" && capsule.includes(base) ? "system" : "")
-                const tone = chipFillFor(name)
                 const last = runs[runs.length - 1]
                 if (shared && last?.shared === shared) {
                     const joint = (last.to + from) / 2
                     // Keep the separator dot only on automatic system capsules, never on user-grouped widgets.
                     if (!group) dots.push(joint)
-                    if (mode === "frame") last.segments.push({start: joint - last.from + chipPadding, color: tone})
+                    if (mode === "frame") last.segments.push({start: joint - last.from + chipPadding, key: name})
                     last.to = from + size
                 } else {
                     runs.push({ from: from, to: from + size, shared: shared,
-                        segments: [], color: tone })
+                        segments: [], key: name })
                 }
             }
             if (runs.length === 0)
@@ -425,7 +436,7 @@ Bar {
                 to: runs[runs.length - 1].to + chipPadding + islandPadding
             })
             for (const run of runs)
-                chips.push({ from: run.from - chipPadding, to: run.to + chipPadding, color: run.color, segments: run.segments })
+                chips.push({ from: run.from - chipPadding, to: run.to + chipPadding, key: run.key, segments: run.segments })
         }
         if (mode === "connected")
             return { islands: [{ from: inset + startClearance, to: (vertical ? height : width) - islandShadow - inset - endClearance }], chips, dots }
@@ -467,7 +478,7 @@ Bar {
                     y: bar.vertical ? modelData.start : slab_.outline
                     width: slab_.width - x - slab_.outline
                     height: slab_.height - y - slab_.outline
-                    color: modelData.color
+                    color: bar.chipFillFor(modelData.key)
                     topRightRadius: bar.vertical ? 0 : Math.max(0, slab_.radius - slab_.outline)
                     bottomLeftRadius: bar.vertical ? Math.max(0, slab_.radius - slab_.outline) : 0
                     bottomRightRadius: Math.max(0, slab_.radius - slab_.outline)
@@ -488,7 +499,7 @@ Bar {
         height: !bar.vertical ? bar.frameWidth : bar.height
         x: bar.edge === "right" ? bar.width - width : 0
         y: bar.edge === "bottom" ? bar.height - height : 0
-        color: Qt.alpha(Model.resolvedColor(Skin.current, bar.frame?.color, "frame"), bar.surfaceAlpha)
+        color: Qt.alpha(Model.resolvedColor(Skin.live, bar.frame?.color, "frame"), bar.surfaceAlpha)
         // Optional inner workspace border line when a custom bar outline color is configured on a frame bar.
         Rectangle {
             visible: !!bar.spec?.borderColor && bar.mode === "frame"
@@ -536,7 +547,7 @@ Bar {
                 height: bar.vertical ? Math.max(0, join.dy) : bar.height - bar.frameWidth
                 x: bar.vertical ? (join.atRight ? 0 : bar.frameWidth) : (join.atRight ? bar.width - width : 0)
                 y: bar.vertical ? (join.atBottom ? bar.height - height : 0) : (join.atBottom ? 0 : bar.frameWidth)
-                color: Qt.alpha(Model.resolvedColor(Skin.current, join.modelData.capColor, "frame"), bar.surfaceAlpha)
+                color: Qt.alpha(Model.resolvedColor(Skin.live, join.modelData.capColor, "frame"), bar.surfaceAlpha)
             }
             FrameArc {
                 width: join.modelData.radius
@@ -544,7 +555,7 @@ Bar {
                 atBottom: join.atBottom
                 x: atRight ? bar.width - join.dx - width : join.dx
                 y: atBottom ? bar.height - join.dy - height : join.dy
-                paintColor: Qt.alpha(Model.resolvedColor(Skin.current, join.modelData.color, "frame"), bar.surfaceAlpha)
+                paintColor: Qt.alpha(Model.resolvedColor(Skin.live, join.modelData.color, "frame"), bar.surfaceAlpha)
             }
         }
     }
@@ -594,7 +605,7 @@ Bar {
                 width: bar.vertical ? thickness : modelData.to - modelData.from
                 height: bar.vertical ? modelData.to - modelData.from : thickness
                 segments: modelData.segments
-                fill: modelData.color
+                fill: bar.chipFillFor(modelData.key)
                 slab: bar.mode === "separated" && bar.spec?.color ? bar.paper : bar.ink
                 ink: bar.ink
                 radius: bar.chipRadius

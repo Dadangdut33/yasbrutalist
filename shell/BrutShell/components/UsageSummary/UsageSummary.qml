@@ -25,7 +25,8 @@ Item {
         readonly property var log: Shell.networkLog
         property int span: 7
         property int selected: -1
-        property bool infoDismissed: false
+        readonly property bool infoDismissed: !!clock.timerInfoDismissed
+        property bool showAllApps: false
         property string pickerAppId: ""
         property string pickerAppName: ""
         property int pickerCurrentMin: 0
@@ -34,13 +35,13 @@ Item {
         readonly property var today: days[days.length - 1]
         readonly property var current: days[activeIndex] ?? today
         readonly property real ceiling: Math.max(1, ...days.map(day => total(day)))
-        readonly property real progress: Math.min(1, clock.today / Math.max(1, clock.goal))
+        readonly property real progress: Math.min(1, clock.today / Math.max(1, clock.dailyLimit))
         readonly property bool showStatusPill: root.network || !clock.recording
         readonly property string stateText: root.network
             ? (log.recording ? "Recording" : "Paused")
             : "Paused"
         readonly property var dayApps: root.network ? [] : Activity.appsForDay(clock.apps, current.stamp, clock.timers)
-        readonly property var rankedApps: dayApps.slice(0, 15)
+        readonly property var rankedApps: showAllApps ? dayApps : dayApps.slice(0, 15)
         function loadIcons() {
             if (visible && !root.network && rankedApps.length) clock.icons.request(rankedApps)
         }
@@ -155,12 +156,12 @@ Item {
             visible: !root.network; width: parent.width; spacing: 6
             Item {
                 width: parent.width; height: 18
-                LabelText { text: "Daily limit  ·  " + summary.clock.policy.goal + "h" }
+                LabelText { text: "Daily limit  ·  " + summary.clock.policy.dailyLimit + "h" }
                 LabelText {
                     anchors.right: parent.right
-                    text: summary.clock.today > summary.clock.goal
-                        ? Activity.duration(summary.clock.today - summary.clock.goal) + " over limit"
-                        : Activity.duration(summary.clock.goal - summary.clock.today) + " left"
+                    text: summary.clock.today > summary.clock.dailyLimit
+                        ? Activity.duration(summary.clock.today - summary.clock.dailyLimit) + " over limit"
+                        : Activity.duration(summary.clock.dailyLimit - summary.clock.today) + " left"
                 }
             }
             Rectangle {
@@ -300,11 +301,12 @@ Item {
                         font: root.kit.strongFont; color: root.kit.text
                     }
                     Raised {
+                        objectName: "wellbeing-timer-info-open"
                         visible: summary.infoDismissed
                         anchors.verticalCenter: parent.verticalCenter
                         look: root.kit; width: 22; height: 22; label: "?"
                         Accessible.name: "About app timers"
-                        onClicked: summary.infoDismissed = false
+                        onClicked: summary.clock.setTimerInfoDismissed(false)
                     }
                 }
                 Raised {
@@ -356,7 +358,7 @@ Item {
                         }
                         Text {
                             width: parent.width; wrapMode: Text.Wrap
-                            text: "Pick a daily limit for any app using the timer button. When time runs out, you'll get a reminder notification — your app stays open and timers reset at midnight."
+                            text: "Pick a daily limit for any app using the timer button. When time runs out, you'll get a reminder notification (*Timer only show reminder and it resets at midnight)."
                             font: root.kit.smallFont; color: root.kit.secondary
                         }
                     }
@@ -366,7 +368,7 @@ Item {
                         anchors.top: parent.top
                         look: root.kit; width: 26; height: 26; glyph: "\ue8bb"; glyphSize: 12
                         Accessible.name: "Dismiss app timers info"
-                        onClicked: summary.infoDismissed = true
+                        onClicked: summary.clock.setTimerInfoDismissed(true)
                     }
                 }
             }
@@ -527,6 +529,19 @@ Item {
                         }
                     }
                 }
+            }
+
+            Raised {
+                objectName: "wellbeing-show-all-apps"
+                visible: summary.dayApps.length > 15
+                width: parent.width
+                height: 30
+                look: root.kit
+                fill: summary.showAllApps ? root.kit.face : root.kit.inset
+                label: summary.showAllApps
+                    ? "Show top 15 apps"
+                    : "Show all " + summary.dayApps.length + " apps (+" + (summary.dayApps.length - 15) + " more)"
+                onClicked: summary.showAllApps = !summary.showAllApps
             }
         }
 

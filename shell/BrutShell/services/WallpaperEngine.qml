@@ -34,6 +34,7 @@ QtObject {
         return out
     }
 
+    property string accentSource: ""
     property string lastSharedPath: ""
     property var lastSharedByMonitor: ({})
     property string status: ""
@@ -69,13 +70,80 @@ QtObject {
 
     // YASB owns one transition engine for all WallpaperLibrary instances.
     // Image decoding and Windows' desktop update are outside transitionDuration.
+    // When wallpaper.engine === "shell", Shell.wallpaperLayer renders GPU transitions
+    // directly behind desktop icons simultaneously across monitors, and optionally
+    // syncs Windows' system accent color directly without touching the native wallpaper.
+    readonly property bool useShellLayer: config.engine === "shell" && !!Shell.wallpaperLayer
     property var activeStep: null
     readonly property Connections completion: Connections {
         target: engine.activeStep?.lib ?? null
         function onWallpaperSet(path) { engine.committed(path) }
     }
 
+    function applyViaShellLayer(steps) {
+        const layer = Shell.wallpaperLayer
+        if (!layer || !steps?.length) return false
+        const byMonitor = Object.assign({}, lastSharedByMonitor)
+        let anyOk = false
+        let lastFile = ""
+        let touchesMatugen = false
+        let matugenPath = ""
+        let maxDur = 0
+        const mIdx = matugenMonitorIndex()
+
+        for (const step of steps) {
+            const all = step.screen === -1
+            const ok = layer.applyStep(all ? -1 : step.screen, step.path, step.transition ?? "", step.duration ?? 800)
+            if (!ok) continue
+            anyOk = true
+            lastFile = step.path
+            maxDur = Math.max(maxDur, step.duration ?? 800)
+            for (const i of sharedIndices)
+                if (all || i === step.screen) byMonitor[String(i)] = step.path
+            if (all || step.screen === mIdx) {
+                touchesMatugen = true
+                matugenPath = step.path
+            }
+        }
+        if (!anyOk) {
+            status = "Wallpaper change failed"
+            return false
+        }
+        lastSharedByMonitor = byMonitor
+        status = steps.length > 1
+            ? ("Set " + steps.length + " wallpapers on Shell Layer")
+            : ("Set " + lastFile.replace(/\\/g, "/").split("/").pop() + (steps[0].screen === -1 ? " on all monitors" : ""))
+        if (touchesMatugen && matugenPath) maybeMatugen(matugenPath, true, maxDur)
+        const accentPath = touchesMatugen && matugenPath ? matugenPath : lastFile
+        accentSource = config.syncWindows ? accentPath : ""
+        if (accentSource) {
+            // Defer accent extraction until the GPU transition is over.
+            accentSyncTimer.pendingPath = accentPath
+            accentSyncTimer.interval = Math.max(100, maxDur + 80)
+            accentSyncTimer.restart()
+        }
+        return true
+    }
+
+    readonly property Timer accentSyncTimer: Timer {
+        id: accentSyncTimer
+        property string pendingPath: ""
+        interval: 880
+        onTriggered: {
+            const p = pendingPath
+            pendingPath = ""
+            if (!p || Shell.shuttingDown || !engine.useShellLayer || !engine.config.syncWindows) return
+            Shell.syncWindowsAccent(p, "")
+        }
+    }
+
     function enqueueSteps(steps) {
+        if (!steps?.length || Shell.shuttingDown) return false
+        if (config.engine === "shell") return applyViaShellLayer(steps)
+        return enqueueWindowsSteps(steps)
+    }
+
+    function enqueueWindowsSteps(steps) {
         if (!steps?.length || Shell.shuttingDown) return false
         let queue = pendingQueue.slice()
         for (const step of steps) {
@@ -93,6 +161,10 @@ QtObject {
 
     function startNext() {
         if (Shell.shuttingDown || activeStep) return false
+        if (config.engine === "shell") {
+            pendingQueue = []
+            return false
+        }
         while (pendingQueue.length) {
             const step = pendingQueue[0]
             pendingQueue = pendingQueue.slice(1)

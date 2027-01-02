@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Layouts
 import Yasb
 import Yasb.Bar
 import "../../shell/BrutShell"
@@ -93,19 +94,20 @@ Item {
     Keys.onSpacePressed: open()
     Keys.onReturnPressed: open()
 
-    Grid {
+    GridLayout {
         id: content
         columns: button.bar.vertical ? 1 : 6
         rowSpacing: 4
         columnSpacing: 6
-        horizontalItemAlignment: Grid.AlignHCenter
-        verticalItemAlignment: Grid.AlignVCenter
         anchors.centerIn: parent
 
         // Generic Control Center icon when no quick-status indicators are enabled
         Text {
             objectName: "cc-generic-icon"
             visible: !button.showAnyIndicator
+            Layout.alignment: Qt.AlignCenter
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
             text: "\ue9e9"
             font: button.bar.theme.bar.iconFont
             color: button.settings.textColor
@@ -115,22 +117,25 @@ Item {
         Text {
             objectName: "cc-network-icon"
             visible: button.settings.showNetwork
+            Layout.alignment: Qt.AlignCenter
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
             text: button.networkGlyph
             font: button.bar.theme.bar.iconFont
             color: button.settings.textColor
         }
 
         // Volume icon + optional percentage
-        Grid {
+        GridLayout {
             objectName: "cc-volume-group"
             visible: button.settings.showVolume
+            Layout.alignment: Qt.AlignCenter
             columns: button.bar.vertical ? 1 : 2
             rowSpacing: 1
             columnSpacing: 3
-            horizontalItemAlignment: Grid.AlignHCenter
-            verticalItemAlignment: Grid.AlignVCenter
 
             Text {
+                Layout.alignment: Qt.AlignCenter
                 text: button.volumeGlyph
                 font: button.bar.theme.bar.iconFont
                 color: button.settings.textColor
@@ -138,6 +143,7 @@ Item {
             Text {
                 objectName: "cc-volume-percent"
                 visible: button.settings.showVolumePercent
+                Layout.alignment: Qt.AlignCenter
                 text: button.volMuted ? "Off" : (button.volLevel + "%")
                 font.family: "Segoe UI"
                 font.pixelSize: button.bar.vertical ? 10 : 11
@@ -150,6 +156,9 @@ Item {
         Text {
             objectName: "cc-bluetooth-icon"
             visible: button.settings.showBluetooth
+            Layout.alignment: Qt.AlignCenter
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
             text: "\ue702"
             font: button.bar.theme.bar.iconFont
             color: button.settings.textColor
@@ -157,16 +166,16 @@ Item {
         }
 
         // Battery icon + optional percentage
-        Grid {
+        GridLayout {
             objectName: "cc-battery-group"
             visible: button.settings.showBattery && button.hasBattery
+            Layout.alignment: Qt.AlignCenter
             columns: button.bar.vertical ? 1 : 2
             rowSpacing: 1
             columnSpacing: 3
-            horizontalItemAlignment: Grid.AlignHCenter
-            verticalItemAlignment: Grid.AlignVCenter
 
             Text {
+                Layout.alignment: Qt.AlignCenter
                 text: button.batteryGlyph
                 font: button.bar.theme.bar.iconFont
                 color: button.settings.textColor
@@ -174,6 +183,7 @@ Item {
             Text {
                 objectName: "cc-battery-percent"
                 visible: button.settings.showBatteryPercent
+                Layout.alignment: Qt.AlignCenter
                 text: button.batLevel + "%"
                 font.family: "Segoe UI"
                 font.pixelSize: button.bar.vertical ? 10 : 11

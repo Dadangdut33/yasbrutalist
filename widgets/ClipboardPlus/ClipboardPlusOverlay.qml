@@ -219,7 +219,7 @@ Window {
         Qt.callLater(finishOpening)
         if (backdropActive) {
             applyBackdrop()
-            if (!Shell.backdropDaemonReady) backdropRetry.restart()
+            if (!Shell.shellDaemonReady) backdropRetry.restart()
         }
         if (Motion.ms(140) <= 0) reveal = 1
         else revealAnim.restart()

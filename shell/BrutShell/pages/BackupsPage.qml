@@ -5,8 +5,9 @@ import ".."
 import Yasb
 import "../../BrutKit"
 import "../Model.js" as Model
-import "../ProcessData.js" as ProcessData
 
+// Backups & recovery page. Workers and progress state live in Shell.maintenance so
+// switching Settings pages or closing the window never interrupts an active backup or restore.
 Column {
     id: page
     objectName: "backups-page"
@@ -14,19 +15,21 @@ Column {
     required property Look look
     spacing: 16
 
-    property var snapshots: []
-    property string folder: ""
-    property bool hasYasbc: false
-    property bool nativeInstall: false
-    property bool failed: false
-    property string notice: ""
-    property string action: ""
-    property bool reloadRequired: false
+    readonly property var svc: Shell.maintenance
+    readonly property var worker: svc.backupWorker
+    readonly property var snapshots: svc.snapshots
+    readonly property string folder: svc.backupFolder
+    readonly property bool hasYasbc: svc.hasYasbc
+    readonly property bool nativeInstall: svc.backupNativeInstall
+    readonly property bool failed: svc.backupFailed
+    readonly property string notice: svc.backupNotice
+    readonly property string action: svc.backupAction
+    readonly property bool reloadRequired: svc.backupReloadRequired
     property int pageIndex: 0
     readonly property int pageSize: 6
     readonly property int pageCount: Math.max(1, Math.ceil(snapshots.length / pageSize))
     readonly property var visibleRows: snapshots.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize)
-    readonly property bool busy: worker.running
+    readonly property bool busy: svc.backupBusy
     readonly property bool canRestore: !busy && !settingsWindow.hasChanges && !reloadRequired
     readonly property string copyPath: String(FileStore.resolve(Shell.settingsFile) || Shell.settingsFile)
     readonly property bool hasCopy: !!Model.parse(Shell.protectedSettings)
@@ -34,16 +37,11 @@ Column {
         try { return JSON.parse(FileStore.read(Shell.transferFile) || "{}") } catch (_) { return {} }
     }
 
+    onPageCountChanged: if (pageIndex >= pageCount) pageIndex = Math.max(0, pageCount - 1)
+
     function run(operation, args) {
-        if (busy) return
-        action = operation
-        failed = false
-        if (operation !== "inspect") notice = ""
-        if (operation === "inspect")
-            args = ["-StarterBase64", ProcessData.toBase64Utf8(Model.normalize(Model.render(Model.defaults())))]
-        worker.command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                          "-File", Shell.updaterScript, "-Action", operation].concat(args || [])
-        worker.run()
+        if (operation === "restore" || operation === "backup") pageIndex = 0
+        svc.runBackup(operation, args)
     }
 
     function summary(entry) {
@@ -51,53 +49,11 @@ Column {
         return [entry.date, entry.isZip ? "ZIP" : entry.kind, layout, entry.fileCount + " files"].filter(Boolean).join("  ·  ")
     }
 
-    function reportError(reason) {
-        failed = true
-        notice = reason || "The operation failed. Check the backup folder and try again."
-    }
-
-    function importSettings(text) {
-        if (settingsWindow.hasChanges) return reportError("Save or discard pending edits before restoring.")
-        failed = false
-        const saved = Model.parse(text || "")
-        if (!saved) return reportError("These settings are unreadable or incompatible. Your current settings are unchanged.")
-        if (Model.normalize(Model.render(saved)) === Model.normalize(Shell.source)) {
-            notice = "These settings already match your current layout."
-            return
-        }
-        const error = Shell.save(saved, settingsWindow.baseline)
-        if (error) return reportError(error)
-        settingsWindow.reloadFile()
-        failed = !!Shell.settingsWarning
-        notice = Shell.settingsWarning || "Settings restored. Your previous layout is in config.yaml.bak."
-    }
-
+    function reportError(reason) { svc.reportBackupError(reason) }
+    function importSettings(text) { svc.importSettings(text, settingsWindow) }
     function complete(result) {
-        if (!result?.ok) return reportError(result?.error)
-        if (action === "inspect") {
-            folder = result.backupDir || ""
-            hasYasbc = !!result.hasYasbc
-            nativeInstall = !!result.nativeInstall
-            snapshots = ProcessData.toList(result.backups)
-            pageIndex = Math.min(pageIndex, pageCount - 1)
-            return
-        }
-        if (action === "readSettings") return importSettings(result.configText)
-        notice = result.message || ""
-        if (action === "restore" && result.restoredFiles) {
-            reloadRequired = true
-            if (result.configRestored) {
-                Shell.refreshSource()
-                if (Shell.state) {
-                    Shell.protectSettings(Shell.source, true)
-                    settingsWindow.reloadFile()
-                }
-            }
-        }
-        if (action === "restore" || action === "backup") {
-            pageIndex = 0
-            Qt.callLater(() => run("inspect"))
-        }
+        svc.completeBackup(result, settingsWindow)
+        pageIndex = Math.min(pageIndex, pageCount - 1)
     }
 
     function confirmRestore(row, mode) {
@@ -116,15 +72,7 @@ Column {
         })
     }
 
-    Component.onCompleted: run("inspect")
-    Process {
-        id: worker
-        objectName: "backup-worker"
-        format: "json"
-        timeout: 120000
-        onFinished: page.complete(data)
-        onFailed: reason => page.reportError(reason)
-    }
+    Component.onCompleted: svc.ensureBackupsLoaded()
 
     component Panel: Rectangle {
         id: box
@@ -182,7 +130,7 @@ Column {
                 enabled: page.canRestore && !!Shell.state
                 onClicked: page.settingsWindow.askConfirm("Save current settings?", "Overwrite the separate settings copy with your applied configuration?", "Save copy", () => {
                     if (!Shell.protectSettings(Shell.source, true)) page.reportError(Shell.settingsWarning)
-                    else { page.failed = false; page.notice = "Saved and verified the current settings." }
+                    else { page.svc.backupFailed = false; page.svc.backupNotice = "Saved and verified the current settings." }
                 })
             }
             Button { label: "Open data folder"; onClicked: Shell.openLocalPath(page.copyPath.replace(/[\\/][^\\/]+$/, "")) }
@@ -218,7 +166,7 @@ Column {
         Flow {
             width: parent.width; spacing: 10
             Button { objectName: "updates-backup-now"; label: "Create backup"; fill: page.look.yellow; onClicked: page.run("backup") }
-            Button { label: "Refresh"; onClicked: { page.notice = ""; page.run("inspect") } }
+            Button { label: "Refresh"; onClicked: { page.svc.backupNotice = ""; page.run("inspect") } }
             Button { label: "Open backup folder"; enabled: !!page.folder; onClicked: Shell.openLocalPath(page.folder) }
             Button {
                 visible: page.reloadRequired
@@ -228,11 +176,19 @@ Column {
                 onClicked: page.run("reload")
             }
         }
+        LoadingBanner {
+            objectName: "backups-loading-banner"
+            visible: page.busy
+            look: page.look
+            tone: page.look.teal
+            progress: page.svc.backupProgress
+            title: page.svc.backupStep || (page.action === "inspect" ? "Reading backups…" : "Working on your backup…")
+            detail: page.svc.backupDetail
+        }
         Note {
             objectName: "backup-result"
-            visible: !!text
-            text: page.busy ? (page.action === "inspect" ? "Reading backups…" : "Working on your backup…")
-                : page.settingsWindow.hasChanges ? "Save or discard your edits before restoring or migrating."
+            visible: !page.busy && !!text
+            text: page.settingsWindow.hasChanges ? "Save or discard your edits before restoring or migrating."
                 : page.notice || (!page.snapshots.length ? "No backups yet. Create one to save the current installation." : "")
             color: page.failed ? page.look.text : page.look.secondary
         }

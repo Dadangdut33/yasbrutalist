@@ -4,17 +4,45 @@ Set-StrictMode -Version Latest
 $widgets = Join-Path $PSScriptRoot '..\widgets'
 $shell = Join-Path $PSScriptRoot '..\shell'
 $nativeDir = Join-Path $shell 'BrutShell\native'
-foreach ($csName in 'HotkeyDaemon.cs', 'BackdropDaemon.cs', 'WinVAdmin.cs') {
+foreach ($csName in 'HotkeyDaemon.cs', 'WinVAdmin.cs') {
     Add-Type -Path (Join-Path $nativeDir $csName)
+}
+$shellDaemonParts = @(
+    'ShellDaemon.cs',
+    'ShellDaemon.Window.cs',
+    'ShellDaemon.Activity.cs',
+    'ShellDaemon.Ime.cs',
+    'ShellDaemon.Everything.cs',
+    'ShellDaemon.Input.cs',
+    'ShellDaemon.Wallpaper.cs'
+) | ForEach-Object { Join-Path $nativeDir $_ }
+Add-Type -Path $shellDaemonParts
+
+# Test the image sampler without writing any Windows personalization settings.
+Add-Type -AssemblyName System.Drawing
+$samplePath = Join-Path ([IO.Path]::GetTempPath()) ("accent-" + [guid]::NewGuid() + ".png")
+$sample = [Drawing.Bitmap]::new(48, 48)
+try {
+    $graphics = [Drawing.Graphics]::FromImage($sample)
+    try { $graphics.Clear([Drawing.Color]::FromArgb(40, 100, 190)) } finally { $graphics.Dispose() }
+    $sample.Save($samplePath, [Drawing.Imaging.ImageFormat]::Png)
+    [byte]$red = 0
+    [byte]$green = 0
+    [byte]$blue = 0
+    if (![YbShellDaemon]::ExtractWallpaperAccentRgb($samplePath, [ref]$red, [ref]$green, [ref]$blue) -or
+        $blue -le $green -or $green -le $red) { throw 'Wallpaper accent should be blue' }
+} finally {
+    $sample.Dispose()
+    Remove-Item -LiteralPath $samplePath -ErrorAction SilentlyContinue
 }
 
 # SendInput rejects an incorrect native union size, even if the key fields are correct.
 $clipCsPath = Join-Path $widgets 'Clipboard\ClipboardNative.cs'
-$backdropCsPath = Join-Path $nativeDir 'BackdropDaemon.cs'
+$shellDaemonInputCsPath = Join-Path $nativeDir 'ShellDaemon.Input.cs'
 $bridge = Get-Content -Raw -Encoding UTF8 -LiteralPath $clipCsPath
 # Compile the real paste loops against simulated focus, clipboard and keyboard
 # state. No desktop input or clipboard data is touched by these scenarios.
-foreach ($pair in @(@("YbClipNative", "Paste", $bridge), @("YbBackdropDaemon", "PasteToTarget", (Get-Content -Raw -Encoding UTF8 -LiteralPath $backdropCsPath)))) {
+foreach ($pair in @(@("YbClipNative", "Paste", $bridge), @("YbShellDaemon", "PasteToTarget", (Get-Content -Raw -Encoding UTF8 -LiteralPath $shellDaemonInputCsPath)))) {
     $code = $pair[2]
     $from = $code.IndexOf("using System;")
     $until = $code.LastIndexOf("}")
@@ -44,7 +72,7 @@ $size = [Runtime.InteropServices.Marshal]::SizeOf([Activator]::CreateInstance($i
 $offset = [Runtime.InteropServices.Marshal]::OffsetOf($inputType, 'keyboard').ToInt32()
 $expected = if ([IntPtr]::Size -eq 8) { 40 } else { 28 }
 if ($size -ne $expected -or $offset -ne [IntPtr]::Size) { throw "Invalid INPUT layout ($size, $offset)" }
-# Exercise clipboard_bridge.ps1's Paste overload and backdrop_daemon.ps1's C# compilation
+# Exercise clipboard_bridge.ps1's Paste overload and shell_daemon.ps1's C# compilation
 if ([YbClipNative]::Paste(0, 0, 25) -or [YbClipNative]::Paste([Int32]::MaxValue, 0, 25)) {
     throw 'Paste(delay) should reject a missing or mismatched foreground window'
 }
@@ -249,15 +277,42 @@ foreach ($bad in @('bad', '0', '99999999', '65537', '524374,0')) {
 
 foreach ($overlayPath in @((Join-Path $widgets 'ClipboardPlus\ClipboardPlusOverlay.qml'), (Join-Path $shell 'BrutShell\overlays\ShortcutAdminWindow.qml'))) {
     $overlay = Get-Content -LiteralPath $overlayPath -Raw
-    if ($overlay -notmatch '(?m)^\s*title: "([^"]+)"' -or ![YbBackdropDaemon]::IsShellOverlay($Matches[1])) {
+    if ($overlay -notmatch '(?m)^\s*title: "([^"]+)"' -or ![YbShellDaemon]::IsShellOverlay($Matches[1])) {
         throw "$overlayPath would be treated as a fullscreen application"
     }
 }
-if ([YbBackdropDaemon]::IsShellOverlay('Fullscreen game')) { throw 'Ordinary app excluded' }
+if ([YbShellDaemon]::IsShellOverlay('Fullscreen game')) { throw 'Ordinary app excluded' }
 foreach ($exe in 'ShareX.exe', 'ScreenClippingHost.exe', 'SnippingTool.exe', 'SnippingToolHost.exe', 'ScreenSketch.exe') {
-    if (![YbBackdropDaemon]::IsCaptureOverlay("C:\Apps\$($exe.ToUpperInvariant())")) { throw "Capture overlay counted as fullscreen: $exe" }
+    if (![YbShellDaemon]::IsCaptureOverlay("C:\Apps\$($exe.ToUpperInvariant())")) { throw "Capture overlay counted as fullscreen: $exe" }
 }
 foreach ($exe in '', 'game.exe', 'ShareX-viewer.exe', 'C:\ShareX.exe\game.exe') {
-    if ([YbBackdropDaemon]::IsCaptureOverlay($exe)) { throw "Ordinary fullscreen app excluded: $exe" }
+    if ([YbShellDaemon]::IsCaptureOverlay($exe)) { throw "Ordinary fullscreen app excluded: $exe" }
 }
+if (![YbShellDaemon]::IsOwnShellExe('C:\Program Files\YASB\yasb.exe') -or ![YbShellDaemon]::IsOwnShellExe('YASB.EXE')) {
+    throw 'YASB host process must be excluded from fullscreen bar hiding'
+}
+if ([YbShellDaemon]::IsOwnShellExe('C:\Games\game.exe') -or [YbShellDaemon]::IsOwnShellExe('')) {
+    throw 'Ordinary app misclassified as YASB host'
+}
+# Verify no-handle foreground app fallback (anti-cheat / PPL process name & window title fallback)
+$selfProcName = [YbShellDaemon]::ResolveProcessName([uint32]$PID)
+if ([string]::IsNullOrWhiteSpace($selfProcName)) { throw 'ResolveProcessName failed for current PID' }
+[string]$aid = ''; [string]$aname = ''; [string]$apath = ''
+if (![YbShellDaemon]::ResolveAppIdentity('', 'GenshinImpact', 'Genshin Impact', [ref]$aid, [ref]$aname, [ref]$apath) -or $aid -ne 'genshinimpact' -or $aname -ne 'GenshinImpact' -or $apath -ne '') {
+    throw "No-handle process name fallback failed: id=$aid name=$aname path=$apath"
+}
+if (![YbShellDaemon]::ResolveAppIdentity('', '', 'Protected Game', [ref]$aid, [ref]$aname, [ref]$apath) -or $aid -ne 'win-protected-game' -or $aname -ne 'Protected Game') {
+    throw "Window title fallback failed: id=$aid name=$aname"
+}
+if ([YbShellDaemon]::ResolveAppIdentity('', 'yasb', 'Yasbrutalist', [ref]$aid, [ref]$aname, [ref]$apath)) {
+    throw 'Excluded shell process must not be tracked as an app'
+}
+# Verify SystemQuick.cs compiles cleanly and queries display topology & accessibility state without side effects
+Add-Type -Path (Join-Path $nativeDir 'SystemQuick.cs')
+$topo = [YbSystemQuick]::GetDisplayTopology()
+if ($topo -notin @('internal', 'clone', 'extend', 'external')) { throw "Unexpected display topology: $topo" }
+$null = [YbSystemQuick]::GetStickyKeys()
+$null = [YbSystemQuick]::GetColorFilters()
+$null = [YbSystemQuick]::GetMonoAudio()
+$null = [YbSystemQuick]::GetAirplaneOsState()
 Write-Output 'Shortcut and fullscreen overlay tests passed'

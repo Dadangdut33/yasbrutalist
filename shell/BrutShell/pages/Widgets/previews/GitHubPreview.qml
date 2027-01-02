@@ -35,6 +35,8 @@ GridLayout {
         Layout.alignment: Qt.AlignCenter
         visible: ghGrid.mode === "sparkline"
         vertical: preview.vertical
+        showMonths: !!preview.opt("showMonths", false)
+        labelColor: preview.chipFg
         days: visible ? Heatmap.sample(Model.githubHeatmapDays(preview.opt("heatmapDays", 14))) : []
         colors: Heatmap.colors(Model.githubSettings(preview.draft), preview.kit, Skin.isDark)
     }

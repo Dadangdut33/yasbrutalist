@@ -27,11 +27,11 @@ Item {
     readonly property color barSurfaceColor: {
         const mode = barSpec?.style ?? "island"
         if (mode === "frame" || mode === "border")
-            return Model.resolvedColor(Skin.current, barSpec?.frame?.color ?? barSpec?.frameColor, "frame")
-        return Model.resolvedColor(Skin.current, barSpec?.color, "paper")
+            return Model.resolvedColor(Skin.live, barSpec?.frame?.color ?? barSpec?.frameColor, "frame")
+        return Model.resolvedColor(Skin.live, barSpec?.color, "paper")
     }
     readonly property real surfaceLuma: 0.2126 * barSurfaceColor.r + 0.7152 * barSurfaceColor.g + 0.0722 * barSurfaceColor.b
-    readonly property color autoColor: surfaceLuma > 0.45 ? Skin.current.ink : Skin.current.text
+    readonly property color autoColor: surfaceLuma > 0.45 ? Skin.live.ink : Skin.live.text
 
     readonly property Item hostLoader: divider.parent
     readonly property Item slotContainer: hostLoader ? hostLoader.parent : null

@@ -81,7 +81,7 @@ Item {
         } else {
             custom = settings[entry.kind + "Color"] ?? ""
         }
-        if (custom) return Model.resolvedColor(Skin.current, custom, "accent")
+        if (custom) return Model.resolvedColor(Skin.live, custom, "accent")
         if (fallback !== undefined) return fallback
         if (entry.kind === "cpu") return root.look.green
         if (entry.kind === "memory") return root.look.purple

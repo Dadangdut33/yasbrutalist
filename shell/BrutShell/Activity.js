@@ -49,7 +49,7 @@ function decodeFull(raw) {
             if (Number.isInteger(mins) && mins >= 5 && mins <= 1440) timers[aid] = mins
         }
     }
-    return { hours, apps, timers }
+    return { hours, apps, timers, timerInfoDismissed: !!file.timerInfoDismissed }
 }
 function startDay(time, delta) {
     const day = new Date(time)

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import ".."
+import "../components"
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import QtQuick.Layouts
@@ -67,6 +68,12 @@ Column {
         win.refresh()
     }
 
+    function updateWallpaperRoot(patch) {
+        const w = ensureWallpaper()
+        Object.assign(w, patch)
+        win.refresh()
+    }
+
     function updateMonitor(screenName, patch) {
         const w = ensureWallpaper()
         const base = w.monitors[screenName] ?? Object.assign({ custom: false }, Model.copy(w.shared))
@@ -81,18 +88,6 @@ Column {
             w.monitors[m.name] = Object.assign({}, base, { custom: isCustom })
         }
         win.refresh()
-    }
-
-    function togglePoolItem(currentPool, trId) {
-        const list = Array.isArray(currentPool) ? currentPool.slice() : Model.allTransitionIds.slice()
-        const idx = list.indexOf(trId)
-        if (idx >= 0) {
-            if (list.length <= 1) return list
-            list.splice(idx, 1)
-        } else {
-            list.push(trId)
-        }
-        return list
     }
 
     function formatInterval(mins) {
@@ -378,6 +373,11 @@ Column {
                 Flow {
                     width: parent.width
                     spacing: 8
+                    Tag {
+                        look: page.kit
+                        fill: page.wpConfig.engine === "shell" ? page.kit.teal : page.kit.yellow
+                        label: page.wpConfig.engine === "shell" ? "Shell Layer" : "Windows Native"
+                    }
                     Tag { look: page.kit; fill: page.kit.inset; label: "Folder: " + page.sharedFolderLabel }
                     Tag { look: page.kit; fill: page.kit.inset; label: "Effect: " + page.sharedTransitionLabel }
                     Tag {
@@ -448,6 +448,203 @@ Column {
         visible: page.subTab === 0
         width: parent.width
         spacing: 16
+
+        CardBox {
+            heading: "Wallpaper Engine"
+            subtitle: "Choose how wallpapers are rendered and transitioned across your displays."
+
+            RowLayout {
+                width: parent.width
+                spacing: 12
+
+                Repeater {
+                    model: Model.wallpaperEngines
+                    delegate: Item {
+                        id: wpEngWrap
+                        required property var modelData
+                        readonly property bool selected: page.wpConfig.engine === modelData.id
+                        readonly property bool isShell: modelData.id === "shell"
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        Layout.fillHeight: true
+                        implicitHeight: wpEngInner.implicitHeight + 30
+
+                        // Crisp offset neo-brutalist shadow on the active engine card
+                        Rectangle {
+                            visible: wpEngWrap.selected
+                            x: 4; y: 4
+                            width: parent.width - 4
+                            height: parent.height - 4
+                            radius: 12
+                            color: page.kit.ink
+                        }
+
+                        AbstractButton {
+                            id: wpEngCard
+                            objectName: "wp-engine-" + wpEngWrap.modelData.id
+                            x: 0; y: 0
+                            width: parent.width - (wpEngWrap.selected ? 4 : 0)
+                            height: parent.height - (wpEngWrap.selected ? 4 : 0)
+                            padding: 0
+                            activeFocusOnTab: true
+                            Accessible.name: wpEngWrap.modelData.name + ", " + wpEngWrap.modelData.tag
+                            Keys.onSpacePressed: clicked()
+                            onClicked: page.updateWallpaperRoot({ engine: wpEngWrap.modelData.id })
+
+                            background: Rectangle {
+                                radius: 12
+                                color: wpEngWrap.selected ? page.kit.paper : (wpEngCard.hovered ? page.kit.highlight : page.kit.inset)
+                                border.width: wpEngWrap.selected || wpEngCard.visualFocus ? 3 : 2
+                                border.color: wpEngCard.visualFocus ? page.kit.accent : page.kit.ink
+                            }
+
+                            contentItem: Column {
+                                id: wpEngInner
+                                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
+                                spacing: 10
+
+                                // Header: icon badge + title + Active/tag pill
+                                RowLayout {
+                                    width: parent.width
+                                    spacing: 10
+
+                                    Rectangle {
+                                        Layout.preferredWidth: 34; Layout.preferredHeight: 34; radius: 8
+                                        color: wpEngWrap.isShell ? page.kit.teal : page.kit.yellow
+                                        border.width: 2; border.color: page.kit.ink
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: wpEngWrap.modelData.icon || "\ue91b"
+                                            font.family: page.kit.iconFont.family; font.pixelSize: 16
+                                            color: Skin.readable(parent.color, page.kit.onFill)
+                                        }
+                                    }
+
+                                    Column {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+                                        Text {
+                                            width: parent.width; elide: Text.ElideRight
+                                            text: wpEngWrap.modelData.name
+                                            font: page.kit.strongFont; color: page.kit.text
+                                        }
+                                        Text {
+                                            width: parent.width; elide: Text.ElideRight
+                                            text: wpEngWrap.modelData.tag
+                                            font: page.kit.smallFont; color: page.kit.secondary
+                                        }
+                                    }
+
+                                    Tag {
+                                        look: page.kit
+                                        fill: wpEngWrap.selected ? page.kit.green : page.kit.face
+                                        label: wpEngWrap.selected ? "✓ Active" : "Select"
+                                    }
+                                }
+
+                                Rectangle { width: parent.width; height: 1.5; color: page.kit.ink; opacity: 0.16 }
+
+                                Text {
+                                    width: parent.width
+                                    wrapMode: Text.WordWrap
+                                    text: wpEngWrap.modelData.summary || wpEngWrap.modelData.desc
+                                    font: page.kit.smallFont
+                                    color: page.kit.text
+                                }
+
+                                Column {
+                                    width: parent.width
+                                    spacing: 5
+                                    Repeater {
+                                        model: wpEngWrap.modelData.bullets || []
+                                        delegate: RowLayout {
+                                            required property string modelData
+                                            width: parent.width
+                                            spacing: 7
+                                            Rectangle {
+                                                Layout.preferredWidth: 6; Layout.preferredHeight: 6; radius: 3
+                                                Layout.alignment: Qt.AlignTop; Layout.topMargin: 5
+                                                color: wpEngWrap.isShell ? page.kit.teal : page.kit.accent
+                                                border.width: 1; border.color: page.kit.ink
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                wrapMode: Text.WordWrap
+                                                text: modelData
+                                                font: page.kit.smallFont
+                                                color: page.kit.secondary
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Shell Layer options strip (clean inset container)
+            Rectangle {
+                visible: page.wpConfig.engine === "shell"
+                width: parent.width
+                height: shellOptsCol.implicitHeight + 24
+                radius: 10
+                color: page.kit.inset
+                border.width: 2; border.color: page.kit.ink
+
+                Column {
+                    id: shellOptsCol
+                    x: 14; y: 12
+                    width: parent.width - 28
+                    spacing: 12
+
+                    RowLayout {
+                        width: parent.width
+                        spacing: 12
+                        Column {
+                            Layout.fillWidth: true; spacing: 2
+                            Text { text: "Sync Windows accent color"; font: page.kit.strongFont; color: page.kit.text }
+                            Text {
+                                width: parent.width; wrapMode: Text.WordWrap
+                                text: "Match the Windows accent to this image. The Windows desktop wallpaper stays unchanged."
+                                font: page.kit.smallFont; color: page.kit.secondary
+                            }
+                        }
+                        BrutSwitch {
+                            objectName: "wp-sync-windows"
+                            look: page.kit
+                            activeFocusOnTab: true
+                            Accessible.name: "Sync Windows accent color"
+                            checked: page.wpConfig.syncWindows
+                            Keys.onSpacePressed: clicked()
+                            onClicked: page.updateWallpaperRoot({ syncWindows: !page.wpConfig.syncWindows })
+                        }
+                    }
+
+                    Rectangle { width: parent.width; height: 1.5; color: page.kit.ink; opacity: 0.16 }
+
+                    RowLayout {
+                        width: parent.width
+                        spacing: 10
+                        Text { text: "Image fit"; font: page.kit.strongFont; color: page.kit.text; Layout.fillWidth: true }
+                        Row {
+                            spacing: 8
+                            Repeater {
+                                model: Model.wallpaperFillModes
+                                delegate: Raised {
+                                    required property var modelData
+                                    objectName: "wp-fit-" + modelData.id
+                                    look: page.kit; height: 30
+                                    label: modelData.name
+                                    fill: page.wpConfig.fillMode === modelData.id ? page.kit.yellow : page.kit.paper
+                                    onClicked: page.updateWallpaperRoot({ fillMode: modelData.id })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         CardBox {
             heading: "Wallpaper Source & Timer"
@@ -634,64 +831,12 @@ Column {
             heading: "Transition Style"
             subtitle: "Choose a single animation or Random to cycle from your selected pool below."
 
-            Grid {
+            TransitionChooser {
                 width: parent.width
-                columns: 4
-                columnSpacing: 8
-                rowSpacing: 8
-
-                Repeater {
-                    model: Model.wallpaperTransitionChoices
-                    delegate: Raised {
-                        required property var modelData
-                        readonly property bool active: page.wpConfig.shared.transition === modelData.id
-                        objectName: "wp-tr-shared-" + (modelData.id || "none")
-                        look: page.kit
-                        width: Math.floor((parent.width - 24) / 4)
-                        height: 36
-                        glyph: active ? "\ue73e" : ""
-                        label: modelData.name
-                        fill: active
-                            ? (modelData.id === "random" ? page.kit.pink : page.kit.yellow)
-                            : page.kit.paper
-                        onClicked: page.updateShared({ transition: modelData.id })
-                    }
-                }
-            }
-
-            Column {
-                visible: page.wpConfig.shared.transition !== ""
-                width: parent.width
-                spacing: 6
-                RowLayout {
-                    width: parent.width
-                    SectionLabel { text: "ANIMATION DURATION" }
-                    Item { Layout.fillWidth: true }
-                    Tag { look: page.kit; fill: page.kit.inset; label: (page.wpConfig.shared.duration ?? 800) + " ms" }
-                }
-                RowLayout {
-                    width: parent.width
-                    spacing: 10
-                    BrutSlider {
-                        Layout.fillWidth: true
-                        look: page.kit
-                        from: 0; to: 3000; stepSize: 50
-                        value: page.wpConfig.shared.duration ?? 800
-                        Accessible.name: "Transition duration in milliseconds"
-                        onMoved: page.updateShared({ duration: Math.round(value) })
-                    }
-                    BrutField {
-                        Layout.preferredWidth: 68
-                        horizontalAlignment: TextInput.AlignHCenter
-                        leftPadding: 6; rightPadding: 6
-                        look: page.kit
-                        Accessible.name: "Transition duration ms"
-                        text: String(page.wpConfig.shared.duration ?? 800)
-                        validator: IntValidator { bottom: 0; top: 3000 }
-                        onTextEdited: if (acceptableInput) page.updateShared({ duration: Number(text) })
-                        onEditingFinished: text = Qt.binding(() => String(page.wpConfig.shared.duration ?? 800))
-                    }
-                }
+                kit: page.kit
+                prefix: "wp"
+                profile: page.wpConfig.shared
+                onPatch: changes => page.updateShared(changes)
             }
         }
 
@@ -699,56 +844,12 @@ Column {
         CardBox {
             visible: page.wpConfig.shared.transition === "random"
 
-            RowLayout {
+            TransitionPool {
                 width: parent.width
-                spacing: 10
-                Column {
-                    Layout.fillWidth: true
-                    spacing: 2
-                    Text {
-                        text: "Random Transition Pool"
-                        font: page.kit.titleFont; color: page.kit.text
-                    }
-                    Text {
-                        text: (page.wpConfig.shared.randomPool?.length ?? 0) + " of " + Model.allTransitionIds.length + " effects included when picking a random transition."
-                        font: page.kit.smallFont; color: page.kit.secondary
-                    }
-                }
-                Raised {
-                    look: page.kit; height: 30
-                    label: "Select all"
-                    fill: page.kit.paper
-                    onClicked: page.updateShared({ randomPool: Model.allTransitionIds.slice() })
-                }
-                Raised {
-                    look: page.kit; height: 30
-                    label: "Only 1"
-                    fill: page.kit.paper
-                    onClicked: page.updateShared({ randomPool: [Model.allTransitionIds[0]] })
-                }
-            }
-
-            Grid {
-                width: parent.width
-                columns: 4
-                columnSpacing: 8
-                rowSpacing: 8
-
-                Repeater {
-                    model: Model.wallpaperTransitions
-                    delegate: Raised {
-                        required property var modelData
-                        readonly property bool included: (page.wpConfig.shared.randomPool ?? Model.allTransitionIds).includes(modelData.id)
-                        objectName: "wp-pool-shared-" + modelData.id
-                        look: page.kit
-                        width: Math.floor((parent.width - 24) / 4)
-                        height: 34
-                        glyph: included ? "\ue73e" : ""
-                        label: modelData.name
-                        fill: included ? page.kit.green : page.kit.inset
-                        onClicked: page.updateShared({ randomPool: page.togglePoolItem(page.wpConfig.shared.randomPool, modelData.id) })
-                    }
-                }
+                kit: page.kit
+                prefix: "wp"
+                profile: page.wpConfig.shared
+                onPatch: changes => page.updateShared(changes)
             }
         }
     }

@@ -81,8 +81,8 @@ Item {
         property string emptyTone: ""
         property string borderTone: ""
         property color inkColor: theme.bar.border
-        property color activeColor: Skin.current.slab
-        property color populatedColor: Skin.current.yellow
+        property color activeColor: Skin.live.slab
+        property color populatedColor: Skin.live.yellow
         property color emptyColor: theme.colors.card
         property int buttonPadding: 8
         // Text on the bar takes the theme's colour, and labels the bar's font; parts set in font replace the bar's
@@ -148,10 +148,10 @@ Item {
 
     readonly property bool shown: !settings.hideWhenOtherWmConnected || !Shell.externalWmConnected
     readonly property string effectiveStyle: settings.tileStyle || "brutal"
-    readonly property color effActiveColor: settings.focusedTone ? Model.resolvedColor(Skin.current, settings.focusedTone, "slab") : settings.activeColor
-    readonly property color effPopulatedColor: settings.populatedTone ? Model.resolvedColor(Skin.current, settings.populatedTone, "yellow") : settings.populatedColor
-    readonly property color effEmptyColor: settings.emptyTone ? Model.resolvedColor(Skin.current, settings.emptyTone, "face") : settings.emptyColor
-    readonly property color effInkColor: settings.borderTone ? Model.resolvedColor(Skin.current, settings.borderTone, "ink") : settings.inkColor
+    readonly property color effActiveColor: settings.focusedTone ? Model.resolvedColor(Skin.live, settings.focusedTone, "slab") : settings.activeColor
+    readonly property color effPopulatedColor: settings.populatedTone ? Model.resolvedColor(Skin.live, settings.populatedTone, "yellow") : settings.populatedColor
+    readonly property color effEmptyColor: settings.emptyTone ? Model.resolvedColor(Skin.live, settings.emptyTone, "face") : settings.emptyColor
+    readonly property color effInkColor: settings.borderTone ? Model.resolvedColor(Skin.live, settings.borderTone, "ink") : settings.inkColor
 
     implicitWidth: shown ? row.implicitWidth : 0
     implicitHeight: shown ? row.implicitHeight : 0

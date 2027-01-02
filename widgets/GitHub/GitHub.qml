@@ -22,6 +22,7 @@ Item {
         property string barFormat: ""
         property bool showLabel: false
         property int heatmapDays: 14
+        property bool showMonths: false
         property int iconSize: 15
         property color textColor: root.kit.text
     }
@@ -110,7 +111,8 @@ Item {
             color: root.settings.textColor
         }
         ContributionStrip {
-            objectName: "github-bar-heatmap"
+            showMonths: root.settings.showMonths
+            labelColor: root.settings.textColor
             Layout.alignment: Qt.AlignCenter
             visible: root.recentDays.length > 0
             vertical: root.bar.vertical
@@ -168,6 +170,7 @@ Item {
                 width: parent.width
                 kit: root.kit
                 wide: false
+                showMonths: root.settings.showMonths
                 onOpenSettingsRequested: {
                     popup.close()
                     Shell.openSettingsPage(25)

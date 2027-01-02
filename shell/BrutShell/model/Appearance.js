@@ -1,4 +1,5 @@
 .pragma library
+.import "Transitions.js" as Transitions
 
 var popupEffects = ["slide", "slideOnly", "fade", "zoom", "none"]
 var popupStyles = [
@@ -29,7 +30,7 @@ function validateAppearance(state) {
         return "Choose whether to use colorful bar widgets."
     if (!popupEffects.includes(state.popupEffect ?? "slide")) return "Choose a popup animation."
     if (!speeds.includes(state.animation ?? "Normal")) return "Choose an animation speed."
-    return ""
+    return Transitions.validateTheme(state)
 }
 
 function validatePopupStyle(state) {

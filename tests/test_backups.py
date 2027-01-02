@@ -62,27 +62,40 @@ class BackupTests(unittest.TestCase):
         for channel, prefix, revision in (("nightly", "repo-commit/", "a"*40), ("release", "", "v1.2.3")):
             old = self.widget.read_bytes()
             moved = "shell/BrutKit/Raised.qml"
-            (self.target / moved).parent.mkdir(parents=True, exist_ok=True)
-            (self.target / moved).write_text("previous")
+            renamed = "shell/BrutShell/scripts/backdrop_daemon.ps1"
+            stale_dir_file = "shell/BrutShell/legacy/Obsolete.cs"
+            custom_user = "widgets/UserCustom/UserCustom.qml"
+            for rel in (moved, renamed, stale_dir_file, custom_user):
+                (self.target / rel).parent.mkdir(parents=True, exist_ok=True)
+                (self.target / rel).write_text("previous")
             with zipfile.ZipFile(archive, "w") as bundle:
                 bundle.writestr(prefix + "manifest.json", json.dumps(
-                    {"id": "dadangdut33.yasbrutalist", "shellVersion": "1.2.3"}))
+                    {"id": "dadangdut33.yasbrutalist", "shellVersion": "1.3.0" if channel == "nightly" else "1.2.3"}))
                 for file in ("config.yaml", "shell/BrutShell/Shell.qml", "layouts/neobrutal.qml",
                              "themes/neobrutal.qml", "widgets/one.qml"):
                     bundle.writestr(prefix + file, channel)
                 bundle.write(SHELL / "qml_moves.json", prefix + "shell/BrutShell/scripts/qml_moves.json")
                 bundle.writestr(prefix + "shell/BrutKit/components/Raised.qml", channel)
+                bundle.writestr(prefix + "shell/BrutShell/scripts/shell_daemon.ps1", channel)
             result = run(channel, revision)
             self.assertTrue(result["ok"], result)
             self.assertEqual((Path(result["backupDir"]) / "widgets/one.qml").read_bytes(), old)
             self.assertEqual(self.widget.read_text(), channel)
-            self.assertFalse((self.target / moved).exists())
-            self.assertEqual((Path(result["backupDir"]) / moved).read_text(), "previous")
+            for rel in (moved, renamed, stale_dir_file):
+                self.assertFalse((self.target / rel).exists())
+                self.assertEqual((Path(result["backupDir"]) / rel).read_text(), "previous")
+            self.assertFalse((self.target / "shell/BrutShell/legacy").exists())
+            self.assertEqual((self.target / custom_user).read_text(), "previous")
             self.assertEqual(self.config.read_bytes(), CONFIG.encode())
             meta = json.loads((self.target / ".yasbrutalist-install.json").read_text(encoding="utf-8-sig"))
             self.assertEqual(meta["channel"], channel)
             self.assertEqual(meta["commit"], revision if channel == "nightly" else "")
+        installed = self.call("inspect", "-SkipInventory")
+        self.assertEqual((installed["channel"], installed["shellVersion"], installed["commit"]), ("release", "1.2.3", ""))
         self.assertFalse(run("nightly", "b"*40)["updatedFiles"])
+        self.assertFalse(run("release", "v1.2.3")["updatedFiles"])
+        self.assertEqual(self.call("inspect", "-SkipInventory")["channel"], "release")
+        self.assertEqual(self.config.read_bytes(), CONFIG.encode())
         with zipfile.ZipFile(archive, "w") as bundle:
             bundle.writestr("../outside", "escape")
         self.assertFalse(run("nightly", "b"*40)["ok"])
@@ -303,4 +316,30 @@ class BackupTests(unittest.TestCase):
         )
         restored = json.loads(proc2.stdout.decode("utf-8-sig"))
         self.assertTrue(restored["ok"], restored)
+        self.assertEqual(self.widget.read_bytes(), b"new version")
+
+    def test_stream_progress_backup_inspect_and_restore(self):
+        def run_stream(*extra):
+            proc = subprocess.run(
+                PS + ["-File", str(SHELL / "updater.ps1"), "-StreamProgress", "-TargetDir", str(self.target), *extra],
+                capture_output=True, timeout=35, check=True,
+            )
+            lines = [json.loads(line) for line in proc.stdout.decode("utf-8-sig").splitlines() if line.strip()]
+            progress = [m for m in lines if m.get("progress") is True]
+            finals = [m for m in lines if not m.get("progress")]
+            self.assertGreaterEqual(len(progress), 2, lines)
+            self.assertEqual(len(finals), 1, lines)
+            percents = [int(m["percent"]) for m in progress]
+            self.assertEqual(percents, sorted(percents), percents)
+            self.assertTrue(all(0 <= p <= 100 and m.get("step") for p, m in zip(percents, progress)))
+            return progress, finals[0]
+
+        _, b_res = run_stream("-Action", "backup")
+        self.assertTrue(b_res["ok"], b_res)
+        _, i_res = run_stream("-Action", "inspect")
+        self.assertTrue(i_res["ok"], i_res)
+        self.assertGreaterEqual(i_res["backupCount"], 1)
+        self.widget.write_bytes(b"changed-for-stream")
+        _, r_res = run_stream("-Action", "restore", "-Revision", b_res["backupName"])
+        self.assertTrue(r_res["ok"], r_res)
         self.assertEqual(self.widget.read_bytes(), b"new version")

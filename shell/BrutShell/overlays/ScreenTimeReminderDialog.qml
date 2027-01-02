@@ -171,7 +171,7 @@ Window {
                             }
                             Text {
                                 width: parent.width; wrapMode: Text.WordWrap
-                                text: "Your app stays open — take a quick break, dismiss this reminder, or add 15 more minutes for today."
+                                text: "Maybe it's time to take a quick break? You can dismiss this reminder, or add 15 more minutes for today."
                                 font: win.look.smallFont
                                 color: win.look.secondary
                             }

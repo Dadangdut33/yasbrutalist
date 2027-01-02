@@ -18,7 +18,7 @@ Item {
     readonly property var modelData: NotesStore.find(noteId) ?? {}
     required property int index
     property bool editingTitle: false
-    readonly property color headTone: Model.resolvedColor(Skin.current, modelData.tone, "yellow")
+    readonly property color headTone: Model.resolvedColor(Skin.live, modelData.tone, "yellow")
     readonly property color bodyTone: Skin.isDark
         ? Qt.tint(sticky.kit.face, Qt.alpha(headTone, 0.16))
         : Qt.tint("#FFFDF7", Qt.alpha(headTone, 0.24))

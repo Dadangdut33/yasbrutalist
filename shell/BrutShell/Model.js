@@ -17,6 +17,7 @@
 .import "model/QuickControl.js" as QuickControl
 .import "model/QuickMenu.js" as QuickMenu
 .import "model/Validation.js" as Validation
+.import "model/Transitions.js" as Transitions
 .import "model/Wallpaper.js" as Wallpaper
 .import "model/WidgetEditor.js" as WidgetEditor
 .import "model/Widgets.js" as Widgets
@@ -104,6 +105,8 @@ var minGridSize = Desktop.minGridSize
 var maxGridSize = Desktop.maxGridSize
 var defaultGridSize = Desktop.defaultGridSize
 var gridPresets = Desktop.gridPresets
+var desktopCatalog = Desktop.desktopCatalog
+var desktopLabel = Desktop.desktopLabel
 var desktopKinds = Desktop.desktopKinds
 var gridSettings = Desktop.gridSettings
 var stepGridSize = Desktop.stepGridSize
@@ -186,6 +189,9 @@ var lyricsSourceRules = Lyrics.lyricsSourceRules
 var lyricsUnderlineModes = Lyrics.lyricsUnderlineModes
 var commonMediaApps = Lyrics.commonMediaApps
 var matchesMediaApp = Lyrics.matchesMediaApp
+var playbackSources = Lyrics.playbackSources
+var playbackOrder = Lyrics.playbackOrder
+var playbackOptions = Lyrics.playbackOptions
 var lyricsProviders = Lyrics.lyricsProviders
 var lyricsProviderIds = Lyrics.lyricsProviderIds
 var lyricsEmptyModes = Lyrics.lyricsEmptyModes
@@ -233,6 +239,12 @@ var quickControlActionIds = QuickControl.quickControlActionIds
 var quickControlDefaultActions = QuickControl.quickControlDefaultActions
 var quickControlSettings = QuickControl.quickControlSettings
 var quickControlResolvedActions = QuickControl.quickControlResolvedActions
+var customControls = QuickControl.customControls
+var availableTiles = QuickControl.availableTiles
+var tileTitle = QuickControl.tileTitle
+var screenshotModes = QuickControl.screenshotModes
+var screenshotSettings = QuickControl.screenshotSettings
+var themeSwitchSettings = QuickControl.themeSwitchSettings
 var quickTiles = QuickControl.quickTiles
 var tileOrder = QuickControl.tileOrder
 var tileSizes = QuickControl.tileSizes
@@ -248,9 +260,16 @@ var validate = Validation.validate
 
 var matugenModes = Wallpaper.matugenModes
 var matugenSchemes = Wallpaper.matugenSchemes
-var wallpaperTransitions = Wallpaper.wallpaperTransitions
+var themeTransitionSettings = Transitions.themeSettings
+var transitionEffects = Transitions.effects
+var transitionChoices = Transitions.choices
+var wallpaperTransitions = Transitions.effects
 var allTransitionIds = Wallpaper.allTransitionIds
 var wallpaperTransitionChoices = Wallpaper.wallpaperTransitionChoices
+var wallpaperEngines = Wallpaper.wallpaperEngines
+var wallpaperEngineIds = Wallpaper.wallpaperEngineIds
+var wallpaperFillModes = Wallpaper.wallpaperFillModes
+var wallpaperFillModeIds = Wallpaper.wallpaperFillModeIds
 var intervalPresets = Wallpaper.intervalPresets
 var backdropModes = Wallpaper.backdropModes
 var backdropModeIds = Wallpaper.backdropModeIds
@@ -259,7 +278,7 @@ var defaultWallpaperProfile = Wallpaper.defaultWallpaperProfile
 var normalizeWallpaperProfile = Wallpaper.normalizeWallpaperProfile
 var wallpaperSettings = Wallpaper.wallpaperSettings
 var monitorWallpaper = Wallpaper.monitorWallpaper
-var pickTransition = Wallpaper.pickTransition
+var pickTransition = Transitions.pickTransition
 var backdropSettings = Wallpaper.backdropSettings
 var exportTokens = Wallpaper.exportTokens
 var themeSyncAppIds = Wallpaper.themeSyncAppIds

@@ -12,6 +12,7 @@ import "../../Model.js" as Model
 
 Window {
     id: edit
+    ThemeReveal {}
     required property var theme
     required property int widgetIndex
     required property var display
@@ -28,7 +29,7 @@ Window {
         active: edit.canvasOpen
         sourceComponent: GalleryCanvas { editor: edit; photos: preview.mediaImages }
     }
-    title: adding ? "Add desktop widget" : "Edit " + draft.kind.toLowerCase()
+    title: adding ? "Add desktop widget" : "Edit " + Model.desktopLabel(draft.kind)
     flags: Qt.Tool | Qt.WindowTitleHint | Qt.WindowCloseButtonHint | Qt.WindowStaysOnTopHint
     transientParent: null
     screen: display
@@ -172,7 +173,7 @@ Window {
         if (remove) {
             confirmModal.ask(
                 "Remove desktop widget?",
-                "Remove this " + draft.kind.toLowerCase() + " widget from your desktop?",
+                "Remove this " + Model.desktopLabel(draft.kind) + " widget from your desktop?",
                 "Remove",
                 () => performCommit(true)
             )
@@ -257,7 +258,8 @@ Window {
                 Text {
                     width: parent.width - keepLabel.implicitWidth - keepOpen.width - 16
                     anchors.verticalCenter: parent.verticalCenter
-                    text: edit.adding ? "Add desktop widget" : "Edit " + edit.draft.kind.toLowerCase()
+                    objectName: "desktop-editor-heading"
+                    text: edit.title
                     font: edit.kit.titleFont
                     color: edit.kit.text
                     elide: Text.ElideRight
@@ -282,30 +284,22 @@ Window {
                     onClicked: edit.pinned = !checked
                 }
             }
-            Flow {
+            BrutCombo {
                 objectName: "editor-kind-picker"
                 visible: edit.adding
                 width: parent.width
-                spacing: 7
-                Repeater {
-                    model: Model.desktopKinds
-                    delegate: Tool {
-                        required property string modelData
-                        objectName: "editor-kind-" + modelData
-                        label: modelData; height: 30
-                        fill: edit.draft.kind === modelData ? edit.kit.yellow : edit.kit.face
-                        onClicked: {
-                            if (edit.draft.kind === modelData) return
-                            const base = Model.newTile(modelData)
-                            edit.draft = Object.assign({}, base, {
-                                screen: edit.draft.screen,
-                                x: edit.draft.x,
-                                y: edit.draft.y,
-                                size: edit.draft.size,
-                                clickThrough: edit.draft.clickThrough
-                            })
-                        }
-                    }
+                look: edit.kit
+                Accessible.name: "Desktop widget type"
+                model: Model.desktopKinds
+                labelFormatter: kind => Model.desktopLabel(kind)
+                currentIndex: model.indexOf(edit.draft.kind)
+                onActivated: i => {
+                    if (edit.draft.kind === model[i]) return
+                    const prev = edit.draft
+                    edit.draft = Object.assign(Model.newTile(model[i]), {
+                        screen: prev.screen, x: prev.x, y: prev.y, size: prev.size, clickThrough: prev.clickThrough
+                    })
+                    editorScroll.contentY = 0
                 }
             }
             TileFace {
@@ -358,6 +352,28 @@ Window {
                 }
             }
             Column {
+                visible: ["NetworkHistory", "ScreenTime"].includes(edit.draft.kind)
+                width: parent.width; spacing: 10
+                Caption { text: "History range" }
+                Row {
+                    spacing: 8
+                    Repeater {
+                        model: [7, 14, 30]
+                        delegate: Tool {
+                            required property int modelData
+                            objectName: "desktop-history-" + modelData
+                            height: 32; label: modelData + " days"
+                            fill: (edit.draft.historyDays ?? 7) === modelData ? edit.kit.yellow : edit.kit.face
+                            onClicked: edit.update("historyDays", modelData)
+                        }
+                    }
+                }
+                Text {
+                    width: parent.width; wrapMode: Text.Wrap; font: edit.kit.smallFont; color: edit.kit.secondary
+                    text: "Uses local history. Adding this widget leaves your recording settings unchanged."
+                }
+            }
+            Column {
                 visible: edit.draft.kind === "GitHub"
                 width: parent.width; spacing: 10
                 Caption { text: "Board layout" }
@@ -374,6 +390,30 @@ Window {
                         }
                     }
                 }
+                Grid {
+                    columns: 2; columnSpacing: 12; rowSpacing: 8
+                    Repeater {
+                        model: [
+                            ["showProfile", "Username"], ["showToday", "Today"],
+                            ["showStreak", "Streak"], ["showMonths", "Month labels"],
+                            ["showTotal", "Year total"], ["showBest", "Best streak"],
+                            ["showStars", "Stars"]
+                        ]
+                        delegate: Row {
+                            id: field
+                            required property var modelData
+                            width: 180; spacing: 8
+                            BrutSwitch {
+                                objectName: "desktop-github-" + field.modelData[0]
+                                look: edit.kit; checked: edit.draft[field.modelData[0]] !== false
+                                activeFocusOnTab: true; Keys.onSpacePressed: clicked()
+                                Accessible.name: field.modelData[1]
+                                onClicked: edit.update(field.modelData[0], !checked)
+                            }
+                            Caption { text: field.modelData[1]; anchors.verticalCenter: parent.verticalCenter }
+                        }
+                    }
+                }
                 Row {
                     spacing: 10
                     Tool {
@@ -387,12 +427,20 @@ Window {
                     }
                 }
             }
-            BrutField {
+            ScrollView {
                 visible: edit.draft.kind === "Note"
-                look: edit.kit; width: parent.width
-                maximumLength: 120; Accessible.name: "Note text"
-                text: edit.draft.text ?? ""
-                onTextEdited: edit.update("text", text)
+                width: parent.width; height: 94
+                clip: true
+                TextArea {
+                    Accessible.name: "Note text"
+                    text: edit.draft.kind === "Note" ? edit.draft.text ?? "" : ""
+                    textFormat: TextEdit.PlainText
+                    wrapMode: TextEdit.Wrap
+                    color: edit.kit.text
+                    font: edit.kit.strongFont
+                    background: Rectangle { color: edit.kit.face; radius: 8; border.width: 2; border.color: edit.kit.ink }
+                    onTextChanged: if (activeFocus && edit.draft.kind === "Note" && edit.draft.text !== text) edit.update("text", text)
+                }
             }
 
             Row {
@@ -1076,7 +1124,7 @@ Window {
                 Caption { text: "Use HH:mm:ss, h:mm AP or ddd, d MMM yyyy"; color: edit.kit.secondary }
             }
             Column {
-                visible: !["Gallery", "Collage", "Visualizer", "Music", "Dashboard"].includes(edit.draft.kind)
+                visible: ["Clock", "Date", "Weather", "Pomodoro", "Note"].includes(edit.draft.kind)
                 width: parent.width; spacing: 6
                 Caption {
                     text: edit.draft.kind === "Clock" || edit.draft.kind === "Date" ? "Top date format"
@@ -1131,7 +1179,7 @@ Window {
                         width: parent.width; spacing: 10
                         Column {
                             width: parent.width - 56; spacing: 2
-                            Caption { text: "Click-through (not clickable)" }
+                            Caption { text: "Click-through" }
                             Text {
                                 width: parent.width
                                 text: "Passes clicks to the desktop. Unlock later in Shell Settings → Desktop widgets."
@@ -1152,18 +1200,25 @@ Window {
                         }
                     }
                     Row {
-                        visible: !!edit.draft.clickThrough && ["Music", "Pomodoro", "Gallery", "Collage"].includes(edit.draft.kind)
+                        visible: !!edit.draft.clickThrough && ["Music", "Pomodoro", "Gallery", "Collage", "Note"].includes(edit.draft.kind)
                         width: parent.width; spacing: 10
                         Column {
                             width: parent.width - 56; spacing: 2
-                            Caption { text: "Allow button clicks" }
+                            Caption {
+                                id: controlsLabel
+                                text: edit.draft.kind === "Note" ? "Allow note editing" : "Allow button clicks"
+                            }
                             Text {
                                 width: parent.width
-                                text: edit.draft.kind === "Music"
+                                text: edit.draft.kind === "Note"
+                                    ? "Click the text area to type. The note stays locked and clicks on its edges pass through."
+                                    : edit.draft.kind === "Music"
                                     ? "Keep playback buttons clickable while the rest of the card passes clicks through."
                                     : edit.draft.kind === "Pomodoro"
                                         ? "Keep Start/Pause and Reset buttons clickable while the rest passes clicks through."
-                                        : "Keep compact prev/next photo buttons clickable while the rest passes clicks through."
+                                        : edit.draft.random
+                                            ? "Keep a compact shuffle button clickable while the rest passes clicks through."
+                                            : "Keep compact prev/next photo buttons clickable while the rest passes clicks through."
                                 font: edit.kit.smallFont
                                 color: edit.kit.secondary
                                 wrapMode: Text.WordWrap
@@ -1174,10 +1229,40 @@ Window {
                             look: edit.kit
                             anchors.verticalCenter: parent.verticalCenter
                             activeFocusOnTab: true
-                            Accessible.name: "Allow button clicks while click-through"
+                            Accessible.name: controlsLabel.text + " while click-through is on"
                             checked: !!edit.draft.interactiveControls
                             Keys.onSpacePressed: clicked()
                             onClicked: edit.update("interactiveControls", !checked)
+                        }
+                    }
+                    Column {
+                        visible: ["Gallery", "Collage"].includes(edit.draft.kind)
+                            && (!edit.draft.clickThrough || !!edit.draft.interactiveControls)
+                        width: parent.width; spacing: 6
+                        Caption { text: "Photo buttons" }
+                        Row {
+                            spacing: 7
+                            Repeater {
+                                model: [{id:"always", label:"Always"}, {id:"hover", label:"On hover"}, {id:"hidden", label:"Hidden"}]
+                                delegate: Tool {
+                                    required property var modelData
+                                    objectName: "photo-buttons-" + modelData.id
+                                    height: 31; label: modelData.label
+                                    fill: (edit.draft.photoButtons ?? "always") === modelData.id ? edit.kit.yellow : edit.kit.face
+                                    onClicked: edit.update("photoButtons", modelData.id)
+                                }
+                            }
+                        }
+                        Text {
+                            width: parent.width; wrapMode: Text.WordWrap
+                            font: edit.kit.smallFont; color: edit.kit.secondary
+                            text: preview.mediaImages.length < 2
+                                ? (edit.draft.random ? "Add at least two photos to use the shuffle button." : "Add at least two photos to use the arrows.")
+                                : edit.draft.photoButtons === "hover"
+                                ? (edit.draft.random ? "Hover anywhere on the photo to reveal the shuffle button." : "Hover anywhere on the photo to reveal the arrows.")
+                                : edit.draft.photoButtons === "hidden"
+                                    ? (edit.draft.random ? "The bottom-right shuffle button stays clickable even when hidden." : "The bottom-right arrows stay clickable even when hidden.")
+                                    : (edit.draft.random ? "The shuffle button stays visible in the bottom-right corner." : "The arrows stay visible in the bottom-right corner.")
                         }
                     }
                     Row {

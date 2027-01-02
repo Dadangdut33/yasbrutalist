@@ -9,7 +9,7 @@ QtObject {
 
     // When the host Theme is destroyed, bindings below re-evaluate. Read the
     // local palette then, without resolving a singleton in a dying QML engine.
-    readonly property var palette: Skin.current
+    readonly property var palette: Skin.live
 
     property color paper: theme?.popup?.background ?? palette.paper
     property color face: theme?.colors?.card ?? palette.face

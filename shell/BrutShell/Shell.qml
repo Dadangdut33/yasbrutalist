@@ -34,7 +34,7 @@ QtObject {
     }
     readonly property ScreenTimeLog screenTime: ScreenTimeLog {
         policy: Model.screenTimeSettings(shell.state)
-        ready: shell.historyReady && shell.backdropDaemonReady && !shell.shuttingDown
+        ready: shell.historyReady && shell.shellDaemonReady && !shell.shuttingDown
         onRecordingChanged: syncScreenTimeDaemon()
         onPolicyChanged: syncScreenTimeDaemon()
         onAppLimitReached: (appId, appName, limitMin) => {
@@ -42,7 +42,7 @@ QtObject {
                 shell.showScreenTimeReminder(appId, appName, limitMin, false, false)
         }
         function syncScreenTimeDaemon() {
-            if (!shell.shuttingDown && shell.backdropDaemonReady)
+            if (!shell.shuttingDown && shell.shellDaemonReady)
                 shell.enqueueDaemonCmd({action:"screenTime", enabled:recording, trackApps:!!policy.trackApps})
         }
     }
@@ -89,29 +89,29 @@ QtObject {
     readonly property Theme shellTheme: Theme {
         readonly property string mono: Qt.fontFamilies().includes("JetBrains Mono") ? "JetBrains Mono" : "Cascadia Mono"
         colors {
-            text: Skin.current.text
-            textSecondary: Skin.current.secondary
-            textTertiary: Skin.current.tertiary
-            textDisabled: Skin.current.disabled
-            textOnAccent: Skin.current.onFill
-            background: Skin.current.paper
-            backgroundSecondary: Skin.current.inset
-            card: Skin.current.face
-            cardBorder: Skin.current.ink
-            border: Skin.current.ink
-            divider: Skin.current.ink
-            hover: Qt.alpha(Skin.current.text, 0.08)
-            pressed: Qt.alpha(Skin.current.text, 0.15)
-            selected: Qt.alpha(Skin.current.text, 0.14)
-            control: Skin.current.face
-            controlHover: Skin.current.highlight
-            controlPressed: Skin.current.pressed
-            controlBorder: Skin.current.ink
+            text: Skin.live.text
+            textSecondary: Skin.live.secondary
+            textTertiary: Skin.live.tertiary
+            textDisabled: Skin.live.disabled
+            textOnAccent: Skin.live.onFill
+            background: Skin.live.paper
+            backgroundSecondary: Skin.live.inset
+            card: Skin.live.face
+            cardBorder: Skin.live.ink
+            border: Skin.live.ink
+            divider: Skin.live.ink
+            hover: Qt.alpha(Skin.live.text, 0.08)
+            pressed: Qt.alpha(Skin.live.text, 0.15)
+            selected: Qt.alpha(Skin.live.text, 0.14)
+            control: Skin.live.face
+            controlHover: Skin.live.highlight
+            controlPressed: Skin.live.pressed
+            controlBorder: Skin.live.ink
             smoke: Qt.alpha("#000000", 0.4)
-            accent: Skin.current.accent
-            success: Skin.current.success
-            warning: Skin.current.warning
-            critical: Skin.current.critical
+            accent: Skin.live.accent
+            success: Skin.live.success
+            warning: Skin.live.warning
+            critical: Skin.live.critical
         }
         bar {
             background: colors.background
@@ -176,7 +176,7 @@ QtObject {
         interval: 380; repeat: false
         onTriggered: {
             if (shell.shuttingDown) return
-            shell.startBackdropDaemon()
+            shell.startShellDaemon()
             shell.syncHotkeys()
             startupStage3.start()
         }
@@ -214,7 +214,7 @@ QtObject {
             if (t) try { t.stop() } catch (_) {}
         }
         for (const proc of [
-            privacyWatcher, hotkeyDaemon, nativeSuppressor, lockKeysDaemon, backdropDaemon,
+            privacyWatcher, hotkeyDaemon, nativeSuppressor, lockKeysDaemon, shellDaemon,
             taskbarKeeper, taskbarRunner, clipboardHelper, dwmRunner, customCmdRunner, autoUpdateProc,
             aiUsage?.proc, fileShelf?.scanner, fileShelf?.cleaner, github?.fetchProc, github?.authProc,
             matugen?.checker, matugen?.runner, themeSync?.detectProc, themeSync?.exportProc,
@@ -313,9 +313,9 @@ QtObject {
     readonly property var liveNotifications: Model.notificationSettings(shell.editor ? shell.editor.draft : shell.state)
     readonly property var liveBackdrop: Model.backdropSettings(shell.editor ? shell.editor.draft : shell.state)
     readonly property string backdropScript: decodeURIComponent(Qt.resolvedUrl("scripts/backdrop.ps1").toString().replace("file:///", ""))
-    readonly property string backdropDaemonScript: decodeURIComponent(Qt.resolvedUrl("scripts/backdrop_daemon.ps1").toString().replace("file:///", ""))
-    readonly property string backdropCmdFile: shellData.file("backdrop_cmd.json")
-    property bool backdropDaemonReady: false
+    readonly property string shellDaemonScript: decodeURIComponent(Qt.resolvedUrl("scripts/shell_daemon.ps1").toString().replace("file:///", ""))
+    readonly property string shellDaemonCmdFile: shellData.file("shell_daemon_cmd.json")
+    property bool shellDaemonReady: false
     property var everythingInfo: ({ state: "unknown", connected: false, instance: "", version: "", dbLoaded: false })
     property var imeState: ({ langId: 0, primary: 0, supported: false, open: false, conv: 0, hwnd: 0 })
     property int _imeWatchers: 0
@@ -359,10 +359,10 @@ QtObject {
         }
     }
 
-    property int _backdropSeq: 0
+    property int _daemonSeq: 0
 
-    readonly property Process backdropDaemon: Process {
-        id: backdropDaemon
+    readonly property Process shellDaemon: Process {
+        id: shellDaemon
         format: "lines"
         timeout: 0
         onReceived: line => {
@@ -372,9 +372,11 @@ QtObject {
             try {
                 const msg = JSON.parse(text)
                 if (msg.ready === true) {
-                    shell.backdropDaemonReady = true
+                    shell.shellDaemonReady = true
                     if (shell._imeWatchers > 0) shell.enqueueDaemonCmd({ action: "imeWatch", enabled: true })
                 }
+                if (Number.isFinite(msg.photoX) && Number.isFinite(msg.photoY) && shell.watchPhotoHover)
+                    shell.photoPointer = Qt.point(msg.photoX, msg.photoY)
                 if (msg.type === "ime") {
                     shell.imeState = {
                         langId: Number(msg.langId) || 0,
@@ -388,6 +390,9 @@ QtObject {
                 if (Number.isFinite(msg.idleMs)) shell.screenTime.capture(msg.idleMs, Date.now(), msg.appId || "", msg.appName || "", msg.appPath || "")
                 if (Array.isArray(msg.covered)) shell.coveredScreens = msg.covered
                 if (msg.action === "copyPaste") ClipboardStore.finishFastCopy(msg)
+                if (msg.action === "getSystemWallpaper" && typeof msg.path === "string" && msg.path) {
+                    shell.systemWallpaperReceived(msg.path)
+                }
                 if (msg.action === "everythingSearch") {
                     shell.everythingInfo = {
                         state: msg.state || (msg.connected ? "connected" : "offline"),
@@ -399,24 +404,24 @@ QtObject {
                     shell.everythingSearchResult(String(msg.seq || ""), msg)
                 }
             } catch (_) {
-                if (text.includes('"ready":true')) shell.backdropDaemonReady = true
+                if (text.includes('"ready":true')) shell.shellDaemonReady = true
             }
         }
-        onFinished: { shell.backdropDaemonReady = false; shell.coveredScreens = [] }
-        onFailed: { shell.backdropDaemonReady = false; shell.coveredScreens = [] }
+        onFinished: { shell.shellDaemonReady = false; shell.coveredScreens = [] }
+        onFailed: { shell.shellDaemonReady = false; shell.coveredScreens = [] }
     }
 
     function setImeWatching(delta) {
         const prev = _imeWatchers
         _imeWatchers = Math.max(0, _imeWatchers + delta)
-        if (!shuttingDown && backdropDaemonReady) {
+        if (!shuttingDown && shellDaemonReady) {
             if (prev === 0 && _imeWatchers > 0) enqueueDaemonCmd({ action: "imeWatch", enabled: true })
             else if (prev > 0 && _imeWatchers === 0) enqueueDaemonCmd({ action: "imeWatch", enabled: false })
         }
     }
 
     function queryIme(hwnd) {
-        if (!shuttingDown && backdropDaemonReady)
+        if (!shuttingDown && shellDaemonReady)
             enqueueDaemonCmd({ action: "imeQuery", hwnd: Number(hwnd || 0) })
     }
 
@@ -428,7 +433,7 @@ QtObject {
             conv: Number(conv) >= 0 ? Number(conv) : imeState.conv,
             hwnd: target
         })
-        if (!shuttingDown && backdropDaemonReady) {
+        if (!shuttingDown && shellDaemonReady) {
             enqueueDaemonCmd({ action: "imeSet", hwnd: target, open: !!open, conv: Number(conv) })
             return true
         }
@@ -436,7 +441,7 @@ QtObject {
     }
 
     function fastCopyPaste(text, target, delayMs, paste) {
-        if (!backdropDaemonReady || typeof text !== "string" || text.length > 65536) return false
+        if (!shellDaemonReady || typeof text !== "string" || text.length > 65536) return false
         return enqueueDaemonCmd({
             action: "copyPaste",
             text: text,
@@ -446,28 +451,28 @@ QtObject {
         })
     }
 
-    function startBackdropDaemon() {
-        if (shuttingDown || backdropDaemon.running) return
+    function startShellDaemon() {
+        if (shuttingDown || shellDaemon.running) return
         ClipboardStore.fastPasteHandler = shell.fastCopyPaste
-        backdropDaemon.command = [
+        shellDaemon.command = [
             "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-File", backdropDaemonScript, "-CommandFile", backdropCmdFile
+            "-File", shellDaemonScript, "-CommandFile", shellDaemonCmdFile
         ]
-        if (typeof backdropDaemon.run === "function") backdropDaemon.run()
-        else if (typeof backdropDaemon.start === "function") backdropDaemon.start()
+        if (typeof shellDaemon.run === "function") shellDaemon.run()
+        else if (typeof shellDaemon.start === "function") shellDaemon.start()
     }
 
     function enqueueDaemonCmd(obj) {
-        if (!backdropDaemonReady || !backdropDaemon.running) return false
-        _backdropSeq += 1
-        const seqStr = String(_backdropSeq).padStart(6, "0") + "-" + Date.now()
+        if (!shellDaemonReady || !shellDaemon.running) return false
+        _daemonSeq += 1
+        const seqStr = String(_daemonSeq).padStart(6, "0") + "-" + Date.now()
         const payload = Object.assign({ seq: seqStr }, obj)
-        const qFile = shellData.file("bdq_" + seqStr + ".json")
+        const qFile = shellData.file("sdq_" + seqStr + ".json")
         return FileStore.write(qFile, JSON.stringify(payload)) ? seqStr : false
     }
 
     function searchEverything(query, maxResults) {
-        if (shuttingDown || !backdropDaemonReady) return ""
+        if (shuttingDown || !shellDaemonReady) return ""
         const seq = enqueueDaemonCmd({
             action: "everythingSearch",
             query: String(query || ""),
@@ -600,7 +605,7 @@ QtObject {
         const vkMap = { capslock: 0x14, numlock: 0x90, scrolllock: 0x91, insertKey: 0x2D }
         const vk = vkMap[name] || 0
         if (!vk) return false
-        if (backdropDaemonReady && enqueueDaemonCmd({ action: "toggleLockKey", vk: vk })) return true
+        if (shellDaemonReady && enqueueDaemonCmd({ action: "toggleLockKey", vk: vk })) return true
         // Fallback for offscreen tests or when daemon hasn't started yet
         const next = Object.assign({}, lockState)
         next[name] = !next[name]
@@ -636,6 +641,10 @@ QtObject {
     }
     readonly property Binding skinBackdropMode: Binding { target: Skin; property: "backdropMode"; value: shell.liveBackdrop.mode }
     readonly property Binding skinBlurEnabled: Binding { target: Skin; property: "blurEnabled"; value: shell.liveBackdrop.blur }
+    readonly property Binding themeMotion: Binding {
+        target: Skin; property: "themeTransition"
+        value: Model.themeTransitionSettings(shell.editor ? shell.editor.draft : shell.state)
+    }
     readonly property Binding popupMotion: Binding {
         target: Motion; property: "popupEffect"
         value: (shell.editor ? shell.editor.draft : shell.state)?.popupEffect ?? "slide"
@@ -1038,6 +1047,32 @@ QtObject {
             if (popup.flushTop !== undefined) popup.flushTop = false
             if (popup.flushBottom !== undefined) popup.flushBottom = false
         }
+    }
+
+    // Popup overrides are shared by players until saved playback settings change.
+    property var sessionSources: null
+    readonly property string savedSourceSignature: JSON.stringify(Model.playbackSources(state?.lyrics))
+    readonly property var playbackSources: sessionSources ?? Model.playbackSources(state?.lyrics)
+    onSavedSourceSignatureChanged: sessionSources = null
+
+    function savePlaybackSources(values) {
+        const disk = FileStore.read(path)
+        const next = Model.parse(disk)
+        if (!next) return "Cannot read config.yaml."
+        const patch = Model.playbackSources(values)
+        if (editor && JSON.stringify(Model.playbackSources(editor.draft.lyrics)) !== JSON.stringify(Model.playbackSources(next.lyrics)))
+            return "Apply or discard your playback changes in Settings first."
+        next.lyrics = Object.assign({}, next.lyrics, patch)
+        const err = save(next, disk)
+        if (!err) {
+            sessionSources = null
+            if (editor && Model.normalize(editor.baseline) === Model.normalize(disk)) {
+                editor.draft.lyrics = Object.assign({}, editor.draft.lyrics, patch)
+                editor.baseline = source
+                editor.refresh()
+            }
+        }
+        return err
     }
 
     function saveQuickTiles(order, sizes) {
@@ -1675,6 +1710,38 @@ QtObject {
         openLocalPath(configDir)
     }
 
+    function toggleThemeMode() {
+        const prefs = Model.themeSwitchSettings(state)
+        Skin.select(Skin.paletteForMode(!Skin.isDark, Skin.isDark ? prefs.light : prefs.dark).id)
+    }
+
+    function screenshotBar(display) {
+        return barInstances.find(b => b?.visible && (b.screenName || b.barWindow?.screen?.name) === display?.name) ?? hostBar
+    }
+
+    function captureScreenshot(barObj) {
+        const shot = Model.screenshotSettings(state)
+        if (shot.mode === "bar") {
+            if (barObj?.context) triggerBarMenuAction("takeScreenshot", barObj)
+            else showToast("Yasbrutalist", "No bar to capture", "Open Control Center from a bar.", "warning", "\ue722")
+            return
+        }
+        // Let the compositor present the desktop after hiding the panel.
+        screenshotDelay.restart()
+    }
+
+    readonly property Timer screenshotDelay: Timer {
+        id: screenshotDelay
+        interval: 140
+        onTriggered: {
+            if (shell.shuttingDown) return
+            const shot = Model.screenshotSettings(shell.state)
+            if (shot.mode === "command") shell.runCustomCommand(shot.command)
+            else if (shot.mode === "snip" && !Qt.openUrlExternally("ms-screenclip:"))
+                shell.showToast("Yasbrutalist", "Could not open Snipping Tool", "Check the screenshot action in Control Center.", "warning", "\ue722")
+        }
+    }
+
     readonly property Component screenshotCheck: Component {
         Process {
             format: "json"
@@ -1761,7 +1828,7 @@ QtObject {
             openConfigFolder()
             break
         case "togglePalette":
-            Skin.select(Skin.isDark ? "paper" : "night")
+            toggleThemeMode()
             break
         case "reloadYasb":
             barObj?.context?.reload()
@@ -1827,6 +1894,45 @@ QtObject {
         }
     }
 
+    signal systemWallpaperReceived(string path)
+    readonly property Loader wallpaperLayerLoader: Loader {
+        active: !shell.shuttingDown && Model.wallpaperSettings(shell.state).engine === "shell"
+        source: Qt.resolvedUrl("overlays/WallpaperLayer/WallpaperLayerHost.qml")
+    }
+    readonly property var wallpaperLayer: wallpaperLayerLoader.item
+
+    function attachWallpaperWindow(title, physX, physY, physW, physH) {
+        if (shuttingDown || !title) return false
+        return enqueueDaemonCmd({
+            action: "attachWallpaper",
+            title: String(title),
+            x: Math.round(Number(physX) || 0),
+            y: Math.round(Number(physY) || 0),
+            w: Math.max(1, Math.round(Number(physW) || 1)),
+            h: Math.max(1, Math.round(Number(physH) || 1))
+        })
+    }
+
+    function detachWallpaperWindow(title) {
+        if (!title) return false
+        return enqueueDaemonCmd({ action: "detachWallpaper", title: String(title) })
+    }
+
+    function requestSystemWallpaper() {
+        if (shuttingDown || !shellDaemonReady) return false
+        return enqueueDaemonCmd({ action: "getSystemWallpaper" })
+    }
+
+    function syncWindowsAccent(imagePath, hexColor) {
+        if (shuttingDown || !shellDaemonReady) return false
+        if (!imagePath && !hexColor) return false
+        return enqueueDaemonCmd({
+            action: "syncAccent",
+            path: String(imagePath || ""),
+            color: String(hexColor || "")
+        })
+    }
+
     readonly property MatugenService matugen: MatugenService {}
     readonly property WallpaperEngine wallpapers: WallpaperEngine {}
     readonly property FileShelfService fileShelf: FileShelfService {}
@@ -1835,6 +1941,8 @@ QtObject {
     readonly property MotionWmService motionWm: MotionWmService {}
     readonly property HardwareSensors hardwareSensors: HardwareSensors {}
     readonly property ThemeSyncService themeSync: ThemeSyncService {}
+    readonly property MaintenanceService maintenance: MaintenanceService {}
+    readonly property SystemQuickService systemQuick: SystemQuickService {}
 
     function setGridHudHover(screenName, hovered) {
         if (!screenName) return
@@ -2127,6 +2235,16 @@ QtObject {
             }
         }
         return instances
+    }
+    // One pointer sample for all locked photo widgets, only while hover mode needs it.
+    property var photoPointer: null
+    readonly property bool watchPhotoHover: shellDaemonReady && !shuttingDown && tileInstances.some(({tile}) =>
+        (tile.kind === "Gallery" || tile.kind === "Collage") && tile.clickThrough
+        && tile.interactiveControls && tile.photoButtons === "hover")
+    onWatchPhotoHoverChanged: {
+        if (!watchPhotoHover) photoPointer = null
+        if (shellDaemonReady && !shuttingDown)
+            enqueueDaemonCmd({action: "photoHover", enabled: watchPhotoHover})
     }
     readonly property Instantiator tiles: Instantiator {
         model: shell.tileInstances.length

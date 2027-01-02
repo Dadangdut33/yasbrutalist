@@ -20,9 +20,9 @@ QtObject {
     property int spacing: 6
     property string offlineLabel
     property color inkColor: theme.bar.border
-    property color focusedColor: Skin.current.slab
-    property color activeColor: Skin.current.sky
-    property color populatedColor: Skin.current.yellow
+    property color focusedColor: Skin.live.slab
+    property color activeColor: Skin.live.sky
+    property color populatedColor: Skin.live.yellow
     property color emptyColor: theme.colors.card
     property color textColor: theme.colors.text
     property font font

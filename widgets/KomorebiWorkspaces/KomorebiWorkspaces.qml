@@ -38,8 +38,8 @@ Item {
         property string pausedLabel: "Paused"
         property string floatOverrideLabel: "FLOAT"
         property color inkColor: theme.bar.border
-        property color activeColor: Skin.current.slab
-        property color populatedColor: Skin.current.yellow
+        property color activeColor: Skin.live.slab
+        property color populatedColor: Skin.live.yellow
         property color emptyColor: theme.colors.card
         property color textColor: theme.colors.text
         property font font
@@ -61,10 +61,10 @@ Item {
     readonly property string offlineText: workspaceModel.paused ? settings.pausedLabel : settings.offlineLabel
     readonly property bool shown: online || (!settings.hideIfOffline && offlineText !== "")
     readonly property string effectiveStyle: settings.tileStyle || "brutal"
-    readonly property color effActiveColor: settings.focusedTone ? Model.resolvedColor(Skin.current, settings.focusedTone, "slab") : settings.activeColor
-    readonly property color effPopulatedColor: settings.populatedTone ? Model.resolvedColor(Skin.current, settings.populatedTone, "yellow") : settings.populatedColor
-    readonly property color effEmptyColor: settings.emptyTone ? Model.resolvedColor(Skin.current, settings.emptyTone, "face") : settings.emptyColor
-    readonly property color effInkColor: settings.borderTone ? Model.resolvedColor(Skin.current, settings.borderTone, "ink") : settings.inkColor
+    readonly property color effActiveColor: settings.focusedTone ? Model.resolvedColor(Skin.live, settings.focusedTone, "slab") : settings.activeColor
+    readonly property color effPopulatedColor: settings.populatedTone ? Model.resolvedColor(Skin.live, settings.populatedTone, "yellow") : settings.populatedColor
+    readonly property color effEmptyColor: settings.emptyTone ? Model.resolvedColor(Skin.live, settings.emptyTone, "face") : settings.emptyColor
+    readonly property color effInkColor: settings.borderTone ? Model.resolvedColor(Skin.live, settings.borderTone, "ink") : settings.inkColor
 
     property int switchingTo: -1
     readonly property var workspacesList: workspaceModel.workspaces && typeof workspaceModel.workspaces.length === "number"
@@ -153,7 +153,7 @@ Item {
             Rectangle {
                 width: 8; height: 8; radius: 4
                 anchors.verticalCenter: parent.verticalCenter
-                color: workspaceModel.paused ? Skin.current.yellow : Skin.current.coral
+                color: workspaceModel.paused ? Skin.live.yellow : Skin.live.coral
                 border.width: 1.5; border.color: komorebiWorkspaces.settings.inkColor
             }
             Text {
@@ -195,7 +195,7 @@ Item {
                 readonly property int baseSize: komorebiWorkspaces.settings.squareSize
                 readonly property int dotSz: Math.max(8, Math.round(baseSize * 0.45))
                 readonly property color fillCol: active ? komorebiWorkspaces.effActiveColor
-                    : area.containsMouse ? Skin.current.highlight
+                    : area.containsMouse ? Skin.live.highlight
                     : populated ? komorebiWorkspaces.effPopulatedColor
                     : komorebiWorkspaces.effEmptyColor
                 readonly property int boxW: isDot
@@ -234,7 +234,7 @@ Item {
                         y: x
                         width: parent.width; height: parent.height
                         radius: tile.boxRadius
-                        color: tile.isUnderline ? (area.containsMouse ? Skin.current.highlight : "transparent") : tile.fillCol
+                        color: tile.isUnderline ? (area.containsMouse ? Skin.live.highlight : "transparent") : tile.fillCol
                         border.width: tile.isUnderline ? 0 : (tile.isDot ? 1.5 : 2)
                         border.color: komorebiWorkspaces.effInkColor
 
@@ -304,7 +304,7 @@ Item {
             implicitWidth: floatLbl.implicitWidth + 10
             implicitHeight: komorebiWorkspaces.settings.squareSize
             radius: 6
-            color: Skin.current.coral
+            color: Skin.live.coral
             border.width: 2; border.color: komorebiWorkspaces.settings.inkColor
             Text {
                 id: floatLbl
@@ -313,7 +313,7 @@ Item {
                 textFormat: Text.PlainText
                 font.family: komorebiWorkspaces.theme.bar.font.family
                 font.pixelSize: 10; font.weight: Font.Black
-                color: Skin.chipText(Skin.current.coral)
+                color: Skin.chipText(Skin.live.coral)
             }
         }
 
@@ -326,7 +326,7 @@ Item {
             implicitWidth: layerLbl.implicitWidth + 10
             implicitHeight: komorebiWorkspaces.settings.squareSize
             radius: 6
-            color: layerName === "Floating" ? Skin.current.yellow : Skin.current.teal
+            color: layerName === "Floating" ? Skin.live.yellow : Skin.live.teal
             border.width: 2; border.color: komorebiWorkspaces.settings.inkColor
             Text {
                 id: layerLbl

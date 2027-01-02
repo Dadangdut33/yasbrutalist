@@ -21,11 +21,11 @@ Item {
     property real scrolled: 0
     readonly property bool shown: isConnected || (!settings.hideIfOffline && settings.offlineLabel !== "")
     readonly property string effectiveStyle: settings.tileStyle || "brutal"
-    readonly property color effFocusedColor: settings.focusedTone ? Model.resolvedColor(Skin.current, settings.focusedTone, "slab") : settings.focusedColor
-    readonly property color effActiveColor: settings.activeTone ? Model.resolvedColor(Skin.current, settings.activeTone, "sky") : settings.activeColor
-    readonly property color effPopulatedColor: settings.populatedTone ? Model.resolvedColor(Skin.current, settings.populatedTone, "yellow") : settings.populatedColor
-    readonly property color effEmptyColor: settings.emptyTone ? Model.resolvedColor(Skin.current, settings.emptyTone, "face") : settings.emptyColor
-    readonly property color effInkColor: settings.borderTone ? Model.resolvedColor(Skin.current, settings.borderTone, "ink") : settings.inkColor
+    readonly property color effFocusedColor: settings.focusedTone ? Model.resolvedColor(Skin.live, settings.focusedTone, "slab") : settings.focusedColor
+    readonly property color effActiveColor: settings.activeTone ? Model.resolvedColor(Skin.live, settings.activeTone, "sky") : settings.activeColor
+    readonly property color effPopulatedColor: settings.populatedTone ? Model.resolvedColor(Skin.live, settings.populatedTone, "yellow") : settings.populatedColor
+    readonly property color effEmptyColor: settings.emptyTone ? Model.resolvedColor(Skin.live, settings.emptyTone, "face") : settings.emptyColor
+    readonly property color effInkColor: settings.borderTone ? Model.resolvedColor(Skin.live, settings.borderTone, "ink") : settings.inkColor
 
     implicitWidth: !shown ? 0 : isConnected ? buttons.implicitWidth : offlineBox.implicitWidth
     implicitHeight: !shown ? 0 : isConnected ? buttons.implicitHeight : offlineBox.implicitHeight
@@ -59,7 +59,7 @@ Item {
             Rectangle {
                 width: 8; height: 8; radius: 4
                 anchors.verticalCenter: parent.verticalCenter
-                color: Skin.current.coral
+                color: Skin.live.coral
                 border.width: 1.5; border.color: strip.settings.inkColor
             }
             Text {
@@ -104,7 +104,7 @@ Item {
                 readonly property int dotSz: Math.max(8, Math.round(baseSize * 0.45))
                 readonly property color fillCol: focused ? strip.effFocusedColor
                     : displayed ? strip.effActiveColor
-                    : area.containsMouse ? Skin.current.highlight
+                    : area.containsMouse ? Skin.live.highlight
                     : populated ? strip.effPopulatedColor
                     : strip.effEmptyColor
                 readonly property int boxW: isDot
@@ -145,7 +145,7 @@ Item {
                         y: x
                         width: parent.width; height: parent.height
                         radius: tile.boxRadius
-                        color: tile.isUnderline ? (area.containsMouse ? Skin.current.highlight : "transparent") : tile.fillCol
+                        color: tile.isUnderline ? (area.containsMouse ? Skin.live.highlight : "transparent") : tile.fillCol
                         border.width: tile.activeFocus ? 3 : tile.isUnderline ? 0 : (tile.isDot ? 1.5 : 2)
                         border.color: strip.effInkColor
 

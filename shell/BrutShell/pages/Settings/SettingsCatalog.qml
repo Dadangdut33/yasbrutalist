@@ -13,7 +13,7 @@ QtObject {
 
     readonly property var navGroups: [
         { id: "layout", title: "BARS & LAYOUT", items: [0, 1, 14, 3, 2] },
-        { id: "panels", title: "PANELS & HUBS", items: [16, 23, 6, 15] },
+        { id: "panels", title: "PANELS & HUBS", items: [16, 6, 23, 15] },
         { id: "features", title: "FEATURES", items: [18, 21, 19, 20] },
         { id: "integrations", title: "EXTERNAL INTEGRATIONS", items: [27, 24, 25, 17] },
         { id: "input", title: "INPUT & SHORTCUTS", items: [9, 8, 10] },
@@ -45,18 +45,18 @@ QtObject {
         const list = [
             { title: "Matugen · Wallpaper Colors", desc: "Auto-extract palette, Smart mode, schemes & color swatches", page: 4, subTab: 1, icon: "\ue91b", tag: "Appearance", tone: "purple", keywords: "matugen wallpaper colors smart scheme tonal spot vibrant palette hex" },
             { title: "Backdrop, Blur, Acrylic & Mica", desc: "Windows 11 blur, opacity sliders & floating/connected popup style", page: 4, subTab: 2, icon: "\ue74c", tag: "Appearance", tone: "sky", keywords: "backdrop blur acrylic mica opacity popup connected floating corners" },
-            { title: "Motion & Popup Animations", desc: "Popup slide/fade/zoom effect and shell animation speed", page: 4, subTab: 3, icon: "\ue945", tag: "Appearance", tone: "yellow", keywords: "motion animation speed slide fade zoom instant" },
+            { title: "Motion & Theme Transitions", desc: "Theme effects, popup animations and shell speed", page: 4, subTab: 3, icon: "\ue945", tag: "Appearance", tone: "yellow", keywords: "motion theme transitions random effects duration circle sweep diamond popup animation speed slide fade zoom instant" },
             { title: "App Theme Sync · Windows Terminal, Discord & VS Code", desc: "Export & auto-sync active palette to Terminal, Vencord, VS Code, Cursor, Spicetify & more", page: 4, subTab: 4, icon: "\ue895", tag: "Appearance", tone: "green", keywords: "app sync export theme windows terminal discord vencord equicord vesktop betterdiscord vscode cursor spicetify wezterm alacritty obsidian css json" },
             { title: "Colorful Bar Widgets", desc: "Toggle multi-accent colors from the active theme preset", page: 4, subTab: 0, icon: "\ue790", tag: "Appearance", tone: "pink", keywords: "colorful widgets theme preset palette dark light" },
             { title: "Desktop Snap Grid", desc: "Grid size, auto-show during drag and snap-all controls", page: 2, subTab: 2, icon: "\uf0e2", tag: "Desktop widgets", tone: "green", keywords: "grid snap drag hud overlay align pixels" },
             { title: "Windhawk Taskbar Styler", desc: "Windows 11 floating dock presets, Tray/Search/Widgets toggles & JSON", page: 3, subTab: 4, icon: "\ue8a1", tag: "Dock", tone: "accent", keywords: "windhawk styler docklike taskbar tray widgets search json" },
             { title: "Dashboard Tabs & Quick Buttons", desc: "Choose which tabs appear in Dashboard (Wellbeing, Network, Files…)", page: 16, subTab: -1, icon: "\ue8a9", tag: "Dashboard", tone: "yellow", keywords: "dashboard tabs overview media performance weather wellbeing network files shortcuts" },
-            { title: "Quick Control · Sliders, App Mixer & Toggles", desc: "Customize backdrop, click-outside close, sections & quick action tiles", page: 23, subTab: -1, icon: "\ue9e9", tag: "Quick control", tone: "purple", keywords: "quick control deck app volume mixer per app audio mic brightness media hotkey keybind backdrop" },
+            { title: "Quick Control · Sliders, App Mixer & Toggles", desc: "Customize backdrop, click-outside close, sections & quick action tiles", page: 23, subTab: -1, icon: "\ue9e9", tag: "Control center", tone: "purple", keywords: "quick control deck app volume mixer per app audio mic brightness media hotkey keybind backdrop" },
             { title: "AI Usage · Codex, Claude & Antigravity", desc: "Local quota bars, tokens, sessions & Dashboard AI Usage tab", page: 24, subTab: -1, icon: "\ue99a", tag: "AI Usage", tone: "purple", keywords: "ai usage codex claude antigravity quota rate limits tokens turns" },
             { title: "GitHub · Contributions, Streak & Inbox", desc: "Configure username, gh CLI or local PAT for bar & desktop GitHub widgets", page: 25, subTab: -1, icon: "github", tag: "GitHub", tone: "green", keywords: "github contributions heatmap colors palette streak commits repos pull requests notifications token" },
             { title: "Custom Shortcuts & Block Windows Keys", desc: "Launch apps via global hotkeys or block Win+V, Win+W and more", page: 9, subTab: -1, icon: "\ue765", tag: "Hotkeys", tone: "sky", keywords: "hotkey shortcut keybind custom app block windows admin helper" },
             { title: "Network Usage History & Retention", desc: "Hourly/daily/monthly charts, unlimited retention & disk usage", page: 19, subTab: -1, icon: "\ueda3", tag: "Network", tone: "teal", keywords: "network traffic speed history retention unlimited days size limit" },
-            { title: "Screen Time & Digital Wellbeing", desc: "Daily goal, idle timeout, unlimited history & 30-day chart", page: 20, subTab: -1, icon: "\ue916", tag: "Screen time", tone: "orange", keywords: "screen time digital wellbeing active idle goal unlimited history" },
+            { title: "Screen Time & Digital Wellbeing", desc: "Daily limit, idle timeout, unlimited history & 30-day chart", page: 20, subTab: -1, icon: "\ue916", tag: "Screen time", tone: "orange", keywords: "screen time digital wellbeing active idle limit unlimited history" },
             { title: "File Shelf · Downloads & Screenshots", desc: "Watched folders, automatic subfolder tags, Recent & Grouped views", page: 21, subTab: -1, icon: "\ue8b7", tag: "File shelf", tone: "sky", keywords: "file shelf recent media downloads screenshots folders tags grouped" },
             { title: "Komorebi & GlazeWM v3 Workspaces", desc: "Tiling WM workspaces, layout & split controls, binding modes and IPC URI", page: 1, subTab: -1, catalogQuery: "workspace", icon: "\ue7f4", tag: "Bar widgets", tone: "purple", keywords: "komorebi glazewm v3 leopardwm tiling workspace control whkd websocket ipc binding mode" }
         ]
@@ -74,7 +74,7 @@ QtObject {
         }
         for (const dk of Model.desktopKinds) {
             list.push({
-                title: dk + " desktop widget",
+                title: Model.desktopLabel(dk) + " desktop widget",
                 desc: "Customize position, scale, click-through & appearance on desktop",
                 page: 2, subTab: 0, icon: "\ue8a9", tag: "Desktop widget", tone: "green",
                 keywords: dk + " desktop widget click through frameless slider random collage gallery weather clock"

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import ".."
+import "../components"
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Yasb
@@ -14,10 +15,13 @@ import "../Model.js" as Model
 // and centered neo-brutalist card with audio sliders, app mixer, media, and quick toggles.
 Window {
     id: deck
+    ThemeReveal {}
 
     required property var theme
     property var display: Qt.application.screens[0]
     property bool opening: false
+    property bool paletteOpen: false
+    readonly property int paletteRow: Math.floor(resolvedActions.findIndex(a => a.id === "palette") / 4) + 1
     property bool devicesOpen: false
     property real reveal: 0
 
@@ -65,6 +69,10 @@ Window {
         return "\ue767"
     }
 
+    function stepPercent(current, delta, step) {
+        return Math.max(0, Math.min(100, Math.round(current + (delta > 0 ? step : -step))))
+    }
+
     function toggleAllAppsMute() {
         const nextMute = !allAppsMuted
         for (const a of audioApps) {
@@ -102,8 +110,11 @@ Window {
         case "theme":
             base = { glyph: "\ue790", title: "Theme", stateText: Skin.isDark ? "Dark" : "Light", active: false, activeTone: kit.pink }
             break
+        case "palette":
+            base = { glyph: "\ue790", title: "Palette", stateText: Skin.current.name, active: paletteOpen, activeTone: kit.yellow }
+            break
         case "snip":
-            base = { glyph: "\ue722", title: "Snip", stateText: "Capture", active: false, activeTone: kit.accent }
+            base = { glyph: "\ue722", title: "Screenshot", stateText: Model.screenshotSettings(Shell.state).label, active: false, activeTone: kit.accent }
             break
         case "taskmgr":
             base = { glyph: "\ue9d9", title: "Task Mgr", stateText: "Monitor", active: false, activeTone: kit.orange }
@@ -123,12 +134,21 @@ Window {
         case "wallpapers":
             base = { glyph: "\ue91b", title: "Walls", stateText: "Gallery", active: false, activeTone: kit.teal }
             break
+        case "display":
+            base = { glyph: "\ue7f4", title: "Display", stateText: Shell.systemQuick.displayModeLabel(), active: false, activeTone: kit.sky }
+            break
+        case "accessibility":
+            base = { glyph: "\ue776", title: "Access", stateText: Shell.systemQuick.activeAccessibilityCount() > 0 ? (Shell.systemQuick.activeAccessibilityCount() + " on") : "Settings", active: Shell.systemQuick.activeAccessibilityCount() > 0, activeTone: kit.purple }
+            break
+        case "airplane":
+            base = { glyph: "\ue709", title: "Airplane", stateText: (Shell.systemQuick.airplaneActive || Shell.systemQuick.airplaneOs) ? "On" : "Off", active: Shell.systemQuick.airplaneActive || Shell.systemQuick.airplaneOs, activeTone: kit.yellow }
+            break
         default:
             base = { glyph: "\ue8a7", title: entry.title || actionId, stateText: entry.command ? "Launch" : "", active: false, activeTone: kit.sky }
             break
         }
         base.glyph = entry.icon || base.glyph
-        base.image = entry.image || ""
+        base.image = entry.rawImage && FileStore.exists(entry.rawImage) ? entry.image : ""
         return base
     }
 
@@ -144,14 +164,26 @@ Window {
         case "wifi": wifi.setEnabled(!wifi.enabled); break
         case "bt": bt.setRadio(!bt.radioOn); break
         case "power": cyclePowerPlan(); break
-        case "theme": Skin.select(Skin.isDark ? "paper" : "night"); break
-        case "snip": closeDeck(); Qt.openUrlExternally("ms-screenclip:"); break
+        case "theme": Shell.toggleThemeMode(); break
+        case "palette":
+            paletteOpen = !paletteOpen
+            if (paletteOpen) Qt.callLater(() => {
+                if (paletteOpen) {
+                    const bottom = paletteLoader.mapToItem(contentCol, 0, paletteLoader.height).y
+                    outerScroll.contentY = Math.max(0, bottom - outerScroll.height)
+                }
+            })
+            break
+        case "snip": closeDeck(); Shell.captureScreenshot(Shell.screenshotBar(display)); break
         case "taskmgr": closeDeck(); Shell.runCustomCommand("taskmgr"); break
         case "settings": closeDeck(); Shell.openSettingsPage(0); break
         case "soundSettings": closeDeck(); Qt.openUrlExternally("ms-settings:sound"); break
         case "lock": closeDeck(); Shell.runCustomCommand("rundll32.exe user32.dll,LockWorkStation"); break
         case "clipboardPlus": closeDeck(); Shell.openClipboardPlus(display?.name ?? ""); break
         case "wallpapers": closeDeck(); Shell.openWallpaperPicker(display?.name ?? ""); break
+        case "display": closeDeck(); Qt.openUrlExternally("ms-settings:display"); break
+        case "accessibility": closeDeck(); Qt.openUrlExternally("ms-settings:easeofaccess"); break
+        case "airplane": Shell.systemQuick.toggleAirplane(wifi, bt); break
         }
     }
 
@@ -160,6 +192,8 @@ Window {
         const target = screens.find(s => s.name === screenName) ?? screens[0]
         if (target) display = target
         devicesOpen = false
+        paletteOpen = false
+        outerScroll.contentY = 0
         opening = true
         if (typeof audio.refreshApps === "function") audio.refreshApps()
         if (!PowerPlans.loading) PowerPlans.refresh()
@@ -174,6 +208,7 @@ Window {
     function closeDeck() {
         if (!visible) return
         devicesOpen = false
+        paletteOpen = false
         hide()
         reveal = 0
     }
@@ -473,6 +508,17 @@ Window {
                                     width: parent.width
                                     spacing: 10
 
+                                    WheelHandler {
+                                        enabled: audio.available
+                                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                        onWheel: event => {
+                                            const delta = event.angleDelta.y || event.angleDelta.x
+                                            if (delta === 0) { event.accepted = false; return }
+                                            audio.setVolume(deck.stepPercent(audio.volume, delta, deck.cfg.scrollStep))
+                                            event.accepted = true
+                                        }
+                                    }
+
                                     SliderIconButton {
                                         objectName: "quick-deck-master-mute"
                                         enabled: audio.available
@@ -511,6 +557,17 @@ Window {
                                     width: parent.width
                                     spacing: 10
 
+                                    WheelHandler {
+                                        enabled: mic.available
+                                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                        onWheel: event => {
+                                            const delta = event.angleDelta.y || event.angleDelta.x
+                                            if (delta === 0) { event.accepted = false; return }
+                                            mic.setVolume(deck.stepPercent(mic.volume, delta, deck.cfg.scrollStep))
+                                            event.accepted = true
+                                        }
+                                    }
+
                                     SliderIconButton {
                                         objectName: "quick-deck-mic-mute"
                                         glyph: mic.muted ? "\uf781" : "\ue720"
@@ -546,6 +603,17 @@ Window {
                                     visible: deck.cfg.showBrightness && brightness.available
                                     width: parent.width
                                     spacing: 10
+
+                                    WheelHandler {
+                                        enabled: brightness.available
+                                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                        onWheel: event => {
+                                            const delta = event.angleDelta.y || event.angleDelta.x
+                                            if (delta === 0) { event.accepted = false; return }
+                                            brightness.setBrightness(deck.stepPercent(brightness.brightness, delta, deck.cfg.scrollStep))
+                                            event.accepted = true
+                                        }
+                                    }
 
                                     SliderIconButton {
                                         glyph: "\ue706"
@@ -845,7 +913,11 @@ Window {
                                     model: deck.resolvedActions
                                     delegate: AbstractButton {
                                         id: tile
+                                        required property int index
                                         required property var modelData
+                                        readonly property int row: Math.floor(index / 4)
+                                        Layout.column: index % 4
+                                        Layout.row: row + (deck.paletteOpen && row >= deck.paletteRow ? 1 : 0)
                                         readonly property var info: deck.tileMeta(modelData)
                                         readonly property color bg: info.active ? info.activeTone : (hovered ? deck.kit.highlight : deck.kit.face)
                                         readonly property color fg: Skin.readable(bg, info.active ? deck.kit.onFill : deck.kit.text)
@@ -933,6 +1005,20 @@ Window {
                                             }
                                         }
                                         HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                    }
+                                }
+                                Loader {
+                                    id: paletteLoader
+                                    Layout.column: 0
+                                    Layout.columnSpan: 4
+                                    Layout.row: deck.paletteRow
+                                    Layout.fillWidth: true
+                                    active: deck.paletteOpen
+                                    visible: active
+                                    sourceComponent: QuickPalettePicker {
+                                        kit: deck.kit
+                                        prefix: "quick-deck"
+                                        onCloseRequested: deck.paletteOpen = false
                                     }
                                 }
                             }

@@ -166,15 +166,15 @@ Column {
             spacing: 14
             Rectangle {
                 width: 48; height: 48; radius: 11
-                color: Skin.current.accent; border.width: 2; border.color: page.kit.ink
+                color: Skin.live.accent; border.width: 2; border.color: page.kit.ink
                 Text { anchors.centerIn: parent; text: "\ue790"; font.family: page.kit.iconFont.family; font.pixelSize: 22; color: page.kit.onFill }
             }
             Column {
                 anchors.verticalCenter: parent.verticalCenter; spacing: 4
                 Row {
                     spacing: 8
-                    Text { text: Skin.current.name; font: page.kit.titleFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
-                    Tag { look: page.kit; fill: page.kit.yellow; label: Skin.isDark ? "Dark" : "Light" }
+                    Text { text: Skin.live.name; font: page.kit.titleFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                    Tag { look: page.kit; fill: page.kit.yellow; label: Skin.live.dark ? "Dark" : "Light" }
                     Tag { look: page.kit; fill: page.kit.sky; label: Model.backdropModes.find(m => m.id === page.bCfg.mode)?.name ?? "Solid" }
                     Tag { look: page.kit; fill: page.kit.green; label: Model.popupStyle(page.win.draft) === "connected" ? "Connected popups" : "Floating popups" }
                 }
@@ -185,7 +185,7 @@ Column {
                         delegate: Rectangle {
                             required property string modelData
                             width: 22; height: 14; radius: 4
-                            color: Skin.current[modelData] ?? Skin.current.accent
+                            color: Skin.live[modelData] ?? Skin.live.accent
                             border.width: 1.5; border.color: page.kit.ink
                         }
                     }
@@ -237,6 +237,41 @@ Column {
     }
 
     // ==================== SUB-TAB 0: COLOR PALETTES ====================
+    CardBox {
+        visible: page.subTab === 0
+        heading: "Light and dark themes"
+        subtitle: "Choose the palettes used by the Theme button in Control Center, Quick Control and the bar menu."
+
+        Row {
+            width: parent.width
+            spacing: 14
+            Repeater {
+                model: ["light", "dark"]
+                delegate: Column {
+                    id: modeChoice
+                    required property string modelData
+                    readonly property bool dark: modelData === "dark"
+                    readonly property string title: dark ? "Dark theme" : "Light theme"
+                    readonly property string preferred: Model.themeSwitchSettings(page.win.draft)[modelData]
+                    width: (parent.width - 14) / 2
+                    spacing: 6
+                    Text { text: modeChoice.title; font: page.kit.strongFont; color: page.kit.text }
+                    BrutCombo {
+                        objectName: "theme-switch-" + modeChoice.modelData
+                        width: parent.width
+                        look: page.kit
+                        Accessible.name: modeChoice.title
+                        model: Skin.palettesForMode(modeChoice.dark)
+                        labelFormatter: entry => entry.name
+                        currentIndex: Math.max(0, model.findIndex(t => t.id === modeChoice.preferred))
+                        onActivated: i => page.win.setValue(page.win.draft, "themeSwitch",
+                            Object.assign({}, Model.themeSwitchSettings(page.win.draft), { [modeChoice.modelData]: model[i].id }))
+                    }
+                }
+            }
+        }
+    }
+
     CardBox {
         visible: page.subTab === 0
         heading: "Color Palettes (" + Skin.themes.length + ")"
@@ -555,7 +590,7 @@ Column {
                 delegate: Rectangle {
                     id: tCard
                     required property var modelData
-                    readonly property bool active: Skin.currentId === modelData.id
+                    readonly property bool active: Skin.live.id === modelData.id
                     readonly property bool isCustom: !!modelData.custom
                     width: Math.floor((parent.width - 12) / 2)
                     height: 76
@@ -753,10 +788,10 @@ Column {
                             look: page.kit
                             fill: Shell.matugen.busy ? page.kit.yellow
                                 : !Shell.matugen.available ? page.kit.coral
-                                : Skin.currentId === "matugen" ? page.kit.green : page.kit.sky
+                                : Skin.live.id === "matugen" ? page.kit.green : page.kit.sky
                             label: Shell.matugen.busy ? "Generating…"
                                 : !Shell.matugen.available ? "Not installed"
-                                : Skin.currentId === "matugen" ? "Active theme" : "Ready"
+                                : Skin.live.id === "matugen" ? "Active theme" : "Ready"
                         }
                     }
 
@@ -777,7 +812,7 @@ Column {
                             onClicked: Shell.matugen.generate("", page.mCfg.scheme, page.mCfg.mode, true, page.mCfg.monitor)
                         }
                         Raised {
-                            visible: !!Skin.matugenTheme && Skin.currentId !== "matugen"
+                            visible: !!Skin.matugenTheme && Skin.live.id !== "matugen"
                             look: page.kit; height: 34; glyph: "\ue73e"
                             label: "Use generated palette"
                             fill: page.kit.yellow
@@ -1165,6 +1200,20 @@ Column {
     }
 
     // ==================== SUB-TAB 3: MOTION ====================
+    CardBox {
+        visible: page.subTab === 3
+        heading: "Theme transitions"
+        subtitle: "Choose how new colors appear across bars, desktop widgets and windows. Wallpaper effects are separate."
+        Loader {
+            width: parent.width
+            active: page.subTab === 3
+            sourceComponent: ThemeTransitionEditor {
+                kit: page.kit
+                profile: Model.themeTransitionSettings(page.win.draft)
+                onEdited: value => page.win.setValue(page.win.draft, "themeTransition", value)
+            }
+        }
+    }
     CardBox {
         id: motionPreviewCard
         visible: page.subTab === 3

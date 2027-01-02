@@ -4,77 +4,57 @@ import QtQuick
 import ".."
 import Yasb
 import "../../BrutKit"
-import "../Release.js" as Release
+import "../../BrutSkin"
 import "../Model.js" as Model
 import "../ProcessData.js" as ProcessData
 
+// Shell Updates page. All workers and progress state live in Shell.maintenance so
+// switching Settings pages or closing the window never kills an active check or download.
 Column {
     id: updates
     objectName: "updates-page"
     required property var settingsWindow
     required property Look look
-    property string version: {
-        try {
-            return JSON.parse(FileStore.read(Qt.resolvedUrl("../../../manifest.json"))).shellVersion ?? "unknown"
-        } catch (_) { return "unknown" }
-    }
-    readonly property string repo: "Dadangdut33/yasbrutalist"
-    readonly property string scriptPath: decodeURIComponent(Qt.resolvedUrl("../scripts/updater.ps1").toString().replace("file:///", ""))
 
-    property string channel: "release"
-    property string installSource: "Local / Manual"
-    property string installDir: ""
-    property string installedAt: ""
-    property string revision: ""
-    property string installedCommit: ""
-    property string message: ""
-    property bool nativeInstall: {
-        try { return !!JSON.parse(FileStore.read(Qt.resolvedUrl("../../../manifest.json"))).source }
-        catch (_) { return false }
-    }
-    property string releaseNotes: ""
-    property bool failed: false
-    property bool needsReload: false
-    property string operation: ""
-    readonly property bool development: channel === "nightly" || channel === "main"
-    readonly property bool busy: inspector.running || checker.running || worker.running
-    readonly property string build: development ? revision.slice(0, 7) : revision
-    readonly property bool checkout: /checkout/i.test(installSource)
-    readonly property bool canInstall: revision !== "" && !needsReload && (development
-        ? installedCommit !== revision : Release.compare(revision, version) > 0)
+    readonly property var svc: Shell.maintenance
+    readonly property var inspector: svc.inspector
+    readonly property var checker: svc.checker
+    readonly property var worker: svc.updateWorker
+
+    readonly property string repo: svc.repo
+    readonly property string version: svc.version
+    readonly property string channel: svc.channel
+    readonly property string installSource: svc.installSource
+    readonly property string installDir: svc.installDir
+    readonly property string installedAt: svc.installedAt
+    readonly property string revision: svc.revision
+    readonly property bool installedNightly: svc.installedNightly
+    readonly property string installedCommit: svc.installedCommit
+    readonly property string message: svc.message
+    readonly property bool nativeInstall: svc.nativeInstall
+    readonly property string releaseNotes: svc.releaseNotes
+    readonly property bool failed: svc.failed
+    readonly property bool needsReload: svc.needsReload
+    readonly property string operation: svc.operation
+    readonly property bool development: svc.development
+    readonly property bool busy: svc.updateBusy
+    readonly property string build: svc.build
+    readonly property bool checkout: svc.checkout
+    readonly property var stableDiff: svc.stableDiff
+    readonly property bool switchingToStable: svc.switchingToStable
+    readonly property bool canInstall: svc.canInstall
+    readonly property string installLabel: svc.installLabel
+    readonly property string switchWarning: svc.switchWarning
     spacing: 16
 
-    function selectChannel(value) {
-        if (channel === value || busy || needsReload) return
-        channel = value
-        releaseNotes = ""
-        revision = ""
-        message = ""
-        failed = false
-    }
-
-    function checked(result) {
-        revision = result?.ok ? result.revision ?? "" : ""
-        releaseNotes = revision && !development ? String(result.notes || "")
-            .replace(/^#{1,6}\s+/gm, "").replace(/^[ \t]*-[ \t]+/gm, "• ").replace(/\*\*/g, "").trim() : ""
-        failed = !revision
-        if (failed) message = result?.error || "Could not check GitHub. Please try again."
-        else if (development) message = canInstall
-            ? "Nightly build " + build + " is available from the nightly branch. It may contain unfinished changes."
-            : "You already have nightly build " + build + "."
-        else {
-            const diff = Release.compare(revision, version)
-            if (diff === null) {
-                failed = true
-                message = "Could not compare " + revision + " with v" + version + ". See release notes."
-            } else if (diff > 0) message = "Stable release " + build + " is available."
-            else message = diff === 0 ? "You have the latest stable version." : "Your version is newer than the stable release."
-        }
-    }
+    function selectChannel(value) { svc.selectChannel(value) }
+    function checked(result) { svc.handleChecked(result) }
 
     function requestInstall() {
         if (!canInstall || busy || settingsWindow.hasChanges) return
-        const label = "Install " + build
+        const label = installLabel
+        const checkedChannel = channel
+        const checkedRevision = revision
         const nativeUpdate = nativeInstall && !development
         const explanation = nativeUpdate
             ? "Allow yasbc to install the addon from https://github.com/" + repo
@@ -82,78 +62,20 @@ Column {
             : "Download the " + (development ? "nightly build" : "stable release")
             + " from GitHub and replace changed shell files in " + (installDir || "your YASB folder")
             + "? YASB will restart after the download. The installer backs up your files and keeps your settings."
-        settingsWindow.askConfirm(label + "?", explanation,
+        const body = switchingToStable ? switchWarning + "\n\n" + explanation : explanation
+        settingsWindow.askConfirm(label + "?", body,
             label, () => {
-                if (!Shell.protectSettings(Shell.source, false)) { failed = true; message = Shell.settingsWarning; return }
+                if (!canInstall || busy || settingsWindow.hasChanges || channel !== checkedChannel || revision !== checkedRevision) return
+                if (!Shell.protectSettings(Shell.source, false)) { svc.failed = true; svc.message = Shell.settingsWarning; return }
                 const args = ["-Channel", channel, "-Repo", repo, "-Revision", revision]
                 if (nativeUpdate) args.push("-StarterBase64", ProcessData.toBase64Utf8(Model.normalize(Model.render(Model.defaults()))))
-                runWorker("update", args)
+                svc.runUpdateWorker("update", args)
             })
     }
 
-    function runWorker(action, args) {
-        operation = action
-        failed = false
-        message = action === "update" ? "Downloading and installing " + build + "…"
-            : "Reloading YASB…"
-        runScript(worker, ["-Action", action].concat(args))
-    }
+    function runWorker(action, args) { svc.runUpdateWorker(action, args) }
 
-    function runScript(proc, args) {
-        if (proc.running) return
-        proc.command = [
-            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-File", scriptPath
-        ].concat(args)
-        if (typeof proc.run === "function") proc.run()
-        else if (typeof proc.start === "function") proc.start()
-    }
-
-    Component.onCompleted: runScript(inspector, ["-Action", "inspect", "-SkipInventory"])
-
-    Process {
-        id: inspector
-        format: "json"
-        timeout: 10000
-        onFinished: {
-            if (!data?.ok) return
-            updates.version = data.shellVersion || updates.version
-            updates.nativeInstall = !!data.nativeInstall
-            updates.installSource = data.source || "Manual install"
-            updates.installDir = data.installDir || ""
-            updates.installedAt = data.installedAt || ""
-            updates.installedCommit = data.commit || ""
-            if (["main", "nightly"].includes(data.channel) && !updates.needsReload) updates.channel = "nightly"
-        }
-    }
-
-    Process {
-        id: checker
-        format: "json"
-        timeout: 20000
-        onFinished: updates.checked(data)
-        onFailed: updates.checked(null)
-    }
-
-    Process {
-        id: worker
-        format: "json"
-        timeout: 90000
-        onFinished: {
-            updates.failed = !data?.ok
-            updates.message = data?.message || data?.error || "The operation did not finish. Please try again."
-            if (updates.failed) return
-            updates.revision = ""
-            if (updates.operation !== "reload" && !data.pending) {
-                updates.needsReload = (data.updatedFiles ?? 0) > 0
-                updates.runScript(inspector, ["-Action", "inspect", "-SkipInventory"])
-            }
-        }
-        onFailed: err => {
-            updates.failed = true
-            updates.message = err || "The updater stopped. Check your connection and try again."
-        }
-    }
+    Component.onCompleted: svc.inspectUpdates(false)
 
     component InfoCard: Item {
         id: cardBox
@@ -266,6 +188,7 @@ Column {
         Detail {
             text: updates.development
                 ? "The latest commit on the nightly branch. Choose this to try changes before release."
+                : updates.installedNightly ? "Check for a Stable release to switch back, even if your Nightly build is newer."
                 : "Published versions only. Recommended for everyday use."
         }
         LoadingBanner {
@@ -273,27 +196,26 @@ Column {
             visible: updates.busy
             look: updates.look
             tone: updates.look.yellow
-            title: checker.running ? "Checking GitHub for updates…"
-                : inspector.running ? "Inspecting local installation & backups…"
+            progress: updates.svc.updateProgress
+            title: updates.svc.updateStep || (updates.checker.running ? "Checking GitHub for updates…"
+                : updates.inspector.running ? "Inspecting local installation & backups…"
                 : updates.operation === "update" ? ("Installing " + updates.build + "…")
-                : updates.operation === "backup" ? "Creating backup snapshot…"
-                : (updates.operation === "restore" || updates.operation === "rollback") ? "Restoring backup snapshot…"
-                : "Working…"
-            detail: checker.running ? ("Querying " + updates.repo + " (" + (updates.development ? "nightly branch" : "latest stable release") + ")")
-                : inspector.running ? "Reading installed version, manifest, and ~/.config/yasb-backups"
-                : updates.message
+                : "Working…")
+            detail: updates.svc.updateDetail || (updates.checker.running ? ("Querying " + updates.repo + " (" + (updates.development ? "nightly branch" : "latest stable release") + ")")
+                : updates.inspector.running ? "Reading installed version, manifest, and ~/.config/yasb-backups"
+                : updates.message)
         }
         Rectangle {
             visible: updates.message !== "" && !updates.busy
             width: parent.width
             height: resultText.implicitHeight + 24
-            color: updates.failed ? updates.look.coral : updates.look.inset
+            color: updates.failed ? updates.look.coral : updates.switchingToStable ? updates.look.yellow : updates.look.inset
             border.width: 2; border.color: updates.look.ink; radius: 8
             Detail {
                 id: resultText
                 x: 12; y: 12; width: parent.width - 24
                 text: updates.message
-                color: updates.failed ? updates.look.onFill : updates.look.text
+                color: updates.failed || updates.switchingToStable ? Skin.readable(parent.color, updates.look.onFill) : updates.look.text
             }
         }
         Flow {
@@ -302,25 +224,20 @@ Column {
                 objectName: "updates-install-btn"
                 visible: updates.canInstall
                 look: updates.look; height: 36
-                label: "Install " + updates.build + "…"
-                fill: updates.look.green
+                label: updates.installLabel + "…"
+                fill: updates.switchingToStable ? updates.look.yellow : updates.look.green
                 enabled: !updates.busy && !updates.settingsWindow.hasChanges
                 onClicked: updates.requestInstall()
             }
             Raised {
                 objectName: "updates-check-btn"
                 visible: !updates.needsReload
-                label: checker.running ? "Checking GitHub…" : updates.revision ? "Check again"
+                label: updates.checker.running ? "Checking GitHub…" : updates.revision ? "Check again"
                     : updates.development ? "Check nightly build" : "Check stable releases"
                 look: updates.look; height: 36
                 fill: updates.canInstall ? updates.look.paper : updates.look.green
                 enabled: !updates.busy
-                onClicked: {
-                    updates.message = ""
-                    updates.revision = ""
-                    updates.releaseNotes = ""
-                    updates.runScript(checker, ["-Action", "check", "-Channel", updates.channel, "-Repo", updates.repo])
-                }
+                onClicked: updates.svc.checkUpdates()
             }
             Raised {
                 objectName: "updates-reload-btn"

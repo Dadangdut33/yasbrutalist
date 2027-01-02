@@ -15,7 +15,7 @@ Window {
     readonly property bool bottom: (host?.edge ?? "top") === "bottom"
     readonly property bool right: index === 1
     readonly property int cornerSize: Math.max(1, modelData?.radius ?? 0)
-    readonly property color fill: Qt.alpha(Model.resolvedColor(Skin.current, modelData?.color, "frame"), Skin.barOpacity)
+    readonly property color fill: Qt.alpha(Model.resolvedColor(Skin.live, modelData?.color, "frame"), Skin.barOpacity)
     readonly property int targetY: (owner?.y ?? 0) + (bottom ? (host?.height ?? 0) - (host?.frameWidth ?? 0) - cornerSize : (host?.frameWidth ?? 0))
     readonly property int targetX: (owner?.x ?? 0) + (right ? (host?.width ?? 0) - (modelData?.width ?? 0) - cornerSize : (modelData?.width ?? 0))
     readonly property bool inBounds: !!targetScreen

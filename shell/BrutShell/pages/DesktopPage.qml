@@ -2,15 +2,12 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import ".."
+import "../components"
 import QtQuick.Controls.Basic
 import "../../BrutKit"
 import "../../BrutSkin"
 import "../Model.js" as Model
 
-// Revamped neo-brutalist Desktop Widgets settings page:
-// - Groups desktop widgets by display with interactive proportional mini-monitor placement maps
-// - Supports all 8 desktop widget kinds including Gallery & Collage Book
-// - Dedicated Add Widget gallery & Grid / Snapping controls
 Column {
     id: page
 
@@ -18,6 +15,8 @@ Column {
     required property Look kit
 
     property int subTab: 0
+    property int quickMonitor: -1
+    onSubTabChanged: quickMonitor = -1
     property string addTargetScreen: "primary"
     function consumePendingSubTab() {
         if (win.pendingSubTab >= 0 && win.pendingSubTab <= 2) {
@@ -46,27 +45,21 @@ Column {
         return list
     }
 
-    readonly property var catalogItems: [
-        { kind: "Dashboard", icon: "\ue8a9", tone: "sky", desc: "Live dashboard with interactive tabs, media, weather and shortcuts." },
-        { kind: "Clock", icon: "\ue823", tone: "accent", desc: "Bold digital desktop clock with custom time & header formats." },
-        { kind: "Date", icon: "\ue787", tone: "green", desc: "Calendar date card with weekday header and custom formats." },
-        { kind: "Note", icon: "\ue70b", tone: "yellow", desc: "Pinned reminder note right on your wallpaper." },
-        { kind: "Music", icon: "\ue8d6", tone: "pink", desc: "Album cover, playback controls and optional synced lyrics." },
-        { kind: "Visualizer", icon: "\ue995", tone: "teal", desc: "Live audio in eight styles, from frequency bars to radial pulses." },
-        { kind: "Weather", icon: "\ue753", tone: "sky", desc: "Live conditions, temperature, highs/lows and humidity." },
-        { kind: "Pomodoro", icon: "\ue916", tone: "coral", desc: "Click-to-start focus timer synced with your bar Pomodoro." },
-        { kind: "Gallery", icon: "\ue91b", tone: "teal", desc: "Single photo frame or timed image slideshow in Cover or Fit mode." },
-        { kind: "Collage", icon: "\ue8a9", tone: "pink", desc: "Arrange photos with six presets or design your own rows and columns." },
-        { kind: "GitHub", icon: "github", tone: "green", desc: "Live 16-week contribution heatmap, streak pill and yearly total." }
-    ]
-
+    readonly property var categories: ["All", ...new Set(Model.desktopCatalog.map(item => item.category))]
+    property string category: "All"
+    readonly property var results: {
+        const term = search.text.trim().toLowerCase()
+        return Model.desktopCatalog.filter(item => (category === "All" || item.category === category)
+            && (Model.desktopLabel(item.kind) + " " + item.desc).toLowerCase().includes(term))
+    }
     spacing: 16
 
+    function previewInk(tile, fill) {
+        return Skin.readable(fill, Model.resolvedColor(Skin.current, tile.foreground, "onFill"))
+    }
+
     function kindIcon(kind) {
-        return ({
-            Dashboard: "\ue8a9", Music: "\ue8d6", Visualizer: "\ue995", Clock: "\ue823", Date: "\ue787", Note: "\ue70b", Weather: "\ue753",
-            Pomodoro: "\ue916", Gallery: "\ue91b", Collage: "\ue8a9", GitHub: "github"
-        })[kind] ?? "\ue823"
+        return Model.desktopCatalog.find(item => item.kind === kind)?.icon ?? "\ue823"
     }
 
     function widgetSummary(tile) {
@@ -85,6 +78,7 @@ Column {
         if (tile.kind === "Note") return tile.text ? ("\"" + tile.text.slice(0, 32) + "\"") : "Empty note"
         if (tile.kind === "Weather") return tile.units === "imperial" ? "Imperial (°F)" : "Metric (°C)"
         if (tile.kind === "Pomodoro") return "Interactive focus timer"
+        if (["NetworkHistory", "ScreenTime"].includes(tile.kind)) return (tile.historyDays ?? 7) + " days of local history"
         if (tile.kind === "GitHub") return (tile.githubStyle === "compact" ? "Compact streak" : "16-week heatmap") + (Shell.github.username ? (" · @" + Shell.github.username) : "")
         return Model.desktopFormat(tile)
     }
@@ -165,8 +159,8 @@ Column {
                         anchors.fill: parent
                         Row {
                             anchors.centerIn: parent; spacing: 6
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: dtTab.modelData.icon; font.family: page.kit.iconFont.family; font.pixelSize: 13; color: dtTab.active ? page.kit.onFill : page.kit.text }
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: dtTab.modelData.label; font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black; color: dtTab.active ? page.kit.onFill : page.kit.text }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: dtTab.modelData.icon; font.family: page.kit.iconFont.family; font.pixelSize: 13; color: dtTab.active ? Skin.chipText(page.kit.yellow) : page.kit.text }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: dtTab.modelData.label; font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black; color: dtTab.active ? Skin.chipText(page.kit.yellow) : page.kit.text }
                         }
                     }
                 }
@@ -179,36 +173,12 @@ Column {
         visible: page.subTab === 0
         width: parent.width; spacing: 16
 
-        // Quick-add strip
-        CardBox {
-            Item {
-                width: parent.width; height: 28
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "Quick add to desktop"
-                    font: page.kit.strongFont; color: page.kit.text
-                }
-                Text {
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    text: "Drag directly on desktop to move · Corner to resize · Right-click to edit"
-                    font: page.kit.smallFont; color: page.kit.secondary
-                }
-            }
-            Flow {
-                width: parent.width; spacing: 8
-                Repeater {
-                    model: page.catalogItems
-                    delegate: Raised {
-                        required property var modelData
-                        objectName: "desktop-add-" + modelData.kind
-                        look: page.kit; height: 34
-                        glyph: modelData.icon; glyphSize: 13
-                        label: "+ " + modelData.kind
-                        fill: Model.resolvedColor(Skin.current, modelData.tone, "accent")
-                        onClicked: page.launchAdd(modelData.kind, "primary")
-                    }
-                }
-            }
+        Text {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: "Drag a widget to move it, drag its corner to resize, or right-click to edit. Click a note to write."
+            color: page.kit.secondary
+            font: page.kit.smallFont
         }
 
         // Per-Monitor Breakdown Cards
@@ -220,6 +190,8 @@ Column {
                 required property int index
                 readonly property var items: page.widgetsForMonitor(modelData)
                 objectName: "desktop-monitor-" + index
+                readonly property string targetScreen: modelData.isPrimary ? "primary" : modelData.id
+                readonly property bool adding: page.quickMonitor === index
 
                 // Monitor card header
                 Item {
@@ -234,7 +206,7 @@ Column {
                                 anchors.centerIn: parent
                                 text: "\ue7f4"
                                 font.family: page.kit.iconFont.family; font.pixelSize: 16
-                                color: page.kit.onFill
+                                color: Skin.chipText(parent.color)
                             }
                         }
                         Column {
@@ -268,10 +240,29 @@ Column {
                         objectName: "desktop-mon-add-" + monCard.index
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         look: page.kit; height: 32
-                        glyph: "\ue710"; label: "Add here"
-                        fill: page.kit.green
-                        onClicked: {
-                            page.addTargetScreen = monCard.modelData.isPrimary ? "primary" : monCard.modelData.id
+                        glyph: monCard.adding ? "\ue711" : "\ue710"
+                        label: monCard.adding ? "Close" : "Quick add"
+                        fill: monCard.adding ? page.kit.paper : page.kit.green
+                        Accessible.name: label + " · " + monCard.modelData.label
+                        onClicked: page.quickMonitor = monCard.adding ? -1 : monCard.index
+                    }
+                }
+
+                Loader {
+                    active: monCard.adding
+                    visible: active
+                    width: parent.width
+                    sourceComponent: DesktopQuickAdd {
+                        kit: page.kit
+                        onSelected: kind => {
+                            page.launchAdd(kind, monCard.targetScreen)
+                            page.quickMonitor = -1
+                        }
+                        onDismiss: page.quickMonitor = -1
+                        onBrowse: {
+                            page.addTargetScreen = monCard.targetScreen
+                            page.category = "All"
+                            search.text = ""
                             page.subTab = 1
                         }
                     }
@@ -327,7 +318,8 @@ Column {
                                         glyph: page.kindIcon(miniTile.t.kind)
                                         font.family: page.kit.iconFont.family
                                         font.pixelSize: Math.max(9, Math.min(14, Math.min(parent.width, parent.height) - 6))
-                                        color: Model.resolvedColor(Skin.current, miniTile.t.foreground, "onFill")
+                                        objectName: "desktop-map-icon-" + miniTile.modelData.index
+                                        color: page.previewInk(miniTile.t, miniTile.color)
                                     }
 
                                     MouseArea {
@@ -368,7 +360,7 @@ Column {
                                 }
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    text: "Click \"Add here\" or use the quick-add chips above."
+                                    text: "Use Quick add to choose a widget for this display."
                                     font: page.kit.smallFont; color: page.kit.secondary
                                 }
                             }
@@ -380,6 +372,7 @@ Column {
                                 id: wRow
                                 required property var modelData
                                 readonly property var t: modelData.tile
+                                readonly property string widgetName: Model.desktopLabel(t.kind)
                                 readonly property int wIdx: modelData.index
                                 readonly property bool wEnabled: t.enabled !== false
                                 width: parent.width
@@ -398,7 +391,8 @@ Column {
                                         anchors.centerIn: parent
                                         glyph: page.kindIcon(wRow.t.kind)
                                         font.family: page.kit.iconFont.family; font.pixelSize: 20
-                                        color: Model.resolvedColor(Skin.current, wRow.t.foreground, "onFill")
+                                        objectName: "desktop-list-icon-" + wRow.wIdx
+                                        color: page.previewInk(wRow.t, parent.color)
                                     }
                                 }
 
@@ -410,7 +404,7 @@ Column {
                                     Row {
                                         spacing: 6
                                         Text {
-                                            text: wRow.t.kind
+                                            text: wRow.widgetName
                                             font: page.kit.strongFont; color: page.kit.text
                                             anchors.verticalCenter: parent.verticalCenter
                                         }
@@ -428,7 +422,7 @@ Column {
                                             visible: !!wRow.t.clickThrough
                                             anchors.verticalCenter: parent.verticalCenter
                                             look: page.kit; fill: page.kit.yellow
-                                            label: wRow.t.interactiveControls ? "Locked · Controls" : "Locked"
+                                            label: !wRow.t.interactiveControls ? "Locked" : wRow.t.kind === "Note" ? "Locked · Editable" : "Locked · Controls"
                                         }
                                     }
                                     Text {
@@ -452,7 +446,7 @@ Column {
                                         objectName: "desktop-enabled-" + wRow.wIdx
                                         look: page.kit; anchors.verticalCenter: parent.verticalCenter
                                         checked: wRow.wEnabled
-                                        Accessible.name: "Enable " + wRow.t.kind
+                                        Accessible.name: "Enable " + wRow.widgetName
                                         ToolTip.visible: hovered
                                         ToolTip.text: checked ? "Shown on desktop (click to disable)" : "Hidden from desktop (click to enable)"
                                         ToolTip.delay: 200
@@ -467,7 +461,7 @@ Column {
                                         objectName: "desktop-lock-" + wRow.wIdx
                                         look: page.kit; anchors.verticalCenter: parent.verticalCenter
                                         checked: !!wRow.t.clickThrough
-                                        Accessible.name: "Click-through " + wRow.t.kind
+                                        Accessible.name: "Click-through " + wRow.widgetName
                                         ToolTip.visible: hovered
                                         ToolTip.text: checked ? "Click-through ON (click to unlock)" : "Enable click-through"
                                         ToolTip.delay: 200
@@ -487,14 +481,13 @@ Column {
                                         objectName: "desktop-remove-" + wRow.wIdx
                                         look: page.kit; width: 32; height: 32
                                         glyph: "\ue74d"; fill: page.kit.coral
-                                        Accessible.name: "Remove " + wRow.t.kind
+                                        Accessible.name: "Remove " + wRow.widgetName
                                         ToolTip.visible: hovered; ToolTip.text: "Remove widget"; ToolTip.delay: 200
                                         onClicked: {
                                             const idx = wRow.wIdx
-                                            const kind = wRow.t.kind
                                             page.win.askConfirm(
                                                 "Remove desktop widget?",
-                                                "Remove this " + kind.toLowerCase() + " widget from your desktop?",
+                                                "Remove this " + wRow.widgetName + " widget from your desktop?",
                                                 "Remove",
                                                 () => {
                                                     const err = Shell.removeWidget(idx)
@@ -518,39 +511,64 @@ Column {
         width: parent.width; spacing: 16
 
         CardBox {
-            heading: "Target Display"
-            subtitle: "Choose which monitor receives the new desktop widget."
+            heading: "Widget gallery"
+            subtitle: "Choose a display, then select a widget to preview and customize."
+            Row {
+                width: parent.width; spacing: 12
+                BrutField {
+                    id: search
+                    objectName: "desktop-search"
+                    width: parent.width - target.width - 12
+                    look: page.kit
+                    placeholderText: "Search desktop widgets"
+                    Accessible.name: placeholderText
+                    onAccepted: if (page.results.length === 1) page.launchAdd(page.results[0].kind)
+                }
+                BrutCombo {
+                    id: target
+                    objectName: "desktop-target"
+                    width: Math.min(254, parent.width * 0.43)
+                    look: page.kit
+                    Accessible.name: "Target display"
+                    model: page.win.monitors
+                    labelFormatter: name => page.win.pretty(name)
+                    currentIndex: model.indexOf(page.addTargetScreen)
+                    onActivated: i => page.addTargetScreen = model[i]
+                }
+            }
             Flow {
                 width: parent.width; spacing: 8
                 Repeater {
-                    model: page.win.monitors
+                    model: page.categories
                     delegate: Raised {
                         required property string modelData
-                        look: page.kit; height: 32
-                        label: page.win.pretty(modelData)
-                        fill: page.addTargetScreen === modelData ? page.kit.yellow : page.kit.paper
-                        onClicked: page.addTargetScreen = modelData
+                        look: page.kit; height: 30
+                        objectName: "desktop-category-" + modelData
+                        label: modelData
+                        fill: page.category === modelData ? page.kit.yellow : page.kit.paper
+                        onClicked: page.category = modelData
                     }
                 }
             }
-        }
-
-        CardBox {
-            heading: "Widget Gallery"
-            subtitle: "Pick any desktop widget to customize and place on your wallpaper."
+            Text {
+                visible: !page.results.length
+                text: "No matches. Try another search or choose All."
+                font: page.kit.strongFont; color: page.kit.text
+            }
 
             Grid {
                 width: parent.width
-                columns: 2
+                id: gallery
+                columns: width >= 1000 ? 3 : width >= 630 ? 2 : 1
                 columnSpacing: 12
                 rowSpacing: 12
 
                 Repeater {
-                    model: page.catalogItems
+                    model: page.subTab === 1 ? page.results : []
                     delegate: Rectangle {
                         id: catCard
                         required property var modelData
-                        width: Math.floor((parent.width - 12) / 2)
+                        width: Math.floor((gallery.width + 12) / gallery.columns) - 12
                         height: 102; radius: 12
                         color: page.kit.inset
                         border.width: 2; border.color: page.kit.ink
@@ -564,7 +582,7 @@ Column {
                                 anchors.centerIn: parent
                                 glyph: catCard.modelData.icon
                                 font.family: page.kit.iconFont.family; font.pixelSize: 24
-                                color: page.kit.onFill
+                                color: Skin.chipText(parent.color)
                             }
                         }
 
@@ -572,7 +590,7 @@ Column {
                             x: 82; anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - 172
                             spacing: 4
-                            Text { text: catCard.modelData.kind; font: page.kit.strongFont; color: page.kit.text }
+                            Text { text: Model.desktopLabel(catCard.modelData.kind); font: page.kit.strongFont; color: page.kit.text }
                             Text {
                                 width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
                                 text: catCard.modelData.desc
@@ -584,6 +602,7 @@ Column {
                             objectName: "desktop-gallery-add-" + catCard.modelData.kind
                             anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
                             look: page.kit; height: 34; width: 70
+                            Accessible.name: "Add " + Model.desktopLabel(catCard.modelData.kind)
                             label: "+ Add"
                             fill: page.kit.green
                             onClicked: page.launchAdd(catCard.modelData.kind, page.addTargetScreen)

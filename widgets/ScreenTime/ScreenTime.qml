@@ -30,8 +30,8 @@ Item {
     readonly property var log: Shell.screenTime
     readonly property alias popupOpen: popup.visible
     readonly property bool showText: settings.showLabel && !bar.vertical
-    readonly property real progress: Math.max(0, Math.min(1, log.today / Math.max(1, log.goal)))
-    readonly property bool overLimit: log.today >= log.goal && log.policy.enabled
+    readonly property real progress: Math.max(0, Math.min(1, log.today / Math.max(1, log.dailyLimit)))
+    readonly property bool overLimit: log.today >= log.dailyLimit && log.policy.enabled
     readonly property color gaugeAccent: !log.policy.enabled ? Qt.alpha(settings.textColor, 0.45)
         : overLimit ? (Skin.isDark ? kit.coral : "#B91C1C")
         : progress >= 0.8 ? (Skin.isDark ? kit.yellow : "#B45309")

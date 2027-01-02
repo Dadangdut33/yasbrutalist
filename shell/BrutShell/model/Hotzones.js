@@ -46,7 +46,7 @@ var hotzoneAligns = ["start", "center", "end"]
 var launcherDisplayModes = ["popup", "overlay"]
 var hotzoneNoteTones = ["yellow", "pink", "sky", "green", "purple"]
 var hotzoneTaskFilters = ["all", "active", "done"]
-var hotzoneControlCenterTiles = ["Wi-Fi", "Bluetooth", "Microphone", "Do not disturb", "Palette", "Screenshot", "Wallpapers", "Network", "Display"]
+var hotzoneControlCenterTiles = ["Wi-Fi", "Bluetooth", "Microphone", "Do not disturb", "Palette", "Screenshot", "Wallpapers", "Network", "Display", "Accessibility", "Airplane mode"]
 var hotzoneDefaultControlCenterTiles = ["Wi-Fi", "Bluetooth", "Microphone", "Do not disturb", "Palette", "Wallpapers"]
 var hotzoneOptionPopups = ["volume", "brightness", "volumeBrightness", "controlCenter", "launcher", "wallpapers", "notes", "tasks"]
 

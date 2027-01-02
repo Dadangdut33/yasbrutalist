@@ -49,6 +49,7 @@ BackdropPopup {
     }
     Item {
         id: layer
+        ThemeReveal {}
         width: pop.width; height: pop.height
         opacity: Motion.fade(pop.reveal)
         scale: Motion.zoom(pop.reveal)

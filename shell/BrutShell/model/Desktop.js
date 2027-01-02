@@ -10,7 +10,25 @@ var maxGridSize = 160
 var defaultGridSize = 32
 var gridPresets = [1, 4, 8, 16, 24, 32, 48, 64, 96, 128, 160]
 
-var desktopKinds = ["Clock", "Date", "Note", "Weather", "Pomodoro", "Gallery", "Collage", "Visualizer", "Music", "Dashboard", "GitHub"]
+var desktopCatalog = [
+    { category: "Overview", kind: "Dashboard", icon: "\ue8a9", tone: "sky", desc: "Live dashboard with interactive tabs, media, weather and shortcuts." },
+    { category: "Time", kind: "Clock", icon: "\ue823", tone: "accent", desc: "Bold digital desktop clock with custom time & header formats." },
+    { category: "Time", kind: "Date", icon: "\ue787", tone: "green", desc: "Calendar date card with weekday header and custom formats." },
+    { category: "Productivity", kind: "Note", icon: "\ue70b", tone: "yellow", desc: "Click the note to write directly on your desktop." },
+    { category: "Media", kind: "Music", icon: "\ue8d6", tone: "pink", desc: "Album cover, playback controls and optional synced lyrics." },
+    { category: "Media", kind: "Visualizer", icon: "\ue995", tone: "teal", desc: "Live audio in eight styles, from frequency bars to radial pulses." },
+    { category: "Overview", kind: "Weather", icon: "\ue753", tone: "sky", desc: "Live conditions, temperature, highs/lows and humidity." },
+    { category: "Productivity", kind: "Pomodoro", icon: "\ue916", tone: "coral", desc: "Click-to-start focus timer synced with your bar Pomodoro." },
+    { category: "Photos", kind: "Gallery", icon: "\ue91b", tone: "teal", desc: "Single photo frame or timed image slideshow in Cover or Fit mode." },
+    { category: "Photos", kind: "Collage", icon: "\ue8a9", tone: "pink", desc: "Arrange photos with six presets or design your own rows and columns." },
+    { category: "Usage", kind: "NetworkHistory", label: "Network usage", icon: "\ue968", tone: "sky", desc: "Downloads, uploads and daily network history." },
+    { category: "Usage", kind: "ScreenTime", label: "Screen time", icon: "\ue916", tone: "yellow", desc: "Today's active time, daily limit and screen time history." },
+    { category: "Productivity", kind: "GitHub", icon: "github", tone: "green", desc: "Live 16-week contribution heatmap, streak pill and yearly total." }
+]
+function desktopLabel(kind) {
+    return desktopCatalog.find(item => item.kind === kind)?.label ?? kind
+}
+var desktopKinds = ["Clock", "Date", "Note", "Weather", "Pomodoro", "Gallery", "Collage", "Visualizer", "Music", "Dashboard", "GitHub", "NetworkHistory", "ScreenTime"]
 
 function gridSettings(state) {
     const g = state?.desktopGrid
@@ -56,6 +74,7 @@ function desktopCaption(tile) {
 }
 
 function tileBaseWidth(kind, spec) {
+    if (kind === "NetworkHistory" || kind === "ScreenTime") return 334
     if (kind === "Dashboard") return 770
     if (kind === "GitHub") return spec?.githubStyle === "compact" ? 268 : 372
     if (kind === "Gallery" && spec?.galleryLayout === "canvas") return spec.canvasWidth ?? 480
@@ -71,8 +90,14 @@ function tileBaseWidth(kind, spec) {
     return 276
 }
 function tileBaseHeight(kind, spec) {
+    if (kind === "NetworkHistory" || kind === "ScreenTime") return 204
     if (kind === "Dashboard") return 496
-    if (kind === "GitHub") return spec?.githubStyle === "compact" ? 140 : 196
+    if (kind === "GitHub") {
+        const compact = spec?.githubStyle === "compact"
+        const header = spec?.showProfile !== false || spec?.showToday !== false || (!compact && spec?.showStreak !== false)
+        const footer = spec?.showTotal !== false || spec?.showBest !== false || spec?.showStars !== false
+        return (compact ? 94 : 190) + (header ? 36 : 0) + (footer ? 28 : 0) + (spec?.showMonths !== false ? 18 : 0)
+    }
     if (kind === "Gallery" && spec?.galleryLayout === "canvas") return spec.canvasHeight ?? 320
     if (kind === "Music") return spec?.showLyrics ? 300 : 158
     if (kind === "Visualizer") return Math.max(64, Math.min(480, spec?.graphHeight ?? 152))
@@ -141,10 +166,13 @@ function editTile(tile, x, y, size, width, height, grid) {
 }
 
 function newTile(kind) {
+    if (kind === "NetworkHistory" || kind === "ScreenTime")
+        return {kind, screen:"primary", x:80, y:100, size:100, fill:"paper", foreground:"text", historyDays:7}
     if (kind === "Dashboard") return {kind, screen:"primary", x:80, y:100, size:85, fill:"paper",
         startTab:"overview", compactTabs:true}
     if (kind === "GitHub") return {kind, screen:"primary", x:80, y:100, size:100, fill:"paper", foreground:"text",
-        githubStyle:"heatmap"}
+        githubStyle:"heatmap", showProfile:true, showToday:true, showStreak:true, showMonths:true,
+        showTotal:true, showBest:true, showStars:true}
     if (kind === "Music") return {kind, screen: "primary", x: 80, y: 100, size: 100,
         fill: "paper", foreground: "text", showLyrics: false}
     if (kind === "Visualizer") return {kind, screen: "primary", x: 80, y: 100, size: 100,
@@ -157,12 +185,12 @@ function newTile(kind) {
     }
     if (kind === "Gallery") {
         return {kind: "Gallery", screen: "primary", x: 80, y: 100, size: 100, fill: "paper", foreground: "text",
-            imagePath: "", images: [], folder: "", fit: "cover", showCounter: true, interval: 0, random: false, transition: "fade", frameless: false, caption: ""}
+            imagePath: "", images: [], folder: "", fit: "cover", photoButtons: "always", showCounter: true, interval: 0, random: false, transition: "fade", frameless: false, caption: ""}
     }
     if (kind === "Collage") {
         return {kind: "Collage", screen: "primary", x: 80, y: 100, size: 100, fill: "yellow", foreground: "onFill",
             preset: "grid-2x2", photoLimit: 0, customBands: [2, 2], customWeights: [1, 1], customColumns: false,
-            frameless: false, images: [], folder: "", gap: 6, interval: 0, random: false, transition: "fade",
+            frameless: false, photoButtons: "always", images: [], folder: "", gap: 6, interval: 0, random: false, transition: "fade",
             scrapbookCount: 4, scrapbookScale: 52, scrapbookTilt: 4, scrapbookFrame: 6, scrapbookTape: true, caption: "Memories"}
     }
     return {kind: kind, screen: "primary", x: 80, y: 100, size: 100,
@@ -171,6 +199,13 @@ function newTile(kind) {
 
 function validateDesktop(state) {
     for (const tile of state.desktop ?? []) {
+        if (tile.kind === "GitHub") {
+            if (!["compact", "heatmap"].includes(tile.githubStyle ?? "heatmap")) return "Choose a GitHub board layout."
+            for (const key of ["showProfile", "showToday", "showStreak", "showMonths", "showTotal", "showBest", "showStars"])
+                if (tile[key] !== undefined && typeof tile[key] !== "boolean") return "Choose what to show on the GitHub board."
+        }
+        if (["NetworkHistory", "ScreenTime"].includes(tile.kind) && ![7, 14, 30].includes(tile.historyDays ?? 7))
+            return "Choose a desktop history range of 7, 14 or 30 days."
         if (tile.kind === "Dashboard") {
             if (tile.startTab !== undefined && !Dashboard.dashboardChoices.some(t => t.id === tile.startTab))
                 return "Choose a dashboard starting tab."
@@ -180,6 +215,8 @@ function validateDesktop(state) {
         if (tile.interactiveControls !== undefined && typeof tile.interactiveControls !== "boolean")
             return "Choose whether click-through widgets allow control clicks."
         if (["Gallery","Collage"].includes(tile.kind)) {
+            if (!["always", "hover", "hidden"].includes(tile.photoButtons ?? "always"))
+                return "Choose when to show the photo buttons."
             if (tile.interval !== undefined && (!Number.isInteger(tile.interval) || tile.interval < 0 || tile.interval > 86400))
                 return "Choose an auto change interval of up to 24 hours."
             if (tile.randomInterval && tile.interval > 0 && (!Number.isInteger(tile.minInterval ?? 2)

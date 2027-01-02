@@ -18,6 +18,36 @@ QtObject {
     readonly property string displayCachePath: String(FileStore.resolve(cachePath) || cachePath || "").replace(/^file:\/\/\//, "").replace(/\//g, "\\")
     readonly property var config: Model.fileShelfSettings(Shell.state)
     readonly property string configSig: JSON.stringify(config)
+    // Keep view choices outside the scan cache so clearing thumbnails never resets them.
+    readonly property string viewsPath: Shell.shellData.file("fileshelf-views.json")
+    property var viewChoices: ({})
+
+    function loadViews() {
+        try {
+            const saved = JSON.parse(FileStore.read(viewsPath) || "{}")
+            viewChoices = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {}
+        } catch (_) {
+            viewChoices = {}
+        }
+    }
+    function preferredView(category) {
+        return config.categories.find(c => c.id === category)?.options?.defaultView ?? config.defaultView
+    }
+    function viewFor(scope, category) {
+        const entry = viewChoices[JSON.stringify([scope, category])]
+        const fallback = preferredView(category)
+        return entry?.fallback === fallback && ["recent", "gallery", "grouped"].includes(entry.mode)
+            ? entry.mode : fallback
+    }
+    function rememberView(scope, category, mode) {
+        const key = JSON.stringify([scope, category])
+        const next = Object.assign({}, viewChoices)
+        if (mode === preferredView(category)) delete next[key]
+        else next[key] = {mode, fallback: preferredView(category)}
+        viewChoices = next
+        if (viewsPath) FileStore.write(viewsPath, JSON.stringify(next))
+    }
+
     property var categories: []
     property var items: []
     property bool scanning: scanner.running
@@ -31,6 +61,7 @@ QtObject {
     property bool queuedForce: false
 
     Component.onCompleted: {
+        loadViews()
         loadDiskCache()
         warmTimer.start()
     }
