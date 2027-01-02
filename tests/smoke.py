@@ -2034,6 +2034,17 @@ assert evaluate(editor, "bar.settings.Performance.gpuStyles['0'].label").toStrin
 assert evaluate(editor, "bar.settings.Performance.gpuStyles['0'].color").toString() == "coral"
 assert evaluate(editor, "bar.settings.Performance.gpuStyles['1'].label").toString() == "iGPU"
 assert evaluate(editor, "bar.settings.Performance.gpuStyles['1'].color").toString() == "teal"
+# Inherit follows the selected adapter in both the inspector and live preview.
+evaluate(lookup("toggle-gpu0Temp"), "clicked()")
+evaluate(lookup("perf-gpu-mode-0"), 'activated(subject.model.indexOf("ring + text"))')
+assert lookup("sensor-sample-gpu0Temp").property("mode") == "ring + text"
+assert lookup("preview-gpu0Temp").property("mode") == "ring + text"
+evaluate(lookup("mode-gpu0Temp"), 'activated(subject.model.indexOf("text"))')
+evaluate(lookup("perf-gpu-mode-0"), 'activated(subject.model.indexOf("graph"))')
+assert lookup("sensor-sample-gpu0Temp").property("mode") == "text"
+evaluate(lookup("mode-gpu0Temp"), 'activated(subject.model.indexOf("inherit"))')
+assert lookup("sensor-sample-gpu0Temp").property("mode") == "graph"
+assert lookup("preview-gpu0Temp").property("mode") == "graph"
 # Verify Performance live bar preview dynamically reflects selected display & per-metric modes
 evaluate(editor, "bar.settings.Performance.display = 'ring + text'")
 evaluate(editor, "bar.settings.Performance.cpuMode = 'graph + text'")
@@ -3323,6 +3334,12 @@ for panel in [bar, bar2]:
             assert evaluate(item, "metrics.length").toInt() == 8
             evaluate(item, 'settings.sensors=({gpu1Temp:{enabled:true},gpu0Power:{enabled:true,mode:"graph + text",scale:50},cpuTemp:{enabled:true}})')
             QTest.qWait(50)
+            evaluate(item, 'settings.gpuStyles = ({"1": {mode:"ring + text"}})')
+            assert find_w(item, "sensor-gpu1Temp").property("mode") == "ring + text"
+            evaluate(item, 'settings.gpuStyles = ({}); subject.settings.gpuMode = "ring"')
+            assert find_w(item, "sensor-gpu1Temp").property("mode") == "ring"
+            assert find_w(item, "sensor-gpu0Power").property("mode") == "graph + text"
+            evaluate(item, 'settings.gpuMode = "inherit"')
             assert find_w(item, "sensor-gpu1Temp").property("label") == "59°C"
             assert find_w(item, "sensor-gpu0Power").property("label") == "75W"
             assert find_w(item, "sensor-gpu0Power").property("percent") == 100
@@ -3333,6 +3350,7 @@ for panel in [bar, bar2]:
             QTest.qWait(40)
             meter = find_w(item, "usage-cpu")
             assert meter.property("mode") == "value only"
+            assert find_w(item, "sensor-cpuTemp").property("mode") == "value only"
             assert [c.property("text") for c in meter.childItems() if c.isVisible() and c.property("text")] == [meter.property("label")]
             evaluate(item, 'settings.cpuMode="inherit"')
             evaluate(item, "settings.sensors=({})")

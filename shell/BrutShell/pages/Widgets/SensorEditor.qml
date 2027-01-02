@@ -26,6 +26,7 @@ Column {
         delegate: Rectangle {
             id: card
             required property var modelData
+            readonly property string displayMode: Model.meterMode(editor.options, { sensor: modelData })
             width: editor.width
             height: content.implicitHeight + 20
             radius: 9
@@ -74,7 +75,7 @@ Column {
                         BrutCombo {
                             look: editor.kit
                             width: 125
-                            visible: card.modelData.mode !== "value only" && card.modelData.mode !== "text"
+                            visible: card.displayMode !== "value only" && card.displayMode !== "text"
                             model: [{glyph:"\ue9ca", name:"Heat"}, {glyph:"\ue945", name:"Power"}].concat(Model.performanceIcons.cpu)
                             currentIndex: model.findIndex(x => x.glyph === card.modelData.icon)
                             labelFormatter: item => item.name
@@ -116,7 +117,8 @@ Column {
                                 anchors.centerIn: parent
                                 vertical: false
                                 name: card.modelData.label
-                                mode: card.modelData.mode === "inherit" ? (editor.options.display || "icon + text") : card.modelData.mode
+                                objectName: "sensor-sample-" + card.modelData.key
+                                mode: card.displayMode
                                 glyph: card.modelData.icon
                                 label: (card.modelData.power ? 75 : 56) + card.modelData.unit
                                 percent: Math.min(100, (card.modelData.power ? 7500 : 5600) / card.modelData.scale)

@@ -406,12 +406,9 @@ Column {
                                                 objectName: "perf-gpu-mode-" + gCard.gpuId
                                                 look: perfStudio.kit; width: 136; height: 28
                                                 model: Model.options.Performance.display
-                                                readonly property string resolvedGpuMode: {
-                                                    if (gCard.gs.mode && gCard.gs.mode !== "inherit" && model.includes(gCard.gs.mode)) return gCard.gs.mode
-                                                    const fb = perfStudio.perfOpts.gpuMode
-                                                    if (fb && fb !== "inherit" && model.includes(fb)) return fb
-                                                    return perfStudio.perfOpts.display ?? model[0]
-                                                }
+                                                readonly property string resolvedGpuMode: Model.meterMode(perfStudio.perfOpts, {
+                                                    kind: "gpu", gpuIdx: gCard.gpuId
+                                                })
                                                 currentIndex: Math.max(0, model.indexOf(resolvedGpuMode))
                                                 Accessible.name: "GPU " + gCard.gpuId + " display style"
                                                 onActivated: idx => perfStudio.setGpuStyleField(gCard.gpuId, "mode", model[idx])

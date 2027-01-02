@@ -1560,6 +1560,20 @@ const barReadings = m.barMeters("Performance", grouped)
 assert.equal(barReadings.map(x => x.id).join(","), "cpu,cpuTemp,memory,gpu-0,gpu-1,gpu1Power,disk-C,disk-D")
 assert.equal(m.meterMode(grouped,barReadings[4]),"value only")
 assert.equal(m.meterMode(grouped,barReadings[5]),"graph + text")
+const inherited = { display: "text", cpuMode: "graph", gpuMode: "ring", gpus: [0, 1],
+    gpuStyles: { 0: { mode: "ring + text" } }, sensors: { gpu0Temp: { mode: "inherit", enabled: true } } }
+const sensorModes = () => Object.fromEntries(m.sensorOptions("Performance", inherited)
+    .map(sensor => [sensor.key, m.meterMode(inherited, { sensor })]))
+assert.equal(sensorModes().cpuTemp, "graph")
+assert.equal(sensorModes().gpu0Temp, "ring + text")
+assert.equal(sensorModes().gpu0Power, "ring + text")
+assert.equal(sensorModes().gpu1Temp, "ring")
+assert.equal(sensorModes().memoryPower, "text")
+assert.equal(sensorModes().diskTemp, "text")
+inherited.gpuStyles[0].mode = "inherit"
+assert.equal(sensorModes().gpu0Temp, "ring")
+inherited.gpuMode = "inherit"
+assert.equal(sensorModes().gpu0Temp, "text")
 meters.sensors.cpuTemp.mode = "value only"
 assert.equal(m.validate(sensorState),"")
 assert.equal(m.parse(m.render(sensorState)).bars[0].settings.Performance.sensors.cpuTemp.mode,"value only")
