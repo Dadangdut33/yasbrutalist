@@ -37,6 +37,7 @@ Item {
         property bool onlyThisScreen: false
         property bool launcherEnabled: true
         property string launcherPosition: "start" // "start", "center", "end"
+        property string launcherMode: "popup" // "popup", "overlay"
         property bool everythingSearch: true
         property string everythingBackend: "auto"
         property bool preview: true
@@ -284,7 +285,12 @@ Item {
                         id: launchTap
                         onTapped: {
                             previewWin.dismiss()
-                            Shell.openLauncher(taskbar.bar.screenName)
+                            const pt = slotWrap.mapToGlobal(0, 0)
+                            Shell.openLauncher(taskbar.bar.screenName, {
+                                mode: taskbar.settings.launcherMode === "overlay" ? "overlay" : "popup",
+                                edge: taskbar.bar.edge,
+                                anchorRect: Qt.rect(pt.x, pt.y, slotWrap.width, slotWrap.height)
+                            })
                         }
                     }
                 }

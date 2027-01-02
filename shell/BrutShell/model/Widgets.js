@@ -122,10 +122,11 @@ var options = {
         minSizeMB: [100, 10, 50, 250, 500, 1024],
         iconSize: [15, 18, 20, 22]},
     Dashboard: {showLabel: [false, true], hoverOpen: toggles, iconSize: [15, 18, 20, 22]},
-    Launcher: {showLabel: [false, true], iconSize: [15, 18, 20, 22]},
+    Launcher: {displayMode: ["popup", "overlay"], showLabel: [false, true], iconSize: [15, 18, 20, 22]},
     Taskbar: {iconSize: [16, 20, 24, 28, 32], onlyThisScreen: [false, true], grouping: toggles,
         showCount: toggles, showIndicator: toggles, middleClick: ["launch", "close", "none"],
         launcherEnabled: toggles, launcherPosition: ["start", "center", "end"],
+        launcherMode: ["popup", "overlay"],
         everythingSearch: toggles, everythingBackend: ["auto", "everything", "disk"],
         preview: toggles, showProcessStats: toggles, previewWidth: [240, 200, 280, 320],
         previewDelay: [300, 150, 400, 600], peek: toggles}

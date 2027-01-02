@@ -1417,7 +1417,7 @@ QtObject {
         wallpaperPicker.openPicker(screenName || Qt.application.screens[0]?.name || "", edge)
     }
 
-    function openLauncher(screenName) {
+    function openLauncher(screenName, options) {
         const themeObj = activeTheme
         if (!themeObj) return
         if (!launcherOverlay) {
@@ -1426,11 +1426,13 @@ QtObject {
             launcherOverlay = comp.createObject(null, { theme: themeObj })
         }
         if (!launcherOverlay) return
-        if (launcherOverlay.visible) {
+        const targetName = screenName || Qt.application.screens[0]?.name || ""
+        const targetMode = (options && options.mode === "popup") ? "popup" : "overlay"
+        if (launcherOverlay.visible && launcherOverlay.presentation === targetMode && (launcherOverlay.display?.name ?? "") === targetName) {
             launcherOverlay.closeLauncher()
             return
         }
-        launcherOverlay.openLauncher(screenName || Qt.application.screens[0]?.name || "")
+        launcherOverlay.openLauncher(targetName, options)
     }
 
     function openQuickDeck(screenName) {
@@ -1773,7 +1775,7 @@ QtObject {
             return
         }
         switch (actionId) {
-        case "launcher": openLauncher(screenName); break
+        case "launcher": openLauncher(screenName, { mode: "overlay" }); break
         case "quickDeck": openQuickDeck(screenName); break
         case "dashboard": toggleQuickOverlay("dashboard", screenName); break
         case "wallpapers": openWallpaperPicker(screenName); break

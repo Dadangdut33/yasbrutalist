@@ -1507,6 +1507,9 @@ oldBin.bars[0].settings = { RecycleBin: { hideWhenEmpty: true, showCount: false 
 assert.deepEqual(m.parse(m.render(oldBin)).bars[0].settings.RecycleBin, { showRule: "items", showCount: false })
 oldBin.bars[0].settings.RecycleBin.showRule = "always"
 assert.equal(m.parse(m.render(oldBin)).bars[0].settings.RecycleBin.showRule, "always")
+// Per-popup hotzone options and Launcher popup/overlay display modes
+assert.deepEqual(m.options.Launcher.displayMode, ["popup", "overlay"])
+assert.deepEqual(m.options.Taskbar.launcherMode, ["popup", "overlay"])
 for (const hardwareProvider of m.hardwareProviders) {
     const draft = {...m.defaults(), hardwareProvider}
     assert.equal(m.validate(draft), "")

@@ -17,9 +17,19 @@ Item {
     readonly property Look look: Look { theme: root.theme }
 
     readonly property QtObject settings: QtObject {
+        property string displayMode: "popup" // "popup" | "overlay"
         property bool showLabel: false
         property int iconSize: root.theme.bar.iconFont.pixelSize
         property color textColor: root.look.onFill
+    }
+
+    function openFromWidget() {
+        const pt = root.mapToGlobal(0, 0)
+        Shell.openLauncher(root.bar.screenName, {
+            mode: root.settings.displayMode === "overlay" ? "overlay" : "popup",
+            edge: root.bar.edge,
+            anchorRect: Qt.rect(pt.x, pt.y, root.width, root.height)
+        })
     }
 
     readonly property bool popupOpen: !!(Shell.launcherOverlay?.visible)
@@ -29,9 +39,9 @@ Item {
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: "Open App & Everything Launcher"
-    Accessible.onPressAction: Shell.openLauncher(bar.screenName)
-    Keys.onReturnPressed: Shell.openLauncher(bar.screenName)
-    Keys.onSpacePressed: Shell.openLauncher(bar.screenName)
+    Accessible.onPressAction: openFromWidget()
+    Keys.onReturnPressed: openFromWidget()
+    Keys.onSpacePressed: openFromWidget()
 
     GridLayout {
         id: content
@@ -58,6 +68,6 @@ Item {
     MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
-        onClicked: Shell.openLauncher(root.bar.screenName)
+        onClicked: root.openFromWidget()
     }
 }

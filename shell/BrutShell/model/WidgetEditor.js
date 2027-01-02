@@ -183,6 +183,8 @@ var optionMeta = {
     middleClick: {label: "Middle-click action", choices: {launch: "Launch new instance", close: "Close window", none: "Do nothing"}},
     launcherEnabled: {label: "Show App Launcher button on dock"},
     launcherPosition: {label: "Launcher button position", choices: {start: "Start (Left / Top)", center: "Center", end: "End (Right / Bottom)"}},
+    launcherMode: {label: "Launcher button style", choices: {popup: "Anchored popup", overlay: "Centered overlay"}, order: ["popup", "overlay"]},
+    displayMode: {label: "Launcher style", choices: {popup: "Anchored popup", overlay: "Centered overlay"}, order: ["popup", "overlay"]},
     everythingSearch: {label: "Enable Everything file search in Launcher"},
     everythingBackend: {label: "File search engine", choices: {auto: "Auto (Everything + Disk)", everything: "Everything only", disk: "Windows Disk"}},
     preview: {label: "Show live window previews"},
