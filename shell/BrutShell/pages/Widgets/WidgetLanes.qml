@@ -5,13 +5,14 @@ import "../../../BrutSkin"
 import "../../Model.js" as Model
 import "../../../BrutKit"
 
-// Sticky Live Bar Layout Rail (Left column of Bar Widgets Studio, matching Bar Menu Studio's LIVE MENU canvas).
+// Sticky Bar Layout Rail (Left column of Bar Widgets Studio).
 // Displays Left/Center/Right (or Top/Center/Bottom) lanes vertically inside a hard-shadowed neo-brutalist
-// paper canvas with live chip colors, drag-and-drop across sections, group links, and inline Up/Down/Remove.
+// paper canvas with live chip colors, drag-and-drop reordering & catalog drops, group links, and inline Up/Down/Remove.
 Rectangle {
     id: railRoot
     required property var page
     readonly property alias lanes: laneRepeater
+    readonly property alias railFlickable: railScroll
 
     radius: 14
     color: page.kit.face
@@ -30,28 +31,40 @@ Rectangle {
             Row {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 6
-                Tag {
-                    look: page.kit
-                    label: "LIVE BAR"
-                    fill: page.kit.yellow
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Bar layout"
+                    font: page.kit.strongFont
+                    color: page.kit.text
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: page.placed.length + (page.placed.length === 1 ? " widget" : " widgets")
+                    text: "· " + page.placed.length + (page.placed.length === 1 ? " widget" : " widgets")
                     font: page.kit.smallFont
                     color: page.kit.secondary
                 }
             }
 
-            Tag {
+            Row {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                look: page.kit
-                fill: page.kit.inset
-                label: page.win.friendly(page.bar.edge) + " · " + page.win.friendly(page.bar.style)
+                spacing: 5
+                Tag {
+                    visible: page.bar.enabled === false
+                    anchors.verticalCenter: parent.verticalCenter
+                    look: page.kit
+                    fill: page.kit.coral
+                    label: "OFF"
+                }
+                Tag {
+                    anchors.verticalCenter: parent.verticalCenter
+                    look: page.kit
+                    fill: page.kit.inset
+                    label: page.win.friendly(page.bar.edge) + " · " + page.win.friendly(page.bar.style)
+                }
             }
         }
 
-        // Neo-brutalist hard-shadowed bar layout canvas (exact visual twin of Bar Menu Studio)
+        // Neo-brutalist hard-shadowed bar layout canvas
         Item {
             width: parent.width
             height: parent.height - 52
@@ -61,7 +74,7 @@ Rectangle {
                 width: parent.width - 5
                 height: parent.height - 5
                 radius: 10
-                color: page.kit.slab
+                color: page.dragFromCatalog ? page.kit.accent : page.kit.slab
                 border.width: 2
                 border.color: page.kit.ink
             }
@@ -71,8 +84,8 @@ Rectangle {
                 height: parent.height - 5
                 radius: 10
                 color: page.kit.paper
-                border.width: 2
-                border.color: page.kit.ink
+                border.width: page.dragFromCatalog ? 2.5 : 2
+                border.color: page.dragFromCatalog ? page.kit.accent : page.kit.ink
                 clip: true
 
                 Flickable {
@@ -202,14 +215,15 @@ Rectangle {
                                         width: parent.width
                                         height: 30
                                         radius: 7
-                                        color: page.kit.paper
-                                        border.width: 1
-                                        border.color: Qt.alpha(page.kit.ink, 0.35)
+                                        color: lane.dropTarget ? page.kit.yellow : page.kit.paper
+                                        border.width: lane.dropTarget ? 2 : 1
+                                        border.color: lane.dropTarget ? page.kit.ink : Qt.alpha(page.kit.ink, 0.35)
                                         Text {
                                             anchors.centerIn: parent
-                                            text: "Empty — drag here or click +"
-                                            font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.DemiBold
-                                            color: page.kit.secondary
+                                            text: lane.dropTarget ? "Drop here to add" : "Empty — drag here or click +"
+                                            font.family: "Segoe UI"; font.pixelSize: 11
+                                            font.weight: lane.dropTarget ? Font.Black : Font.DemiBold
+                                            color: lane.dropTarget ? Skin.readable(page.kit.yellow, page.kit.onFill) : page.kit.secondary
                                         }
                                     }
 
@@ -367,7 +381,7 @@ Rectangle {
                                                             if (!pressed) return
                                                             if (!dragged && Math.abs(mouse.x - pressPos.x) + Math.abs(mouse.y - pressPos.y) > 8) {
                                                                 dragged = true
-                                                                page.startDrag(rowWrap.modelData, lane.slotName, rowWrap.index)
+                                                                page.startDrag(rowWrap.modelData, lane.slotName, rowWrap.index, chipArea, mouse.x, mouse.y)
                                                             }
                                                             if (dragged) page.updateDrop(chipArea, mouse.x, mouse.y)
                                                         }
@@ -442,7 +456,7 @@ Rectangle {
 
         Text {
             width: parent.width; elide: Text.ElideRight
-            text: "Click to edit · Drag or ↑↓ reorder · + adds to section"
+            text: "Click to edit · Drag from catalogue or reorder · + adds"
             font: page.kit.smallFont
             color: page.kit.secondary
         }

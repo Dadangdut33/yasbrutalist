@@ -22,6 +22,7 @@ Column {
     required property var win
     required property Look kit
     property var scrollView: null
+    readonly property alias lanesView: layoutEditor
 
     property bool catalogOpen: true
     property bool stayInCatalog: false
@@ -97,8 +98,27 @@ Column {
     property string dragWidget: ""
     property string dragSlot: ""
     property int dragIndex: -1
+    property bool dragFromCatalog: false
+    property real dragGhostX: 0
+    property real dragGhostY: 0
+    property bool dragGhostVisible: false
+    property real _dragRailAutoScrollDir: 0
     property string dropSlot: ""
     property int dropIndex: -1
+
+    Timer {
+        id: dragAutoScrollTimer
+        interval: 24
+        repeat: true
+        running: pageRoot.dragWidget !== "" && pageRoot._dragRailAutoScrollDir !== 0
+        onTriggered: {
+            const flick = layoutEditor.railFlickable
+            if (!flick) return
+            const maxY = Math.max(0, flick.contentHeight - flick.height)
+            if (maxY <= 0) return
+            flick.contentY = Math.max(0, Math.min(maxY, flick.contentY + pageRoot._dragRailAutoScrollDir * 8))
+        }
+    }
 
     readonly property var bar: win.bar
     readonly property bool vertical: win.vertical
@@ -173,42 +193,81 @@ Column {
         win.refresh()
     }
 
-    function startDrag(widgetName, slotName, idx) {
+    function updateDragGhost(sourceItem, localX, localY) {
+        if (!sourceItem) return
+        const sp = sourceItem.mapToItem(studioRow, localX, localY)
+        dragGhostX = Math.max(0, Math.min(studioRow.width - 140, sp.x + 14))
+        dragGhostY = Math.max(0, Math.min(studioRow.height - 40, sp.y - 18))
+        dragGhostVisible = true
+    }
+
+    function startDrag(widgetName, slotName, idx, sourceItem, localX, localY) {
         dragWidget = widgetName
         dragSlot = slotName
         dragIndex = idx
+        dragFromCatalog = false
         dropSlot = slotName
         dropIndex = idx
+        _dragRailAutoScrollDir = 0
+        if (sourceItem) updateDragGhost(sourceItem, localX, localY)
+        else dragGhostVisible = false
+    }
+
+    function startCatalogDrag(widgetTypeName, sourceItem, localX, localY) {
+        dragWidget = widgetTypeName
+        dragSlot = ""
+        dragIndex = -1
+        dragFromCatalog = true
+        dropSlot = ""
+        dropIndex = -1
+        _dragRailAutoScrollDir = 0
+        updateDragGhost(sourceItem, localX, localY)
+        updateDrop(sourceItem, localX, localY)
     }
 
     function updateDrop(globalItem, localX, localY) {
+        updateDragGhost(globalItem, localX, localY)
+        const flick = layoutEditor.railFlickable
+        let overRail = true
+        _dragRailAutoScrollDir = 0
+        if (flick) {
+            const rp = globalItem.mapToItem(flick, localX, localY)
+            overRail = rp.x >= -20 && rp.x <= flick.width + 20 && rp.y >= -14 && rp.y <= flick.height + 14
+            if (overRail) {
+                if (rp.y < 28) _dragRailAutoScrollDir = -1
+                else if (rp.y > flick.height - 28) _dragRailAutoScrollDir = 1
+            }
+        }
         let bestSlot = ""
         let bestIndex = -1
-        for (let si = 0; si < layoutEditor.lanes.count; ++si) {
-            const lane = layoutEditor.lanes.itemAt(si)
-            if (!lane) continue
-            const pt = globalItem.mapToItem(lane, localX, localY)
-            if (pt.x < -12 || pt.x > lane.width + 12 || pt.y < 0 || pt.y > lane.height) continue
-            bestSlot = lane.slotName
-            const chips = lane.chipContainer
-            const count = bar[bestSlot].length
-            bestIndex = count
-            for (let ci = 0; ci < chips.children.length; ++ci) {
-                const child = chips.children[ci]
-                if (!child || child.widgetKey === undefined) continue
-                const cp = globalItem.mapToItem(child, localX, localY)
-                if (cp.y >= -4 && cp.y <= child.height + 4) {
-                    bestIndex = cp.y > child.height * 0.65 ? Math.min(count, child.chipIndex + 1) : child.chipIndex
-                    break
+        if (overRail) {
+            for (let si = 0; si < layoutEditor.lanes.count; ++si) {
+                const lane = layoutEditor.lanes.itemAt(si)
+                if (!lane) continue
+                const pt = globalItem.mapToItem(lane, localX, localY)
+                if (pt.x < -16 || pt.x > lane.width + 16 || pt.y < -4 || pt.y > lane.height + 4) continue
+                bestSlot = lane.slotName
+                const chips = lane.chipContainer
+                const count = bar[bestSlot].length
+                bestIndex = count
+                for (let ci = 0; ci < chips.children.length; ++ci) {
+                    const child = chips.children[ci]
+                    if (!child || child.widgetKey === undefined) continue
+                    const cp = globalItem.mapToItem(child, localX, localY)
+                    if (cp.y >= -4 && cp.y <= child.height + 4) {
+                        bestIndex = cp.y > child.height * 0.65 ? Math.min(count, child.chipIndex + 1) : child.chipIndex
+                        break
+                    }
                 }
+                break
             }
-            break
         }
         dropSlot = bestSlot
         dropIndex = bestIndex
     }
 
     function finishDrag() {
+        const fromCatalog = dragFromCatalog
         const srcSlot = dragSlot
         const srcIdx = dragIndex
         const dstSlot = dropSlot
@@ -217,9 +276,38 @@ Column {
         dragWidget = ""
         dragSlot = ""
         dragIndex = -1
+        dragFromCatalog = false
+        dragGhostVisible = false
+        _dragRailAutoScrollDir = 0
         dropSlot = ""
         dropIndex = -1
-        if (!moving || !srcSlot || !dstSlot || srcIdx < 0) return
+        if (!moving || !dstSlot) return
+        if (fromCatalog) {
+            const repeatable = Model.isRepeatable(moving)
+            const existingKey = Model.firstWidgetKey(bar, moving)
+            const existingSlot = existingKey ? (Model.slots.find(s => bar[s].includes(existingKey)) ?? "") : ""
+            const existingIdx = existingSlot ? bar[existingSlot].indexOf(existingKey) : -1
+            const slotLabel = slotLabels[Model.slots.indexOf(dstSlot)] ?? "Center"
+            if (!repeatable && existingSlot !== "" && existingIdx >= 0) {
+                if (dstIdx < 0 || dstIdx > bar[dstSlot].length) dstIdx = bar[dstSlot].length
+                if (existingSlot === dstSlot && dstIdx >= bar[dstSlot].length) dstIdx = bar[dstSlot].length - 1
+                if (existingSlot !== dstSlot || dstIdx !== existingIdx) {
+                    Model.move(bar, existingSlot, existingIdx, dstSlot, dstIdx)
+                    win.openWidget = existingKey
+                    win.refresh()
+                    notify("Moved \"" + Model.label(existingKey) + "\" to " + slotLabel, existingKey)
+                }
+                return
+            }
+            const nextKey = repeatable ? Model.nextWidgetKey(bar, moving) : moving
+            if (dstIdx < 0 || dstIdx > bar[dstSlot].length) dstIdx = bar[dstSlot].length
+            bar[dstSlot].splice(dstIdx, 0, nextKey)
+            win.openWidget = nextKey
+            win.refresh()
+            notify("Added \"" + Model.label(nextKey) + "\" to " + slotLabel + " — click on the left to customize", nextKey)
+            return
+        }
+        if (!srcSlot || srcIdx < 0) return
         if (srcSlot === dstSlot && (dstIdx === srcIdx || dstIdx < 0)) return
         if (dstIdx < 0 || dstIdx > bar[dstSlot].length) dstIdx = bar[dstSlot].length
         if (srcSlot === dstSlot && dstIdx >= bar[dstSlot].length) dstIdx = bar[dstSlot].length - 1
@@ -232,6 +320,9 @@ Column {
         dragWidget = ""
         dragSlot = ""
         dragIndex = -1
+        dragFromCatalog = false
+        dragGhostVisible = false
+        _dragRailAutoScrollDir = 0
         dropSlot = ""
         dropIndex = -1
     }
@@ -325,11 +416,16 @@ Column {
                             required property int index
                             readonly property var entry: pageRoot.win.draft.bars[index] ?? pageRoot.bar
                             readonly property bool active: pageRoot.win.selected === index
+                            readonly property bool barOn: entry.enabled !== false
                             readonly property int widgetCount: Model.placed(entry).length
                             objectName: "widgets-bar-card-" + entry.id
                             height: 34
                             width: barPickRow.implicitWidth + 18
                             padding: 0
+                            opacity: barOn ? 1 : (active ? 0.90 : 0.64)
+                            ToolTip.visible: hovered && !barOn
+                            ToolTip.text: "This bar is disabled in Bars settings"
+                            ToolTip.delay: 250
                             onClicked: {
                                 pageRoot.win.grouping = false
                                 pageRoot.win.selectBar(barPick.index)
@@ -355,7 +451,7 @@ Column {
                                         border.width: 1.5; border.color: pageRoot.kit.ink
                                         Rectangle {
                                             radius: 1
-                                            color: barPick.active ? pageRoot.kit.accent : pageRoot.kit.secondary
+                                            color: !barPick.barOn ? pageRoot.kit.coral : (barPick.active ? pageRoot.kit.accent : pageRoot.kit.secondary)
                                             x: barPick.entry.edge === "right" ? parent.width - 6 : 2
                                             y: barPick.entry.edge === "bottom" ? parent.height - 6 : 2
                                             width: barPick.entry.edge === "left" || barPick.entry.edge === "right" ? 4 : parent.width - 4
@@ -369,6 +465,22 @@ Column {
                                         font.family: "Segoe UI"; font.pixelSize: 12
                                         font.weight: barPick.active ? Font.Black : Font.Bold
                                         color: barPick.active ? Skin.readable(pageRoot.kit.yellow, pageRoot.kit.onFill) : pageRoot.kit.text
+                                    }
+
+                                    Rectangle {
+                                        objectName: "widgets-bar-disabled-" + barPick.entry.id
+                                        visible: !barPick.barOn
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        height: 18; width: offLbl.implicitWidth + 10; radius: 5
+                                        color: pageRoot.kit.coral
+                                        border.width: 1; border.color: pageRoot.kit.ink
+                                        Text {
+                                            id: offLbl
+                                            anchors.centerIn: parent
+                                            text: "OFF"
+                                            font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black
+                                            color: Skin.readable(pageRoot.kit.coral, pageRoot.kit.onFill)
+                                        }
                                     }
 
                                     Rectangle {
@@ -397,7 +509,20 @@ Column {
                             anchors.verticalCenter: parent.verticalCenter
                             look: pageRoot.kit
                             fill: pageRoot.kit.sky
-                            label: pageRoot.win.pretty(pageRoot.bar.screen) + " · " + pageRoot.placed.length + " widgets"
+                            label: pageRoot.win.pretty(pageRoot.bar.screen)
+                        }
+                    }
+
+                    Item {
+                        visible: pageRoot.bar.enabled === false
+                        height: 34; width: activeBarDisabledTag.implicitWidth
+                        Tag {
+                            id: activeBarDisabledTag
+                            objectName: "widgets-active-bar-disabled-tag"
+                            anchors.verticalCenter: parent.verticalCenter
+                            look: pageRoot.kit
+                            fill: pageRoot.kit.coral
+                            label: "Disabled"
                         }
                     }
                 }
@@ -807,6 +932,81 @@ Column {
                             look: pageRoot.kit; height: 32; fill: pageRoot.kit.green
                             glyph: "\ue710"; label: "Browse Widget Catalogue"
                             onClicked: pageRoot.catalogOpen = true
+                        }
+                    }
+                }
+            }
+        }
+
+        // Floating neo-brutalist drag ghost badge following the pointer across Catalogue -> Bar Lanes
+        Item {
+            id: dragGhost
+            objectName: "widgets-drag-ghost"
+            visible: pageRoot.dragWidget !== "" && pageRoot.dragGhostVisible
+            enabled: false
+            z: 200
+            x: Math.round(pageRoot.dragGhostX)
+            y: Math.round(pageRoot.dragGhostY)
+            width: ghostRow.implicitWidth + 20
+            height: 34
+
+            Rectangle {
+                x: 3; y: 3
+                width: parent.width; height: parent.height
+                radius: 9
+                color: pageRoot.kit.ink
+            }
+
+            Rectangle {
+                width: parent.width; height: parent.height
+                radius: 9
+                color: pageRoot.dropSlot !== "" ? pageRoot.kit.yellow : pageRoot.kit.paper
+                border.width: 2; border.color: pageRoot.kit.ink
+
+                Row {
+                    id: ghostRow
+                    anchors.centerIn: parent
+                    spacing: 7
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 22; height: 22; radius: 5
+                        color: pageRoot.dragWidget ? pageRoot.resolvedChipBg(pageRoot.dragWidget) : pageRoot.kit.face
+                        border.width: 1.5; border.color: pageRoot.kit.ink
+                        IconGlyph {
+                            anchors.centerIn: parent
+                            glyph: pageRoot.dragWidget ? Model.meta(pageRoot.dragWidget).icon : ""
+                            font.family: pageRoot.kit.iconFont.family
+                            font.pixelSize: 11
+                            color: pageRoot.dragWidget ? pageRoot.resolvedChipFg(pageRoot.dragWidget) : pageRoot.kit.text
+                        }
+                    }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: pageRoot.dragWidget ? Model.label(pageRoot.dragWidget) : ""
+                        font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
+                        color: pageRoot.dropSlot !== ""
+                            ? Skin.readable(pageRoot.kit.yellow, pageRoot.kit.onFill)
+                            : pageRoot.kit.text
+                    }
+
+                    Rectangle {
+                        visible: pageRoot.dragFromCatalog
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: 18; width: ghostHint.implicitWidth + 10; radius: 5
+                        color: pageRoot.dropSlot !== "" ? pageRoot.kit.green : pageRoot.kit.inset
+                        border.width: 1; border.color: pageRoot.kit.ink
+                        Text {
+                            id: ghostHint
+                            anchors.centerIn: parent
+                            text: pageRoot.dropSlot !== ""
+                                ? ("→ " + (pageRoot.slotLabels[Model.slots.indexOf(pageRoot.dropSlot)] ?? "Bar"))
+                                : "Drop on bar"
+                            font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black
+                            color: pageRoot.dropSlot !== ""
+                                ? Skin.readable(pageRoot.kit.green, pageRoot.kit.onFill)
+                                : pageRoot.kit.secondary
                         }
                     }
                 }

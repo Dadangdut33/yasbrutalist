@@ -643,50 +643,6 @@ Window {
                 onClicked: { search.text = ""; win.searchDismissed = false }
             }
         }
-        Row {
-            visible: !win.showingSearch && win.page < 2
-            anchors.right: parent.right
-            spacing: 12
-            Choice {
-                width: 208
-                Accessible.name: "Selected bar"
-                model: win.draft.bars.map((b,i) => win.barLabel(b,i))
-                value: win.barLabel(win.bar, win.selected)
-                onActivated: index => win.selectBar(index)
-            }
-            ButtonChip {
-                objectName: "add-bar"
-                label: "+ Add bar"; height: 36; fill: win.kit.green
-                onClicked: {
-                    Model.addBar(win.draft)
-                    win.refresh()
-                    win.selected = win.draft.bars.length - 1
-                    win.page = 0
-                    scroll.contentY = 0
-                }
-            }
-            ButtonChip {
-                objectName: "remove-bar"
-                enabled: win.draft.bars.length > 1
-                label: "Remove"; height: 36; fill: win.kit.coral
-                onClicked: {
-                    const index = win.selected
-                    const removed = win.draft.bars[index]
-                    win.askConfirm(
-                        "Remove bar?",
-                        "Remove \"" + Model.title(removed) + "\" (" + win.friendly(removed.edge) + ") and its widget configuration?",
-                        "Remove bar",
-                        () => {
-                            win.selected = 0
-                            const first = Model.frameLeader(win.draft, removed)
-                            win.draft.bars.splice(index, 1)
-                            Model.transferFrame(first, Model.frameLeader(win.draft, removed))
-                            win.refresh()
-                        }
-                    )
-                }
-            }
-        }
     }
     Flickable {
         id: scroll

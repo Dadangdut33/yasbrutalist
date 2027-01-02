@@ -39,32 +39,94 @@ Column {
         Row {
             id: previewControls
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-            spacing: 5
+            spacing: 6
 
-            Raised {
+            // Horizontal bar chip preview icon button
+            AbstractButton {
+                id: horizBtn
                 objectName: "catalog-orient-horizontal"
-                look: page.kit; height: 32
-                label: "Horiz"
-                fill: !page.catalogVertical ? page.kit.yellow : page.kit.paper
-                ToolTip.visible: hovered; ToolTip.text: "Horizontal chip preview"; ToolTip.delay: 300
+                width: 32; height: 32; padding: 0
+                activeFocusOnTab: true
+                Accessible.name: "Horizontal chip preview"
+                ToolTip.visible: hovered; ToolTip.text: "Horizontal chip preview"; ToolTip.delay: 250
                 onClicked: page.catalogVertical = false
+                background: Item {
+                    Rectangle { x: 3; y: 3; width: parent.width; height: parent.height; radius: 8; color: page.kit.ink }
+                    Rectangle {
+                        x: horizBtn.down ? 2 : horizBtn.hovered ? -1 : 0
+                        y: x
+                        width: parent.width; height: parent.height; radius: 8
+                        color: horizBtn.hovered ? page.kit.highlight : (!page.catalogVertical ? page.kit.yellow : page.kit.paper)
+                        border.width: horizBtn.activeFocus ? 3 : 2; border.color: page.kit.ink
+                    }
+                }
+                contentItem: Item {
+                    id: horizContent
+                    readonly property color fg: horizBtn.hovered || page.catalogVertical
+                        ? page.kit.text : Skin.readable(page.kit.yellow, page.kit.onFill)
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 18; height: 10; radius: 3
+                        color: "transparent"
+                        border.width: 1.5; border.color: horizContent.fg
+                        Row {
+                            anchors.centerIn: parent; spacing: 2
+                            Rectangle { width: 4; height: 4; radius: 1; color: horizContent.fg }
+                            Rectangle { width: 4; height: 4; radius: 1; color: horizContent.fg }
+                            Rectangle { width: 2; height: 4; radius: 1; color: horizContent.fg }
+                        }
+                    }
+                }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
-            Raised {
+
+            // Vertical bar chip preview icon button
+            AbstractButton {
+                id: vertBtn
                 objectName: "catalog-orient-vertical"
-                look: page.kit; height: 32
-                label: "Vert"
-                fill: page.catalogVertical ? page.kit.yellow : page.kit.paper
-                ToolTip.visible: hovered; ToolTip.text: "Vertical chip preview"; ToolTip.delay: 300
+                width: 32; height: 32; padding: 0
+                activeFocusOnTab: true
+                Accessible.name: "Vertical chip preview"
+                ToolTip.visible: hovered; ToolTip.text: "Vertical chip preview"; ToolTip.delay: 250
                 onClicked: page.catalogVertical = true
+                background: Item {
+                    Rectangle { x: 3; y: 3; width: parent.width; height: parent.height; radius: 8; color: page.kit.ink }
+                    Rectangle {
+                        x: vertBtn.down ? 2 : vertBtn.hovered ? -1 : 0
+                        y: x
+                        width: parent.width; height: parent.height; radius: 8
+                        color: vertBtn.hovered ? page.kit.highlight : (page.catalogVertical ? page.kit.yellow : page.kit.paper)
+                        border.width: vertBtn.activeFocus ? 3 : 2; border.color: page.kit.ink
+                    }
+                }
+                contentItem: Item {
+                    id: vertContent
+                    readonly property color fg: vertBtn.hovered || !page.catalogVertical
+                        ? page.kit.text : Skin.readable(page.kit.yellow, page.kit.onFill)
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 10; height: 18; radius: 3
+                        color: "transparent"
+                        border.width: 1.5; border.color: vertContent.fg
+                        Column {
+                            anchors.centerIn: parent; spacing: 2
+                            Rectangle { width: 4; height: 4; radius: 1; color: vertContent.fg }
+                            Rectangle { width: 4; height: 4; radius: 1; color: vertContent.fg }
+                            Rectangle { width: 4; height: 2; radius: 1; color: vertContent.fg }
+                        }
+                    }
+                }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
+
+            // Multi-add toggle icon button
             Raised {
                 objectName: "catalog-stay-toggle"
-                look: page.kit; height: 32
-                glyph: page.stayInCatalog ? "\ue73e" : "\ue710"
-                glyphSize: 11
-                label: "Multi"
+                look: page.kit; width: 32; height: 32
+                glyph: "\uecc8"
+                glyphSize: 14
                 fill: page.stayInCatalog ? page.kit.green : page.kit.paper
-                Accessible.name: "Stay in catalogue after adding widgets"
+                Accessible.name: "Multi-add mode (stay in catalogue after adding)"
                 ToolTip.visible: hovered
                 ToolTip.text: page.stayInCatalog ? "Multi-add ON: stay in catalogue after adding" : "Multi-add OFF: jump straight to Customize after adding"
                 ToolTip.delay: 250
@@ -192,6 +254,7 @@ Column {
                 height: page.catalogVertical ? 204 : 150
                 radius: 11
                 color: alreadyOnBar ? page.kit.inset : page.kit.paper
+                opacity: page.dragFromCatalog && page.dragWidget === modelData ? 0.52 : 1.0
                 border.width: alreadyOnBar ? 2.5 : 2
                 border.color: page.kit.ink
 
@@ -200,16 +263,17 @@ Column {
                     width: Math.max(120, parent.width - 20)
                     spacing: 7
 
-                    // Live bar-chip preview stage
+                    // Live bar-chip preview stage (draggable directly onto the bar lanes on the left!)
                     Rectangle {
                         id: previewStage
                         width: parent.width
                         height: page.catalogVertical ? 104 : 50
                         radius: 8
-                        color: page.kit.face
+                        color: catDragArea.containsMouse ? page.kit.highlight : page.kit.face
                         border.width: 1.5
                         border.color: page.kit.ink
                         clip: true
+                        Behavior on color { ColorAnimation { duration: Motion.ms(90) } }
 
                         WidgetLivePreview {
                             id: chipPrev
@@ -222,6 +286,15 @@ Column {
                             vertical: page.catalogVertical
                             compact: true
                             scale: width > previewStage.width - 10 ? (previewStage.width - 10) / width : 1
+                        }
+
+                        // Subtle drag grip cue in top-left corner
+                        Text {
+                            anchors { top: parent.top; left: parent.left; margins: 5 }
+                            text: "⠿"
+                            font.pixelSize: 12
+                            color: page.kit.secondary
+                            opacity: catDragArea.containsMouse ? 0.95 : 0.42
                         }
 
                         // Placed section tag in top-right corner
@@ -239,6 +312,43 @@ Column {
                                     : (page.slotLabels[Model.slots.indexOf(catItem.placedIn)] ?? "On bar")
                                 font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black
                                 color: Skin.readable(parent.color, page.kit.onFill)
+                            }
+                        }
+
+                        MouseArea {
+                            id: catDragArea
+                            objectName: "catalog-drag-" + catItem.modelData
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            preventStealing: true
+                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                            ToolTip.visible: containsMouse && !pressed
+                            ToolTip.text: catItem.alreadyOnBar && !catItem.repeatable
+                                ? "Drag onto a bar section to move, or click to customize"
+                                : "Drag onto a bar section on the left to add"
+                            ToolTip.delay: 350
+                            property point pressPos
+                            property bool dragged
+                            onPressed: mouse => {
+                                pressPos = Qt.point(mouse.x, mouse.y)
+                                dragged = false
+                            }
+                            onPositionChanged: mouse => {
+                                if (!pressed) return
+                                if (!dragged && Math.abs(mouse.x - pressPos.x) + Math.abs(mouse.y - pressPos.y) > 8) {
+                                    dragged = true
+                                    page.startCatalogDrag(catItem.modelData, catDragArea, mouse.x, mouse.y)
+                                }
+                                if (dragged) page.updateDrop(catDragArea, mouse.x, mouse.y)
+                            }
+                            onCanceled: {
+                                if (dragged) page.cancelDrag()
+                                dragged = false
+                            }
+                            onReleased: {
+                                if (dragged) page.finishDrag()
+                                else if (catItem.alreadyOnBar && !catItem.repeatable) page.selectWidget(catItem.placedKey)
+                                dragged = false
                             }
                         }
                     }

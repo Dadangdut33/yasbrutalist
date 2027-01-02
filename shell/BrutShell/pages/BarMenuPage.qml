@@ -384,7 +384,7 @@ Column {
         readonly property int leftW: Math.max(264, Math.min(318, Math.round(page.width * 0.40)))
         readonly property int rightW: page.width - leftW - 14
 
-        // ---------- LEFT COLUMN: INTERACTIVE LIVE MENU CANVAS ----------
+        // ---------- LEFT COLUMN: INTERACTIVE MENU CANVAS ----------
         Rectangle {
             id: leftPane
             width: studioRow.leftW
@@ -402,10 +402,14 @@ Column {
                     width: parent.width; height: 26
                     Row {
                         anchors.verticalCenter: parent.verticalCenter; spacing: 6
-                        Tag { look: page.kit; label: "LIVE MENU"; fill: page.kit.yellow }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: page.enabledActionCount + " shown"
+                            text: "Menu layout"
+                            font: page.kit.strongFont; color: page.kit.text
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "· " + page.enabledActionCount + " shown"
                             font: page.kit.smallFont; color: page.kit.secondary
                         }
                     }

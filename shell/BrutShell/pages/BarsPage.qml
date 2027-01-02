@@ -213,23 +213,17 @@ Column {
                         text: "Configured bars (" + page.win.draft.bars.length + ")"
                         font: page.kit.titleFont; color: page.kit.text
                     }
-                    Row {
-                        visible: page.win.draft.bars.length > 1
+                    Raised {
+                        objectName: "add-bar"
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                        spacing: 6
-                        Raised {
-                            objectName: "earlier-bar"
-                            look: page.kit; height: 26; width: 84
-                            label: "↑ Earlier"
-                            enabled: page.win.selected > 0
-                            onClicked: page.win.moveSelected(-1)
-                        }
-                        Raised {
-                            objectName: "later-bar"
-                            look: page.kit; height: 26; width: 80
-                            label: "↓ Later"
-                            enabled: page.win.selected < page.win.draft.bars.length - 1
-                            onClicked: page.win.moveSelected(1)
+                        look: page.kit; height: 28
+                        glyph: "\ue710"; glyphSize: 11
+                        label: "Add bar"
+                        fill: page.kit.green
+                        onClicked: {
+                            Model.addBar(page.win.draft)
+                            page.win.refresh()
+                            page.win.selected = page.win.draft.bars.length - 1
                         }
                     }
                 }
@@ -325,6 +319,58 @@ Column {
                                     page.win.refresh()
                                 }
                             }
+                        }
+                    }
+                }
+
+                Item {
+                    width: parent.width; height: 30
+                    Row {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 6
+                        Raised {
+                            objectName: "earlier-bar"
+                            visible: page.win.draft.bars.length > 1
+                            look: page.kit; height: 28; width: 88
+                            label: "↑ Earlier"
+                            enabled: page.win.selected > 0
+                            onClicked: page.win.moveSelected(-1)
+                        }
+                        Raised {
+                            objectName: "later-bar"
+                            visible: page.win.draft.bars.length > 1
+                            look: page.kit; height: 28; width: 84
+                            label: "↓ Later"
+                            enabled: page.win.selected < page.win.draft.bars.length - 1
+                            onClicked: page.win.moveSelected(1)
+                        }
+                    }
+                    Raised {
+                        objectName: "remove-bar"
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        look: page.kit; height: 28
+                        glyph: "\ue74d"; glyphSize: 11
+                        label: "Remove"
+                        fill: page.kit.coral
+                        enabled: page.win.draft.bars.length > 1
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Remove selected bar"
+                        ToolTip.delay: 250
+                        onClicked: {
+                            const index = page.win.selected
+                            const removed = page.win.draft.bars[index]
+                            page.win.askConfirm(
+                                "Remove bar?",
+                                "Remove \"" + Model.title(removed) + "\" (" + page.win.friendly(removed.edge) + ") and its widget configuration?",
+                                "Remove bar",
+                                () => {
+                                    page.win.selected = 0
+                                    const first = Model.frameLeader(page.win.draft, removed)
+                                    page.win.draft.bars.splice(index, 1)
+                                    Model.transferFrame(first, Model.frameLeader(page.win.draft, removed))
+                                    page.win.refresh()
+                                }
+                            )
                         }
                     }
                 }
