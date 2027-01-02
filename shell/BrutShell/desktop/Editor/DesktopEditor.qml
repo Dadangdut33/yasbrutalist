@@ -282,30 +282,22 @@ Window {
                     onClicked: edit.pinned = !checked
                 }
             }
-            Flow {
+            BrutCombo {
                 objectName: "editor-kind-picker"
                 visible: edit.adding
                 width: parent.width
-                spacing: 7
-                Repeater {
-                    model: Model.desktopKinds
-                    delegate: Tool {
-                        required property string modelData
-                        objectName: "editor-kind-" + modelData
-                        label: modelData; height: 30
-                        fill: edit.draft.kind === modelData ? edit.kit.yellow : edit.kit.face
-                        onClicked: {
-                            if (edit.draft.kind === modelData) return
-                            const base = Model.newTile(modelData)
-                            edit.draft = Object.assign({}, base, {
-                                screen: edit.draft.screen,
-                                x: edit.draft.x,
-                                y: edit.draft.y,
-                                size: edit.draft.size,
-                                clickThrough: edit.draft.clickThrough
-                            })
-                        }
-                    }
+                look: edit.kit
+                Accessible.name: "Desktop widget type"
+                model: Model.desktopKinds
+                labelFormatter: kind => Model.desktopLabel(kind)
+                currentIndex: model.indexOf(edit.draft.kind)
+                onActivated: i => {
+                    if (edit.draft.kind === model[i]) return
+                    const prev = edit.draft
+                    edit.draft = Object.assign(Model.newTile(model[i]), {
+                        screen: prev.screen, x: prev.x, y: prev.y, size: prev.size, clickThrough: prev.clickThrough
+                    })
+                    editorScroll.contentY = 0
                 }
             }
             TileFace {

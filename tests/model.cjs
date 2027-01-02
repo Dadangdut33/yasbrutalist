@@ -74,6 +74,7 @@ state.dock.enabled = false
 assert.equal(m.validate(state, ["Main", "Secondary"]), "")
 a.screen = "Main"
 assert.ok(m.validate(state, ["Main", "Secondary"]))
+assert.deepEqual(m.desktopCatalog.map(item => item.kind).sort(), [...m.desktopKinds].sort())
 const card = m.newTile("Note")
 m.editTile(card, 2000, -10, 200, 1920, 1080)
 assert.equal(card.size, 150)

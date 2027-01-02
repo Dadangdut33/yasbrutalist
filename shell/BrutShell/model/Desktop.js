@@ -10,6 +10,22 @@ var maxGridSize = 160
 var defaultGridSize = 32
 var gridPresets = [1, 4, 8, 16, 24, 32, 48, 64, 96, 128, 160]
 
+var desktopCatalog = [
+    { category: "Overview", kind: "Dashboard", icon: "\ue8a9", tone: "sky", desc: "Live dashboard with interactive tabs, media, weather and shortcuts." },
+    { category: "Time", kind: "Clock", icon: "\ue823", tone: "accent", desc: "Bold digital desktop clock with custom time & header formats." },
+    { category: "Time", kind: "Date", icon: "\ue787", tone: "green", desc: "Calendar date card with weekday header and custom formats." },
+    { category: "Productivity", kind: "Note", icon: "\ue70b", tone: "yellow", desc: "Click the note to write directly on your desktop." },
+    { category: "Media", kind: "Music", icon: "\ue8d6", tone: "pink", desc: "Album cover, playback controls and optional synced lyrics." },
+    { category: "Media", kind: "Visualizer", icon: "\ue995", tone: "teal", desc: "Live audio in eight styles, from frequency bars to radial pulses." },
+    { category: "Overview", kind: "Weather", icon: "\ue753", tone: "sky", desc: "Live conditions, temperature, highs/lows and humidity." },
+    { category: "Productivity", kind: "Pomodoro", icon: "\ue916", tone: "coral", desc: "Click-to-start focus timer synced with your bar Pomodoro." },
+    { category: "Photos", kind: "Gallery", icon: "\ue91b", tone: "teal", desc: "Single photo frame or timed image slideshow in Cover or Fit mode." },
+    { category: "Photos", kind: "Collage", icon: "\ue8a9", tone: "pink", desc: "Arrange photos with six presets or design your own rows and columns." },
+    { category: "Productivity", kind: "GitHub", icon: "github", tone: "green", desc: "Live 16-week contribution heatmap, streak pill and yearly total." }
+]
+function desktopLabel(kind) {
+    return desktopCatalog.find(item => item.kind === kind)?.label ?? kind
+}
 var desktopKinds = ["Clock", "Date", "Note", "Weather", "Pomodoro", "Gallery", "Collage", "Visualizer", "Music", "Dashboard", "GitHub"]
 
 function gridSettings(state) {

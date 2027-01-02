@@ -1561,6 +1561,19 @@ assert not any(w.title() == "Desktop grid controls" and w.isVisible() for w in a
 hit("desktop-subtab-0")
 QTest.qWait(70)
 
+hit("desktop-subtab-1")
+gallery_search = lookup("desktop-search")
+gallery_search.setProperty("text", "github")
+assert lookup("desktop-gallery-add-GitHub").isVisible()
+assert not find_w(editor.contentItem(), "desktop-gallery-add-Clock")
+gallery_search.setProperty("text", "")
+hit("desktop-category-Time")
+assert lookup("desktop-gallery-add-Clock").isVisible()
+hit("desktop-category-All")
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-catalog.png"))
+hit("desktop-subtab-0")
+
 # Inline notes persist across a config reload, with Escape to discard changes.
 evaluate(editor, "launchDesktop(-1, 'Note')")
 evaluate(desktop_window("Add desktop widget"), "commit(false)")
