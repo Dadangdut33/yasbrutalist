@@ -4286,6 +4286,26 @@ for panel in [bar, bar2]:
             evaluate(witem, "settings.downloadColor = ''")
             evaluate(witem, "settings.uploadColor = ''")
             QTest.qWait(20)
+        if panel is bar and wname == "RecycleBin":
+            # Mock RecycleBin has itemCount=7, sizeBytes=52428800 (50 MB); test either / both / items / size / always rules
+            evaluate(witem, "settings.showRule = 'either'; subject.settings.minItems = 10; subject.settings.minSizeMB = 100")
+            assert not witem.property("shown") and witem.implicitWidth() == 0
+            evaluate(witem, "settings.minItems = 5")
+            assert witem.property("shown") and witem.implicitWidth() > 0
+            evaluate(witem, "settings.minItems = 20; subject.settings.minSizeMB = 40")
+            assert witem.property("shown")
+            evaluate(witem, "settings.showRule = 'both'; subject.settings.minItems = 5; subject.settings.minSizeMB = 100")
+            assert not witem.property("shown")
+            evaluate(witem, "settings.minSizeMB = 40")
+            assert witem.property("shown")
+            evaluate(witem, "settings.showRule = 'items'; subject.settings.minItems = 10")
+            assert not witem.property("shown")
+            evaluate(witem, "settings.showRule = 'size'; subject.settings.minSizeMB = 60")
+            assert not witem.property("shown")
+            evaluate(witem, "settings.minSizeMB = 50")
+            assert witem.property("shown")
+            evaluate(witem, "settings.showRule = 'always'; subject.settings.minItems = 1; subject.settings.minSizeMB = 100")
+            assert witem.property("shown")
         if panel is bar and wname != "ClipboardPlus":
             witem.togglePopup()
             QTest.qWait(140)

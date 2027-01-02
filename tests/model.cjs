@@ -1464,6 +1464,13 @@ assert.equal(m.validate(goodOsdOv), "")
 assert.deepEqual(Object.keys(m.options.ControlCenter), ["showNetwork", "showVolume", "showVolumePercent", "showBluetooth", "showBattery", "showBatteryPercent"])
 assert.equal(m.options.Systray.showBattery, undefined)
 assert.ok(Array.isArray(m.options.Systray.labelPosition) && Array.isArray(m.options.Systray.pinModifier))
+assert.deepEqual(m.options.RecycleBin.showRule, ["always", "either", "both", "items", "size"])
+assert.ok(Array.isArray(m.options.RecycleBin.minItems) && Array.isArray(m.options.RecycleBin.minSizeMB))
+const oldBin = m.defaults()
+oldBin.bars[0].settings = { RecycleBin: { hideWhenEmpty: true, showCount: false } }
+assert.deepEqual(m.parse(m.render(oldBin)).bars[0].settings.RecycleBin, { showRule: "items", showCount: false })
+oldBin.bars[0].settings.RecycleBin.showRule = "always"
+assert.equal(m.parse(m.render(oldBin)).bars[0].settings.RecycleBin.showRule, "always")
 for (const hardwareProvider of m.hardwareProviders) {
     const draft = {...m.defaults(), hardwareProvider}
     assert.equal(m.validate(draft), "")

@@ -6,6 +6,11 @@
 function upgrade(state) {
     for (const bar of state.bars) {
         for (const slot of Bars.slots) bar[slot] = bar[slot].map(Widgets.widgetId)
+        const bin = bar.settings?.RecycleBin
+        if (bin && typeof bin.hideWhenEmpty === "boolean") {
+            if (!bin.showRule) bin.showRule = bin.hideWhenEmpty ? "items" : "always"
+            delete bin.hideWhenEmpty
+        }
         for (const map of [bar.paint, bar.settings]) {
             if (!map?.SpeakerWave) continue
             map.Visualizer = map.SpeakerWave
