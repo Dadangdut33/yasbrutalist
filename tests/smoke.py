@@ -4573,6 +4573,18 @@ if os.environ.get("SHELL_PREVIEWS"):
 menu_win.close()
 QTest.qWait(40)
 
+vol_w = create("widgets/Volume/Volume.qml", bar=bar)
+items.append(vol_w)
+vol_w.togglePopup()
+QTest.qWait(100)
+vol_pop = next((w for w in app.topLevelWindows() if w.title() == "Volume" and w.isVisible()), None)
+assert vol_pop is not None
+dev_btn = find_w(vol_pop.contentItem(), "volume-devices-btn")
+assert dev_btn is not None and dev_btn.isVisible() and dev_btn.property("label") == "Devices"
+if os.environ.get("SHELL_PREVIEWS"):
+    vol_pop.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "volume-popup.png"))
+vol_w.togglePopup()
+QTest.qWait(40)
 host2.openPanel()
 QTest.qWait(420)
 center = host2.property("center")
