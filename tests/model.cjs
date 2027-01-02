@@ -521,6 +521,12 @@ assert.equal(defQc.showMixer, true)
 assert.deepEqual(defQc.actions, m.quickControlDefaultActions)
 assert.equal(m.themeSwitchSettings({}).light, "paper")
 assert.equal(m.themeSwitchSettings({}).dark, "night")
+assert.equal(m.screenshotSettings({}).mode, "snip")
+const sharedControls = m.defaults()
+sharedControls.screenshot = { mode: "command", command: "" }
+assert.match(m.validate(sharedControls), /screenshot command/i)
+sharedControls.screenshot.command = "capture.exe --region"
+assert.equal(m.screenshotSettings(m.parse(m.render(sharedControls))).command, "capture.exe --region")
 const customQc = m.quickControlSettings({
     quickControl: {
         width: 999,

@@ -228,7 +228,7 @@ MotionPopup {
             panel.expandedTile = ""
             panel.paletteOpen = !panel.paletteOpen
             return
-        case "Screenshot": hide(); host.context.screenshot(); break
+        case "Screenshot": hide(); Shell.captureScreenshot(host); break
         case "Network": link("ms-settings:network-status"); break
         case "Display": toggleExpandTile("Display"); break
         case "Accessibility": toggleExpandTile("Accessibility"); break
@@ -299,7 +299,7 @@ MotionPopup {
         "Microphone": ["\ue720", !mic.available ? "No input" : mic.muted ? "Muted" : "Live", mic.available && !mic.muted],
         "Do not disturb": ["\ue708", dnd.available ? dnd.active ? "On" : "Off" : "Unavailable", dnd.active],
         "Palette": ["\ue790", Skin.current.name, panel.paletteOpen],
-        "Screenshot": ["\ue722", "Capture screen", false],
+        "Screenshot": ["\ue722", Model.screenshotSettings(Shell.state).label, false],
         "Network": ["\ue774", net.primary.name || "Connections", net.primary.connectivity === "internet"],
         "Display": ["\ue7f4", Shell.systemQuick.displayModeLabel(), panel.expandedTile === "Display"],
         "Accessibility": ["\ue776", Shell.systemQuick.activeAccessibilityCount() > 0 ? (Shell.systemQuick.activeAccessibilityCount() + " active") : "Windows Accessibility tools", panel.expandedTile === "Accessibility" || Shell.systemQuick.activeAccessibilityCount() > 0],

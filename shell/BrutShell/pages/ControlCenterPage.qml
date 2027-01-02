@@ -7,6 +7,10 @@ import "../Model.js" as Model
 Column {
     id: page
     required property var win
+    readonly property var screenshot: Model.screenshotSettings(win.draft)
+    function updateScreenshot(patch) {
+        win.setValue(win.draft, "screenshot", Object.assign({ mode: screenshot.mode, command: screenshot.command }, patch))
+    }
     component Group: Rectangle {
         id: groupBox
         default property alias childrenHere: inner.data
@@ -143,6 +147,38 @@ Column {
                     onClicked: page.win.setValue(page.win.draft, "quickTiles", Model.tileOrder(page.win.draft).concat(modelData))
                 }
             }
+        }
+    }
+    Group {
+        heading: "Screenshot"
+        Row {
+            width: parent.width; spacing: 14
+            BrutCombo {
+                id: shotMode
+                objectName: "controls-screenshot-mode"
+                look: page.win.kit
+                width: Math.min(220, parent.width * 0.42)
+                Accessible.name: "Screenshot action"
+                model: Model.screenshotModes
+                labelFormatter: item => item.label
+                currentIndex: model.findIndex(item => item.id === page.screenshot.mode)
+                onActivated: i => page.updateScreenshot({ mode: model[i].id })
+            }
+            Text {
+                width: parent.width - shotMode.width - parent.spacing
+                anchors.verticalCenter: parent.verticalCenter
+                wrapMode: Text.WordWrap; font: page.win.kit.smallFont; color: page.win.kit.secondary
+                text: "Shared by Control Center, its hotzone and Quick Control. Bar images are saved in Pictures / YASB_Screenshots."
+            }
+        }
+        BrutField {
+            objectName: "controls-screenshot-command"
+            visible: page.screenshot.mode === "command"
+            look: page.win.kit; width: parent.width
+            Accessible.name: "Screenshot command"
+            placeholderText: "Executable or command, including any capture arguments"
+            text: page.screenshot.command
+            onTextEdited: page.updateScreenshot({ command: text })
         }
     }
     Group {

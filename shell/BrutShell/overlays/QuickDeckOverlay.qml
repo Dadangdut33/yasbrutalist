@@ -108,7 +108,7 @@ Window {
             base = { glyph: "\ue790", title: "Theme", stateText: Skin.isDark ? "Dark" : "Light", active: false, activeTone: kit.pink }
             break
         case "snip":
-            base = { glyph: "\ue722", title: "Snip", stateText: "Capture", active: false, activeTone: kit.accent }
+            base = { glyph: "\ue722", title: "Screenshot", stateText: Model.screenshotSettings(Shell.state).label, active: false, activeTone: kit.accent }
             break
         case "taskmgr":
             base = { glyph: "\ue9d9", title: "Task Mgr", stateText: "Monitor", active: false, activeTone: kit.orange }
@@ -159,7 +159,7 @@ Window {
         case "bt": bt.setRadio(!bt.radioOn); break
         case "power": cyclePowerPlan(); break
         case "theme": Shell.toggleThemeMode(); break
-        case "snip": closeDeck(); Qt.openUrlExternally("ms-screenclip:"); break
+        case "snip": closeDeck(); Shell.captureScreenshot(Shell.screenshotBar(display)); break
         case "taskmgr": closeDeck(); Shell.runCustomCommand("taskmgr"); break
         case "settings": closeDeck(); Shell.openSettingsPage(0); break
         case "soundSettings": closeDeck(); Qt.openUrlExternally("ms-settings:sound"); break

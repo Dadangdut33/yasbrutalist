@@ -727,6 +727,7 @@ QtObject {
     function refreshSource() { Shell.refreshSource() }
     function removeDesktopForTest(index) { return Shell.removeWidget(index) }
     function photoPointer(x, y) { Shell.photoPointer = x === null ? null : Qt.point(x, y) }
+    function cancelCapture() { const pending = Shell.screenshotDelay.running; Shell.screenshotDelay.stop(); return pending }
     function openPanel() { Shell.controlCenter(bar, bar) }
     property QtObject center: Shell.center
     property QtObject toastStack: Shell.toastStack
@@ -2614,6 +2615,10 @@ evaluate(vr_combo, "activated(0)")
 assert evaluate(editor, "bar.settings.Visualizer.framerate").toInt() == 0
 editor.setProperty("page", 6)
 QTest.qWait(80)
+evaluate(lookup("controls-screenshot-mode"), "activated(2)")
+assert lookup("controls-screenshot-command").isVisible()
+evaluate(lookup("controls-screenshot-mode"), "activated(0)")
+assert evaluate(editor, "draft.screenshot.mode").toString() == "snip"
 hit("quick-add-Network")
 a = lookup("grip-Microphone").mapToScene(QPoint(14,18)).toPoint()
 b = lookup("grip-Do not disturb").mapToScene(QPoint(14,18)).toPoint()
@@ -5686,7 +5691,9 @@ assert evaluate(center, "tileOrderDraft[0]").toString() == "Bluetooth"
 assert lookup("control-Wi-Fi", popup).width() == grid.width()
 center.setProperty("devices", "Speaker")
 QTest.qWait(60)
-center.hide()
+evaluate(center, 'action("Screenshot")')
+assert host2.cancelCapture(), "Snipping Tool must be scheduled after hiding Control Center"
+assert not popup.isVisible()
 # Verify custom BrutBarMenu builds configured items including custom Windows Terminal entry
 bmenu = create("shell/BrutMenu/components/BrutBarMenu.qml", bar=bar, position=QPoint(40, 56), area=QRect(0, 0, 1280, 720), selfManaged=False)
 QTest.qWait(90)

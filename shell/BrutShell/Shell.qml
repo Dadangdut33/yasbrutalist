@@ -1715,6 +1715,33 @@ QtObject {
         Skin.select(Skin.paletteForMode(!Skin.isDark, Skin.isDark ? prefs.light : prefs.dark).id)
     }
 
+    function screenshotBar(display) {
+        return barInstances.find(b => b?.visible && (b.screenName || b.barWindow?.screen?.name) === display?.name) ?? hostBar
+    }
+
+    function captureScreenshot(barObj) {
+        const shot = Model.screenshotSettings(state)
+        if (shot.mode === "bar") {
+            if (barObj?.context) triggerBarMenuAction("takeScreenshot", barObj)
+            else showToast("Yasbrutalist", "No bar to capture", "Open Control Center from a bar.", "warning", "\ue722")
+            return
+        }
+        // Let the compositor present the desktop after hiding the panel.
+        screenshotDelay.restart()
+    }
+
+    readonly property Timer screenshotDelay: Timer {
+        id: screenshotDelay
+        interval: 140
+        onTriggered: {
+            if (shell.shuttingDown) return
+            const shot = Model.screenshotSettings(shell.state)
+            if (shot.mode === "command") shell.runCustomCommand(shot.command)
+            else if (shot.mode === "snip" && !Qt.openUrlExternally("ms-screenclip:"))
+                shell.showToast("Yasbrutalist", "Could not open Snipping Tool", "Check the screenshot action in Control Center.", "warning", "\ue722")
+        }
+    }
+
     readonly property Component screenshotCheck: Component {
         Process {
             format: "json"

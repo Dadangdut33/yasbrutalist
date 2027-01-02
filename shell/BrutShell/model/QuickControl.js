@@ -7,7 +7,7 @@ var quickControlActions = [
     { id: "bt", title: "Bluetooth", glyph: "\ue702", desc: "Toggle Bluetooth radio" },
     { id: "power", title: "Power", glyph: "\ue945", desc: "Cycle Windows power plans" },
     { id: "theme", title: "Theme", glyph: "\ue790", desc: "Switch between the light and dark palettes selected in Appearance" },
-    { id: "snip", title: "Snip", glyph: "\ue722", desc: "Capture screen with Snipping Tool" },
+    { id: "snip", title: "Screenshot", glyph: "\ue722", desc: "Run the screenshot action selected in Control Center" },
     { id: "taskmgr", title: "Task Mgr", glyph: "\ue9d9", desc: "Open Windows Task Manager" },
     { id: "settings", title: "Settings", glyph: "\ue713", desc: "Open Yasbrutalist Shell Settings" },
     { id: "soundSettings", title: "Sound", glyph: "\ue767", desc: "Open Windows Sound Settings" },
@@ -109,6 +109,18 @@ function quickControlResolvedActions(state) {
 }
 
 var quickTiles = ["Wi-Fi", "Bluetooth", "Microphone", "Do not disturb", "Palette", "Screenshot", "Network", "Display", "Accessibility", "Airplane mode"]
+var screenshotModes = [
+    { id: "snip", label: "Snipping Tool" },
+    { id: "bar", label: "Save bar image" },
+    { id: "command", label: "Custom command" }
+]
+
+function screenshotSettings(state) {
+    const cfg = state?.screenshot
+    const mode = screenshotModes.find(m => m.id === cfg?.mode) ?? screenshotModes[0]
+    return { mode: mode.id, label: mode.label, command: typeof cfg?.command === "string" ? cfg.command : "" }
+}
+
 function themeSwitchSettings(state) {
     const cfg = state?.themeSwitch
     const pick = (v, fallback) => typeof v === "string" && v.trim() ? v.trim() : fallback
@@ -122,6 +134,8 @@ function tileSize(state, name) { return state?.tileSizes?.[name] ?? "Standard" }
 function tileSpan(state, name) { return [1, 2, 4][tileSizes.indexOf(tileSize(state, name))] ?? 2 }
 
 function validateQuickTiles(state) {
+    const shot = screenshotSettings(state)
+    if (shot.mode === "command" && !shot.command.trim()) return "Enter a screenshot command in Control Center."
     const order = tileOrder(state)
     if (order.some((n,i) => !quickTiles.includes(n) || order.indexOf(n) !== i || !tileSizes.includes(tileSize(state,n))))
         return "Choose distinct control center tiles and valid sizes."

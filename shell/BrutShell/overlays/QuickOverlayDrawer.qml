@@ -366,7 +366,7 @@ Window {
         case "Microphone": return { glyph: "\ue720", sub: !mic.available ? "No input" : (mic.muted ? "Muted" : "Live"), active: mic.available && !mic.muted, enabled: mic.available }
         case "Do not disturb": return { glyph: "\ue708", sub: dnd.available ? (dnd.active ? "On" : "Off") : "Unavailable", active: dnd.active, enabled: dnd.available }
         case "Palette": return { glyph: "\ue790", sub: Skin.current.name, active: drawer.ccPaletteOpen, enabled: true }
-        case "Screenshot": return { glyph: "\ue722", sub: "Capture screen", active: false, enabled: true }
+        case "Screenshot": return { glyph: "\ue722", sub: Model.screenshotSettings(Shell.state).label, active: false, enabled: true }
         case "Wallpapers": return { glyph: "\ue91b", sub: "Gallery", active: false, enabled: true }
         case "Network": return { glyph: "\ue774", sub: net.primary.name || "Connections", active: net.primary.connectivity === "internet", enabled: true }
         case "Display": return { glyph: "\ue7f4", sub: Shell.systemQuick.displayModeLabel(), active: drawer.ccExpandedTile === "Display", enabled: true }
@@ -393,9 +393,7 @@ Window {
         case "Palette": drawer.ccExpandedTile = ""; drawer.ccPaletteOpen = !drawer.ccPaletteOpen; break
         case "Screenshot":
             closeDrawer()
-            if (Shell.hostBar?.context && typeof Shell.hostBar.context.screenshot === "function")
-                Shell.hostBar.context.screenshot()
-            else Qt.openUrlExternally("ms-screenclip:")
+            Shell.captureScreenshot(Shell.screenshotBar(display))
             break
         case "Wallpapers":
             closeDrawer()
