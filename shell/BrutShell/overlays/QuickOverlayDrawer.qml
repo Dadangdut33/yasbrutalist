@@ -363,7 +363,7 @@ Window {
         case "Wallpapers": return { glyph: "\ue91b", sub: "Gallery", active: false, enabled: true }
         case "Network": return { glyph: "\ue774", sub: net.primary.name || "Connections", active: net.primary.connectivity === "internet", enabled: true }
         case "Display": return { glyph: "\ue7f4", sub: Shell.systemQuick.displayModeLabel(), active: drawer.ccExpandedTile === "Display", enabled: true }
-        case "Accessibility": return { glyph: "\ue776", sub: Shell.systemQuick.activeAccessibilityCount() > 0 ? (Shell.systemQuick.activeAccessibilityCount() + " active") : "Win+A tools", active: drawer.ccExpandedTile === "Accessibility" || Shell.systemQuick.activeAccessibilityCount() > 0, enabled: true }
+        case "Accessibility": return { glyph: "\ue776", sub: Shell.systemQuick.activeAccessibilityCount() > 0 ? (Shell.systemQuick.activeAccessibilityCount() + " active") : "Windows Accessibility tools", active: drawer.ccExpandedTile === "Accessibility" || Shell.systemQuick.activeAccessibilityCount() > 0, enabled: true }
         case "Airplane mode": return { glyph: "\ue709", sub: (Shell.systemQuick.airplaneActive || Shell.systemQuick.airplaneOs) ? "On" : "Off", active: Shell.systemQuick.airplaneActive || Shell.systemQuick.airplaneOs, enabled: true }
         default: return { glyph: "\ue9e9", sub: "", active: false, enabled: true }
         }

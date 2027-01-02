@@ -201,7 +201,7 @@ MotionPopup {
         "Screenshot": ["\ue722", "Capture screen", false],
         "Network": ["\ue774", net.primary.name || "Connections", net.primary.connectivity === "internet"],
         "Display": ["\ue7f4", Shell.systemQuick.displayModeLabel(), panel.expandedTile === "Display"],
-        "Accessibility": ["\ue776", Shell.systemQuick.activeAccessibilityCount() > 0 ? (Shell.systemQuick.activeAccessibilityCount() + " active") : "Win+A tools", panel.expandedTile === "Accessibility" || Shell.systemQuick.activeAccessibilityCount() > 0],
+        "Accessibility": ["\ue776", Shell.systemQuick.activeAccessibilityCount() > 0 ? (Shell.systemQuick.activeAccessibilityCount() + " active") : "Windows Accessibility tools", panel.expandedTile === "Accessibility" || Shell.systemQuick.activeAccessibilityCount() > 0],
         "Airplane mode": ["\ue709", (Shell.systemQuick.airplaneActive || Shell.systemQuick.airplaneOs) ? "On" : "Off", Shell.systemQuick.airplaneActive || Shell.systemQuick.airplaneOs]
     })
 
