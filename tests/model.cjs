@@ -1044,6 +1044,9 @@ assert.ok(cal.parseIcs("invalid").error)
     assert.equal(m.validate(state),"")
     const again = m.parse(m.render(state))
     assert.equal(m.screenTimeSettings(again).enabled,false)
+    assert.equal(m.screenTimeSettings(again).dailyLimit, 5) // Legacy saved value
+    assert.equal(m.screenTimeSettings({screenTime:{goal:5, dailyLimit:3}}).dailyLimit, 3)
+    assert.match(m.validate({...state,screenTime:{dailyLimit:25}}), /daily limit/)
     assert.equal(again.desktop[0].minInterval,3)
     assert.deepEqual(Array.from(m.dashboardTabs(again),t => t.tab),[6,5,1])
     assert.ok(again.bars[0].right.includes("ScreenTime"))
@@ -1085,7 +1088,7 @@ assert.ok(cal.parseIcs("invalid").error)
 
     const unlim = m.defaults()
     unlim.networkHistory = {mode:"always", days:0, kib:0}
-    unlim.screenTime = {enabled:true, idle:5, goal:8, days:0}
+    unlim.screenTime = {enabled:true, idle:5, dailyLimit:8, days:0}
     if (!m.placed(unlim.bars[0]).includes("FileShelf")) unlim.bars[0].right.push("FileShelf")
     unlim.dashboardTabs = ["overview", "files", "wellbeing", "network"]
     unlim.fileShelf = {
@@ -1154,7 +1157,7 @@ assert.ok(cal.parseIcs("invalid").error)
     // Per-app Digital Wellbeing tracking, timers, v1/v2 decodeFull, and trackApps setting
     assert.equal(m.screenTimeSettings(m.defaults()).trackApps, true)
     const noApps = m.defaults()
-    noApps.screenTime = {enabled:true, idle:5, goal:8, days:30, trackApps:false}
+    noApps.screenTime = {enabled:true, idle:5, dailyLimit:8, days:30, trackApps:false}
     assert.equal(m.validate(noApps), "")
     assert.equal(m.screenTimeSettings(m.parse(m.render(noApps))).trackApps, false)
     assert.ok(m.validate({...noApps, screenTime: {trackApps: "yes"}}))

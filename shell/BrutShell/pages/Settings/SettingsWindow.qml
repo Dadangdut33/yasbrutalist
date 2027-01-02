@@ -126,7 +126,7 @@ Window {
         { title: "Network", desc: "Usage, speed & retention", icon: "\ueda3", tone: "teal", view: networkPage,
           terms: "network traffic download upload speed history usage retention storage wifi ethernet" },
         { title: "Screen time", desc: "Digital wellbeing & limits", icon: "\ue916", tone: "orange", view: screenTimePage,
-          terms: "digital wellbeing screen time activity idle tracking goal history" },
+          terms: "digital wellbeing screen time activity idle tracking limit history" },
         { title: "File shelf", desc: "Folders, categories & tags", icon: "\ue8b7", tone: "sky", view: fileShelfPage,
           terms: "file shelf recent media downloads screenshots folders subfolder tags grouped" },
         { title: "Notifications", desc: "Alerts, stack, sounds & suppression", icon: "\uea8f", tone: "yellow", view: notificationsPage,

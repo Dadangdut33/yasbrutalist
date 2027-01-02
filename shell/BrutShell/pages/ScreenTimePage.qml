@@ -124,11 +124,11 @@ Column {
 
         // Daily limit & Idle after sliders
         Repeater {
-            model: ["goal", "idle"]
+            model: ["dailyLimit", "idle"]
             Row {
                 id: row
                 required property string modelData
-                readonly property bool isLimit: modelData === "goal"
+                readonly property bool isLimit: modelData === "dailyLimit"
                 width: parent.width; spacing: 10; enabled: page.config.enabled
                 Title {
                     id: caption; width: 118; text: row.isLimit ? "Daily limit" : "Idle after"

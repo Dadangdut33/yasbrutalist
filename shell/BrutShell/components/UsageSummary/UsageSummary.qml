@@ -34,7 +34,7 @@ Item {
         readonly property var today: days[days.length - 1]
         readonly property var current: days[activeIndex] ?? today
         readonly property real ceiling: Math.max(1, ...days.map(day => total(day)))
-        readonly property real progress: Math.min(1, clock.today / Math.max(1, clock.goal))
+        readonly property real progress: Math.min(1, clock.today / Math.max(1, clock.dailyLimit))
         readonly property bool showStatusPill: root.network || !clock.recording
         readonly property string stateText: root.network
             ? (log.recording ? "Recording" : "Paused")
@@ -155,12 +155,12 @@ Item {
             visible: !root.network; width: parent.width; spacing: 6
             Item {
                 width: parent.width; height: 18
-                LabelText { text: "Daily limit  ·  " + summary.clock.policy.goal + "h" }
+                LabelText { text: "Daily limit  ·  " + summary.clock.policy.dailyLimit + "h" }
                 LabelText {
                     anchors.right: parent.right
-                    text: summary.clock.today > summary.clock.goal
-                        ? Activity.duration(summary.clock.today - summary.clock.goal) + " over limit"
-                        : Activity.duration(summary.clock.goal - summary.clock.today) + " left"
+                    text: summary.clock.today > summary.clock.dailyLimit
+                        ? Activity.duration(summary.clock.today - summary.clock.dailyLimit) + " over limit"
+                        : Activity.duration(summary.clock.dailyLimit - summary.clock.today) + " left"
                 }
             }
             Rectangle {

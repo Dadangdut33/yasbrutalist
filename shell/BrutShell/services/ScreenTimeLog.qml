@@ -35,7 +35,7 @@ QtObject {
     readonly property var days: Activity.days(hours, now)
     readonly property real todayStamp: days[29].stamp
     readonly property real today: days[29].ms
-    readonly property real goal: policy.goal * 3600000
+    readonly property real dailyLimit: policy.dailyLimit * 3600000
     readonly property var todayApps: Activity.appsForDay(apps, todayStamp, timers)
     readonly property var topApp: todayApps.length ? todayApps[0] : null
 

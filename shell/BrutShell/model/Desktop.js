@@ -22,7 +22,7 @@ var desktopCatalog = [
     { category: "Photos", kind: "Gallery", icon: "\ue91b", tone: "teal", desc: "Single photo frame or timed image slideshow in Cover or Fit mode." },
     { category: "Photos", kind: "Collage", icon: "\ue8a9", tone: "pink", desc: "Arrange photos with six presets or design your own rows and columns." },
     { category: "Usage", kind: "NetworkHistory", label: "Network usage", icon: "\ue968", tone: "sky", desc: "Downloads, uploads and daily network history." },
-    { category: "Usage", kind: "ScreenTime", label: "Screen time", icon: "\ue916", tone: "yellow", desc: "Today's active time, daily goal and screen time history." },
+    { category: "Usage", kind: "ScreenTime", label: "Screen time", icon: "\ue916", tone: "yellow", desc: "Today's active time, daily limit and screen time history." },
     { category: "Productivity", kind: "GitHub", icon: "github", tone: "green", desc: "Live 16-week contribution heatmap, streak pill and yearly total." }
 ]
 function desktopLabel(kind) {

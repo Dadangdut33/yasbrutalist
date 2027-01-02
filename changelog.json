@@ -10,7 +10,7 @@
         {
           "category": "Network usage & screen time",
           "items": [
-            "New desktop widgets show today's network usage and screen time alongside 7, 14 or 30 days of history.",
+            "New desktop widgets show network usage and screen time history, including how today's screen time compares with your daily limit.",
             "History stays on your PC. You can pause recording in Network or Screen time settings. Adding a widget leaves recording preferences unchanged."
           ]
         },

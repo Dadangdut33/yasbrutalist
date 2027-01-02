@@ -56,7 +56,7 @@ QtObject {
             { title: "GitHub · Contributions, Streak & Inbox", desc: "Configure username, gh CLI or local PAT for bar & desktop GitHub widgets", page: 25, subTab: -1, icon: "github", tag: "GitHub", tone: "green", keywords: "github contributions heatmap colors palette streak commits repos pull requests notifications token" },
             { title: "Custom Shortcuts & Block Windows Keys", desc: "Launch apps via global hotkeys or block Win+V, Win+W and more", page: 9, subTab: -1, icon: "\ue765", tag: "Hotkeys", tone: "sky", keywords: "hotkey shortcut keybind custom app block windows admin helper" },
             { title: "Network Usage History & Retention", desc: "Hourly/daily/monthly charts, unlimited retention & disk usage", page: 19, subTab: -1, icon: "\ueda3", tag: "Network", tone: "teal", keywords: "network traffic speed history retention unlimited days size limit" },
-            { title: "Screen Time & Digital Wellbeing", desc: "Daily goal, idle timeout, unlimited history & 30-day chart", page: 20, subTab: -1, icon: "\ue916", tag: "Screen time", tone: "orange", keywords: "screen time digital wellbeing active idle goal unlimited history" },
+            { title: "Screen Time & Digital Wellbeing", desc: "Daily limit, idle timeout, unlimited history & 30-day chart", page: 20, subTab: -1, icon: "\ue916", tag: "Screen time", tone: "orange", keywords: "screen time digital wellbeing active idle limit unlimited history" },
             { title: "File Shelf · Downloads & Screenshots", desc: "Watched folders, automatic subfolder tags, Recent & Grouped views", page: 21, subTab: -1, icon: "\ue8b7", tag: "File shelf", tone: "sky", keywords: "file shelf recent media downloads screenshots folders tags grouped" },
             { title: "Komorebi & GlazeWM v3 Workspaces", desc: "Tiling WM workspaces, layout & split controls, binding modes and IPC URI", page: 1, subTab: -1, catalogQuery: "workspace", icon: "\ue7f4", tag: "Bar widgets", tone: "purple", keywords: "komorebi glazewm v3 leopardwm tiling workspace control whkd websocket ipc binding mode" }
         ]
@@ -74,7 +74,7 @@ QtObject {
         }
         for (const dk of Model.desktopKinds) {
             list.push({
-                title: dk + " desktop widget",
+                title: Model.desktopLabel(dk) + " desktop widget",
                 desc: "Customize position, scale, click-through & appearance on desktop",
                 page: 2, subTab: 0, icon: "\ue8a9", tag: "Desktop widget", tone: "green",
                 keywords: dk + " desktop widget click through frameless slider random collage gallery weather clock"

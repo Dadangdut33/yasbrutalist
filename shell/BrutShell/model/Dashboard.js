@@ -37,7 +37,7 @@ function dashboardTabs(state) {
 function screenTimeSettings(state) {
     const cfg = state?.screenTime ?? {}
     const days = cfg.days === 0 ? 0 : (Number.isInteger(cfg.days) ? Math.max(1, Math.min(730, cfg.days)) : 30)
-    return {enabled:cfg.enabled !== false, trackApps:cfg.trackApps !== false, reminderDialog:!!cfg.reminderDialog, idle:cfg.idle ?? 5, goal:cfg.goal ?? 8, days}
+    return {enabled:cfg.enabled !== false, trackApps:cfg.trackApps !== false, reminderDialog:!!cfg.reminderDialog, idle:cfg.idle ?? 5, dailyLimit:cfg.dailyLimit ?? cfg.goal ?? 8, days}
 }
 function networkSettings(state) {
     const cfg = state?.networkHistory ?? {}
@@ -121,9 +121,9 @@ function validateDashboard(state) {
                 || (raw.enabled !== undefined && typeof raw.enabled !== "boolean")
                 || (raw.trackApps !== undefined && typeof raw.trackApps !== "boolean")
                 || !Number.isInteger(cfg.idle) || cfg.idle < 1 || cfg.idle > 30
-                || !Number.isInteger(cfg.goal) || cfg.goal < 1 || cfg.goal > 24
+                || !Number.isInteger(cfg.dailyLimit) || cfg.dailyLimit < 1 || cfg.dailyLimit > 24
                 || (raw.days !== undefined && (!Number.isInteger(raw.days) || raw.days < 0 || raw.days > 730)))
-            return "Choose a daily goal of 1–24 hours, idle timeout of 1–30 minutes and retention of 0 (unlimited) or 1–730 days."
+            return "Choose a daily limit of 1–24 hours, idle timeout of 1–30 minutes and retention of 0 (unlimited) or 1–730 days."
     }
     if (state.networkHistory !== undefined) {
         const cfg = state.networkHistory

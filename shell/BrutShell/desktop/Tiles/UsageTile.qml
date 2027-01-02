@@ -59,7 +59,7 @@ TileContent {
         anchors { right: parent.right; verticalCenter: value.verticalCenter }
         Repeater {
             model: usage.network ? ["Down  " + Traffic.size(usage.today.down), "Up  " + Traffic.size(usage.today.up)]
-                : ["Daily goal  " + Activity.duration(Shell.screenTime.goal)]
+                : ["Daily limit  " + Activity.duration(Shell.screenTime.dailyLimit)]
             delegate: Row {
                 required property string modelData
                 required property int index
