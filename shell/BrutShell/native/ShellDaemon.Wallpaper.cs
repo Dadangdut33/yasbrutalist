@@ -70,11 +70,21 @@ public static partial class YbShellDaemon {
         public int SuppressExternalCodecs;
     }
 
-    [DllImport("gdiplus.dll")]
-    private static extern int GdiplusStartup(out IntPtr token, ref GdiplusStartupInput input, IntPtr output);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GpRect { public int X, Y, Width, Height; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GpBitmapData {
+        public uint Width;
+        public uint Height;
+        public int Stride;
+        public int PixelFormat;
+        public IntPtr Scan0;
+        public UIntPtr Reserved;
+    }
 
     [DllImport("gdiplus.dll")]
-    private static extern void GdiplusShutdown(IntPtr token);
+    private static extern int GdiplusStartup(out IntPtr token, ref GdiplusStartupInput input, IntPtr output);
 
     [DllImport("gdiplus.dll", CharSet = CharSet.Unicode)]
     private static extern int GdipLoadImageFromFile(string filename, out IntPtr image);
@@ -83,13 +93,23 @@ public static partial class YbShellDaemon {
     private static extern int GdipGetImageThumbnail(IntPtr image, uint thumbWidth, uint thumbHeight, out IntPtr thumbImage, IntPtr callback, IntPtr callbackData);
 
     [DllImport("gdiplus.dll")]
-    private static extern int GdipBitmapGetPixel(IntPtr bitmap, int x, int y, out uint argb);
+    private static extern int GdipBitmapLockBits(IntPtr bitmap, ref GpRect rect, uint flags, int format, out GpBitmapData lockedBitmapData);
+
+    [DllImport("gdiplus.dll")]
+    private static extern int GdipBitmapUnlockBits(IntPtr bitmap, ref GpBitmapData lockedBitmapData);
 
     [DllImport("gdiplus.dll")]
     private static extern int GdipDisposeImage(IntPtr image);
 
     private static int accentSyncGeneration;
     private static readonly object AccentSyncLock = new object();
+    private static IntPtr accentGdipToken = IntPtr.Zero;
+
+    private static bool EnsureGdiplusStarted() {
+        if (accentGdipToken != IntPtr.Zero) return true;
+        var input = new GdiplusStartupInput { GdiplusVersion = 1 };
+        return GdiplusStartup(out accentGdipToken, ref input, IntPtr.Zero) == 0 && accentGdipToken != IntPtr.Zero;
+    }
 
     private class WallpaperLayerEntry {
         public string Title;
@@ -400,15 +420,29 @@ public static partial class YbShellDaemon {
     public static bool ExtractWallpaperAccentRgb(string imagePath, out byte r, out byte g, out byte b) {
         r = g = b = 0;
         if (string.IsNullOrEmpty(imagePath) || !File.Exists(imagePath)) return false;
-        IntPtr gdipToken = IntPtr.Zero;
         IntPtr img = IntPtr.Zero;
         IntPtr thumb = IntPtr.Zero;
+        bool locked = false;
+        var bmpData = new GpBitmapData();
         try {
-            var input = new GdiplusStartupInput { GdiplusVersion = 1 };
-            if (GdiplusStartup(out gdipToken, ref input, IntPtr.Zero) != 0) return false;
+            if (!EnsureGdiplusStarted()) return false;
             if (GdipLoadImageFromFile(imagePath, out img) != 0 || img == IntPtr.Zero) return false;
             if (GdipGetImageThumbnail(img, 48, 48, out thumb, IntPtr.Zero, IntPtr.Zero) != 0 || thumb == IntPtr.Zero) return false;
 
+            var rect = new GpRect { X = 0, Y = 0, Width = 48, Height = 48 };
+            const uint ImageLockModeRead = 1u;
+            const int PixelFormat32bppARGB = 0x26200A;
+            if (GdipBitmapLockBits(thumb, ref rect, ImageLockModeRead, PixelFormat32bppARGB, out bmpData) != 0 || bmpData.Scan0 == IntPtr.Zero)
+                return false;
+            locked = true;
+
+            int stride = bmpData.Stride;
+            int absStride = Math.Abs(stride);
+            int width = Math.Min(48, (int)bmpData.Width);
+            int height = Math.Min(48, (int)bmpData.Height);
+            if (width <= 0 || height <= 0 || absStride < width * 4) return false;
+
+            byte[] rowBuf = new byte[absStride];
             const int Bins = 36;
             double[] binW = new double[Bins];
             double[] binR = new double[Bins];
@@ -417,13 +451,14 @@ public static partial class YbShellDaemon {
             double sumR = 0, sumG = 0, sumB = 0;
             int total = 0;
 
-            for (int y = 0; y < 48; ++y) {
-                for (int x = 0; x < 48; ++x) {
-                    uint argb;
-                    if (GdipBitmapGetPixel(thumb, x, y, out argb) != 0) continue;
-                    byte cr = (byte)((argb >> 16) & 0xFF);
-                    byte cg = (byte)((argb >> 8) & 0xFF);
-                    byte cb = (byte)(argb & 0xFF);
+            for (int y = 0; y < height; ++y) {
+                IntPtr rowPtr = new IntPtr(bmpData.Scan0.ToInt64() + (long)y * stride);
+                Marshal.Copy(rowPtr, rowBuf, 0, absStride);
+                for (int x = 0; x < width; ++x) {
+                    int off = x * 4;
+                    byte cb = rowBuf[off + 0];
+                    byte cg = rowBuf[off + 1];
+                    byte cr = rowBuf[off + 2];
                     sumR += cr; sumG += cg; sumB += cb; total++;
                     double rf = cr / 255.0, gf = cg / 255.0, bf = cb / 255.0;
                     double max = Math.Max(rf, Math.Max(gf, bf));
@@ -484,9 +519,9 @@ public static partial class YbShellDaemon {
                 return true;
             }
         } catch {} finally {
+            if (locked && thumb != IntPtr.Zero) GdipBitmapUnlockBits(thumb, ref bmpData);
             if (thumb != IntPtr.Zero) GdipDisposeImage(thumb);
             if (img != IntPtr.Zero) GdipDisposeImage(img);
-            if (gdipToken != IntPtr.Zero) GdiplusShutdown(gdipToken);
         }
         return false;
     }
@@ -494,6 +529,8 @@ public static partial class YbShellDaemon {
     // Updates Windows 10/11 system Accent Color directly (DWM + Explorer\Accent + ImmersiveColorSet)
     // without touching the native Windows desktop wallpaper, avoiding all desktop/WorkerW flicker.
     private static bool SyncWindowsAccentNow(string imagePath, string hexColor, int generation) {
+        if (Volatile.Read(ref accentSyncGeneration) != generation) return false;
+
         byte r, g, b;
         if (!TryParseHexRgb(hexColor, out r, out g, out b)) {
             if (!ExtractWallpaperAccentRgb(imagePath, out r, out g, out b)) return false;
@@ -501,6 +538,27 @@ public static partial class YbShellDaemon {
 
         // Decoding may finish after the user has selected another image.
         if (Volatile.Read(ref accentSyncGeneration) != generation) return false;
+
+        uint accentAbgr = 0xFF000000u | ((uint)b << 16) | ((uint)g << 8) | r;
+        uint rgb24 = ((uint)r << 16) | ((uint)g << 8) | b;
+
+        // Skip registry writes and Windows' heavy ImmersiveColorSet broadcast when the accent already matches.
+        try {
+            using (var accRead = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", false))
+            using (var dwmRead = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM", false)) {
+                object curMenu = accRead != null ? accRead.GetValue("AccentColorMenu") : null;
+                object curDwm = dwmRead != null ? dwmRead.GetValue("AccentColor") : null;
+                object curCol = dwmRead != null ? dwmRead.GetValue("ColorizationColor") : null;
+                if (curMenu is int && curDwm is int && curCol is int) {
+                    uint curMenuU = unchecked((uint)(int)curMenu);
+                    uint curDwmU = unchecked((uint)(int)curDwm);
+                    uint curColRgb = unchecked((uint)(int)curCol) & 0x00FFFFFFu;
+                    if (curMenuU == accentAbgr && curDwmU == accentAbgr && curColRgb == rgb24) {
+                        return true;
+                    }
+                }
+            }
+        } catch {}
 
         double h, s, l;
         RgbToHsl(r, g, b, out h, out s, out l);
@@ -528,9 +586,7 @@ public static partial class YbShellDaemon {
             palette[i * 4 + 3] = 0x00;
         }
 
-        uint accentAbgr = 0xFF000000u | ((uint)b << 16) | ((uint)g << 8) | r;
         uint dark1Abgr = 0xFF000000u | ((uint)palette[4 * 4 + 2] << 16) | ((uint)palette[4 * 4 + 1] << 8) | palette[4 * 4 + 0];
-        uint rgb24 = ((uint)r << 16) | ((uint)g << 8) | b;
         uint colorizationAlpha = 0xC4000000u;
 
         try {
@@ -561,7 +617,10 @@ public static partial class YbShellDaemon {
             return false;
         }
 
+        if (Volatile.Read(ref accentSyncGeneration) != generation) return false;
+
         uint broadcastArgb = colorizationAlpha | rgb24;
+        bool dwmNotified = false;
         try {
             var p = new DwmColorizationParams();
             DwmGetColorizationParameters(ref p);
@@ -569,13 +628,19 @@ public static partial class YbShellDaemon {
             p.ColorizationAfterglow = (p.ColorizationAfterglow & 0xFF000000u) | rgb24;
             broadcastArgb = p.ColorizationColor;
             DwmSetColorizationParameters(ref p, false);
+            dwmNotified = true;
         } catch {}
+
+        if (Volatile.Read(ref accentSyncGeneration) != generation) return false;
 
         try {
             IntPtr HWND_BROADCAST = new IntPtr(0xFFFF);
-            SendNotifyMessageW(HWND_BROADCAST, 0x0320 /* WM_DWMCOLORIZATIONCOLORCHANGED */, new UIntPtr(broadcastArgb), new IntPtr(1));
+            // DwmSetColorizationParameters already notifies DWM and broadcasts WM_DWMCOLORIZATIONCOLORCHANGED.
+            if (!dwmNotified) {
+                SendNotifyMessageW(HWND_BROADCAST, 0x0320 /* WM_DWMCOLORIZATIONCOLORCHANGED */, new UIntPtr(broadcastArgb), new IntPtr(1));
+            }
             UIntPtr res;
-            SendMessageTimeoutW(HWND_BROADCAST, 0x001A /* WM_SETTINGCHANGE */, UIntPtr.Zero, "ImmersiveColorSet", 0x0002 /* SMTO_ABORTIFHUNG */, 300, out res);
+            SendMessageTimeoutW(HWND_BROADCAST, 0x001A /* WM_SETTINGCHANGE */, UIntPtr.Zero, "ImmersiveColorSet", 0x0002 /* SMTO_ABORTIFHUNG */, 150, out res);
         } catch {}
         return true;
     }

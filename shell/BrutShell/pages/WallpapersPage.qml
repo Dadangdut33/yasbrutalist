@@ -453,134 +453,12 @@ Column {
             heading: "Wallpaper Engine"
             subtitle: "Choose how wallpapers are rendered and transitioned across your displays."
 
-            RowLayout {
+            WallpaperEnginePicker {
                 width: parent.width
-                spacing: 12
-
-                Repeater {
-                    model: Model.wallpaperEngines
-                    delegate: Item {
-                        id: wpEngWrap
-                        required property var modelData
-                        readonly property bool selected: page.wpConfig.engine === modelData.id
-                        readonly property bool isShell: modelData.id === "shell"
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        Layout.fillHeight: true
-                        implicitHeight: wpEngInner.implicitHeight + 30
-
-                        // Crisp offset neo-brutalist shadow on the active engine card
-                        Rectangle {
-                            visible: wpEngWrap.selected
-                            x: 4; y: 4
-                            width: parent.width - 4
-                            height: parent.height - 4
-                            radius: 12
-                            color: page.kit.ink
-                        }
-
-                        AbstractButton {
-                            id: wpEngCard
-                            objectName: "wp-engine-" + wpEngWrap.modelData.id
-                            x: 0; y: 0
-                            width: parent.width - (wpEngWrap.selected ? 4 : 0)
-                            height: parent.height - (wpEngWrap.selected ? 4 : 0)
-                            padding: 0
-                            activeFocusOnTab: true
-                            Accessible.name: wpEngWrap.modelData.name + ", " + wpEngWrap.modelData.tag
-                            Keys.onSpacePressed: clicked()
-                            onClicked: page.updateWallpaperRoot({ engine: wpEngWrap.modelData.id })
-
-                            background: Rectangle {
-                                radius: 12
-                                color: wpEngWrap.selected ? page.kit.paper : (wpEngCard.hovered ? page.kit.highlight : page.kit.inset)
-                                border.width: wpEngWrap.selected || wpEngCard.visualFocus ? 3 : 2
-                                border.color: wpEngCard.visualFocus ? page.kit.accent : page.kit.ink
-                            }
-
-                            contentItem: Column {
-                                id: wpEngInner
-                                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
-                                spacing: 10
-
-                                // Header: icon badge + title + Active/tag pill
-                                RowLayout {
-                                    width: parent.width
-                                    spacing: 10
-
-                                    Rectangle {
-                                        Layout.preferredWidth: 34; Layout.preferredHeight: 34; radius: 8
-                                        color: wpEngWrap.isShell ? page.kit.teal : page.kit.yellow
-                                        border.width: 2; border.color: page.kit.ink
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: wpEngWrap.modelData.icon || "\ue91b"
-                                            font.family: page.kit.iconFont.family; font.pixelSize: 16
-                                            color: Skin.readable(parent.color, page.kit.onFill)
-                                        }
-                                    }
-
-                                    Column {
-                                        Layout.fillWidth: true
-                                        spacing: 1
-                                        Text {
-                                            width: parent.width; elide: Text.ElideRight
-                                            text: wpEngWrap.modelData.name
-                                            font: page.kit.strongFont; color: page.kit.text
-                                        }
-                                        Text {
-                                            width: parent.width; elide: Text.ElideRight
-                                            text: wpEngWrap.modelData.tag
-                                            font: page.kit.smallFont; color: page.kit.secondary
-                                        }
-                                    }
-
-                                    Tag {
-                                        look: page.kit
-                                        fill: wpEngWrap.selected ? page.kit.green : page.kit.face
-                                        label: wpEngWrap.selected ? "✓ Active" : "Select"
-                                    }
-                                }
-
-                                Rectangle { width: parent.width; height: 1.5; color: page.kit.ink; opacity: 0.16 }
-
-                                Text {
-                                    width: parent.width
-                                    wrapMode: Text.WordWrap
-                                    text: wpEngWrap.modelData.summary || wpEngWrap.modelData.desc
-                                    font: page.kit.smallFont
-                                    color: page.kit.text
-                                }
-
-                                Column {
-                                    width: parent.width
-                                    spacing: 5
-                                    Repeater {
-                                        model: wpEngWrap.modelData.bullets || []
-                                        delegate: RowLayout {
-                                            required property string modelData
-                                            width: parent.width
-                                            spacing: 7
-                                            Rectangle {
-                                                Layout.preferredWidth: 6; Layout.preferredHeight: 6; radius: 3
-                                                Layout.alignment: Qt.AlignTop; Layout.topMargin: 5
-                                                color: wpEngWrap.isShell ? page.kit.teal : page.kit.accent
-                                                border.width: 1; border.color: page.kit.ink
-                                            }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                wrapMode: Text.WordWrap
-                                                text: modelData
-                                                font: page.kit.smallFont
-                                                color: page.kit.secondary
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                kit: page.kit
+                engine: page.wpConfig.engine
+                objectPrefix: "wp-engine-"
+                onSelected: engineId => page.updateWallpaperRoot({ engine: engineId })
             }
 
             // Shell Layer options strip (clean inset container)
@@ -619,26 +497,59 @@ Column {
                         }
                     }
 
-                    RowLayout {
+                    Column {
                         width: parent.width
-                        spacing: 12
-                        Column {
-                            Layout.fillWidth: true; spacing: 2
-                            Text { text: "Sync Windows accent color"; font: page.kit.strongFont; color: page.kit.text }
-                            Text {
-                                width: parent.width; wrapMode: Text.WordWrap
-                                text: "Match the Windows accent to this image. The Windows desktop wallpaper stays unchanged."
-                                font: page.kit.smallFont; color: page.kit.secondary
+                        spacing: 8
+
+                        RowLayout {
+                            width: parent.width
+                            spacing: 12
+                            Column {
+                                Layout.fillWidth: true; spacing: 2
+                                Text { text: "Sync Windows accent color"; font: page.kit.strongFont; color: page.kit.text }
+                                Text {
+                                    width: parent.width; wrapMode: Text.WordWrap
+                                    text: "Match the Windows accent to this image. The Windows desktop wallpaper stays unchanged."
+                                    font: page.kit.smallFont; color: page.kit.secondary
+                                }
+                            }
+                            BrutSwitch {
+                                objectName: "wp-sync-windows"
+                                look: page.kit
+                                activeFocusOnTab: true
+                                Accessible.name: "Sync Windows accent color"
+                                checked: page.wpConfig.syncWindows
+                                Keys.onSpacePressed: clicked()
+                                onClicked: page.updateWallpaperRoot({ syncWindows: !page.wpConfig.syncWindows })
                             }
                         }
-                        BrutSwitch {
-                            objectName: "wp-sync-windows"
-                            look: page.kit
-                            activeFocusOnTab: true
-                            Accessible.name: "Sync Windows accent color"
-                            checked: page.wpConfig.syncWindows
-                            Keys.onSpacePressed: clicked()
-                            onClicked: page.updateWallpaperRoot({ syncWindows: !page.wpConfig.syncWindows })
+
+                        Rectangle {
+                            objectName: "wp-sync-windows-warning"
+                            width: parent.width
+                            height: syncWarnRow.implicitHeight + 16
+                            radius: 8
+                            color: page.wpConfig.syncWindows ? page.kit.yellow : page.kit.paper
+                            border.width: page.wpConfig.syncWindows ? 2 : 1.5
+                            border.color: page.kit.ink
+
+                            Row {
+                                id: syncWarnRow
+                                x: 10; y: 8; width: parent.width - 20; spacing: 8
+                                Text {
+                                    text: "\ue7ba"
+                                    font.family: page.kit.iconFont.family; font.pixelSize: 14
+                                    color: page.wpConfig.syncWindows ? page.kit.onFill : page.kit.coral
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                Text {
+                                    width: parent.width - 22
+                                    wrapMode: Text.WordWrap
+                                    text: "Performance warning: Enabling this may cause brief system lag when the wallpaper changes, because Windows refreshes its accent color across open apps and the taskbar."
+                                    font: page.wpConfig.syncWindows ? page.kit.strongFont : page.kit.smallFont
+                                    color: page.wpConfig.syncWindows ? page.kit.onFill : page.kit.secondary
+                                }
+                            }
                         }
                     }
 

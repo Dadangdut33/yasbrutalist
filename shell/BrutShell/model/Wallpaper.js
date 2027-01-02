@@ -120,7 +120,7 @@ function wallpaperSettings(state) {
     const fillMode = wallpaperFillModeIds.includes(w.fillMode) ? w.fillMode : "cover"
     return {
         engine: engine,
-        syncWindows: w.syncWindows !== false,
+        syncWindows: w.syncWindows === true,
         cachePreview: w.cachePreview !== false,
         fillMode: fillMode,
         shared: shared,
@@ -206,6 +206,8 @@ function validateWallpaper(state) {
             return "Choose a valid Matugen color scheme."
     }
     if (state.wallpaper !== undefined) {
+        if (state.wallpaper.syncWindows !== undefined && typeof state.wallpaper.syncWindows !== "boolean")
+            return "Choose whether to sync the Windows accent color."
         if (state.wallpaper.cachePreview !== undefined && typeof state.wallpaper.cachePreview !== "boolean")
             return "Choose whether to cache a wallpaper preview."
         if (state.wallpaper.engine !== undefined && !wallpaperEngineIds.includes(state.wallpaper.engine))

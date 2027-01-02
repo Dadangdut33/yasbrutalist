@@ -103,7 +103,7 @@ QtObject {
         const source = (wp.accentSource || "").replace(/\\/g, "/").toLowerCase()
         if (wp.useShellLayer && wp.config.syncWindows && theme.accent && source.endsWith(".webp")
                 && source === theme.source.replace(/\\/g, "/").toLowerCase())
-            Shell.syncWindowsAccent("", theme.accent)
+            wp.scheduleAccentColor(theme.source, theme.accent)
         lastImage = theme.source
         currentWallpaper = theme.source
         const name = theme.source.replace(/\\/g, "/").split("/").pop()
