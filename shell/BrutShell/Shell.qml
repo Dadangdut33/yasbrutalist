@@ -9,6 +9,7 @@ import "desktop/Grid"
 import "desktop/Tiles"
 import "overlays"
 import "services"
+import "services/Matugen" as Matugen
 import "../BrutSkin"
 import "../../widgets/Agenda"
 import "../../widgets/Clipboard"
@@ -1933,7 +1934,7 @@ QtObject {
         })
     }
 
-    readonly property MatugenService matugen: MatugenService {}
+    readonly property Matugen.MatugenService matugen: Matugen.MatugenService {}
     readonly property WallpaperEngine wallpapers: WallpaperEngine {}
     readonly property FileShelfService fileShelf: FileShelfService {}
     readonly property AiUsageService aiUsage: AiUsageService {}

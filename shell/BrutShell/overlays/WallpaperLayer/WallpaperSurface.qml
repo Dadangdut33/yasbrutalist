@@ -34,6 +34,7 @@ Window {
     property string pathA: ""
     property string pathB: ""
     property string pendingPath: ""
+    property var paletteGate: null
     property string activeTransition: ""
     property int activeDuration: 800
     property bool animating: false
@@ -101,7 +102,7 @@ Window {
         onTriggered: surface.requestAttach()
     }
 
-    function setWallpaper(path, transitionId, durationMs) {
+    function setWallpaper(path, transitionId, durationMs, gate) {
         const clean = String(path || "").trim()
         if (!clean) return false
         const dur = Math.max(0, Math.min(3000, Number(durationMs) || 0))
@@ -123,11 +124,13 @@ Window {
                 pathB = clean
                 pathA = ""
             }
+            if (gate) gate.arrive(surface, true, null)
             transitionFinished(screenName, clean)
             return true
         }
 
         if (clean === currentPath && !animating && !pendingPath) {
+            if (gate) gate.arrive(surface, true, null)
             transitionFinished(screenName, clean)
             return true
         }
@@ -138,6 +141,7 @@ Window {
             finishTransition(false)
         }
 
+        paletteGate = gate ?? null
         pendingPath = clean
         activeTransition = tr
         activeDuration = dur
@@ -159,7 +163,9 @@ Window {
         if (status === Image.Ready) {
             beginTransition()
         } else if (status === Image.Error) {
-            // Abort gracefully, keeping the previous wallpaper intact.
+            // An unreadable source must not recolor the shell or stall other screens.
+            if (paletteGate) paletteGate.arrive(surface, false, null)
+            paletteGate = null
             pendingPath = ""
             if (backSlot === 0) pathA = ""
             else pathB = ""
@@ -167,7 +173,17 @@ Window {
     }
 
     function beginTransition() {
-        if (!pendingPath) return
+        if (!pendingPath || animating) return
+        if (paletteGate) {
+            const gate = paletteGate
+            const path = pendingPath
+            gate.arrive(surface, true, () => {
+                if (!surface || surface.paletteGate !== gate || surface.pendingPath !== path) return
+                surface.paletteGate = null
+                surface.beginTransition()
+            })
+            return
+        }
         if (!activeTransition || activeDuration <= 0) {
             finishTransition(true)
             return

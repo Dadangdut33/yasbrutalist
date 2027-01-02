@@ -173,11 +173,16 @@ QtObject {
     property string output: ""
     property var data: null
     property string errorOutput: ""
+    property bool deferPalette: false
     signal received(string line)
     signal finished(int code)
     signal failed(string error)
     function start() { run() }
     function run() {
+        if (String(command).includes("matugen.ps1") && !deferPalette) {
+            data = {ok: false, error: "Matugen unavailable"}
+            finished(0)
+        }
         if (String(command).includes("theme_export.ps1") && command.includes("detect")) {
             data = {ok: true, apps: [{id: "spicetify", name: "Spicetify (Spotify)", category: "Music",
                     detected: true, desc: "Spotify theme", path: "Themes/Yasbrutalist/color.ini"}]}
@@ -878,6 +883,13 @@ Window {
 
 _horizontal = reveal_surface(False)
 _vertical = reveal_surface(True)
+if "--matugen-sync" in sys.argv:
+    from matugen_sync import exercise
+    exercise(base, host, evaluate, create, wait_for_reveal)
+    assert not errors, errors[:5]
+    print("Matugen synchronization and cache tests passed", flush=True)
+    os._exit(0)
+
 _orig_theme = evaluate(host, "skin.currentId").toString()
 _alt_theme = "night" if _orig_theme != "night" else "paper"
 assert evaluate(host, "skin._ready").toBool() is True
@@ -2727,6 +2739,13 @@ assert evaluate(host, "skin.transitionMs").toInt() == 0
 scroll_to("appearance-subtab-1")
 hit("appearance-subtab-1")
 QTest.qWait(60)
+scroll_to("matugen-cache-limit")
+assert lookup("matugen-cache-size").property("label") == "0 B"
+assert lookup("matugen-cache-count").property("label") == "0 / 100 cached"
+evaluate(lookup("matugen-cache-limit"), "value = 27")
+evaluate(lookup("matugen-cache-limit"), "moved()")
+assert evaluate(editor, "draft.matugen.cacheLimit").toInt() == 27
+assert evaluate(host, "matugen.cache.limit").toInt() == 100
 scroll_to("matugen-enabled")
 hit("matugen-enabled")
 assert evaluate(editor, "draft.matugen.enabled").toBool()

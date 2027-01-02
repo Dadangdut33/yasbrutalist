@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import ".."
 import Yasb
+import "Matugen" as Matugen
 import "../Model.js" as Model
 
 // Global wallpaper auto-changer owned once by Shell. Supports shared settings
@@ -34,6 +35,7 @@ QtObject {
         return out
     }
 
+    readonly property Matugen.PaletteSync paletteSync: Matugen.PaletteSync { engine: engine }
     property string accentSource: ""
     property string lastSharedPath: ""
     property var lastSharedByMonitor: ({})
@@ -91,9 +93,11 @@ QtObject {
         let maxDur = 0
         const mIdx = matugenMonitorIndex()
 
+        const source = steps.find(step => step.screen === -1 || step.screen === mIdx)
+        const gate = paletteSync.prepare(source, screens[mIdx], null)
         for (const step of steps) {
             const all = step.screen === -1
-            const ok = layer.applyStep(all ? -1 : step.screen, step.path, step.transition ?? "", step.duration ?? 800)
+            const ok = layer.applyStep(all ? -1 : step.screen, step.path, step.transition ?? "", step.duration ?? 800, gate)
             if (!ok) continue
             anyOk = true
             lastFile = step.path
@@ -113,14 +117,18 @@ QtObject {
         status = steps.length > 1
             ? ("Set " + steps.length + " wallpapers on Shell Layer")
             : ("Set " + lastFile.replace(/\\/g, "/").split("/").pop() + (steps[0].screen === -1 ? " on all monitors" : ""))
-        if (touchesMatugen && matugenPath) maybeMatugen(matugenPath, true, maxDur)
         const accentPath = touchesMatugen && matugenPath ? matugenPath : lastFile
         accentSource = config.syncWindows ? accentPath : ""
         if (accentSource) {
             // Defer accent extraction until the GPU transition is over.
             accentSyncTimer.pendingPath = accentPath
             accentSyncTimer.interval = Math.max(100, maxDur + 80)
-            accentSyncTimer.restart()
+            accentSyncTimer.stop()
+            if (gate && !gate.released) {
+                gate.onRelease = () => {
+                    if (engine.accentSource === accentPath) accentSyncTimer.restart()
+                }
+            } else accentSyncTimer.restart()
         }
         return true
     }
@@ -171,16 +179,11 @@ QtObject {
             // Never send a disconnected monitor's queued image to its replacement.
             const index = step.screen === -1 ? -1 : screens.indexOf(step.display)
             if (!step.lib || (step.screen !== -1 && index < 0)) continue
-            step.lib.transition = step.transition ?? ""
-            step.lib.transitionDuration = step.duration ?? 800
             activeStep = step
-            watchdog.interval = (step.duration ?? 800) + 10000
-            watchdog.restart()
-            const ok = index < 0 ? step.lib.setWallpaper(step.path) : step.lib.setWallpaperOn(step.path, index)
-            if (ok) return true
-            watchdog.stop()
-            activeStep = null
-            status = "Wallpaper change failed"
+            const idx = matugenMonitorIndex()
+            if ((index < 0 || index === idx) && paletteSync.prepare(step, screens[idx], job => engine.submitWindows(step, job)))
+                return true
+            return submitWindows(step, null)
         }
         return false
     }
@@ -190,7 +193,6 @@ QtObject {
         if (!step || path !== step.path) return
         watchdog.stop()
         const all = step.screen === -1
-        const target = all || screens.indexOf(step.display) === matugenMonitorIndex()
         const byMonitor = Object.assign({}, lastSharedByMonitor)
         for (const i of sharedIndices)
             if (all || screens[i] === step.display) byMonitor[String(i)] = path
@@ -200,7 +202,6 @@ QtObject {
         // still be presenting the last frame when this signal arrives.
         queueTimer.restart()
         activeStep = null
-        maybeMatugen(path, target, queueTimer.interval)
     }
 
     function applyToScreens(lib, path, targetIndices, durationMs, transitionId) {
@@ -212,23 +213,27 @@ QtObject {
         })))
     }
 
-    function maybeMatugen(path, touchesTarget, durationMs) {
-        if (!touchesTarget || !path) return
-        const m = Model.matugenSettings(Shell.state)
-        if (!m.enabled) return
-        matugenDelay.pendingPath = path
-        matugenDelay.interval = Math.max(150, (durationMs ?? 0) + 120)
-        matugenDelay.restart()
-    }
-
-    readonly property Timer matugenDelay: Timer {
-        id: matugenDelay
-        property string pendingPath: ""
-        interval: 900
-        onTriggered: {
-            if (pendingPath) Shell.matugen.generate(pendingPath)
-            pendingPath = ""
+    function submitWindows(step, job) {
+        if (activeStep !== step || Shell.shuttingDown) return false
+        const index = step.screen === -1 ? -1 : screens.indexOf(step.display)
+        if (config.engine !== "shell" && step.lib && (step.screen === -1 || index >= 0)) {
+            step.lib.transition = step.transition ?? ""
+            step.lib.transitionDuration = step.duration ?? 800
+            watchdog.interval = (step.duration ?? 800) + 10000
+            watchdog.restart()
+            // YASB exposes wallpaperSet only after the native operation. Start
+            // the theme as soon as the request is accepted, before that signal.
+            const ok = index < 0 ? step.lib.setWallpaper(step.path) : step.lib.setWallpaperOn(step.path, index)
+            if (ok) {
+                paletteSync.applyPalette(job)
+                return true
+            }
         }
+        watchdog.stop()
+        activeStep = null
+        status = "Wallpaper change failed"
+        Qt.callLater(engine.startNext)
+        return false
     }
 
     readonly property Timer queueTimer: Timer {

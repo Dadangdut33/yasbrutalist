@@ -1,4 +1,5 @@
 [
+  {"source": "BrutShell/services", "destination": "BrutShell/services/Matugen", "files": ["MatugenService.qml"]},
   {"source": "BrutKit", "destination": "BrutKit/components", "files": [
     "BrutCheck.qml", "BrutCombo.qml", "BrutField.qml", "BrutScrollBar.qml", "BrutSlider.qml",
     "BrutSwitch.qml", "Card.qml", "ColorPickButton.qml", "ConfirmDialog.qml", "GitHubMark.qml",

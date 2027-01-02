@@ -300,6 +300,16 @@ assert.equal(m.label("Weather"), "Weather")
 assert.equal(m.meta("Weather").icon, "\ue753")
 rich.matugen = { enabled: true, mode: "dark", scheme: "scheme-vibrant", monitor: "MSI G27C4X", autoSwitch: true }
 assert.equal(m.matugenSettings(rich).monitor, "MSI G27C4X")
+assert.equal(m.matugenSettings(rich).cacheLimit, 100)
+for (const limit of [0, 25, 1000]) {
+    rich.matugen.cacheLimit = limit
+    assert.equal(m.matugenSettings(m.parse(m.render(rich))).cacheLimit, limit)
+}
+for (const limit of [-1, 0.5, 1001]) {
+    rich.matugen.cacheLimit = limit
+    assert.match(m.validate(rich), /Matugen cache limit/)
+}
+rich.matugen.cacheLimit = 25
 rich.wallpaper = {
     shared: {
         enabled: true, folder: "C:\\Wallpapers", interval: 30, transition: "random",

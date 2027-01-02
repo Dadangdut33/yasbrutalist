@@ -835,7 +835,7 @@ Column {
                     Column {
                         width: parent.width - 62; anchors.verticalCenter: parent.verticalCenter; spacing: 2
                         Text { text: "Auto-generate on wallpaper change"; font: page.kit.strongFont; color: page.kit.text }
-                        Text { width: parent.width; wrapMode: Text.WordWrap; text: "Re-extracts colors whenever the selected monitor's wallpaper updates."; font: page.kit.smallFont; color: page.kit.secondary }
+                        Text { width: parent.width; wrapMode: Text.WordWrap; text: "Starts the theme transition with the selected wallpaper and matches its duration."; font: page.kit.smallFont; color: page.kit.secondary }
                     }
                     BrutSwitch {
                         objectName: "matugen-enabled"
@@ -955,6 +955,18 @@ Column {
                         font: page.kit.smallFont; color: page.kit.secondary
                     }
                 }
+            }
+        }
+
+        CardBox {
+            heading: "Palette cache"
+            subtitle: "Reuse colors for the same wallpaper, scheme and mode. Only palettes and file paths are stored locally."
+            MatugenCacheSettings {
+                width: parent.width
+                kit: page.kit
+                cache: Shell.matugen.cache
+                limit: page.mCfg.cacheLimit
+                onLimitEdited: value => page.setMatugen({ cacheLimit: value }, false)
             }
         }
 

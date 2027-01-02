@@ -192,7 +192,7 @@ Build a different bar for each monitor, put widgets on your wallpaper, and confi
 - **Settings → Control center** brings the bar panel and Quick Control together. Share custom commands and choose whether Screenshot opens Snipping Tool, saves a bar image, or runs a command. Each panel keeps its own layout.
 - **Appearance → Themes** sets the light and dark palettes for the Theme toggle. The Palette tile offers direct access to all themes.
 - **OSD** positions can be set separately for volume, brightness, media, Do Not Disturb and lock keys. Choose an event under **Settings → OSD → Placement & Style**, then pick a spot on the monitor.
-- Dynamic **Themes, Wallpapers & Triggers** with live wallpaper theming, transitions, and automated wallpaper rotation. Under **Appearance → Motion**, preview theme transitions, set their duration or pick a random effect per display from your selection. The wallpaper chooser presents 48 results per page. Use Page Up and Page Down to browse, or search the whole library.
+- Dynamic **Themes, Wallpapers & Triggers** with live wallpaper theming, transitions, and automated wallpaper rotation. Under **Appearance → Motion**, preview theme transitions, set their duration or pick a random effect per display from your selection. With Shell Layer, Matugen transitions use the wallpaper timing and your chosen theme effect. Under **Appearance → Matugen**, check disk usage, adjust the palette limit or clear cached colors. Use **Generate now** after replacing an image at the same path. The wallpaper chooser presents 48 results per page. Use Page Up and Page Down to browse, or search the whole library.
 
 ### Hardware readings and processes
 
@@ -430,6 +430,9 @@ uv run --no-project --with PyQt6 --with PyYAML python -m unittest tests/test_cli
 
 # Offscreen QML smoke test (Paper; set $env:SHELL_PALETTE = "night" for Night)
 uv run --no-project --with pyside6-essentials --with pyyaml python tests/smoke.py
+
+# Check wallpaper timing, palette reuse and timeout handling
+uv run --no-project --with pyside6-essentials --with pyyaml python tests/smoke.py --matugen-sync
 
 # Check fullscreen notification delivery across two virtual displays
 uv run --no-project --with pyside6-essentials --with pyyaml python tests/smoke.py --dual-toasts

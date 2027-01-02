@@ -88,14 +88,14 @@ Item {
         for (let i = 0; i < surfaces.count; ++i) seedSurface(surfaces.objectAt(i))
     }
 
-    function applyStep(screenIndex, path, transitionId, durationMs) {
+    function applyStep(screenIndex, path, transitionId, durationMs, gate) {
         if (!path) return false
         if (screenIndex < 0) {
             let any = false
             for (let i = 0; i < surfaces.count; ++i) {
                 const s = surfaces.objectAt(i)
                 if (!s) continue
-                if (s.setWallpaper(path, transitionId, durationMs)) {
+                if (s.setWallpaper(path, transitionId, durationMs, gate)) {
                     savePath(s.screenName, path)
                     any = true
                 }
@@ -104,7 +104,7 @@ Item {
         }
         const surf = surfaceForIndex(screenIndex)
         if (!surf) return false
-        const ok = surf.setWallpaper(path, transitionId, durationMs)
+        const ok = surf.setWallpaper(path, transitionId, durationMs, gate)
         if (ok) savePath(surf.screenName, path)
         return ok
     }
