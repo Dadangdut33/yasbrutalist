@@ -1585,6 +1585,10 @@ lookup("desktop-quick-search").setProperty("text", "Gallery")
 hit("desktop-quick-Gallery")
 photo_dialog = desktop_window("Add desktop widget")
 assert evaluate(photo_dialog, "draft.screen").toString() == "primary"
+evaluate(lookup("desktop-click-through", photo_dialog), "clicked()")
+evaluate(lookup("desktop-click-through-controls", photo_dialog), "clicked()")
+evaluate(lookup("photo-buttons-hover", photo_dialog), "clicked()")
+assert evaluate(photo_dialog, "draft.photoButtons").toString() == "hover"
 photo_dialog.close()
 QTest.qWait(50)
 hit("desktop-mon-add-0")
@@ -5430,7 +5434,18 @@ for kind in ("Gallery","Collage"):
         zone = next(w for w in app.topLevelWindows() if w.objectName() == "desktop-interactive-zone" and w.isVisible())
         assert not (zone.flags() & Qt.WindowTransparentForInput)
         prev_img = first_photo()
-        nxt = zone.findChild(QObject, "clickthrough-photo-next")
+        nxt = lookup("clickthrough-photo-next", zone)
+        art = lookup("photo-button-art", zone)
+        assert art.opacity() == 1
+        tile.setProperty("spec", dict(spec, clickThrough=True, interactiveControls=True, interval=0, photoButtons="hover"))
+        QTest.mouseMove(zone, QPoint(-5, -5))
+        QTest.qWait(35)
+        assert art.opacity() == 0
+        QTest.mouseMove(zone, QPoint(48, 12))
+        QTest.qWait(35)
+        assert art.opacity() == 1
+        tile.setProperty("spec", dict(spec, clickThrough=True, interactiveControls=True, interval=0, photoButtons="hidden"))
+        assert art.opacity() == 0
         QTest.mouseClick(zone, Qt.LeftButton, Qt.NoModifier, nxt.mapToScene(QPointF(nxt.width()/2, nxt.height()/2)).toPoint())
         QTest.qWait(50)
         assert first_photo() != prev_img

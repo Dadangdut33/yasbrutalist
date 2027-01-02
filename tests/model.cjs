@@ -1106,6 +1106,16 @@ assert.ok(cal.parseIcs("invalid").error)
     assert.ok(m.dashboardTabs(unlimAgain).some(t => t.id === "files" && t.tab === 7))
     assert.equal(unlimAgain.desktop[0].interactiveControls, true)
     assert.ok(m.validate({...unlim, desktop: [{...m.newTile("Music"), interactiveControls: "yes"}]}))
+    for (const kind of ["Gallery", "Collage"]) {
+        const tile = {...m.newTile(kind), clickThrough:true, interactiveControls:true}
+        assert.equal(tile.photoButtons, "always")
+        assert.match(m.validate({...unlim, desktop:[{...tile, photoButtons:"bad"}]}), /photo buttons/)
+        for (const photoButtons of ["hover", "hidden"]) {
+            const layout = {...unlim, desktop:[{...tile, photoButtons}]}
+            assert.equal(m.validate(layout), "")
+            assert.equal(m.parse(m.render(layout)).desktop[0].photoButtons, photoButtons)
+        }
+    }
     assert.ok(m.validate({...unlim, fileShelf: {categories: []}}))
     // Higher File shelf limits (up to 1000 files per folder, depth 1-15)
     const deepShelf = m.defaults()

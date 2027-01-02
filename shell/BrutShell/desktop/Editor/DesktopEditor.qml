@@ -1226,6 +1226,33 @@ Window {
                             onClicked: edit.update("interactiveControls", !checked)
                         }
                     }
+                    Column {
+                        visible: !!edit.draft.clickThrough && !!edit.draft.interactiveControls
+                            && ["Gallery", "Collage"].includes(edit.draft.kind)
+                        width: parent.width; spacing: 6
+                        Caption { text: "Photo buttons" }
+                        Row {
+                            spacing: 7
+                            Repeater {
+                                model: [{id:"always", label:"Always"}, {id:"hover", label:"On hover"}, {id:"hidden", label:"Hidden"}]
+                                delegate: Tool {
+                                    required property var modelData
+                                    objectName: "photo-buttons-" + modelData.id
+                                    height: 31; label: modelData.label
+                                    fill: (edit.draft.photoButtons ?? "always") === modelData.id ? edit.kit.yellow : edit.kit.face
+                                    onClicked: edit.update("photoButtons", modelData.id)
+                                }
+                            }
+                        }
+                        Text {
+                            width: parent.width; wrapMode: Text.WordWrap
+                            font: edit.kit.smallFont; color: edit.kit.secondary
+                            visible: ["hover", "hidden"].includes(edit.draft.photoButtons)
+                            text: edit.draft.photoButtons === "hover"
+                                ? "Move over the bottom-right controls to reveal the arrows."
+                                : "The bottom-right arrows stay clickable even when hidden."
+                        }
+                    }
                     Row {
                         width: parent.width; spacing: 10
                         Caption {

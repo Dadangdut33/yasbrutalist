@@ -185,12 +185,12 @@ function newTile(kind) {
     }
     if (kind === "Gallery") {
         return {kind: "Gallery", screen: "primary", x: 80, y: 100, size: 100, fill: "paper", foreground: "text",
-            imagePath: "", images: [], folder: "", fit: "cover", showCounter: true, interval: 0, random: false, transition: "fade", frameless: false, caption: ""}
+            imagePath: "", images: [], folder: "", fit: "cover", photoButtons: "always", showCounter: true, interval: 0, random: false, transition: "fade", frameless: false, caption: ""}
     }
     if (kind === "Collage") {
         return {kind: "Collage", screen: "primary", x: 80, y: 100, size: 100, fill: "yellow", foreground: "onFill",
             preset: "grid-2x2", photoLimit: 0, customBands: [2, 2], customWeights: [1, 1], customColumns: false,
-            frameless: false, images: [], folder: "", gap: 6, interval: 0, random: false, transition: "fade",
+            frameless: false, photoButtons: "always", images: [], folder: "", gap: 6, interval: 0, random: false, transition: "fade",
             scrapbookCount: 4, scrapbookScale: 52, scrapbookTilt: 4, scrapbookFrame: 6, scrapbookTape: true, caption: "Memories"}
     }
     return {kind: kind, screen: "primary", x: 80, y: 100, size: 100,
@@ -215,6 +215,8 @@ function validateDesktop(state) {
         if (tile.interactiveControls !== undefined && typeof tile.interactiveControls !== "boolean")
             return "Choose whether click-through widgets allow control clicks."
         if (["Gallery","Collage"].includes(tile.kind)) {
+            if (!["always", "hover", "hidden"].includes(tile.photoButtons ?? "always"))
+                return "Choose when to show the photo buttons."
             if (tile.interval !== undefined && (!Number.isInteger(tile.interval) || tile.interval < 0 || tile.interval > 86400))
                 return "Choose an auto change interval of up to 24 hours."
             if (tile.randomInterval && tile.interval > 0 && (!Number.isInteger(tile.minInterval ?? 2)

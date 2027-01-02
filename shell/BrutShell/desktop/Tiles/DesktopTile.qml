@@ -384,45 +384,41 @@ Window {
                 }
             }
 
-            // Gallery / Collage compact prev/next pill
+            // Keep the small hit area present on transparent Windows surfaces.
             Rectangle {
                 visible: zone.isPhoto
                 anchors.fill: parent
-                radius: 7
-                color: Qt.alpha(Skin.current.paper, photoPrevArea.containsMouse || photoNextArea.containsMouse ? 0.96 : 0.78)
-                border.width: 2; border.color: Skin.current.ink
-                Row {
+                color: "#01000000"
+                HoverHandler { id: photoHover }
+                Rectangle {
+                    objectName: "photo-button-art"
                     anchors.fill: parent
-                    Rectangle {
-                        objectName: "clickthrough-photo-prev"
-                        width: parent.width / 2; height: parent.height; radius: 5
-                        color: photoPrevArea.containsMouse ? Skin.current.yellow : "transparent"
-                        Text {
-                            anchors.centerIn: parent; text: "‹"
-                            font.family: "Segoe UI"; font.pixelSize: 15; font.weight: Font.Black
-                            color: photoPrevArea.containsMouse ? Skin.current.onFill : Skin.current.text
-                        }
-                        MouseArea {
-                            id: photoPrevArea
-                            anchors.fill: parent; hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: face.advancePhoto(-1)
-                        }
-                    }
-                    Rectangle {
-                        objectName: "clickthrough-photo-next"
-                        width: parent.width / 2; height: parent.height; radius: 5
-                        color: photoNextArea.containsMouse ? Skin.current.yellow : "transparent"
-                        Text {
-                            anchors.centerIn: parent; text: "›"
-                            font.family: "Segoe UI"; font.pixelSize: 15; font.weight: Font.Black
-                            color: photoNextArea.containsMouse ? Skin.current.onFill : Skin.current.text
-                        }
-                        MouseArea {
-                            id: photoNextArea
-                            anchors.fill: parent; hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: face.advancePhoto(1)
+                    opacity: tile.spec.photoButtons === "hidden" || (tile.spec.photoButtons === "hover" && !photoHover.hovered) ? 0 : 1
+                    radius: 7
+                    color: Qt.alpha(Skin.current.paper, photoHover.hovered ? 0.96 : 0.78)
+                    border.width: 2; border.color: Skin.current.ink
+                    Row {
+                        anchors.fill: parent
+                        Repeater {
+                            model: 2
+                            delegate: Rectangle {
+                                id: arrow
+                                required property int index
+                                objectName: index ? "clickthrough-photo-next" : "clickthrough-photo-prev"
+                                width: zone.width / 2; height: zone.height; radius: 5
+                                color: photoArea.containsMouse ? Skin.current.yellow : "transparent"
+                                Text {
+                                    anchors.centerIn: parent; text: arrow.index ? "›" : "‹"
+                                    font.family: "Segoe UI"; font.pixelSize: 15; font.weight: Font.Black
+                                    color: photoArea.containsMouse ? Skin.chipText(Skin.current.yellow) : Skin.current.text
+                                }
+                                MouseArea {
+                                    id: photoArea
+                                    anchors.fill: parent; hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: face.advancePhoto(arrow.index ? 1 : -1)
+                                }
+                            }
                         }
                     }
                 }
