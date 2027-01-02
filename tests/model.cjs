@@ -1460,8 +1460,11 @@ const badOsdDur = { ...m.defaults(), osd: { overrides: { media: { duration: 100 
 assert.match(m.validate(badOsdDur), /duration/)
 const goodOsdOv = { ...m.defaults(), osd: perKindOsd }
 assert.equal(m.validate(goodOsdOv), "")
-// ControlCenter quick-status indicator options and Systray pinning options
-assert.deepEqual(Object.keys(m.options.ControlCenter), ["showNetwork", "showVolume", "showVolumePercent", "showBluetooth", "showBattery", "showBatteryPercent"])
+// ControlCenter quick-status indicator + menu visibility options and Systray pinning options
+assert.deepEqual(Object.keys(m.options.ControlCenter), [
+    "showNetwork", "showVolume", "showVolumePercent", "showBluetooth", "showBattery", "showBatteryPercent",
+    "menuPower", "menuSpeaker", "menuBrightness", "menuTiles", "menuWeather", "menuMedia"
+])
 assert.equal(m.options.Systray.showBattery, undefined)
 assert.ok(Array.isArray(m.options.Systray.labelPosition) && Array.isArray(m.options.Systray.pinModifier))
 assert.deepEqual(m.options.RecycleBin.showRule, ["always", "either", "both", "items", "size"])

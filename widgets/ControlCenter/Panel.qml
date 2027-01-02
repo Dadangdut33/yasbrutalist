@@ -38,13 +38,20 @@ MotionPopup {
     readonly property var activeDevice: devices === "Microphone" ? mic : sound
     readonly property string weatherUnits: panel.host?.spec?.settings?.Weather?.units
         ?? panel.host?.spec?.settings?.BrutClock?.units ?? "metric"
+    readonly property var menuCfg: (panel.anchor && panel.anchor.settings) ? panel.anchor.settings : null
+    readonly property bool showMenuPower: menuCfg?.menuPower !== false
+    readonly property bool showMenuSpeaker: menuCfg?.menuSpeaker !== false
+    readonly property bool showMenuBrightness: menuCfg?.menuBrightness !== false
+    readonly property bool showMenuTiles: menuCfg?.menuTiles !== false
+    readonly property bool showMenuWeather: menuCfg?.menuWeather !== false
+    readonly property bool showMenuMedia: menuCfg?.menuMedia !== false
 
     property bool flushLeft: false
     property bool flushRight: false
     property bool flushTop: false
     property bool flushBottom: false
     title: "Control center"
-    width: 428 + shadowSize
+    width: 414 + shadowSize
     height: Math.min(content.implicitHeight + 36, Math.max(340, (display?.height ?? 800) - (connected ? 48 : 110))) + shadowSize
     backdropItem: panelSurface
 
@@ -199,6 +206,7 @@ MotionPopup {
         signal adjust(int amount)
         signal toggle()
         signal expand()
+        width: parent.width
         spacing: 10
         Key {
             width: 36; glyph: line.glyph; Accessible.name: line.caption
@@ -206,7 +214,7 @@ MotionPopup {
         }
         BrutSlider {
             anchors.verticalCenter: parent.verticalCenter
-            look: panel.kit; width: 224; enabled: line.available
+            look: panel.kit; width: Math.max(80, line.width - 36 - 46 - 34 - 30 - 3); enabled: line.available
             activeFocusOnTab: true; Accessible.name: line.caption
             from: 0; to: 100; stepSize: 1; value: line.level
             onMoved: line.adjust(Math.round(value))
@@ -229,7 +237,7 @@ MotionPopup {
     Rectangle {
         visible: !panel.connected
         x: panel.kit.shadow; y: x
-        width: 428
+        width: 414
         height: panel.height - x
         radius: 16
         color: panel.kit.slab
@@ -239,7 +247,7 @@ MotionPopup {
     // Main surface (attaches flush to bar/frame edge when Skin.popupConnected)
     Rectangle {
         id: panelSurface
-        width: 428
+        width: 414
         height: panel.height - panel.shadowSize
         radius: 16
         readonly property string edge: panel.host?.edge ?? "top"
@@ -293,10 +301,11 @@ MotionPopup {
                         }
                     }
                     Row {
-                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        anchors { right: parent.right; rightMargin: 3; verticalCenter: parent.verticalCenter }
                         spacing: 6
                         Key {
                             objectName: "cc-power-btn"
+                            visible: panel.showMenuPower
                             width: 34; glyph: "\ue7e8"
                             fill: panel.kit.coral
                             Accessible.name: "Power menu"
@@ -308,6 +317,7 @@ MotionPopup {
                         }
                         Key {
                             objectName: "cc-edit-btn"
+                            visible: panel.showMenuTiles
                             width: 34; glyph: panel.editMode ? "\ue73e" : "\ue70f"
                             fill: panel.editMode ? panel.kit.yellow : panel.kit.face
                             Accessible.name: panel.editMode ? "Finish editing tiles" : "Edit quick tiles inline"
@@ -323,6 +333,8 @@ MotionPopup {
 
                 // Speaker slider + inline expandable output devices
                 Level {
+                    objectName: "cc-speaker-row"
+                    visible: panel.showMenuSpeaker
                     glyph: sound.muted ? "\ue74f" : "\ue767"
                     caption: "Speaker"
                     level: sound.volume
@@ -334,7 +346,7 @@ MotionPopup {
                 }
 
                 Rectangle {
-                    visible: panel.devices === "Speaker"
+                    visible: panel.showMenuSpeaker && panel.devices === "Speaker"
                     width: parent.width
                     height: devCol.implicitHeight + 16
                     radius: 10
@@ -367,6 +379,8 @@ MotionPopup {
 
                 // Brightness slider
                 Level {
+                    objectName: "cc-brightness-row"
+                    visible: panel.showMenuBrightness
                     glyph: "\ue706"
                     caption: "Brightness"
                     level: light.brightness
@@ -379,7 +393,7 @@ MotionPopup {
                 // Direct Inline Tile Editor (shown when editMode is active)
                 Rectangle {
                     objectName: "cc-inline-editor"
-                    visible: panel.editMode
+                    visible: panel.showMenuTiles && panel.editMode
                     width: parent.width
                     height: edCol.implicitHeight + 20
                     radius: 10
@@ -500,7 +514,8 @@ MotionPopup {
 
                 // Customizable Quick Tiles Grid
                 Flow {
-                    visible: !panel.editMode
+                    objectName: "cc-tiles-grid"
+                    visible: panel.showMenuTiles && !panel.editMode
                     width: parent.width
                     spacing: 10
                     Repeater {
@@ -602,7 +617,7 @@ MotionPopup {
                                     required property var modelData
                                     readonly property bool active: Skin.current.id === modelData.id
                                     objectName: "cc-palette-" + modelData.id
-                                    width: 118
+                                    width: 116
                                     height: 40; padding: 0
                                     Accessible.name: "Palette " + modelData.name
                                     onClicked: Skin.select(modelData.id)
@@ -647,6 +662,7 @@ MotionPopup {
                 Rectangle {
                     id: ccWeatherCard
                     objectName: "cc-weather-card"
+                    visible: panel.showMenuWeather
                     readonly property color cardFill: Skin.isDark ? Qt.tint(panel.kit.face, Qt.alpha(panel.kit.accent, 0.16)) : panel.kit.sky
                     readonly property color cardFg: Skin.isDark ? panel.kit.text : panel.kit.onFill
                     width: parent.width
@@ -730,7 +746,7 @@ MotionPopup {
                     readonly property color cardSub: Skin.isDark ? panel.kit.secondary : panel.kit.onFill
                     width: parent.width; height: (player.sessionCount ?? 0) > 1 ? 82 : 70; radius: 10
                     color: cardBg; border.width: 2; border.color: panel.kit.ink
-                    visible: panel.hasMedia
+                    visible: panel.showMenuMedia && panel.hasMedia
 
                     WheelHandler {
                         onWheel: event => {

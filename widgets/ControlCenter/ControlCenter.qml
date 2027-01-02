@@ -15,6 +15,12 @@ Item {
         property bool showBluetooth: false
         property bool showBattery: false
         property bool showBatteryPercent: false
+        property bool menuPower: true
+        property bool menuSpeaker: true
+        property bool menuBrightness: true
+        property bool menuTiles: true
+        property bool menuWeather: true
+        property bool menuMedia: true
     }
     readonly property bool popupOpen: !!(Shell.center?.visible && Shell.center?.anchor === button)
 
