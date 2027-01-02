@@ -1561,6 +1561,19 @@ assert not any(w.title() == "Desktop grid controls" and w.isVisible() for w in a
 hit("desktop-subtab-0")
 QTest.qWait(70)
 
+# Reproduce a custom dark foreground on dark widget backgrounds in both previews.
+before_preview = evaluate(editor, "draft.desktop").toVariant()
+previews = [dict(kind=k, screen="primary", x=15 + i * 140, y=100 + i * 140,
+                 size=100, fill=fill, foreground="#101010") for i, (k, fill) in enumerate(
+                     (("GitHub", "#181b23"), ("Weather", "#004965"), ("Gallery", "#181b23")))]
+evaluate(editor, f"setValue(subject.draft, 'desktop', {json.dumps(previews)})")
+QTest.qWait(60)
+for i in range(3):
+    for style in ("map", "list"):
+        assert lookup(f"desktop-{style}-icon-{i}").property("color").name() == "#ffffff"
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-contrast.png"))
+evaluate(editor, f"setValue(subject.draft, 'desktop', {json.dumps(before_preview)})")
 hit("desktop-subtab-1")
 gallery_search = lookup("desktop-search")
 gallery_search.setProperty("text", "github")

@@ -51,6 +51,10 @@ Column {
     }
     spacing: 16
 
+    function previewInk(tile, fill) {
+        return Skin.readable(fill, Model.resolvedColor(Skin.current, tile.foreground, "onFill"))
+    }
+
     function kindIcon(kind) {
         return Model.desktopCatalog.find(item => item.kind === kind)?.icon ?? "\ue823"
     }
@@ -152,8 +156,8 @@ Column {
                         anchors.fill: parent
                         Row {
                             anchors.centerIn: parent; spacing: 6
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: dtTab.modelData.icon; font.family: page.kit.iconFont.family; font.pixelSize: 13; color: dtTab.active ? page.kit.onFill : page.kit.text }
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: dtTab.modelData.label; font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black; color: dtTab.active ? page.kit.onFill : page.kit.text }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: dtTab.modelData.icon; font.family: page.kit.iconFont.family; font.pixelSize: 13; color: dtTab.active ? Skin.chipText(page.kit.yellow) : page.kit.text }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: dtTab.modelData.label; font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black; color: dtTab.active ? Skin.chipText(page.kit.yellow) : page.kit.text }
                         }
                     }
                 }
@@ -197,7 +201,7 @@ Column {
                                 anchors.centerIn: parent
                                 text: "\ue7f4"
                                 font.family: page.kit.iconFont.family; font.pixelSize: 16
-                                color: page.kit.onFill
+                                color: Skin.chipText(parent.color)
                             }
                         }
                         Column {
@@ -290,7 +294,8 @@ Column {
                                         glyph: page.kindIcon(miniTile.t.kind)
                                         font.family: page.kit.iconFont.family
                                         font.pixelSize: Math.max(9, Math.min(14, Math.min(parent.width, parent.height) - 6))
-                                        color: Model.resolvedColor(Skin.current, miniTile.t.foreground, "onFill")
+                                        objectName: "desktop-map-icon-" + miniTile.modelData.index
+                                        color: page.previewInk(miniTile.t, miniTile.color)
                                     }
 
                                     MouseArea {
@@ -361,7 +366,8 @@ Column {
                                         anchors.centerIn: parent
                                         glyph: page.kindIcon(wRow.t.kind)
                                         font.family: page.kit.iconFont.family; font.pixelSize: 20
-                                        color: Model.resolvedColor(Skin.current, wRow.t.foreground, "onFill")
+                                        objectName: "desktop-list-icon-" + wRow.wIdx
+                                        color: page.previewInk(wRow.t, parent.color)
                                     }
                                 }
 
