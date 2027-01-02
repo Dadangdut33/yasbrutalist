@@ -629,6 +629,45 @@ Column {
             }
 
             // Collapsible 7-day forecast accordion list with week-normalized range bars + per-day drilldown
+            Item {
+                width: parent.width
+                height: 18
+                visible: (forecast.days ?? []).length > 0
+                Text {
+                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                    text: "7-DAY TEMPERATURE RANGE"
+                    font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black; font.letterSpacing: 0.6
+                    color: popup.look.secondary
+                }
+                Row {
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    spacing: 6
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Math.round(dayContainer.weekLow) + "°"
+                        font.family: "Segoe UI"; font.pixelSize: 10; font.bold: true
+                        color: popup.look.secondary
+                    }
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 42; height: 6; radius: 3
+                        border.width: 1; border.color: popup.look.ink
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0.0; color: "#58B4FF" }
+                            GradientStop { position: 0.5; color: "#FFD24A" }
+                            GradientStop { position: 1.0; color: "#FF7A45" }
+                        }
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Math.round(dayContainer.weekHigh) + "°"
+                        font.family: "Segoe UI"; font.pixelSize: 10; font.bold: true
+                        color: popup.look.secondary
+                    }
+                }
+            }
+
             Rectangle {
                 id: dayContainer
                 width: parent.width
@@ -755,20 +794,34 @@ Column {
                                                 font: popup.look.smallFont; color: popup.look.secondary
                                             }
 
-                                            // Proportional week temperature range bar
+                                            // Proportional week temperature range bar (cool -> warm gradient across week span)
                                             Rectangle {
+                                                id: rangeTrack
                                                 Layout.fillWidth: true
-                                                Layout.preferredHeight: 7
-                                                radius: 3.5
+                                                Layout.preferredHeight: 8
+                                                radius: 4
                                                 color: popup.look.paper
                                                 border.width: 1; border.color: popup.look.ink
-                                                Rectangle {
-                                                    x: 1 + Math.round((parent.width - 2) * dRow.startFrac)
+                                                clip: true
+                                                Item {
+                                                    x: 1 + Math.round((rangeTrack.width - 2) * dRow.startFrac)
                                                     y: 1
-                                                    width: Math.max(8, Math.round((parent.width - 2) * (dRow.endFrac - dRow.startFrac)))
-                                                    height: parent.height - 2
-                                                    radius: 2.5
-                                                    color: dRow.index === 0 ? popup.look.accent : popup.look.sky
+                                                    width: Math.max(8, Math.round((rangeTrack.width - 2) * (dRow.endFrac - dRow.startFrac)))
+                                                    height: rangeTrack.height - 2
+                                                    clip: true
+                                                    Rectangle {
+                                                        x: -parent.x + 1
+                                                        y: 0
+                                                        width: Math.max(1, rangeTrack.width - 2)
+                                                        height: parent.height
+                                                        radius: 3
+                                                        gradient: Gradient {
+                                                            orientation: Gradient.Horizontal
+                                                            GradientStop { position: 0.0; color: "#58B4FF" }
+                                                            GradientStop { position: 0.5; color: "#FFD24A" }
+                                                            GradientStop { position: 1.0; color: "#FF7A45" }
+                                                        }
+                                                    }
                                                 }
                                             }
 
