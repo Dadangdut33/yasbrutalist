@@ -100,7 +100,7 @@ Window {
         { title: "Control center", desc: "Quick settings & tiles", icon: "\ue9e9", tone: "accent", view: quickPage,
           terms: "sound bluetooth wifi brightness weather palette chooser" },
         { title: "Wallpapers", desc: "Folders, effects & timers", icon: "\ue91b", tone: "teal", view: wallpapersPage,
-          terms: "wallpaper auto change folder monitor interval transition random circle diamond split zoom hyperspeed sweep drops dive transform" },
+          terms: "wallpaper engine shell layer windows native flicker sync mica cover fit stretch auto change folder monitor interval transition random circle diamond split zoom hyperspeed sweep drops dive transform" },
         { title: "Hotzones", desc: "Edge, corner & free zones", icon: "\ue740", tone: "orange", view: hotzonesPage,
           terms: "hotzone mouse hover edge corner motionwm overview switcher commands dashboard volume brightness control center notes tasks clipboard plus launcher" },
         { title: "Hotkeys", desc: "Global shortcuts", icon: "\ue765", tone: "sky", view: hotkeysPage,

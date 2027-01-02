@@ -67,6 +67,12 @@ Column {
         win.refresh()
     }
 
+    function updateWallpaperRoot(patch) {
+        const w = ensureWallpaper()
+        Object.assign(w, patch)
+        win.refresh()
+    }
+
     function updateMonitor(screenName, patch) {
         const w = ensureWallpaper()
         const base = w.monitors[screenName] ?? Object.assign({ custom: false }, Model.copy(w.shared))
@@ -378,6 +384,11 @@ Column {
                 Flow {
                     width: parent.width
                     spacing: 8
+                    Tag {
+                        look: page.kit
+                        fill: page.wpConfig.engine === "shell" ? page.kit.teal : page.kit.yellow
+                        label: page.wpConfig.engine === "shell" ? "Shell Layer" : "Windows Native"
+                    }
                     Tag { look: page.kit; fill: page.kit.inset; label: "Folder: " + page.sharedFolderLabel }
                     Tag { look: page.kit; fill: page.kit.inset; label: "Effect: " + page.sharedTransitionLabel }
                     Tag {
@@ -448,6 +459,92 @@ Column {
         visible: page.subTab === 0
         width: parent.width
         spacing: 16
+
+        CardBox {
+            heading: "Wallpaper Engine"
+            subtitle: "Choose between native Windows desktop wallpapers or Yasbrutalist's GPU wallpaper layer behind desktop icons."
+
+            Row {
+                width: parent.width
+                spacing: 12
+                Repeater {
+                    model: Model.wallpaperEngines
+                    delegate: AbstractButton {
+                        id: wpEngCard
+                        required property var modelData
+                        readonly property bool selected: page.wpConfig.engine === modelData.id
+                        objectName: "wp-engine-" + modelData.id
+                        width: Math.floor((parent.width - 12) / 2)
+                        height: wpEngInner.implicitHeight + 24
+                        padding: 0
+                        activeFocusOnTab: true
+                        Accessible.name: modelData.name + ", " + modelData.tag
+                        Keys.onSpacePressed: clicked()
+                        onClicked: page.updateWallpaperRoot({ engine: wpEngCard.modelData.id })
+                        background: Rectangle {
+                            radius: 10
+                            color: wpEngCard.selected ? page.kit.highlight : page.kit.inset
+                            border.width: wpEngCard.selected || wpEngCard.visualFocus ? 3 : 2
+                            border.color: wpEngCard.visualFocus ? page.kit.accent : page.kit.ink
+                        }
+                        contentItem: Column {
+                            id: wpEngInner
+                            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 14; rightMargin: 14 }
+                            spacing: 5
+                            Row {
+                                width: parent.width; spacing: 8
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: (wpEngCard.selected ? "✓ " : "") + wpEngCard.modelData.name
+                                    font: page.kit.strongFont; color: page.kit.text
+                                }
+                                Tag {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    look: page.kit
+                                    fill: wpEngCard.modelData.id === "shell" ? page.kit.teal : page.kit.yellow
+                                    label: wpEngCard.modelData.tag
+                                }
+                            }
+                            Text {
+                                width: parent.width; wrapMode: Text.WordWrap
+                                text: wpEngCard.modelData.desc
+                                font: page.kit.smallFont; color: page.kit.secondary
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingRow {
+                visible: page.wpConfig.engine === "shell"
+                switchObjectName: "wp-sync-windows"
+                title: "Sync Windows wallpaper silently"
+                detail: "Updates Windows' desktop wallpaper with no transition behind the Shell Layer so Mica backdrops, Task View, and YASB reloads stay in sync with zero flicker."
+                checked: page.wpConfig.syncWindows
+                onToggled: page.updateWallpaperRoot({ syncWindows: !page.wpConfig.syncWindows })
+            }
+
+            Column {
+                visible: page.wpConfig.engine === "shell"
+                width: parent.width
+                spacing: 6
+                SectionLabel { text: "IMAGE FIT" }
+                Row {
+                    spacing: 8
+                    Repeater {
+                        model: Model.wallpaperFillModes
+                        delegate: Raised {
+                            required property var modelData
+                            objectName: "wp-fit-" + modelData.id
+                            look: page.kit; height: 30
+                            label: modelData.name
+                            fill: page.wpConfig.fillMode === modelData.id ? page.kit.yellow : page.kit.paper
+                            onClicked: page.updateWallpaperRoot({ fillMode: modelData.id })
+                        }
+                    }
+                }
+            }
+        }
 
         CardBox {
             heading: "Wallpaper Source & Timer"

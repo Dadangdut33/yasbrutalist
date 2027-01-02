@@ -203,6 +203,24 @@ public static partial class YbShellDaemon {
             bool okS = PlayWav(wav, noStop);
             Console.WriteLine("{\"seq\":\"" + seq.Replace("\"", "") + "\",\"played\":" + (okS ? "true" : "false") + "}");
             Console.Out.Flush();
+        } else if (action == "attachWallpaper") {
+            string title = JsonString(raw, "title");
+            int wx = JsonInt(raw, "x", 0);
+            int wy = JsonInt(raw, "y", 0);
+            int ww = JsonInt(raw, "w", 0);
+            int wh = JsonInt(raw, "h", 0);
+            bool okW = AttachWallpaperLayer(title, wx, wy, ww, wh);
+            Console.WriteLine("{\"seq\":\"" + seq.Replace("\"", "") + "\",\"action\":\"attachWallpaper\",\"ok\":" + (okW ? "true" : "false") + "}");
+            Console.Out.Flush();
+        } else if (action == "detachWallpaper") {
+            string title = JsonString(raw, "title");
+            bool okD = DetachWallpaperLayer(title);
+            Console.WriteLine("{\"seq\":\"" + seq.Replace("\"", "") + "\",\"action\":\"detachWallpaper\",\"ok\":" + (okD ? "true" : "false") + "}");
+            Console.Out.Flush();
+        } else if (action == "getSystemWallpaper") {
+            string wp = GetSystemWallpaperPath();
+            Console.WriteLine("{\"seq\":\"" + seq.Replace("\"", "") + "\",\"action\":\"getSystemWallpaper\",\"path\":\"" + JsonEsc(wp) + "\"}");
+            Console.Out.Flush();
         } else if (action == "copyPaste") {
             string text = JsonString(raw, "text");
             long target = JsonLong(raw, "target", 0);
@@ -244,7 +262,7 @@ public static partial class YbShellDaemon {
         string lastSeq = "";
         string lastScreens = null;
         string lastImeJson = null;
-        long lastFsCheck = 0, lastActivityCheck = 0, lastImeCheck = 0;
+        long lastFsCheck = 0, lastActivityCheck = 0, lastImeCheck = 0, lastWpCheck = 0;
 
         using (var signal = new AutoResetEvent(false))
         using (var watcher = new FileSystemWatcher(dir, "sdq_*.json"))
@@ -312,6 +330,11 @@ public static partial class YbShellDaemon {
                         Console.WriteLine("{\"covered\":" + screens + "}");
                         Console.Out.Flush();
                     }
+                }
+
+                if (attachedWallpapers.Count > 0 && nowMs - lastWpCheck >= 1500) {
+                    lastWpCheck = nowMs;
+                    EnsureWallpapersAttached();
                 }
 
                 if (watchIme && nowMs - lastImeCheck >= 350) {

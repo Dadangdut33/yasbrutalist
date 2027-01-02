@@ -107,8 +107,11 @@ Window {
         const scrs = Qt.application.screens
         const lookupName = targetScreen === "all" ? (display?.name || scrs[0]?.name || "") : targetScreen
         let targetPath = ""
+        if (Model.wallpaperSettings(Shell.state).engine === "shell" && Shell.wallpaperLayer) {
+            targetPath = Shell.wallpaperLayer.currentPathFor(lookupName) || ""
+        }
         let libIdx = -1
-        if (lookupName && typeof lib.currentIndex === "function") {
+        if (!targetPath && lookupName && typeof lib.currentIndex === "function") {
             libIdx = lib.currentIndex(lookupName)
             if (libIdx >= 0 && libIdx < rawImages.length) targetPath = rawImages[libIdx]?.path || ""
         }

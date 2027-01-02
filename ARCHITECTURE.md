@@ -53,6 +53,7 @@ Its C# implementation is split into focused `partial class YbShellDaemon` module
 | [ShellDaemon.Ime.cs](shell/BrutShell/native/ShellDaemon.Ime.cs) | CJK IME language and conversion-mode query/switch (`QueryImeJson`, `SetImeModeJson`), including `ApplicationFrameHost` UWP child resolution | Opt-in only while a `KeyboardInput` widget is mounted (350 ms, emits only on change) |
 | [ShellDaemon.Everything.cs](shell/BrutShell/native/ShellDaemon.Everything.cs) | Native Everything 1.4 & 1.5a `WM_COPYDATA` search IPC (`EverythingSearchJson`) | Strictly event-driven on search commands; zero subprocess spawn |
 | [ShellDaemon.Input.cs](shell/BrutShell/native/ShellDaemon.Input.cs) | Fast Clipboard+ Unicode copy/paste (`SetClipboardUnicode`, `PasteToTarget`), lock-key `SendInput` toggling, preloaded in-memory `.wav` UI sounds (`PreloadSounds`, `PlayWav`) | Strictly event-driven; `.wav` files are pinned once in RAM with a 55 ms scroll-tick debounce |
+| [ShellDaemon.Wallpaper.cs](shell/BrutShell/native/ShellDaemon.Wallpaper.cs) | Optional Shell Wallpaper Layer desktop parenting behind `SHELLDLL_DefView` on both Windows 10/11 ≤23H2 (`WorkerW`) and Windows 11 24H2+/26H2 (`Progman` RaisedDesktop), Explorer-restart re-attachment, and current system wallpaper lookup | Inactive when Windows Native mode is selected; re-attach check runs every 1.5 s only when Shell Layer windows are registered |
 
 ## Privacy indicator
 

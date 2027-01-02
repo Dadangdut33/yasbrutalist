@@ -13,7 +13,8 @@ $shellDaemonParts = @(
     'ShellDaemon.Activity.cs',
     'ShellDaemon.Ime.cs',
     'ShellDaemon.Everything.cs',
-    'ShellDaemon.Input.cs'
+    'ShellDaemon.Input.cs',
+    'ShellDaemon.Wallpaper.cs'
 ) | ForEach-Object { Join-Path $nativeDir $_ }
 Add-Type -Path $shellDaemonParts
 

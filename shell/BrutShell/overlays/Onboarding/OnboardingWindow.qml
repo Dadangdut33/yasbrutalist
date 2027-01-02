@@ -713,7 +713,8 @@ Window {
                     color: guide.kit.face
                     border.width: 2; border.color: guide.kit.ink
 
-                    readonly property var wpShared: Model.wallpaperSettings(guide.currentState).shared
+                    readonly property var wpConfig: Model.wallpaperSettings(guide.currentState)
+                    readonly property var wpShared: wpConfig.shared
 
                     FolderDialog {
                         id: onbWpPicker
@@ -733,6 +734,65 @@ Window {
                         x: 16; y: 14; width: parent.width - 32; spacing: 10
 
                         Text { text: "Wallpapers"; font: guide.kit.titleFont; color: guide.kit.text }
+
+                        // 0. Wallpaper Engine choice (Windows Native vs Shell Layer)
+                        Column {
+                            width: parent.width; spacing: 6
+                            Text { text: "Wallpaper engine"; font: guide.kit.strongFont; color: guide.kit.text }
+                            Row {
+                                width: parent.width; spacing: 10
+                                Repeater {
+                                    model: Model.wallpaperEngines
+                                    delegate: AbstractButton {
+                                        id: engBtn
+                                        required property var modelData
+                                        readonly property bool selected: wpOnbCard.wpConfig.engine === modelData.id
+                                        objectName: "welcome-wp-engine-" + modelData.id
+                                        width: Math.floor((wpOnbCol.width - 10) / 2)
+                                        height: engInner.implicitHeight + 20
+                                        padding: 0
+                                        activeFocusOnTab: true
+                                        Accessible.name: modelData.name + ", " + modelData.tag
+                                        Keys.onSpacePressed: clicked()
+                                        onClicked: guide.applyQuickPatch(s => {
+                                            const w = Model.wallpaperSettings(s)
+                                            w.engine = engBtn.modelData.id
+                                            s.wallpaper = w
+                                        }, "Wallpaper engine set to " + engBtn.modelData.name + ".")
+                                        background: Rectangle {
+                                            radius: 10
+                                            color: engBtn.selected ? guide.kit.highlight : guide.kit.inset
+                                            border.width: engBtn.selected || engBtn.visualFocus ? 3 : 2
+                                            border.color: engBtn.visualFocus ? guide.kit.accent : guide.kit.ink
+                                        }
+                                        contentItem: Column {
+                                            id: engInner
+                                            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 12; rightMargin: 12 }
+                                            spacing: 4
+                                            Row {
+                                                width: parent.width; spacing: 6
+                                                Text {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: (engBtn.selected ? "✓ " : "") + engBtn.modelData.name
+                                                    font: guide.kit.strongFont; color: guide.kit.text
+                                                }
+                                                Tag {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    look: guide.kit
+                                                    fill: engBtn.modelData.id === "shell" ? guide.kit.teal : guide.kit.yellow
+                                                    label: engBtn.modelData.tag
+                                                }
+                                            }
+                                            Text {
+                                                width: parent.width; wrapMode: Text.WordWrap
+                                                text: engBtn.modelData.desc
+                                                font: guide.kit.smallFont; color: guide.kit.secondary
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                         // 1. Source Folder
                         Column {

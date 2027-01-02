@@ -298,6 +298,24 @@ assert.equal(m.validate(rich), "")
 assert.deepEqual(m.parse(m.render(rich)), m.copy(rich))
 assert.equal(m.wallpaperSettings(rich).shared.differentImagePerMonitor, true)
 assert.equal(m.wallpaperSettings(rich).shared.differentTransitionPerMonitor, true)
+assert.equal(m.wallpaperSettings(rich).engine, "windows")
+assert.equal(m.wallpaperSettings(rich).syncWindows, true)
+assert.equal(m.wallpaperSettings(rich).fillMode, "cover")
+rich.wallpaper.engine = "shell"
+rich.wallpaper.syncWindows = false
+rich.wallpaper.fillMode = "contain"
+assert.equal(m.validate(rich), "")
+assert.equal(m.wallpaperSettings(m.parse(m.render(rich))).engine, "shell")
+assert.equal(m.wallpaperSettings(m.parse(m.render(rich))).syncWindows, false)
+assert.equal(m.wallpaperSettings(m.parse(m.render(rich))).fillMode, "contain")
+rich.wallpaper.engine = "bogus"
+assert.match(m.validate(rich), /wallpaper engine/)
+rich.wallpaper.engine = "shell"
+rich.wallpaper.fillMode = "bogus"
+assert.match(m.validate(rich), /fit mode/)
+rich.wallpaper.engine = "windows"
+rich.wallpaper.syncWindows = true
+rich.wallpaper.fillMode = "cover"
 assert.equal(m.monitorWallpaper(rich, "MSI G27C4X").interval, 5)
 assert.equal(m.monitorWallpaper(rich, "ASUS VG249").interval, 30)
 // Auto frame color stays undefined when inheriting from frame leader and resolves to theme frame/paper

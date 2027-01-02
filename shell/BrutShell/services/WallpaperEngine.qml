@@ -69,13 +69,91 @@ QtObject {
 
     // YASB owns one transition engine for all WallpaperLibrary instances.
     // Image decoding and Windows' desktop update are outside transitionDuration.
+    // When wallpaper.engine === "shell", Shell.wallpaperLayer renders GPU transitions
+    // directly behind desktop icons simultaneously across monitors, and optionally
+    // syncs the static Windows wallpaper silently underneath for Mica & Task View.
+    readonly property bool useShellLayer: config.engine === "shell" && !!Shell.wallpaperLayer
     property var activeStep: null
     readonly property Connections completion: Connections {
         target: engine.activeStep?.lib ?? null
         function onWallpaperSet(path) { engine.committed(path) }
     }
 
+    function applyViaShellLayer(steps) {
+        const layer = Shell.wallpaperLayer
+        if (!layer || !steps?.length) return false
+        const byMonitor = Object.assign({}, lastSharedByMonitor)
+        const silentSync = []
+        let anyOk = false
+        let lastFile = ""
+        let touchesMatugen = false
+        let matugenPath = ""
+        let maxDur = 0
+        const mIdx = matugenMonitorIndex()
+
+        for (const step of steps) {
+            const all = step.screen === -1
+            const ok = layer.applyStep(all ? -1 : step.screen, step.path, step.transition ?? "", step.duration ?? 800)
+            if (!ok) continue
+            anyOk = true
+            lastFile = step.path
+            maxDur = Math.max(maxDur, step.duration ?? 800)
+            for (const i of sharedIndices)
+                if (all || i === step.screen) byMonitor[String(i)] = step.path
+            if (all || step.screen === mIdx) {
+                touchesMatugen = true
+                matugenPath = step.path
+            }
+            if (config.syncWindows && step.lib) {
+                silentSync.push({
+                    lib: step.lib,
+                    path: step.path,
+                    screen: all ? -1 : step.screen,
+                    display: all ? null : screens[step.screen],
+                    transition: "",
+                    duration: 0,
+                    silent: true
+                })
+            }
+        }
+        if (!anyOk) {
+            status = "Wallpaper change failed"
+            return false
+        }
+        lastSharedByMonitor = byMonitor
+        status = steps.length > 1
+            ? ("Set " + steps.length + " wallpapers on Shell Layer")
+            : ("Set " + lastFile.replace(/\\/g, "/").split("/").pop() + (steps[0].screen === -1 ? " on all monitors" : ""))
+        if (touchesMatugen && matugenPath) maybeMatugen(matugenPath, true, maxDur)
+        if (silentSync.length) {
+            // Delay silent Windows wallpaper sync until after the GPU transition completes so
+            // Explorer's background TranscodedWallpaper update never contends with frame pacing.
+            silentSyncQueue.pending = silentSync
+            silentSyncQueue.interval = Math.max(120, maxDur + 140)
+            silentSyncQueue.restart()
+        }
+        return true
+    }
+
+    readonly property Timer silentSyncQueue: Timer {
+        id: silentSyncQueue
+        property var pending: []
+        interval: 940
+        onTriggered: {
+            const items = pending.slice()
+            pending = []
+            if (!items.length || Shell.shuttingDown || !engine.config.syncWindows) return
+            engine.enqueueWindowsSteps(items)
+        }
+    }
+
     function enqueueSteps(steps) {
+        if (!steps?.length || Shell.shuttingDown) return false
+        if (useShellLayer) return applyViaShellLayer(steps)
+        return enqueueWindowsSteps(steps)
+    }
+
+    function enqueueWindowsSteps(steps) {
         if (!steps?.length || Shell.shuttingDown) return false
         let queue = pendingQueue.slice()
         for (const step of steps) {
@@ -117,6 +195,12 @@ QtObject {
         const step = activeStep
         if (!step || path !== step.path) return
         watchdog.stop()
+        if (step.silent) {
+            // Silent Windows sync behind Shell Layer: do not overwrite status or re-trigger Matugen.
+            queueTimer.restart()
+            activeStep = null
+            return
+        }
         const all = step.screen === -1
         const target = all || screens.indexOf(step.display) === matugenMonitorIndex()
         const byMonitor = Object.assign({}, lastSharedByMonitor)

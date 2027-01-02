@@ -744,6 +744,7 @@ QtObject {
     property string blockSpec: Shell.blockedHotkeySpec
     property var launchArgs: Shell.customCmdRunner.command
     property QtObject wallpapers: Shell.wallpapers
+    readonly property var wallpaperLayer: Shell.wallpaperLayer
     property QtObject matugen: Shell.matugen
     property QtObject fileShelf: Shell.fileShelf
     property var skin: Skin
@@ -2492,14 +2493,35 @@ assert evaluate(editor, "draft.bars[0].settings.PowerMenu").isUndefined()
 assert evaluate(bar, "shapes.chips.length").toInt() == 1
 editor.setProperty("page", 7)
 QTest.qWait(100)
+# Test Wallpaper Engine choice (Windows Native vs Shell Layer) + sync & fit options
+assert evaluate(editor, "draft.wallpaper?.engine ?? 'windows'").toString() == "windows"
+hit("wp-engine-shell")
+QTest.qWait(40)
+assert evaluate(editor, "draft.wallpaper.engine").toString() == "shell"
+assert lookup("wp-sync-windows").isVisible()
+assert lookup("wp-fit-contain").isVisible()
+hit("wp-sync-windows")
+assert evaluate(editor, "draft.wallpaper.syncWindows").toBool() is False
+hit("wp-fit-contain")
+assert evaluate(editor, "draft.wallpaper.fillMode").toString() == "contain"
+hit("wp-sync-windows")
+hit("wp-fit-cover")
+hit("wp-engine-windows")
+QTest.qWait(40)
+assert evaluate(editor, "draft.wallpaper.engine").toString() == "windows"
+scroll_to("wp-enable-shared")
 hit("wp-enable-shared")
 assert evaluate(editor, "draft.wallpaper.shared.enabled").toBool()
+scroll_to("wp-int-shared-30")
 hit("wp-int-shared-30")
 assert evaluate(editor, "draft.wallpaper.shared.interval").toInt() == 30
+scroll_to("wp-tab-transitions")
 hit("wp-tab-transitions")
 QTest.qWait(60)
+scroll_to("wp-pool-shared-circle")
 hit("wp-pool-shared-circle")
 assert not evaluate(editor, "draft.wallpaper.shared.randomPool.includes('circle')").toBool()
+scroll_to("wp-tab-monitors")
 hit("wp-tab-monitors")
 QTest.qWait(60)
 scroll_to("wp-shared-diff-img")
@@ -4705,6 +4727,23 @@ for step, setting in enumerate(("colorfulWidgets", "pasteOnSelect", "dashboardCo
         tab = lookup("welcome-tab-1", ob_win)
         evaluate(tab, "clicked()")
         assert tab.property("current")
+        # Exercise Onboarding wallpaper engine selection and live Shell Layer load/teardown
+        evaluate(lookup("welcome-wp-engine-shell", ob_win), "clicked()")
+        QTest.qWait(120)
+        assert evaluate(host2, "wallpaperLayer !== null").toBool(), "Shell Wallpaper Layer must load when engine=shell"
+        assert evaluate(host2, "wallpaperLayer.surfaces.count").toInt() >= 1
+        sample_wp = (base / "wp-layer-test.png")
+        if not sample_wp.exists():
+            from PySide6.QtGui import QImage
+            img = QImage(32, 32, QImage.Format_RGB32)
+            img.fill(0xFF336699)
+            img.save(str(sample_wp))
+        assert evaluate(host2, f"wallpaperLayer.applyStep(0, {json.dumps(str(sample_wp))}, 'circle', 60)").toBool()
+        QTest.qWait(120)
+        assert evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() == str(sample_wp)
+        evaluate(lookup("welcome-wp-engine-windows", ob_win), "clicked()")
+        QTest.qWait(80)
+        assert evaluate(host2, "wallpaperLayer === null").toBool(), "Shell Wallpaper Layer must unload when switching back to windows"
     switch = lookup("welcome-" + setting, ob_win)
     before = switch.property("checked")
     evaluate(switch, "clicked()")

@@ -390,6 +390,9 @@ QtObject {
                 if (Number.isFinite(msg.idleMs)) shell.screenTime.capture(msg.idleMs, Date.now(), msg.appId || "", msg.appName || "", msg.appPath || "")
                 if (Array.isArray(msg.covered)) shell.coveredScreens = msg.covered
                 if (msg.action === "copyPaste") ClipboardStore.finishFastCopy(msg)
+                if (msg.action === "getSystemWallpaper" && typeof msg.path === "string" && msg.path) {
+                    shell.systemWallpaperReceived(msg.path)
+                }
                 if (msg.action === "everythingSearch") {
                     shell.everythingInfo = {
                         state: msg.state || (msg.connected ? "connected" : "offline"),
@@ -1853,6 +1856,35 @@ QtObject {
             runCustomCommand("rundll32.exe user32.dll,LockWorkStation")
             break
         }
+    }
+
+    signal systemWallpaperReceived(string path)
+    readonly property Loader wallpaperLayerLoader: Loader {
+        active: !shell.shuttingDown && Model.wallpaperSettings(shell.state).engine === "shell"
+        source: Qt.resolvedUrl("overlays/WallpaperLayer/WallpaperLayerHost.qml")
+    }
+    readonly property var wallpaperLayer: wallpaperLayerLoader.item
+
+    function attachWallpaperWindow(title, physX, physY, physW, physH) {
+        if (shuttingDown || !title) return false
+        return enqueueDaemonCmd({
+            action: "attachWallpaper",
+            title: String(title),
+            x: Math.round(Number(physX) || 0),
+            y: Math.round(Number(physY) || 0),
+            w: Math.max(1, Math.round(Number(physW) || 1)),
+            h: Math.max(1, Math.round(Number(physH) || 1))
+        })
+    }
+
+    function detachWallpaperWindow(title) {
+        if (!title) return false
+        return enqueueDaemonCmd({ action: "detachWallpaper", title: String(title) })
+    }
+
+    function requestSystemWallpaper() {
+        if (shuttingDown || !shellDaemonReady) return false
+        return enqueueDaemonCmd({ action: "getSystemWallpaper" })
     }
 
     readonly property MatugenService matugen: MatugenService {}

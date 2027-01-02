@@ -27,6 +27,17 @@ var wallpaperTransitions = [
 ]
 var allTransitionIds = wallpaperTransitions.map(t => t.id)
 var wallpaperTransitionChoices = [{ id: "random", name: "Random" }].concat(wallpaperTransitions, [{ id: "", name: "None" }])
+var wallpaperEngines = [
+    { id: "windows", name: "Windows Native", tag: "Low RAM", desc: "Uses Windows' built-in desktop wallpaper via YASB. Native Mica & Task View support; transitions may show a brief Windows handoff shift." },
+    { id: "shell", name: "Shell Layer", tag: "Zero flicker", desc: "Renders crisp GPU transitions directly behind desktop icons with zero post-transition flicker and simultaneous multi-monitor updates." }
+]
+var wallpaperEngineIds = wallpaperEngines.map(e => e.id)
+var wallpaperFillModes = [
+    { id: "cover", name: "Fill (Cover)" },
+    { id: "contain", name: "Fit" },
+    { id: "stretch", name: "Stretch" }
+]
+var wallpaperFillModeIds = wallpaperFillModes.map(m => m.id)
 var intervalPresets = [1, 5, 15, 30, 60, 120]
 var backdropModes = [
     { id: "none", name: "Off (Solid)", desc: "Crisp opaque solid paper surfaces." },
@@ -90,7 +101,16 @@ function wallpaperSettings(state) {
             monitors[name] = Object.assign({ custom: !!entry.custom }, normalizeWallpaperProfile(entry, shared))
         }
     }
-    return { shared: shared, monitors: monitors, shortcutEffects: w.shortcutEffects !== false }
+    const engine = wallpaperEngineIds.includes(w.engine) ? w.engine : "windows"
+    const fillMode = wallpaperFillModeIds.includes(w.fillMode) ? w.fillMode : "cover"
+    return {
+        engine: engine,
+        syncWindows: w.syncWindows !== false,
+        fillMode: fillMode,
+        shared: shared,
+        monitors: monitors,
+        shortcutEffects: w.shortcutEffects !== false
+    }
 }
 
 function monitorWallpaper(state, screenName) {
@@ -176,6 +196,10 @@ function validateWallpaper(state) {
             return "Choose a valid Matugen color scheme."
     }
     if (state.wallpaper !== undefined) {
+        if (state.wallpaper.engine !== undefined && !wallpaperEngineIds.includes(state.wallpaper.engine))
+            return "Choose a valid wallpaper engine."
+        if (state.wallpaper.fillMode !== undefined && !wallpaperFillModeIds.includes(state.wallpaper.fillMode))
+            return "Choose a valid wallpaper fit mode."
         const checkProfile = (p, labelName) => {
             if (!p) return ""
             if (p.interval !== undefined && (!Number.isInteger(p.interval) || p.interval < 1 || p.interval > 1440))
