@@ -15,9 +15,11 @@
           ]
         },
         {
-          "category": "Shell Layer & onboarding",
+          "category": "Shell Layer, updates & onboarding",
           "items": [
             "Shell Layer now shows a cached preview of each display’s wallpaper while the full image loads. Local previews can be turned off in Wallpapers.",
+            "Improved automatic update checks to follow your installed channel (Stable or Nightly), send a notification when a newer build is ready, and show an update indicator in Settings.",
+            "Added an update check frequency option (Every startup, Every 6 hours, Daily, or Weekly; defaults to Daily) in both Onboarding and Settings → Updates.",
             "Improved Onboarding by grouping theme colors, Matugen, wallpaper engine comparisons with benefits, and the live popup animation preview together on the Appearance step."
           ]
         },

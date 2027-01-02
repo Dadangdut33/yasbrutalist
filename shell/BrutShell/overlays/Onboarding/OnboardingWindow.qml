@@ -347,7 +347,45 @@ Window {
                     visible: guide.step === 0
                     key: "autoUpdateCheck"; initial: true
                     heading: "Automatic update checks"
-                    explanation: "Check GitHub for newer Yasbrutalist and YASB releases automatically. Turn off to check only when you open Settings → Updates."
+                    explanation: "Check GitHub for newer Yasbrutalist builds on your installed channel and notify you when an update is available."
+                }
+
+                Rectangle {
+                    objectName: "welcome-update-interval-box"
+                    visible: guide.step === 0 && Model.autoUpdateCheck(guide.currentState)
+                    width: parent.width
+                    height: updFreqCol.implicitHeight + 24
+                    radius: 12
+                    color: guide.kit.face
+                    border.width: 2; border.color: guide.kit.ink
+
+                    Column {
+                        id: updFreqCol
+                        x: 16; y: 12; width: parent.width - 32; spacing: 8
+                        Text { text: "Update check frequency"; font: guide.kit.strongFont; color: guide.kit.text }
+                        Text {
+                            width: parent.width; wrapMode: Text.WordWrap
+                            text: "Choose how often Yasbrutalist checks GitHub in the background. Defaults to Daily."
+                            font: guide.kit.smallFont; color: guide.kit.secondary
+                        }
+                        Flow {
+                            width: parent.width; spacing: 8
+                            Repeater {
+                                model: Model.updateCheckIntervals
+                                delegate: Raised {
+                                    required property var modelData
+                                    objectName: "welcome-update-interval-" + modelData.hours
+                                    look: guide.kit; height: 32
+                                    label: modelData.label
+                                    fill: Model.autoUpdateIntervalHours(guide.currentState) === modelData.hours
+                                        ? guide.kit.yellow : guide.kit.paper
+                                    onClicked: guide.applyQuickPatch(state => {
+                                        state.autoUpdateIntervalHours = modelData.hours
+                                    }, "Update check frequency set to " + modelData.label + ".")
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Step 1: Starter Palette

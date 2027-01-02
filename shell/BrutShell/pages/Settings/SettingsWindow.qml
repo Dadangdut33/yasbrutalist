@@ -465,6 +465,39 @@ Window {
                         color: win.kit.onFill
                     }
                 }
+                AbstractButton {
+                    id: updatePill
+                    objectName: "settings-update-pill"
+                    visible: Shell.maintenance.updateAvailable
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: updatePillRow.implicitWidth + 16; height: 24
+                    padding: 0
+                    activeFocusOnTab: true
+                    Accessible.name: "Update available: " + Shell.maintenance.availableLabel + ". Open Updates page."
+                    onClicked: win.showSettingsPage(5)
+                    background: Rectangle {
+                        radius: 6
+                        color: updatePill.hovered ? win.kit.yellow : win.kit.green
+                        border.width: updatePill.visualFocus ? 3 : 2
+                        border.color: win.kit.ink
+                    }
+                    contentItem: Row {
+                        id: updatePillRow
+                        anchors.centerIn: parent; spacing: 5
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "\ue895"
+                            font.family: win.kit.iconFont.family; font.pixelSize: 11
+                            color: Skin.readable(updatePill.hovered ? win.kit.yellow : win.kit.green, win.kit.onFill)
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Update · " + Shell.maintenance.availableLabel
+                            font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black
+                            color: Skin.readable(updatePill.hovered ? win.kit.yellow : win.kit.green, win.kit.onFill)
+                        }
+                    }
+                }
             }
 
             Row {
@@ -609,7 +642,33 @@ Window {
                                     Column {
                                         x: 50; width: parent.width - 58; anchors.verticalCenter: parent.verticalCenter
                                         spacing: 1
-                                        Text { width: parent.width; elide: Text.ElideRight; text: link.entry.title; font: win.kit.strongFont; color: link.current ? Skin.readable(link.accent, win.kit.onFill) : win.kit.text }
+                                        Item {
+                                            width: parent.width; height: navTitleTxt.implicitHeight
+                                            Text {
+                                                id: navTitleTxt
+                                                width: parent.width - (navUpdateBadge.visible ? navUpdateBadge.width + 6 : 0)
+                                                elide: Text.ElideRight
+                                                text: link.entry.title
+                                                font: win.kit.strongFont
+                                                color: link.current ? Skin.readable(link.accent, win.kit.onFill) : win.kit.text
+                                            }
+                                            Rectangle {
+                                                id: navUpdateBadge
+                                                objectName: link.modelData === 5 ? "nav-update-badge" : ""
+                                                visible: link.modelData === 5 && Shell.maintenance.updateAvailable
+                                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                                width: navBadgeTxt.implicitWidth + 10; height: 17; radius: 5
+                                                color: link.current ? win.kit.yellow : win.kit.green
+                                                border.width: 1.5; border.color: win.kit.ink
+                                                Text {
+                                                    id: navBadgeTxt
+                                                    anchors.centerIn: parent
+                                                    text: "New"
+                                                    font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black
+                                                    color: Skin.readable(parent.color, win.kit.onFill)
+                                                }
+                                            }
+                                        }
                                         Text { width: parent.width; elide: Text.ElideRight; text: link.entry.desc; font: win.kit.smallFont; color: link.current ? Skin.readable(link.accent, win.kit.onFill) : win.kit.secondary }
                                     }
                                 }

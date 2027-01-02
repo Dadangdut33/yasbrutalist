@@ -788,6 +788,7 @@ QtObject {
     readonly property var wallpaperLayer: Shell.wallpaperLayer
     property QtObject matugen: Shell.matugen
     property QtObject fileShelf: Shell.fileShelf
+    property QtObject shell: Shell
     property var skin: Skin
     property var motion: Motion
     property int hotzoneCount: Shell.hotzones.count
@@ -2789,21 +2790,55 @@ QTest.qWait(80)
 assert lookup("updates-card-version").isVisible()
 assert lookup("updates-card-inapp").isVisible()
 assert lookup("updates-auto-check").property("checked")
+assert lookup("updates-auto-interval-box").isVisible()
 hit("updates-auto-check")
 QTest.qWait(40)
 assert not evaluate(editor, "draft.autoUpdateCheck").toBool()
+assert not find_w(editor.contentItem(), "updates-auto-interval-box").isVisible()
 hit("updates-auto-check")
 QTest.qWait(40)
 assert evaluate(editor, "draft.autoUpdateCheck").toBool()
+assert lookup("updates-auto-interval-box").isVisible()
+hit("updates-auto-interval-6")
+assert evaluate(editor, "draft.autoUpdateIntervalHours").toInt() == 6
+hit("updates-auto-interval-24")
+assert evaluate(editor, "draft.autoUpdateIntervalHours").toInt() == 24
 assert lookup("updates-source-tag").isVisible()
 updates = lookup("updates-page")
 assert not updates.property("canInstall")
 evaluate(updates, 'checked({ok:true,revision:"v" + subject.version})')
 assert not updates.property("canInstall")
+assert not find_w(editor.contentItem(), "settings-update-pill").isVisible()
+assert not find_w(editor.contentItem(), "nav-update-badge").isVisible()
 # Use a known stable pair even when testing an RC or a newer major version.
 updates.property("svc").setProperty("version", "1.0.0")
 evaluate(updates, 'checked({ok:true,revision:"v1.1"})')
 assert updates.property("canInstall")
+assert lookup("settings-update-pill").isVisible()
+assert find_w(editor.contentItem(), "nav-update-badge").isVisible()
+# Clicking the titlebar update pill from another page navigates straight to Updates.
+editor.setProperty("page", 0)
+QTest.qWait(40)
+hit("settings-update-pill")
+QTest.qWait(50)
+assert editor.property("page") == 5
+updates = lookup("updates-page")
+# Verify channel-aware Nightly background update check, notification toast, and indicator.
+install_meta_key = (root / ".yasbrutalist-install.json").as_posix()
+store.data[install_meta_key] = json.dumps({"channel": "nightly", "commit": "1111111111111111111111111111111111111111", "repo": "Dadangdut33/yasbrutalist"})
+evaluate(host, "shell.runAutoUpdateCheck(true)")
+cmd_list = [str(x) for x in evaluate(host, "shell.autoUpdateProc.command").toVariant()]
+assert "-Channel" in cmd_list and cmd_list[cmd_list.index("-Channel") + 1] == "nightly", cmd_list
+assert evaluate(host, "shell.handleAutoUpdateResult({ok: true, revision: '2222222222222222222222222222222222222222'}, true)").toBool()
+assert evaluate(host, "shell.maintenance.updateAvailable").toBool()
+assert evaluate(host, "shell.maintenance.availableLabel").toString() == "Nightly 2222222"
+assert lookup("settings-update-pill").isVisible()
+assert find_w(editor.contentItem(), "nav-update-badge").isVisible()
+toast_titles = evaluate(host, "shell.toastStack ? Array.from({length: subject.shell.toastStack.toastModel.count}, (_, i) => subject.shell.toastStack.toastModel.get(i).title) : []").toVariant()
+assert any("Nightly update 2222222 available" in str(t) for t in toast_titles), toast_titles
+host.clearAllToasts()
+del store.data[install_meta_key]
+evaluate(host, "shell.maintenance.installedNightly = false; subject.shell.maintenance.installedCommit = ''; subject.shell.maintenance.selectChannel('release')")
 hit("updates-channel-nightly")
 assert not updates.property("canInstall")
 evaluate(updates, 'checked({ok:true,revision:"1234567890abcdef"})')
@@ -4977,6 +5012,10 @@ for option in ("screenTime","networkHistory","autoUpdateCheck"):
     assert not switch.property("checked"),ob_win.property("statusMsg")
     evaluate(switch,"clicked()")
     assert switch.property("checked")
+assert lookup("welcome-update-interval-box", ob_win).isVisible()
+for hours in (0, 6, 168, 24):
+    evaluate(lookup(f"welcome-update-interval-{hours}", ob_win), "clicked()")
+    assert evaluate(ob_win, "currentState.autoUpdateIntervalHours").toInt() == hours
 for step, setting in enumerate(("colorfulWidgets", "pasteOnSelect", "dashboardCompactTabs"), 1):
     evaluate(lookup("onboarding-finish", ob_win), "clicked()")
     QTest.qWait(200)
