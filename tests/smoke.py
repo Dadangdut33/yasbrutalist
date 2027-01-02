@@ -1565,6 +1565,25 @@ hit("desktop-subtab-1")
 gallery_search = lookup("desktop-search")
 gallery_search.setProperty("text", "github")
 assert lookup("desktop-gallery-add-GitHub").isVisible()
+hit("desktop-gallery-add-GitHub")
+board_dialog = desktop_window("Add desktop widget")
+board_grid = lookup("github-tile-calendar", board_dialog)
+board_head = lookup("github-tile-header", board_dialog)
+board_foot = lookup("github-tile-footer", board_dialog)
+for layout in ("heatmap", "compact"):
+    evaluate(lookup("desktop-github-style-" + layout, board_dialog), "clicked()")
+    QTest.qWait(50)
+    assert board_grid.property("showMonths")
+    assert board_grid.mapToItem(board_head, QPointF(0, 0)).y() > board_head.height()
+    assert board_grid.mapToItem(board_foot, QPointF(0, board_grid.height())).y() < 0
+    assert all(c.y() >= 0 and c.y() + c.height() <= board_grid.height() + 1 for c in board_grid.childItems())
+    if os.environ.get("SHELL_PREVIEWS"):
+        board_dialog.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / ("desktop-github-" + layout + ".png")))
+for field in ("showMonths", "showTotal", "showBest", "showStars", "showProfile", "showStreak", "showToday"):
+    evaluate(lookup("desktop-github-" + field, board_dialog), "clicked()")
+assert not board_grid.property("showMonths") and not board_head.isVisible() and not board_foot.isVisible()
+board_dialog.close()
+QTest.qWait(50)
 assert not find_w(editor.contentItem(), "desktop-gallery-add-Clock")
 gallery_search.setProperty("text", "")
 hit("desktop-category-Time")
@@ -5869,6 +5888,11 @@ for gh_panel in (bar, bar2):
         assert cells[-1].property("color").name() in ("#9be9a8", "#0e4429")
         assert all(c.x() + c.width() <= strip.width() and c.y() + c.height() <= strip.height() for c in cells)
         assert (strip.height() if gh_panel is bar else strip.width()) <= 24
+    evaluate(gh, "settings.showMonths = true")
+    evaluate(gh, "svc.days = Array.from({length:112},(_,i)=>({date:new Date(Date.UTC(2026,9,1+i)).toISOString().slice(0,10),level:i%5,count:i}))")
+    QTest.qWait(40)
+    assert find_w(gh, "github-month-Oct") and find_w(gh, "github-month-Jan")
+    assert (strip.parentItem().height() if gh_panel is bar else strip.parentItem().width()) <= 24
     evaluate(gh, "settings.showLabel = true")
     assert label.isVisible() and label.property("text") == "+" + str(sum(range(112)))
     evaluate(gh, "svc.days = []")

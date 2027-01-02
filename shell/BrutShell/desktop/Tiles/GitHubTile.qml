@@ -2,158 +2,126 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../../../BrutSkin"
 import "../../../BrutKit"
+import "../../../../widgets/GitHub"
+import "../../../../widgets/GitHub/Heatmap.js" as Heatmap
 
 TileContent {
-    id: githubRoot
+    id: board
     required property var svc
     objectName: "desktop-github"
-    readonly property bool compactLook: githubRoot.spec.githubStyle === "compact"
+    readonly property bool compact: spec.githubStyle === "compact"
     readonly property bool hasData: !!svc.username && svc.days.length > 0
-    readonly property var sampleLevels: [
-        0,1,2,0,3,2,1, 1,2,3,1,0,2,1, 0,0,1,2,3,4,2, 1,2,2,3,1,0,1,
-        2,3,1,0,2,3,4, 1,1,2,2,3,1,0, 0,2,3,4,2,1,1, 1,0,1,2,2,3,2,
-        2,3,4,2,1,0,1, 0,1,2,3,2,1,2, 1,2,3,4,3,2,1, 2,1,0,2,3,2,1,
-        1,2,2,3,4,2,1, 0,1,2,3,2,3,4, 2,1,2,3,3,2,1, 1,2,3,4,2,3,4
-    ]
-    // Header row: GitHub mark + @handle + Streak pill
+    readonly property bool streak: spec.showStreak !== false
+    readonly property var stats: [
+        !compact && streak ? svc.currentStreak + "d streak" : "",
+        spec.showToday !== false ? "+" + svc.todayCount + " today" : ""
+    ].filter(Boolean)
+    readonly property var totals: [
+        spec.showTotal !== false ? svc.totalYear + (compact ? " / yr" : " contributions this year") : "",
+        spec.showBest !== false ? "Best " + svc.longestStreak + "d" : ""
+    ].filter(Boolean)
+
+    component Label: Text {
+        font.family: "Segoe UI"
+        font.pixelSize: Math.round(11 * board.factor)
+        font.bold: true
+        color: board.fgColor
+        elide: Text.ElideRight
+        textFormat: Text.PlainText
+    }
+
     Item {
-        id: ghHead
-        width: parent.width
-        height: Math.max(22, Math.round(26 * githubRoot.factor))
-        Row {
+        id: header
+        objectName: "github-tile-header"
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        visible: board.spec.showProfile !== false || board.stats.length > 0
+        height: visible ? 26 * board.factor : 0
+        Rectangle {
+            id: mark
+            visible: board.spec.showProfile !== false
             anchors.verticalCenter: parent.verticalCenter
-            spacing: Math.round(6 * githubRoot.factor)
-            Rectangle {
-                width: Math.max(18, Math.round(22 * githubRoot.factor))
-                height: width; radius: Math.round(5 * githubRoot.factor)
-                color: githubRoot.paletteSet.green
-                border.width: Math.max(1, Math.round(1.5 * githubRoot.factor)); border.color: githubRoot.paletteSet.ink
-                GitHubMark {
-                    anchors.centerIn: parent
-                    size: Math.max(12, Math.round(15 * githubRoot.factor))
-                    color: Skin.chipText(githubRoot.paletteSet.green)
-                }
+            width: 22 * board.factor; height: width
+            radius: 5 * board.factor
+            color: board.paletteSet.green
+            border.width: 2; border.color: board.paletteSet.ink
+            GitHubMark {
+                anchors.centerIn: parent
+                size: Math.round(15 * board.factor)
+                color: Skin.chipText(mark.color)
             }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: githubRoot.svc.username ? ("@" + (githubRoot.svc.profile.login || githubRoot.svc.username)) : "GitHub"
-                font.family: "Segoe UI"
-                font.pixelSize: Math.max(11, Math.round(13 * githubRoot.factor))
-                font.weight: Font.Black
-                color: githubRoot.fgColor
-            }
+        }
+        Label {
+            visible: mark.visible
+            anchors { left: mark.right; leftMargin: 7 * board.factor; verticalCenter: parent.verticalCenter
+                right: pill.left; rightMargin: 6 * board.factor }
+            text: board.svc.username ? "@" + (board.svc.profile.login || board.svc.username) : "GitHub"
+            font.pixelSize: Math.round(13 * board.factor)
+            font.weight: Font.Black
         }
         Rectangle {
+            id: pill
+            visible: board.stats.length > 0
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-            height: Math.max(18, Math.round(22 * githubRoot.factor))
-            width: streakTxt.implicitWidth + Math.round(14 * githubRoot.factor)
-            radius: Math.round(6 * githubRoot.factor)
-            color: githubRoot.paletteSet.yellow
-            border.width: Math.max(1, Math.round(1.5 * githubRoot.factor)); border.color: githubRoot.paletteSet.ink
-            Text {
-                id: streakTxt
+            height: 23 * board.factor
+            width: visible ? stat.implicitWidth + 16 * board.factor : 0
+            radius: 6 * board.factor
+            color: board.paletteSet.yellow
+            border.width: 2; border.color: board.paletteSet.ink
+            Label {
+                id: stat
                 anchors.centerIn: parent
-                text: githubRoot.svc.username
-                    ? (githubRoot.svc.currentStreak + "d streak · +" + githubRoot.svc.todayCount)
-                    : "Set username"
-                font.family: "Segoe UI"
-                font.pixelSize: Math.max(9, Math.round(10 * githubRoot.factor))
-                font.weight: Font.Black
-                color: Skin.chipText(githubRoot.paletteSet.yellow)
+                text: board.hasData ? board.stats.join(" · ") : board.svc.username ? "No data" : "Sample"
+                color: Skin.chipText(pill.color)
             }
         }
     }
 
-    // Full 16-week contribution heatmap grid
-    Grid {
-        id: ghGrid
-        visible: !githubRoot.compactLook
-        anchors { top: ghHead.bottom; topMargin: Math.round(8 * githubRoot.factor); left: parent.left; right: parent.right }
-        rows: 7
-        flow: Grid.TopToBottom
-        readonly property int gap: Math.max(2, Math.round(3 * githubRoot.factor))
-        columnSpacing: gap
-        rowSpacing: gap
-        readonly property int cell: Math.max(7, Math.floor((width - 15 * gap) / 16))
-        Repeater {
-            model: githubRoot.compactLook ? [] : githubRoot.hasData ? githubRoot.svc.days : githubRoot.sampleLevels
-            delegate: Rectangle {
-                required property var modelData
-                readonly property int lv: typeof modelData === "object" ? (Number(modelData.level) || 0) : Number(modelData)
-                width: ghGrid.cell; height: ghGrid.cell
-                radius: Math.max(2, Math.round(2.5 * githubRoot.factor))
-                color: githubRoot.svc.heatmapColors[lv]
-                border.width: 1; border.color: githubRoot.paletteSet.ink
-            }
-        }
-    }
-
-    // Compact look: oversized streak + 7-day pixel strip
-    Row {
-        visible: githubRoot.compactLook
-        anchors { top: ghHead.bottom; topMargin: Math.round(10 * githubRoot.factor); left: parent.left; right: parent.right }
-        spacing: Math.round(12 * githubRoot.factor)
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: githubRoot.svc.username ? (githubRoot.svc.currentStreak + "d") : "14d"
-            font.family: "Segoe UI"
-            font.pixelSize: Math.max(22, Math.round(34 * githubRoot.factor))
-            font.weight: Font.Black
-            color: githubRoot.fgColor
-        }
-        Column {
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: Math.round(5 * githubRoot.factor)
-            Row {
-                spacing: Math.max(2, Math.round(3 * githubRoot.factor))
-                Repeater {
-                    model: githubRoot.hasData ? githubRoot.svc.recent7 : [1, 2, 0, 3, 2, 4, 3]
-                    delegate: Rectangle {
-                        required property var modelData
-                        readonly property int lv: typeof modelData === "object" ? (Number(modelData.level) || 0) : Number(modelData)
-                        width: Math.max(10, Math.round(14 * githubRoot.factor))
-                        height: width; radius: Math.round(3 * githubRoot.factor)
-                        color: githubRoot.svc.heatmapColors[lv]
-                        border.width: 1; border.color: githubRoot.paletteSet.ink
-                    }
-                }
-            }
-            Text {
-                text: githubRoot.svc.username
-                    ? (githubRoot.svc.weekCount + " this week · " + githubRoot.svc.totalYear + " / yr")
-                    : "Configure in Settings → GitHub"
-                font.family: "Segoe UI"
-                font.pixelSize: Math.max(9, Math.round(11 * githubRoot.factor))
-                font.weight: Font.Bold
-                color: githubRoot.fgColor; opacity: 0.78
-            }
-        }
-    }
-
-    // Footer totals (heatmap look)
     Item {
-        visible: !githubRoot.compactLook
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: Math.max(16, Math.round(18 * githubRoot.factor))
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: githubRoot.svc.username
-                ? (githubRoot.svc.totalYear + " contributions this year  ·  Best " + githubRoot.svc.longestStreak + "d")
-                : "Sample preview · Configure username in Settings → GitHub"
-            font.family: "Segoe UI"
-            font.pixelSize: Math.max(9, Math.round(10 * githubRoot.factor))
-            font.weight: Font.Bold
-            color: githubRoot.fgColor; opacity: 0.75
-            elide: Text.ElideRight; width: parent.width - Math.round(52 * githubRoot.factor)
+        anchors {
+            left: parent.left; right: parent.right
+            top: header.bottom; topMargin: header.visible ? 10 * board.factor : 0
+            bottom: footer.top; bottomMargin: footer.visible ? 10 * board.factor : 0
         }
-        Text {
-            visible: githubRoot.svc.username !== ""
-            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-            text: "★ " + (githubRoot.svc.profile.totalStars || 0)
-            font.family: "Segoe UI"
-            font.pixelSize: Math.max(9, Math.round(10 * githubRoot.factor))
+        Label {
+            id: streakLabel
+            visible: board.compact && board.streak
+            anchors.verticalCenter: parent.verticalCenter
+            width: visible ? 70 * board.factor : 0
+            text: board.hasData ? board.svc.currentStreak + "d" : "–"
+            font.pixelSize: Math.round(32 * board.factor)
+            fontSizeMode: Text.HorizontalFit
             font.weight: Font.Black
-            color: githubRoot.fgColor
+        }
+        ContributionCalendar {
+            objectName: "github-tile-calendar"
+            anchors { top: parent.top; bottom: parent.bottom; right: parent.right
+                left: streakLabel.right; leftMargin: streakLabel.visible ? 12 * board.factor : 0 }
+            tracks: board.compact ? 1 : 7
+            columns: board.compact ? 7 : 16
+            days: board.hasData ? board.svc.days.slice(-tracks * columns) : Heatmap.sample(tracks * columns)
+            colors: board.svc.heatmapColors
+            factor: board.factor
+            showMonths: board.spec.showMonths !== false
+            labelColor: board.fgColor
+            ink: board.paletteSet.ink
+        }
+    }
+
+    Item {
+        id: footer
+        objectName: "github-tile-footer"
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        visible: board.totals.length > 0 || board.spec.showStars !== false
+        height: visible ? 18 * board.factor : 0
+        Label {
+            anchors { left: parent.left; right: stars.left; rightMargin: 5 * board.factor; verticalCenter: parent.verticalCenter }
+            text: board.hasData ? board.totals.join("   ·   ") : board.svc.username ? "Waiting for contributions" : "Set a username in GitHub settings"
+            opacity: 0.84
+        }
+        Label {
+            id: stars
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            text: board.hasData && board.spec.showStars !== false ? "★ " + (board.svc.profile.totalStars || 0) : ""
         }
     }
 }

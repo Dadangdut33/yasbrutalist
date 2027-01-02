@@ -225,6 +225,7 @@ var optionMeta = {
     minItems: {label: "Show at item count", unit: "items", control: "slider", min: 1, max: 500, step: 1},
     minSizeMB: {label: "Show at total size", unit: "MB", control: "slider", min: 1, max: 4096, step: 5},
     viewMode: {label: "Display style", choices: {bars: "Quota bars", summary: "Summary", compact: "Compact", icon: "Icon only", streak: "Streak", today: "Today", sparkline: "Contribution heatmap", notifications: "Notifications"}},
+    showMonths: {label: "Month labels on heatmap and popup"},
     heatmapDays: {label: "Days in heatmap", control: "slider", min: 1, max: 112, step: 1},
     barFormat: {label: "Custom bar text", control: "text", placeholder: "e.g. {streak}d · +{today} (leave blank for default)"},
     showCodex: {label: "Show Codex"},

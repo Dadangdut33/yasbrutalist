@@ -92,7 +92,12 @@ function tileBaseWidth(kind, spec) {
 function tileBaseHeight(kind, spec) {
     if (kind === "NetworkHistory" || kind === "ScreenTime") return 204
     if (kind === "Dashboard") return 496
-    if (kind === "GitHub") return spec?.githubStyle === "compact" ? 140 : 196
+    if (kind === "GitHub") {
+        const compact = spec?.githubStyle === "compact"
+        const header = spec?.showProfile !== false || spec?.showToday !== false || (!compact && spec?.showStreak !== false)
+        const footer = spec?.showTotal !== false || spec?.showBest !== false || spec?.showStars !== false
+        return (compact ? 94 : 190) + (header ? 36 : 0) + (footer ? 28 : 0) + (spec?.showMonths !== false ? 18 : 0)
+    }
     if (kind === "Gallery" && spec?.galleryLayout === "canvas") return spec.canvasHeight ?? 320
     if (kind === "Music") return spec?.showLyrics ? 300 : 158
     if (kind === "Visualizer") return Math.max(64, Math.min(480, spec?.graphHeight ?? 152))
@@ -166,7 +171,8 @@ function newTile(kind) {
     if (kind === "Dashboard") return {kind, screen:"primary", x:80, y:100, size:85, fill:"paper",
         startTab:"overview", compactTabs:true}
     if (kind === "GitHub") return {kind, screen:"primary", x:80, y:100, size:100, fill:"paper", foreground:"text",
-        githubStyle:"heatmap"}
+        githubStyle:"heatmap", showProfile:true, showToday:true, showStreak:true, showMonths:true,
+        showTotal:true, showBest:true, showStars:true}
     if (kind === "Music") return {kind, screen: "primary", x: 80, y: 100, size: 100,
         fill: "paper", foreground: "text", showLyrics: false}
     if (kind === "Visualizer") return {kind, screen: "primary", x: 80, y: 100, size: 100,
@@ -193,6 +199,11 @@ function newTile(kind) {
 
 function validateDesktop(state) {
     for (const tile of state.desktop ?? []) {
+        if (tile.kind === "GitHub") {
+            if (!["compact", "heatmap"].includes(tile.githubStyle ?? "heatmap")) return "Choose a GitHub board layout."
+            for (const key of ["showProfile", "showToday", "showStreak", "showMonths", "showTotal", "showBest", "showStars"])
+                if (tile[key] !== undefined && typeof tile[key] !== "boolean") return "Choose what to show on the GitHub board."
+        }
         if (["NetworkHistory", "ScreenTime"].includes(tile.kind) && ![7, 14, 30].includes(tile.historyDays ?? 7))
             return "Choose a desktop history range of 7, 14 or 30 days."
         if (tile.kind === "Dashboard") {

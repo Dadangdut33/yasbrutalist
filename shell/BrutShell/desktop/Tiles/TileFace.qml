@@ -124,7 +124,7 @@ Item {
         Loader {
             id: contentLoader
             anchors.fill: parent
-            anchors.margins: tile.isUsage ? Math.round(18 * tile.factor) : tile.isGitHub ? Math.max(10, Math.round(13 * tile.factor))
+            anchors.margins: tile.isUsage || tile.isGitHub ? Math.round(18 * tile.factor)
                 : tile.isWeather || tile.isPomodoro ? Math.max(10, Math.round(14 * tile.factor)) : 0
             sourceComponent: {
                 switch (tile.spec.kind) {

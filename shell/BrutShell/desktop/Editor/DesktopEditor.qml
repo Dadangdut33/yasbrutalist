@@ -388,6 +388,30 @@ Window {
                         }
                     }
                 }
+                Grid {
+                    columns: 2; columnSpacing: 12; rowSpacing: 8
+                    Repeater {
+                        model: [
+                            ["showProfile", "Username"], ["showToday", "Today"],
+                            ["showStreak", "Streak"], ["showMonths", "Month labels"],
+                            ["showTotal", "Year total"], ["showBest", "Best streak"],
+                            ["showStars", "Stars"]
+                        ]
+                        delegate: Row {
+                            id: field
+                            required property var modelData
+                            width: 180; spacing: 8
+                            BrutSwitch {
+                                objectName: "desktop-github-" + field.modelData[0]
+                                look: edit.kit; checked: edit.draft[field.modelData[0]] !== false
+                                activeFocusOnTab: true; Keys.onSpacePressed: clicked()
+                                Accessible.name: field.modelData[1]
+                                onClicked: edit.update(field.modelData[0], !checked)
+                            }
+                            Caption { text: field.modelData[1]; anchors.verticalCenter: parent.verticalCenter }
+                        }
+                    }
+                }
                 Row {
                     spacing: 10
                     Tool {

@@ -134,10 +134,27 @@ Column {
     CardBox {
         id: paletteCard
         objectName: "github-palette-card"
-        heading: "Heatmap colors"
+        heading: "Contribution heatmap"
         subtitle: "Use the same scale on the bar, dashboard and desktop. Choose the number of days for each bar under Bar widgets → GitHub."
         readonly property var ramp: Heatmap.colors(page.cfg, page.kit, Skin.isDark)
         readonly property bool custom: page.cfg.heatmapPalette === "custom"
+
+        Row {
+            spacing: 10
+            BrutSwitch {
+                objectName: "github-dashboard-months"
+                look: page.kit
+                checked: page.cfg.showMonths
+                Accessible.name: "Show month labels on the dashboard"
+                activeFocusOnTab: true; Keys.onSpacePressed: clicked()
+                onClicked: page.updateCfg({showMonths: !checked})
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Show month labels on the dashboard"
+                font: page.kit.strongFont; color: page.kit.text
+            }
+        }
 
         function chooseColor(index, value) {
             const next = page.cfg.heatmapColors.slice()

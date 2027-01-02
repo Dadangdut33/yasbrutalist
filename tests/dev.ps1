@@ -18,6 +18,9 @@ try {
     if (!(Test-Path -LiteralPath (Join-Path $target 'shell\BrutShell\scripts\discord.css'))) {
         throw 'Missing Discord theme rules in staged shell'
     }
+    foreach ($view in @('shell\BrutShell\desktop\Tiles\UsageTile.qml', 'widgets\GitHub\ContributionCalendar.qml', 'widgets\GitHub\MonthLabels.qml')) {
+        if (!(Test-Path -LiteralPath (Join-Path $target $view))) { throw "Missing staged view $view" }
+    }
     $original = (Get-FileHash -LiteralPath $config).Hash
     Add-Content -LiteralPath $config -Value '# local change'
     $custom = (Get-FileHash -LiteralPath $config).Hash

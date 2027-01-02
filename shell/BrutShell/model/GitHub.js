@@ -14,6 +14,7 @@ function githubSettings(state) {
         username: typeof cfg.username === "string" ? cfg.username.trim().replace(/^@+/, "") : "",
         refreshMinutes: Number.isFinite(rawMin) ? Math.max(5, Math.min(180, Math.round(rawMin))) : 15,
         useGhCli: cfg.useGhCli !== false,
+        showMonths: cfg.showMonths !== false,
         heatmapPalette: githubPresets.includes(cfg.heatmapPalette) ? cfg.heatmapPalette : "auto",
         heatmapColors: githubGreens.map((fallback, i) => {
             const c = cfg.heatmapColors?.[i]

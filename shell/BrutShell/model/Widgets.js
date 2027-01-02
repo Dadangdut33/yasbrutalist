@@ -36,7 +36,7 @@ var options = {
     FileShelf: {showLabel: toggles, showCount: toggles, iconSize: [15, 18, 20, 22]},
     AiUsage: {viewMode: ["bars", "summary", "compact", "icon"], showCodex: toggles, showClaude: toggles,
         showAntigravity: toggles, showResetTime: toggles, iconSize: [15, 18, 20, 22]},
-    GitHub: {viewMode: ["sparkline", "streak", "today", "notifications", "icon"], heatmapDays: [14], barFormat: [""], showLabel: [false, true],
+    GitHub: {viewMode: ["sparkline", "streak", "today", "notifications", "icon"], heatmapDays: [14], showMonths: [false, true], barFormat: [""], showLabel: [false, true],
         iconSize: [15, 18, 20, 22]},
     PowerMenu: {iconSize: [15, 18, 20, 22]},
     WindowsDesktops: Object.assign({tileStyle: workspaceTileStyles, squareSize: [20, 16, 18, 22], scrollSwitching: toggles,
