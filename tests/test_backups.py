@@ -66,7 +66,7 @@ class BackupTests(unittest.TestCase):
             (self.target / moved).write_text("previous")
             with zipfile.ZipFile(archive, "w") as bundle:
                 bundle.writestr(prefix + "manifest.json", json.dumps(
-                    {"id": "dadangdut33.yasbrutalist", "shellVersion": "1.2.3"}))
+                    {"id": "dadangdut33.yasbrutalist", "shellVersion": "1.3.0" if channel == "nightly" else "1.2.3"}))
                 for file in ("config.yaml", "shell/BrutShell/Shell.qml", "layouts/neobrutal.qml",
                              "themes/neobrutal.qml", "widgets/one.qml"):
                     bundle.writestr(prefix + file, channel)
@@ -82,7 +82,12 @@ class BackupTests(unittest.TestCase):
             meta = json.loads((self.target / ".yasbrutalist-install.json").read_text(encoding="utf-8-sig"))
             self.assertEqual(meta["channel"], channel)
             self.assertEqual(meta["commit"], revision if channel == "nightly" else "")
+        installed = self.call("inspect", "-SkipInventory")
+        self.assertEqual((installed["channel"], installed["shellVersion"], installed["commit"]), ("release", "1.2.3", ""))
         self.assertFalse(run("nightly", "b"*40)["updatedFiles"])
+        self.assertFalse(run("release", "v1.2.3")["updatedFiles"])
+        self.assertEqual(self.call("inspect", "-SkipInventory")["channel"], "release")
+        self.assertEqual(self.config.read_bytes(), CONFIG.encode())
         with zipfile.ZipFile(archive, "w") as bundle:
             bundle.writestr("../outside", "escape")
         self.assertFalse(run("nightly", "b"*40)["ok"])

@@ -4,6 +4,7 @@ import QtQuick
 import ".."
 import Yasb
 import "../../BrutKit"
+import "../../BrutSkin"
 import "../Release.js" as Release
 import "../Model.js" as Model
 import "../ProcessData.js" as ProcessData
@@ -26,6 +27,7 @@ Column {
     property string installDir: ""
     property string installedAt: ""
     property string revision: ""
+    property bool installedNightly: false
     property string installedCommit: ""
     property string message: ""
     property bool nativeInstall: {
@@ -40,8 +42,19 @@ Column {
     readonly property bool busy: inspector.running || checker.running || worker.running
     readonly property string build: development ? revision.slice(0, 7) : revision
     readonly property bool checkout: /checkout/i.test(installSource)
+    readonly property var stableDiff: development ? null : Release.compare(revision, version)
+    readonly property bool switchingToStable: installedNightly && stableDiff !== null
     readonly property bool canInstall: revision !== "" && !needsReload && (development
-        ? installedCommit !== revision : Release.compare(revision, version) > 0)
+        ? installedCommit !== revision : switchingToStable || stableDiff > 0)
+    readonly property string installLabel: switchingToStable ? "Switch to Stable " + build : "Install " + build
+    readonly property string switchWarning: {
+        if (!switchingToStable) return ""
+        const current = "Nightly v" + version + (installedCommit ? " (" + installedCommit.slice(0, 7) + ")" : "")
+        const target = "Stable " + build
+        return (stableDiff < 0 ? "This downgrades " + current + " to " + target
+            : "This replaces " + current + " with " + target)
+            + ". You may lose access to Nightly-only features and settings."
+    }
     spacing: 16
 
     function selectChannel(value) {
@@ -63,18 +76,20 @@ Column {
             ? "Nightly build " + build + " is available from the nightly branch. It may contain unfinished changes."
             : "You already have nightly build " + build + "."
         else {
-            const diff = Release.compare(revision, version)
-            if (diff === null) {
+            if (stableDiff === null) {
                 failed = true
                 message = "Could not compare " + revision + " with v" + version + ". See release notes."
-            } else if (diff > 0) message = "Stable release " + build + " is available."
-            else message = diff === 0 ? "You have the latest stable version." : "Your version is newer than the stable release."
+            } else if (switchingToStable) message = switchWarning
+            else if (stableDiff > 0) message = "Stable release " + build + " is available."
+            else message = stableDiff === 0 ? "You have the latest stable version." : "Your version is newer than the stable release."
         }
     }
 
     function requestInstall() {
         if (!canInstall || busy || settingsWindow.hasChanges) return
-        const label = "Install " + build
+        const label = installLabel
+        const checkedChannel = channel
+        const checkedRevision = revision
         const nativeUpdate = nativeInstall && !development
         const explanation = nativeUpdate
             ? "Allow yasbc to install the addon from https://github.com/" + repo
@@ -82,8 +97,10 @@ Column {
             : "Download the " + (development ? "nightly build" : "stable release")
             + " from GitHub and replace changed shell files in " + (installDir || "your YASB folder")
             + "? YASB will restart after the download. The installer backs up your files and keeps your settings."
-        settingsWindow.askConfirm(label + "?", explanation,
+        const body = switchingToStable ? switchWarning + "\n\n" + explanation : explanation
+        settingsWindow.askConfirm(label + "?", body,
             label, () => {
+                if (!canInstall || busy || settingsWindow.hasChanges || channel !== checkedChannel || revision !== checkedRevision) return
                 if (!Shell.protectSettings(Shell.source, false)) { failed = true; message = Shell.settingsWarning; return }
                 const args = ["-Channel", channel, "-Repo", repo, "-Revision", revision]
                 if (nativeUpdate) args.push("-StarterBase64", ProcessData.toBase64Utf8(Model.normalize(Model.render(Model.defaults()))))
@@ -113,6 +130,7 @@ Column {
 
     Process {
         id: inspector
+        objectName: "updates-inspector"
         format: "json"
         timeout: 10000
         onFinished: {
@@ -123,7 +141,8 @@ Column {
             updates.installDir = data.installDir || ""
             updates.installedAt = data.installedAt || ""
             updates.installedCommit = data.commit || ""
-            if (["main", "nightly"].includes(data.channel) && !updates.needsReload) updates.channel = "nightly"
+            updates.installedNightly = ["main", "nightly"].includes(data.channel)
+            if (updates.installedNightly && !updates.needsReload) updates.channel = "nightly"
         }
     }
 
@@ -137,6 +156,7 @@ Column {
 
     Process {
         id: worker
+        objectName: "updates-worker"
         format: "json"
         timeout: 90000
         onFinished: {
@@ -266,6 +286,7 @@ Column {
         Detail {
             text: updates.development
                 ? "The latest commit on the nightly branch. Choose this to try changes before release."
+                : updates.installedNightly ? "Check for a Stable release to switch back, even if your Nightly build is newer."
                 : "Published versions only. Recommended for everyday use."
         }
         LoadingBanner {
@@ -287,13 +308,13 @@ Column {
             visible: updates.message !== "" && !updates.busy
             width: parent.width
             height: resultText.implicitHeight + 24
-            color: updates.failed ? updates.look.coral : updates.look.inset
+            color: updates.failed ? updates.look.coral : updates.switchingToStable ? updates.look.yellow : updates.look.inset
             border.width: 2; border.color: updates.look.ink; radius: 8
             Detail {
                 id: resultText
                 x: 12; y: 12; width: parent.width - 24
                 text: updates.message
-                color: updates.failed ? updates.look.onFill : updates.look.text
+                color: updates.failed || updates.switchingToStable ? Skin.readable(parent.color, updates.look.onFill) : updates.look.text
             }
         }
         Flow {
@@ -302,8 +323,8 @@ Column {
                 objectName: "updates-install-btn"
                 visible: updates.canInstall
                 look: updates.look; height: 36
-                label: "Install " + updates.build + "…"
-                fill: updates.look.green
+                label: updates.installLabel + "…"
+                fill: updates.switchingToStable ? updates.look.yellow : updates.look.green
                 enabled: !updates.busy && !updates.settingsWindow.hasChanges
                 onClicked: updates.requestInstall()
             }

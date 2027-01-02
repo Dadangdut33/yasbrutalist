@@ -37,6 +37,12 @@
           ]
         },
         {
+          "category": "Updates",
+          "items": [
+            "Added a way to switch from Nightly to Stable even when Nightly is newer. A warning explains what may change before you confirm."
+          ]
+        },
+        {
           "category": "Fixes",
           "items": [
             "Fixed saved playback sources appearing as Auto when Windows refreshed its app list.",
