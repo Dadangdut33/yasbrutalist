@@ -350,6 +350,28 @@ Window {
                 }
             }
             Column {
+                visible: ["NetworkHistory", "ScreenTime"].includes(edit.draft.kind)
+                width: parent.width; spacing: 10
+                Caption { text: "History range" }
+                Row {
+                    spacing: 8
+                    Repeater {
+                        model: [7, 14, 30]
+                        delegate: Tool {
+                            required property int modelData
+                            objectName: "desktop-history-" + modelData
+                            height: 32; label: modelData + " days"
+                            fill: (edit.draft.historyDays ?? 7) === modelData ? edit.kit.yellow : edit.kit.face
+                            onClicked: edit.update("historyDays", modelData)
+                        }
+                    }
+                }
+                Text {
+                    width: parent.width; wrapMode: Text.Wrap; font: edit.kit.smallFont; color: edit.kit.secondary
+                    text: "Uses local history. Adding this widget leaves your recording settings unchanged."
+                }
+            }
+            Column {
                 visible: edit.draft.kind === "GitHub"
                 width: parent.width; spacing: 10
                 Caption { text: "Board layout" }
@@ -1076,7 +1098,7 @@ Window {
                 Caption { text: "Use HH:mm:ss, h:mm AP or ddd, d MMM yyyy"; color: edit.kit.secondary }
             }
             Column {
-                visible: !["Gallery", "Collage", "Visualizer", "Music", "Dashboard"].includes(edit.draft.kind)
+                visible: ["Clock", "Date", "Weather", "Pomodoro", "Note"].includes(edit.draft.kind)
                 width: parent.width; spacing: 6
                 Caption {
                     text: edit.draft.kind === "Clock" || edit.draft.kind === "Date" ? "Top date format"

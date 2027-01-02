@@ -71,6 +71,7 @@ Column {
         if (tile.kind === "Note") return tile.text ? ("\"" + tile.text.slice(0, 32) + "\"") : "Empty note"
         if (tile.kind === "Weather") return tile.units === "imperial" ? "Imperial (°F)" : "Metric (°C)"
         if (tile.kind === "Pomodoro") return "Interactive focus timer"
+        if (["NetworkHistory", "ScreenTime"].includes(tile.kind)) return (tile.historyDays ?? 7) + " days of local history"
         if (tile.kind === "GitHub") return (tile.githubStyle === "compact" ? "Compact streak" : "16-week heatmap") + (Shell.github.username ? (" · @" + Shell.github.username) : "")
         return Model.desktopFormat(tile)
     }

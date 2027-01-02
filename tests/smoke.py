@@ -1569,6 +1569,17 @@ assert not find_w(editor.contentItem(), "desktop-gallery-add-Clock")
 gallery_search.setProperty("text", "")
 hit("desktop-category-Time")
 assert lookup("desktop-gallery-add-Clock").isVisible()
+hit("desktop-category-Usage")
+for kind in ("NetworkHistory", "ScreenTime"):
+    hit("desktop-gallery-add-" + kind)
+    usage_dialog = desktop_window("Add desktop widget")
+    evaluate(lookup("desktop-history-30", usage_dialog), "clicked()")
+    QTest.qWait(50)
+    assert evaluate(usage_dialog, "draft.historyDays").toInt() == 30
+    if os.environ.get("SHELL_PREVIEWS"):
+        usage_dialog.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / (kind + "-desktop.png")))
+    usage_dialog.close()
+    QTest.qWait(50)
 hit("desktop-category-All")
 if os.environ.get("SHELL_PREVIEWS"):
     editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "desktop-catalog.png"))
@@ -5253,6 +5264,7 @@ assert icons.picture("clearNight").fileName() == "clear-night.svg"
 switching_tile = create("shell/BrutShell/desktop/Tiles/TileFace.qml", width=344, height=256,
                         spec={"kind": "Clock", "size": 100, "format": "HH:mm"})
 tile_objects = {"Clock": "desktop-text-clock", "Weather": "desktop-weather-graph",
+                "ScreenTime": "desktop-screen-time", "NetworkHistory": "desktop-network-history",
                 "GitHub": "desktop-github", "Gallery": "desktop-gallery",
                 "Collage": "desktop-collage", "Pomodoro": "desktop-pomo-time"}
 for kind, active_object in tile_objects.items():

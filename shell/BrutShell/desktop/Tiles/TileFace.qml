@@ -18,6 +18,7 @@ Item {
     readonly property alias dashboard: dashboardLoader.item
     readonly property bool isWeather: spec.kind === "Weather"
     readonly property bool isPomodoro: spec.kind === "Pomodoro"
+    readonly property bool isUsage: spec.kind === "NetworkHistory" || spec.kind === "ScreenTime"
     readonly property bool isGitHub: spec.kind === "GitHub"
     readonly property bool isGallery: spec.kind === "Gallery"
     readonly property bool isCollage: spec.kind === "Collage"
@@ -36,7 +37,7 @@ Item {
     readonly property bool isVisualizer: spec.kind === "Visualizer"
     readonly property bool isFrameless: (isGallery || isCollage || isVisualizer) && !!spec.frameless
     readonly property color fgColor: {
-        const chosen = Qt.color(Model.resolvedColor(paletteSet, spec.foreground, isGallery || spec.kind === "Music" || isGitHub ? "text" : "onFill"))
+        const chosen = Qt.color(Model.resolvedColor(paletteSet, spec.foreground, isGallery || spec.kind === "Music" || isGitHub || isUsage ? "text" : "onFill"))
         if (!isWeather) return chosen
         return Skin.readable(Model.resolvedColor(paletteSet, spec.fill, "sky"), chosen)
     }
@@ -93,7 +94,7 @@ Item {
         width: tile.isFrameless ? tile.width : (tile.width - 6)
         height: tile.isFrameless ? tile.height : (tile.height - 6)
         radius: 12
-        color: tile.isFrameless ? "transparent" : Model.resolvedColor(tile.paletteSet, tile.spec.fill, tile.isWeather ? "sky" : tile.isPomodoro ? "coral" : tile.isGallery || tile.isGitHub ? "paper" : tile.isCollage ? "yellow" : "accent")
+        color: tile.isFrameless ? "transparent" : Model.resolvedColor(tile.paletteSet, tile.spec.fill, tile.isWeather ? "sky" : tile.isPomodoro ? "coral" : tile.isGallery || tile.isGitHub || tile.isUsage ? "paper" : tile.isCollage ? "yellow" : "accent")
         border.color: tile.paletteSet.ink
         border.width: tile.isFrameless ? 0 : 3
 
@@ -123,7 +124,7 @@ Item {
         Loader {
             id: contentLoader
             anchors.fill: parent
-            anchors.margins: tile.isGitHub ? Math.max(10, Math.round(13 * tile.factor))
+            anchors.margins: tile.isUsage ? Math.round(18 * tile.factor) : tile.isGitHub ? Math.max(10, Math.round(13 * tile.factor))
                 : tile.isWeather || tile.isPomodoro ? Math.max(10, Math.round(14 * tile.factor)) : 0
             sourceComponent: {
                 switch (tile.spec.kind) {
@@ -132,6 +133,8 @@ Item {
                 case "Visualizer": return null
                 case "Gallery":
                 case "Collage": return photoContent
+                case "NetworkHistory":
+                case "ScreenTime": return usageContent
                 case "GitHub": return githubContent
                 case "Weather": return weatherContent
                 case "Pomodoro": return pomodoroContent
@@ -144,6 +147,10 @@ Item {
     Component {
         id: photoContent
         PhotoTile { spec: tile.spec; fgColor: tile.fgColor }
+    }
+    Component {
+        id: usageContent
+        UsageTile { spec: tile.spec; fgColor: tile.fgColor }
     }
     Component {
         id: githubContent

@@ -74,6 +74,12 @@ state.dock.enabled = false
 assert.equal(m.validate(state, ["Main", "Secondary"]), "")
 a.screen = "Main"
 assert.ok(m.validate(state, ["Main", "Secondary"]))
+for (const kind of ["NetworkHistory", "ScreenTime"]) {
+    const tile = m.newTile(kind)
+    assert.equal(tile.historyDays, 7)
+    assert.equal(m.validate({...m.defaults(), desktop:[{...tile, historyDays:30}]}), "")
+    assert.match(m.validate({...m.defaults(), desktop:[{...tile, historyDays:0}]}), /history range/)
+}
 assert.deepEqual(m.desktopCatalog.map(item => item.kind).sort(), [...m.desktopKinds].sort())
 const card = m.newTile("Note")
 m.editTile(card, 2000, -10, 200, 1920, 1080)

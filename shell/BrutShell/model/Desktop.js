@@ -21,12 +21,14 @@ var desktopCatalog = [
     { category: "Productivity", kind: "Pomodoro", icon: "\ue916", tone: "coral", desc: "Click-to-start focus timer synced with your bar Pomodoro." },
     { category: "Photos", kind: "Gallery", icon: "\ue91b", tone: "teal", desc: "Single photo frame or timed image slideshow in Cover or Fit mode." },
     { category: "Photos", kind: "Collage", icon: "\ue8a9", tone: "pink", desc: "Arrange photos with six presets or design your own rows and columns." },
+    { category: "Usage", kind: "NetworkHistory", label: "Network usage", icon: "\ue968", tone: "sky", desc: "Downloads, uploads and daily network history." },
+    { category: "Usage", kind: "ScreenTime", label: "Screen time", icon: "\ue916", tone: "yellow", desc: "Today's active time, daily goal and screen time history." },
     { category: "Productivity", kind: "GitHub", icon: "github", tone: "green", desc: "Live 16-week contribution heatmap, streak pill and yearly total." }
 ]
 function desktopLabel(kind) {
     return desktopCatalog.find(item => item.kind === kind)?.label ?? kind
 }
-var desktopKinds = ["Clock", "Date", "Note", "Weather", "Pomodoro", "Gallery", "Collage", "Visualizer", "Music", "Dashboard", "GitHub"]
+var desktopKinds = ["Clock", "Date", "Note", "Weather", "Pomodoro", "Gallery", "Collage", "Visualizer", "Music", "Dashboard", "GitHub", "NetworkHistory", "ScreenTime"]
 
 function gridSettings(state) {
     const g = state?.desktopGrid
@@ -72,6 +74,7 @@ function desktopCaption(tile) {
 }
 
 function tileBaseWidth(kind, spec) {
+    if (kind === "NetworkHistory" || kind === "ScreenTime") return 334
     if (kind === "Dashboard") return 770
     if (kind === "GitHub") return spec?.githubStyle === "compact" ? 268 : 372
     if (kind === "Gallery" && spec?.galleryLayout === "canvas") return spec.canvasWidth ?? 480
@@ -87,6 +90,7 @@ function tileBaseWidth(kind, spec) {
     return 276
 }
 function tileBaseHeight(kind, spec) {
+    if (kind === "NetworkHistory" || kind === "ScreenTime") return 204
     if (kind === "Dashboard") return 496
     if (kind === "GitHub") return spec?.githubStyle === "compact" ? 140 : 196
     if (kind === "Gallery" && spec?.galleryLayout === "canvas") return spec.canvasHeight ?? 320
@@ -157,6 +161,8 @@ function editTile(tile, x, y, size, width, height, grid) {
 }
 
 function newTile(kind) {
+    if (kind === "NetworkHistory" || kind === "ScreenTime")
+        return {kind, screen:"primary", x:80, y:100, size:100, fill:"paper", foreground:"text", historyDays:7}
     if (kind === "Dashboard") return {kind, screen:"primary", x:80, y:100, size:85, fill:"paper",
         startTab:"overview", compactTabs:true}
     if (kind === "GitHub") return {kind, screen:"primary", x:80, y:100, size:100, fill:"paper", foreground:"text",
@@ -187,6 +193,8 @@ function newTile(kind) {
 
 function validateDesktop(state) {
     for (const tile of state.desktop ?? []) {
+        if (["NetworkHistory", "ScreenTime"].includes(tile.kind) && ![7, 14, 30].includes(tile.historyDays ?? 7))
+            return "Choose a desktop history range of 7, 14 or 30 days."
         if (tile.kind === "Dashboard") {
             if (tile.startTab !== undefined && !Dashboard.dashboardChoices.some(t => t.id === tile.startTab))
                 return "Choose a dashboard starting tab."
