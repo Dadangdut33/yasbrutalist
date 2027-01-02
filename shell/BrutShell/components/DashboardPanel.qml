@@ -1375,7 +1375,7 @@ Item {
                                 sourceComponent: FileShelfPanel {
                                     kit: dash.kit
                                     compact: false
-                                    maxListHeight: Math.max(90, Math.min(360, dash.availableHeight - 244))
+                                    maxListHeight: Math.max(90, Math.min(360, dash.availableHeight - 282))
                                     onManage: { dash.closeDashboard(); Shell.openSettingsPage(21) }
                                     onCloseRequested: dash.closeDashboard()
                                 }

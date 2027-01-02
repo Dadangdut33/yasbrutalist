@@ -1479,4 +1479,13 @@ assert.match(m.validate(sensorState),/sensor/)
     assert.equal(m.optionControlSpec("Recording", "host", m.options.Recording.host).control, "text")
     assert.equal(m.optionControlSpec("Recording", "port", m.options.Recording.port).control, "number")
 }
+// FileShelf gallery default view
+{
+    const fsState = m.defaults()
+    fsState.fileShelf = Object.assign({}, m.fileShelfSettings(fsState), { defaultView: "gallery" })
+    assert.equal(m.validate(fsState), "")
+    assert.equal(m.fileShelfSettings(m.parse(m.render(fsState))).defaultView, "gallery")
+    fsState.fileShelf.defaultView = "bogus"
+    assert.ok(m.validate(fsState))
+}
 console.log("Shell model tests passed")

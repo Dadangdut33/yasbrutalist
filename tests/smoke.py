@@ -788,8 +788,13 @@ for page in range(page_count):
         evaluate(lookup("screenshots-fileshelf-default-grouped"),"clicked()")
         assert evaluate(editor,"draft.fileShelf.categories[1].options.defaultView").toString()=="grouped"
         assert evaluate(editor,"draft.fileShelf.defaultView").toString()=="recent"
+        evaluate(lookup("fileshelf-default-gallery"),"clicked()")
+        assert evaluate(editor,"draft.fileShelf.defaultView").toString()=="gallery"
         evaluate(lookup("fileshelf-default-grouped"),"clicked()")
         assert evaluate(editor,"draft.fileShelf.defaultView").toString()=="grouped"
+        assert lookup("fileshelf-cache-size").isVisible()
+        assert "fileshelf-cache.json" in lookup("fileshelf-cache-path").property("text")
+        assert lookup("fileshelf-clear-cache") is not None
         QTest.qWait(60)
     if page == 20:
         activity = lookup("screen-time-page").property("log")
@@ -3513,11 +3518,24 @@ for t_idx in [1, 2, 3, 5, 6, 7, 0]:
         evaluate(tag_picker,"activated(1)")
         assert tag_picker.property("currentIndex") == 1
         evaluate(tag_picker,"activated(0)")
+        evaluate(lookup("fileshelf-view-gallery", dash_win), "clicked()")
+        QTest.qWait(60)
+        gal_grid = lookup("fileshelf-gallery-grid", dash_win)
+        assert gal_grid is not None and gal_grid.isVisible() and gal_grid.property("count") == 4
+        if os.environ.get("SHELL_PREVIEWS"):
+            dash_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dashboard-files-gallery.png"))
         evaluate(lookup("fileshelf-view-grouped", dash_win), "clicked()")
         QTest.qWait(50)
         assert lookup("fileshelf-group-Wallpapers", dash_win).isVisible()
         if os.environ.get("SHELL_PREVIEWS"):
             dash_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "dashboard-files-grouped.png"))
+        assert lookup("fileshelf-cache-bar", dash_win).isVisible()
+        evaluate(lookup("fileshelf-panel-clear-cache", dash_win), "clicked()")
+        QTest.qWait(60)
+        assert evaluate(host2, "fileShelf.items.length").toInt() == 0
+        assert evaluate(host2, "fileShelf.cacheSizeBytes").toInt() == 0
+        evaluate(host2, f"fileShelf.applySnapshot({json.dumps(sample_shelf)})")
+        QTest.qWait(40)
         evaluate(lookup("fileshelf-view-recent", dash_win), "clicked()")
     if t_idx in (5,6):
         assert lookup("usage-settings",dash_win)

@@ -89,7 +89,7 @@ Column {
 
     readonly property var groupedSections: viewMode === "grouped" ? service.grouped(filteredItems) : []
 
-    // 1. Header + Recent / Grouped switcher + Refresh & Settings
+    // 1. Header + Recent / Gallery / Grouped switcher + Refresh & Settings
     Item {
         width: parent.width
         height: 32
@@ -113,19 +113,35 @@ Column {
 
         Row {
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-            spacing: 6
+            spacing: 5
 
             Raised {
                 objectName: "fileshelf-view-recent"
                 look: panel.kit; height: 28
-                label: "Recent"
+                glyph: "\ue8fd"; glyphSize: 12
+                label: panel.compact ? "" : "List"
+                Accessible.name: "Recent list view"
+                ToolTip.visible: hovered; ToolTip.text: "Recent list view"
                 fill: panel.viewMode === "recent" ? panel.kit.yellow : panel.kit.face
                 onClicked: panel.viewMode = "recent"
             }
             Raised {
+                objectName: "fileshelf-view-gallery"
+                look: panel.kit; height: 28
+                glyph: "\uf0e2"; glyphSize: 12
+                label: panel.compact ? "" : "Gallery"
+                Accessible.name: "Gallery grid view"
+                ToolTip.visible: hovered; ToolTip.text: "Gallery grid view"
+                fill: panel.viewMode === "gallery" ? panel.kit.yellow : panel.kit.face
+                onClicked: panel.viewMode = "gallery"
+            }
+            Raised {
                 objectName: "fileshelf-view-grouped"
                 look: panel.kit; height: 28
-                label: "Grouped"
+                glyph: "\ue8b7"; glyphSize: 12
+                label: panel.compact ? "" : "Grouped"
+                Accessible.name: "Grouped by subfolder"
+                ToolTip.visible: hovered; ToolTip.text: "Grouped by subfolder"
                 fill: panel.viewMode === "grouped" ? panel.kit.yellow : panel.kit.face
                 onClicked: panel.viewMode = "grouped"
             }
@@ -134,6 +150,7 @@ Column {
                 look: panel.kit; width: 28; height: 28
                 glyph: "\ue72c"
                 Accessible.name: "Rescan folders"
+                ToolTip.visible: hovered; ToolTip.text: "Rescan folders"
                 enabled: !panel.service.scanning
                 onClicked: panel.service.refresh(true)
             }
@@ -142,6 +159,7 @@ Column {
                 look: panel.kit; width: 28; height: 28
                 glyph: "\ue713"
                 Accessible.name: "File shelf settings"
+                ToolTip.visible: hovered; ToolTip.text: "File shelf settings"
                 onClicked: panel.manage()
             }
         }
@@ -363,6 +381,153 @@ Column {
         }
     }
 
+    // Reusable gallery tile card component
+    component GalleryCard: Rectangle {
+        id: gCard
+        required property var entry
+        readonly property var meta: panel.kindMeta(entry.kind)
+        readonly property bool isImage: entry.kind === "image"
+        readonly property string extTag: String(entry.ext || "").replace(/^\./, "").toUpperCase().slice(0, 6)
+        radius: 10
+        color: gHover.containsMouse ? panel.kit.highlight : panel.kit.inset
+        border.width: 2
+        border.color: panel.kit.ink
+
+        MouseArea {
+            id: gHover
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                panel.closeRequested()
+                panel.service.openFile(gCard.entry.path)
+            }
+        }
+
+        Column {
+            anchors { fill: parent; margins: 6 }
+            spacing: 6
+
+            // Visual thumbnail or color-coded poster stage
+            Rectangle {
+                width: parent.width
+                height: Math.max(66, parent.height - 40)
+                radius: 7
+                color: Model.resolvedColor(Skin.current, gCard.meta.tone, "sky")
+                border.width: 1.5
+                border.color: panel.kit.ink
+                clip: true
+
+                Image {
+                    id: gImg
+                    anchors.fill: parent
+                    visible: gCard.isImage && status === Image.Ready
+                    source: gCard.isImage ? Model.photoUrl(gCard.entry.path) : ""
+                    sourceSize: Qt.size(220, 220)
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                }
+
+                Column {
+                    anchors.centerIn: parent
+                    visible: !gImg.visible
+                    spacing: 4
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: gCard.meta.icon
+                        font.family: panel.kit.iconFont.family
+                        font.pixelSize: 24
+                        color: Skin.readable(parent.parent.color, panel.kit.onFill)
+                    }
+                    Rectangle {
+                        visible: gCard.extTag !== ""
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        height: 17; width: extLbl.implicitWidth + 10; radius: 4
+                        color: panel.kit.paper
+                        border.width: 1; border.color: panel.kit.ink
+                        Text {
+                            id: extLbl
+                            anchors.centerIn: parent
+                            text: gCard.extTag
+                            font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black
+                            color: panel.kit.text
+                        }
+                    }
+                }
+
+                // Subfolder tag pill (top-left)
+                Rectangle {
+                    visible: !!(gCard.entry.tag)
+                    anchors { top: parent.top; left: parent.left; margins: 5 }
+                    height: 17
+                    width: Math.min(parent.width - 54, gTagTxt.implicitWidth + 10)
+                    radius: 4
+                    color: panel.kit.yellow
+                    border.width: 1; border.color: panel.kit.ink
+                    Text {
+                        id: gTagTxt
+                        anchors { fill: parent; leftMargin: 5; rightMargin: 5 }
+                        verticalAlignment: Text.AlignVCenter
+                        text: String(gCard.entry.tag || "").split("/").pop()
+                        textFormat: Text.PlainText; elide: Text.ElideRight
+                        font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black
+                        color: Skin.readable(parent.color, panel.kit.onFill)
+                    }
+                }
+
+                // Quick actions on hover (top-right)
+                Row {
+                    visible: gHover.containsMouse || panel.copiedPath === gCard.entry.path
+                    anchors { top: parent.top; right: parent.right; margins: 4 }
+                    spacing: 4
+                    Raised {
+                        look: panel.kit; width: 22; height: 22
+                        glyph: "\ue8da"; glyphSize: 10
+                        Accessible.name: "Show in Explorer"
+                        ToolTip.visible: hovered; ToolTip.text: "Show in Explorer"
+                        onClicked: panel.service.revealInExplorer(gCard.entry.path)
+                    }
+                    Raised {
+                        look: panel.kit; width: 22; height: 22
+                        glyph: panel.copiedPath === gCard.entry.path ? "\ue73e" : "\ue8c8"; glyphSize: 10
+                        fill: panel.copiedPath === gCard.entry.path ? panel.kit.green : panel.kit.face
+                        Accessible.name: "Copy file path"
+                        ToolTip.visible: hovered; ToolTip.text: panel.copiedPath === gCard.entry.path ? "Copied!" : "Copy path"
+                        onClicked: {
+                            clipBox.text = gCard.entry.path
+                            clipBox.selectAll()
+                            clipBox.copy()
+                            panel.copiedPath = gCard.entry.path
+                            copiedReset.restart()
+                        }
+                    }
+                }
+            }
+
+            // Filename & size/time footer
+            Column {
+                width: parent.width
+                spacing: 1
+                Text {
+                    width: parent.width
+                    text: gCard.entry.name || ""
+                    textFormat: Text.PlainText
+                    elide: Text.ElideMiddle
+                    font.family: "Segoe UI"; font.pixelSize: 11; font.weight: Font.Bold
+                    color: panel.kit.text
+                }
+                Text {
+                    width: parent.width
+                    text: panel.service.formatSize(gCard.entry.size) + " · " + panel.service.relativeTime(gCard.entry.mtime)
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.DemiBold
+                    color: panel.kit.secondary
+                }
+            }
+        }
+    }
+
     // Flatten the group headers alongside files so even unlimited scans only paint visible rows.
     readonly property var groupedRows: {
         const rows = []
@@ -374,12 +539,17 @@ Column {
         return rows
     }
     readonly property int groupHeight: groupedSections.length * 40 + (groupedRows.length - groupedSections.length) * 60
+    readonly property int galleryCols: Math.max(2, Math.floor((width - 8) / (compact ? 132 : 148)))
+    readonly property int galleryCellHeight: compact ? 136 : 148
+    readonly property int galleryRows: Math.ceil(filteredItems.length / galleryCols)
     Item {
         width: parent.width
         height: panel.filteredItems.length === 0 ? 100
             : panel.viewMode === "recent"
                 ? Math.min(Math.max(110, panel.filteredItems.length * 60 + 4), panel.maxListHeight)
-                : Math.min(Math.max(110, panel.groupHeight + 4), panel.maxListHeight)
+                : panel.viewMode === "gallery"
+                    ? Math.min(Math.max(144, panel.galleryRows * panel.galleryCellHeight + 4), panel.maxListHeight)
+                    : Math.min(Math.max(110, panel.groupHeight + 4), panel.maxListHeight)
 
         // Empty / Error / Scanning state
         Rectangle {
@@ -421,6 +591,36 @@ Column {
                 required property var modelData
                 entry: modelData
                 width: recentList.width - (recentList.contentHeight > recentList.height + 1 ? 10 : 0)
+            }
+        }
+
+        // GALLERY VIEW — virtualized GridView with live image thumbnails and color-coded file cards
+        GridView {
+            id: galleryGrid
+            objectName: "fileshelf-gallery-grid"
+            visible: panel.viewMode === "gallery" && panel.filteredItems.length > 0
+            anchors.fill: parent
+            clip: true
+            cacheBuffer: 320
+            boundsBehavior: Flickable.StopAtBounds
+            readonly property real usableWidth: width - (contentHeight > height + 1 ? 10 : 0)
+            cellWidth: Math.floor(usableWidth / panel.galleryCols)
+            cellHeight: panel.galleryCellHeight
+            model: visible ? panel.filteredItems : []
+            ScrollBar.vertical: BrutScrollBar { look: panel.kit }
+            SmoothWheel { flickable: galleryGrid; step: 132 }
+
+            delegate: Item {
+                id: gWrap
+                required property var modelData
+                width: galleryGrid.cellWidth
+                height: galleryGrid.cellHeight
+                GalleryCard {
+                    x: 2; y: 2
+                    width: parent.width - 8
+                    height: parent.height - 8
+                    entry: gWrap.modelData
+                }
             }
         }
 
@@ -479,6 +679,43 @@ Column {
                     }
                 }
             }
+        }
+    }
+
+    // Footer: accumulated index cache size + one-click Clear cache
+    Item {
+        objectName: "fileshelf-cache-bar"
+        width: parent.width
+        height: 28
+
+        Row {
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 6
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Cache · " + panel.service.cacheSizeLabel
+                font: panel.kit.smallFont
+                color: panel.kit.secondary
+            }
+            Text {
+                visible: panel.service.items.length > 0
+                anchors.verticalCenter: parent.verticalCenter
+                text: "· " + panel.service.items.length + " indexed"
+                font: panel.kit.smallFont
+                color: panel.kit.secondary
+            }
+        }
+
+        Raised {
+            objectName: "fileshelf-panel-clear-cache"
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            look: panel.kit; height: 24
+            glyph: "\ue74d"; glyphSize: 11
+            label: "Clear cache"
+            fill: panel.kit.face
+            enabled: panel.service.cacheSizeBytes > 0 || panel.service.items.length > 0
+            Accessible.name: "Clear File shelf cache"
+            onClicked: panel.service.clearCache()
         }
     }
 }

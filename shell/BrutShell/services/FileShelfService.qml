@@ -14,6 +14,8 @@ QtObject {
 
     readonly property string script: decodeURIComponent(Qt.resolvedUrl("../scripts/fileshelf_scan.ps1").toString().replace("file:///", ""))
     readonly property string cachePath: Shell.shellData.file("fileshelf-cache.json")
+    readonly property string metaPath: cachePath ? (cachePath + ".meta") : ""
+    readonly property string displayCachePath: String(FileStore.resolve(cachePath) || cachePath || "").replace(/^file:\/\/\//, "").replace(/\//g, "\\")
     readonly property var config: Model.fileShelfSettings(Shell.state)
     readonly property string configSig: JSON.stringify(config)
     property var categories: []
@@ -22,6 +24,8 @@ QtObject {
     property bool fromCache: false
     property int scanMs: 0
     property real lastScan: 0
+    property int cacheSizeBytes: 0
+    readonly property string cacheSizeLabel: formatSize(cacheSizeBytes)
     property string error: ""
     property bool queued: false
     property bool queuedForce: false
@@ -48,7 +52,39 @@ QtObject {
             refresh(false)
     }
 
+    function _utf8Bytes(str) {
+        const s = String(str || "")
+        let bytes = 0
+        for (let i = 0; i < s.length; ++i) {
+            const c = s.charCodeAt(i)
+            if (c < 0x80) bytes += 1
+            else if (c < 0x800) bytes += 2
+            else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+                bytes += 4
+                i += 1
+            } else bytes += 3
+        }
+        return bytes
+    }
+
+    function measureDiskCache() {
+        if (!cachePath) { cacheSizeBytes = 0; return }
+        let total = 0
+        try {
+            const raw = FileStore.read(cachePath)
+            if (raw) total += _utf8Bytes(raw)
+        } catch (_) {}
+        try {
+            if (metaPath) {
+                const mRaw = FileStore.read(metaPath)
+                if (mRaw) total += _utf8Bytes(mRaw)
+            }
+        } catch (_) {}
+        cacheSizeBytes = total
+    }
+
     function loadDiskCache() {
+        measureDiskCache()
         if (!cachePath) return false
         try {
             const raw = FileStore.read(cachePath)
@@ -59,6 +95,33 @@ QtObject {
             return true
         } catch (_) {
             return false
+        }
+    }
+
+    function clearCache() {
+        if (scanner.running) {
+            try { scanner.kill() } catch (_) {}
+        }
+        queued = false
+        queuedForce = false
+        categories = []
+        items = []
+        fromCache = false
+        scanMs = 0
+        lastScan = 0
+        cacheSizeBytes = 0
+        error = ""
+        if (cachePath) {
+            try { FileStore.write(cachePath, "") } catch (_) {}
+            try { if (metaPath) FileStore.write(metaPath, "") } catch (_) {}
+            if (!Shell.shuttingDown && !cleaner.running) {
+                cleaner.command = [
+                    "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                    "-File", script, "-ClearCache", "-CachePath", cachePath.replace(/\//g, "\\")
+                ]
+                if (typeof cleaner.run === "function") cleaner.run()
+                else if (typeof cleaner.start === "function") cleaner.start()
+            }
         }
     }
 
@@ -108,6 +171,8 @@ QtObject {
             fromCache = true
             scanMs = Number(obj.scanMs) || 0
             lastScan = Date.now()
+            if (typeof obj.cacheBytes === "number" && obj.cacheBytes >= 0) cacheSizeBytes = obj.cacheBytes
+            else measureDiskCache()
             error = ""
             return
         }
@@ -132,6 +197,8 @@ QtObject {
         fromCache = !!obj.cached
         scanMs = Number(obj.scanMs) || 0
         lastScan = Number(obj.scannedAt) || Date.now()
+        if (typeof obj.cacheBytes === "number" && obj.cacheBytes >= 0) cacheSizeBytes = obj.cacheBytes
+        else measureDiskCache()
         error = ""
     }
 
@@ -198,6 +265,13 @@ QtObject {
         const out = Array.from(map.values())
         out.sort((a, b) => b.latest - a.latest)
         return out
+    }
+
+    readonly property Process cleaner: Process {
+        id: cleaner
+        format: "json"
+        timeout: 10000
+        onFinished: service.cacheSizeBytes = 0
     }
 
     readonly property Process scanner: Process {

@@ -1,13 +1,40 @@
 param(
-    [Parameter(Mandatory = $true)][string]$ConfigBase64,
+    [string]$ConfigBase64 = '',
     [string]$CachePath = '',
     [switch]$HaveCached,
-    [switch]$Force
+    [switch]$Force,
+    [switch]$ClearCache
 )
 
 $ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $sw = [Diagnostics.Stopwatch]::StartNew()
+
+function Get-CacheBytes([string]$DataFile, [string]$MetaFile) {
+    [long]$total = 0
+    foreach ($p in @($DataFile, $MetaFile)) {
+        if ($p -and [System.IO.File]::Exists($p)) {
+            try { $total += [System.IO.FileInfo]::new($p).Length } catch {}
+        }
+    }
+    return $total
+}
+
+if ($ClearCache) {
+    $cf = if ($CachePath) { $CachePath.Trim() } else { '' }
+    $mf = if ($cf) { "$cf.meta" } else { '' }
+    foreach ($p in @($cf, $mf, "$cf.tmp", "$mf.tmp")) {
+        if ($p -and [System.IO.File]::Exists($p)) {
+            try { [System.IO.File]::Delete($p) } catch {}
+        }
+    }
+    [Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject ([ordered]@{
+        ok         = $true
+        cleared    = $true
+        cacheBytes = 0
+    })))
+    exit 0
+}
 
 function Resolve-ShelfPath {
     param([string]$RawPath, [string]$CategoryId)
@@ -94,11 +121,12 @@ if (-not $Force -and $cacheFile -and [System.IO.File]::Exists($metaFile) -and [S
                     $sw.Stop()
                     if ($HaveCached) {
                         [Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject ([ordered]@{
-                            ok        = $true
-                            cached    = $true
-                            unchanged = $true
-                            scanMs    = [int]$sw.ElapsedMilliseconds
-                            scannedAt = [long]$meta.scannedAt
+                            ok         = $true
+                            cached     = $true
+                            unchanged  = $true
+                            scanMs     = [int]$sw.ElapsedMilliseconds
+                            scannedAt  = [long]$meta.scannedAt
+                            cacheBytes = (Get-CacheBytes $cacheFile $metaFile)
                         })))
                     } else {
                         # Stream cached snapshot JSON directly without re-parsing/re-serializing
@@ -250,16 +278,17 @@ if ($gCount -gt 0) {
 
 $sw.Stop()
 $scannedAt = [long]([Math]::Floor(([DateTime]::UtcNow - $epoch).TotalMilliseconds))
+$cacheBytes = [long]0
 $resultObj = [ordered]@{
     ok         = $true
     cached     = $false
     scanMs     = [int]$sw.ElapsedMilliseconds
     scannedAt  = $scannedAt
+    cacheBytes = 0
     configSig  = $json
     categories = $catSummaries.ToArray()
     items      = $globalArr
 }
-$serialized = ConvertTo-Json -Depth 6 -Compress -InputObject $resultObj
 
 # Persist snapshot + tiny metadata file atomically for instant startup hydration & mtime checks
 if ($cacheFile) {
@@ -292,7 +321,10 @@ if ($cacheFile) {
         [System.IO.File]::WriteAllText($tmpMeta, (ConvertTo-Json -Depth 4 -Compress -InputObject $metaObj), $utf8)
         if ([System.IO.File]::Exists($metaFile)) { [System.IO.File]::Delete($metaFile) }
         [System.IO.File]::Move($tmpMeta, $metaFile)
+        $cacheBytes = Get-CacheBytes $cacheFile $metaFile
     } catch {}
 }
 
+$resultObj.cacheBytes = $cacheBytes
+$serialized = ConvertTo-Json -Depth 6 -Compress -InputObject $resultObj
 [Console]::Out.WriteLine($serialized)

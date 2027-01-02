@@ -215,7 +215,7 @@ QtObject {
         for (const proc of [
             privacyWatcher, hotkeyDaemon, nativeSuppressor, lockKeysDaemon, backdropDaemon,
             taskbarKeeper, taskbarRunner, clipboardHelper, dwmRunner, customCmdRunner, autoUpdateProc,
-            aiUsage?.proc, fileShelf?.scanner, github?.fetchProc, github?.authProc,
+            aiUsage?.proc, fileShelf?.scanner, fileShelf?.cleaner, github?.fetchProc, github?.authProc,
             matugen?.checker, matugen?.runner, themeSync?.detectProc, themeSync?.exportProc,
             ClipboardStore?.watchRunner, ClipboardStore?.pollRunner, ClipboardStore?.copyRunner, ClipboardStore?.openRunner
         ]) {
