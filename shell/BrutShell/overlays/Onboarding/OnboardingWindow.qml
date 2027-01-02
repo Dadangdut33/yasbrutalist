@@ -5,6 +5,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import Yasb
 import "../.."
+import "../../components"
 import "../../../BrutKit"
 import "../../../BrutSkin"
 import "../../Model.js" as Model
@@ -346,7 +347,45 @@ Window {
                     visible: guide.step === 0
                     key: "autoUpdateCheck"; initial: true
                     heading: "Automatic update checks"
-                    explanation: "Check GitHub for newer Yasbrutalist and YASB releases automatically. Turn off to check only when you open Settings → Updates."
+                    explanation: "Check GitHub for newer Yasbrutalist builds on your installed channel and notify you when an update is available."
+                }
+
+                Rectangle {
+                    objectName: "welcome-update-interval-box"
+                    visible: guide.step === 0 && Model.autoUpdateCheck(guide.currentState)
+                    width: parent.width
+                    height: updFreqCol.implicitHeight + 24
+                    radius: 12
+                    color: guide.kit.face
+                    border.width: 2; border.color: guide.kit.ink
+
+                    Column {
+                        id: updFreqCol
+                        x: 16; y: 12; width: parent.width - 32; spacing: 8
+                        Text { text: "Update check frequency"; font: guide.kit.strongFont; color: guide.kit.text }
+                        Text {
+                            width: parent.width; wrapMode: Text.WordWrap
+                            text: "Choose how often Yasbrutalist checks GitHub in the background. Defaults to Daily."
+                            font: guide.kit.smallFont; color: guide.kit.secondary
+                        }
+                        Flow {
+                            width: parent.width; spacing: 8
+                            Repeater {
+                                model: Model.updateCheckIntervals
+                                delegate: Raised {
+                                    required property var modelData
+                                    objectName: "welcome-update-interval-" + modelData.hours
+                                    look: guide.kit; height: 32
+                                    label: modelData.label
+                                    fill: Model.autoUpdateIntervalHours(guide.currentState) === modelData.hours
+                                        ? guide.kit.yellow : guide.kit.paper
+                                    onClicked: guide.applyQuickPatch(state => {
+                                        state.autoUpdateIntervalHours = modelData.hours
+                                    }, "Update check frequency set to " + modelData.label + ".")
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Step 1: Starter Palette
@@ -653,62 +692,23 @@ Window {
                     heading: "Colorful widgets"
                     explanation: "Use different accent colors from your palette across the bar."
                 }
-                WorkspaceIllustration {
-                    id: workspaceSample
-                    visible: guide.step >= 2
-                    width: parent.width
-                    kit: guide.kit
-                    config: guide.currentState
-                    clipboardPage: guide.step === 2
+                Preference {
+                    visible: guide.step === 1
+                    group: "matugen"; key: "enabled"; initial: false
+                    heading: "Generate theme colors from wallpapers"
+                    explanation: "Use Matugen to update your theme when the wallpaper changes. Requires Matugen on this PC."
                 }
                 Preference {
-                    visible: guide.step === 2
-                    group: "clipboard"; key: "autoCapture"
-                    heading: "Save clipboard history"
-                    explanation: "Keep copied text, images and file paths on this PC. History may include sensitive content."
+                    visible: guide.step === 1
+                    group: "matugen"; key: "syncTransitions"; initial: false
+                    heading: "Wait for Matugen"
+                    explanation: "When automatic colors are enabled, wait up to 3 seconds to start the theme and wallpaper transitions together. Leave off for faster changes."
                 }
-                Preference {
-                    visible: guide.step === 2
-                    group: "clipboard"; key: "pasteOnSelect"
-                    heading: "Paste on selection"
-                    explanation: "Click or press Enter to paste in your previous app. Turn off to copy and keep Clipboard+ open."
-                }
-                Column {
-                    visible: guide.step === 2 && Model.clipboardSettings(guide.currentState).autoCapture
-                    spacing: 10
-                    Text { text: "Expire unpinned items"; font: guide.kit.strongFont; color: guide.kit.text }
-                    Row {
-                        spacing: 8
-                        Repeater {
-                            model: [1, 7, 30, 0]
-                            Raised {
-                                required property int modelData
-                                look: guide.kit; height: 32
-                                label: modelData === 0 ? "Never" : modelData === 1 ? "1 day" : modelData + " days"
-                                fill: Model.clipboardSettings(guide.currentState).maxAgeDays === modelData ? guide.kit.yellow : guide.kit.face
-                                onClicked: guide.applyQuickPatch(state => {
-                                    state.clipboard = Object.assign({}, state.clipboard, {maxAgeDays: modelData})
-                                }, "History duration updated")
-                            }
-                        }
-                    }
-                }
-                Preference {
-                    visible: guide.step === 3
-                    key: "dashboardCompactTabs"
-                    heading: "Compact dashboard tabs"
-                    explanation: "Show icons and expand the active tab to reveal its name."
-                }
-                Preference {
-                    visible: guide.step === 3
-                    group: "notifications"; key: "hideOnFullscreen"
-                    heading: "Quiet fullscreen apps"
-                    explanation: "Hide notification popups on a display while a game or video fills it."
-                }
-                // Wallpaper source folder & optional auto-rotation (rearranged cleanly)
+
+                // Wallpaper engine, source folder & optional auto-rotation
                 Rectangle {
                     id: wpOnbCard
-                    visible: guide.step === 3
+                    visible: guide.step === 1
                     width: parent.width
                     height: wpOnbCol.implicitHeight + 28
                     radius: 12
@@ -733,79 +733,31 @@ Window {
 
                     Column {
                         id: wpOnbCol
-                        x: 16; y: 14; width: parent.width - 32; spacing: 10
+                        x: 16; y: 14; width: parent.width - 32; spacing: 12
 
-                        Text { text: "Wallpapers"; font: guide.kit.titleFont; color: guide.kit.text }
-
-                        // 0. Wallpaper Engine choice (Windows Native vs Shell Layer)
                         Column {
-                            width: parent.width; spacing: 8
-                            Text { text: "Wallpaper engine"; font: guide.kit.strongFont; color: guide.kit.text }
-                            RowLayout {
-                                width: parent.width; spacing: 10
-                                Repeater {
-                                    model: Model.wallpaperEngines
-                                    delegate: AbstractButton {
-                                        id: engBtn
-                                        required property var modelData
-                                        readonly property bool selected: wpOnbCard.wpConfig.engine === modelData.id
-                                        readonly property bool isShell: modelData.id === "shell"
-                                        objectName: "welcome-wp-engine-" + modelData.id
-                                        Layout.fillWidth: true
-                                        Layout.preferredWidth: 1
-                                        Layout.fillHeight: true
-                                        implicitHeight: engInner.implicitHeight + 24
-                                        padding: 0
-                                        activeFocusOnTab: true
-                                        Accessible.name: modelData.name + ", " + modelData.tag
-                                        Keys.onSpacePressed: clicked()
-                                        onClicked: guide.applyQuickPatch(s => {
-                                            const w = Model.wallpaperSettings(s)
-                                            w.engine = engBtn.modelData.id
-                                            s.wallpaper = w
-                                        }, "Wallpaper engine set to " + engBtn.modelData.name + ".")
-                                        background: Rectangle {
-                                            radius: 10
-                                            color: engBtn.selected ? guide.kit.paper : (engBtn.hovered ? guide.kit.highlight : guide.kit.inset)
-                                            border.width: engBtn.selected || engBtn.visualFocus ? 3 : 2
-                                            border.color: engBtn.visualFocus ? guide.kit.accent : guide.kit.ink
-                                        }
-                                        contentItem: Column {
-                                            id: engInner
-                                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
-                                            spacing: 6
-                                            RowLayout {
-                                                width: parent.width; spacing: 8
-                                                Rectangle {
-                                                    Layout.preferredWidth: 28; Layout.preferredHeight: 28; radius: 7
-                                                    color: engBtn.isShell ? guide.kit.teal : guide.kit.yellow
-                                                    border.width: 1.5; border.color: guide.kit.ink
-                                                    Text {
-                                                        anchors.centerIn: parent
-                                                        text: engBtn.modelData.icon || "\ue91b"
-                                                        font.family: guide.kit.iconFont.family; font.pixelSize: 14
-                                                        color: Skin.readable(parent.color, guide.kit.onFill)
-                                                    }
-                                                }
-                                                Text {
-                                                    Layout.fillWidth: true; elide: Text.ElideRight
-                                                    text: engBtn.modelData.name
-                                                    font: guide.kit.strongFont; color: guide.kit.text
-                                                }
-                                                Tag {
-                                                    look: guide.kit
-                                                    fill: engBtn.selected ? guide.kit.green : guide.kit.face
-                                                    label: engBtn.selected ? "✓ Active" : engBtn.modelData.tag
-                                                }
-                                            }
-                                            Text {
-                                                width: parent.width; wrapMode: Text.WordWrap
-                                                text: engBtn.modelData.summary || engBtn.modelData.desc
-                                                font: guide.kit.smallFont; color: guide.kit.secondary
-                                            }
-                                        }
-                                    }
-                                }
+                            width: parent.width; spacing: 2
+                            Text { text: "Wallpapers"; font: guide.kit.titleFont; color: guide.kit.text }
+                            Text {
+                                width: parent.width; wrapMode: Text.WordWrap
+                                text: "Choose how wallpapers are rendered across your displays, plus an optional folder and rotation schedule."
+                                font: guide.kit.smallFont; color: guide.kit.secondary
+                            }
+                        }
+
+                        // 0. Wallpaper Engine choice (Windows Native vs Shell Layer with benefits)
+                        WallpaperEnginePicker {
+                            width: parent.width
+                            kit: guide.kit
+                            engine: wpOnbCard.wpConfig.engine
+                            objectPrefix: "welcome-wp-engine-"
+                            onSelected: engineId => {
+                                const meta = Model.wallpaperEngines.find(e => e.id === engineId)
+                                guide.applyQuickPatch(s => {
+                                    const w = Model.wallpaperSettings(s)
+                                    w.engine = engineId
+                                    s.wallpaper = w
+                                }, "Wallpaper engine set to " + (meta ? meta.name : engineId) + ".")
                             }
                         }
 
@@ -910,27 +862,112 @@ Window {
                     }
                 }
 
-                Column {
-                    visible: guide.step === 3
-                    spacing: 10
-                    Text { text: "Popup animation"; font: guide.kit.strongFont; color: guide.kit.text }
-                    Flow {
-                        width: parent.width; spacing: 8
-                        Repeater {
-                            model: Model.popupEffects
-                            Raised {
-                                required property string modelData
-                                look: guide.kit; height: 32
-                                label: ({ slide: "Slide + fade", slideOnly: "Slide only", fade: "Fade", zoom: "Zoom + fade", none: "Instant" })[modelData] ?? modelData
-                                fill: (guide.currentState.popupEffect ?? "slide") === modelData ? guide.kit.yellow : guide.kit.face
-                                objectName: "welcome-animation-" + modelData
-                                onClicked: {
-                                    guide.applyQuickPatch(state => { state.popupEffect = modelData }, "Popup animation updated")
-                                    workspaceSample.replay()
+                // Popup animation card with live motion preview stage matching Settings → Appearance → Motion
+                Rectangle {
+                    visible: guide.step === 1
+                    width: parent.width
+                    height: popupMotionCol.implicitHeight + 28
+                    radius: 12
+                    color: guide.kit.face
+                    border.width: 2; border.color: guide.kit.ink
+
+                    Column {
+                        id: popupMotionCol
+                        x: 16; y: 14; width: parent.width - 32; spacing: 12
+
+                        Column {
+                            width: parent.width; spacing: 2
+                            Text { text: "Popup animation"; font: guide.kit.titleFont; color: guide.kit.text }
+                            Text {
+                                width: parent.width; wrapMode: Text.WordWrap
+                                text: "Preview how widget popups enter and leave the bar. Slide follows the edge of each bar."
+                                font: guide.kit.smallFont; color: guide.kit.secondary
+                            }
+                        }
+
+                        PopupMotionPreview {
+                            id: onbPopupPreview
+                            objectName: "welcome-motion-preview-stage"
+                            replayObjectName: "welcome-motion-replay-btn"
+                            width: parent.width
+                            kit: guide.kit
+                            effect: guide.currentState.popupEffect ?? "slide"
+                            animationSpeed: guide.currentState.animation ?? "Normal"
+                        }
+
+                        Row {
+                            width: parent.width; spacing: 8
+                            Repeater {
+                                model: Model.popupEffects
+                                delegate: Raised {
+                                    required property string modelData
+                                    required property int index
+                                    objectName: "welcome-animation-" + modelData
+                                    look: guide.kit
+                                    width: Math.floor((parent.width - 32) / 5); height: 38
+                                    label: ["Slide + fade", "Slide only", "Fade", "Zoom + fade", "Instant"][index]
+                                    fill: (guide.currentState.popupEffect ?? "slide") === modelData ? guide.kit.sky : guide.kit.paper
+                                    onClicked: {
+                                        guide.applyQuickPatch(state => { state.popupEffect = modelData }, "Popup animation updated")
+                                        onbPopupPreview.replay()
+                                    }
                                 }
                             }
                         }
                     }
+                }
+
+                WorkspaceIllustration {
+                    id: workspaceSample
+                    visible: guide.step >= 2
+                    width: parent.width
+                    kit: guide.kit
+                    config: guide.currentState
+                    clipboardPage: guide.step === 2
+                }
+                Preference {
+                    visible: guide.step === 2
+                    group: "clipboard"; key: "autoCapture"
+                    heading: "Save clipboard history"
+                    explanation: "Keep copied text, images and file paths on this PC. History may include sensitive content."
+                }
+                Preference {
+                    visible: guide.step === 2
+                    group: "clipboard"; key: "pasteOnSelect"
+                    heading: "Paste on selection"
+                    explanation: "Click or press Enter to paste in your previous app. Turn off to copy and keep Clipboard+ open."
+                }
+                Column {
+                    visible: guide.step === 2 && Model.clipboardSettings(guide.currentState).autoCapture
+                    spacing: 10
+                    Text { text: "Expire unpinned items"; font: guide.kit.strongFont; color: guide.kit.text }
+                    Row {
+                        spacing: 8
+                        Repeater {
+                            model: [1, 7, 30, 0]
+                            Raised {
+                                required property int modelData
+                                look: guide.kit; height: 32
+                                label: modelData === 0 ? "Never" : modelData === 1 ? "1 day" : modelData + " days"
+                                fill: Model.clipboardSettings(guide.currentState).maxAgeDays === modelData ? guide.kit.yellow : guide.kit.face
+                                onClicked: guide.applyQuickPatch(state => {
+                                    state.clipboard = Object.assign({}, state.clipboard, {maxAgeDays: modelData})
+                                }, "History duration updated")
+                            }
+                        }
+                    }
+                }
+                Preference {
+                    visible: guide.step === 3
+                    key: "dashboardCompactTabs"
+                    heading: "Compact dashboard tabs"
+                    explanation: "Show icons and expand the active tab to reveal its name."
+                }
+                Preference {
+                    visible: guide.step === 3
+                    group: "notifications"; key: "hideOnFullscreen"
+                    heading: "Quiet fullscreen apps"
+                    explanation: "Hide notification popups on a display while a game or video fills it."
                 }
             }
 

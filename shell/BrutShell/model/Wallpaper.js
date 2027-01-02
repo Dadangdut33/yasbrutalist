@@ -68,7 +68,9 @@ function matugenSettings(state) {
         mode: matugenModes.includes(m.mode) ? m.mode : "dark",
         scheme: matugenSchemes.some(s => s.id === m.scheme) ? m.scheme : "scheme-tonal-spot",
         monitor: typeof m.monitor === "string" && m.monitor.trim() !== "" ? m.monitor : "primary",
-        autoSwitch: m.autoSwitch !== false
+        autoSwitch: m.autoSwitch !== false,
+        syncTransitions: m.syncTransitions === true,
+        cacheLimit: Number.isInteger(m.cacheLimit) ? Math.max(0, Math.min(1000, m.cacheLimit)) : 100
     }
 }
 
@@ -118,7 +120,8 @@ function wallpaperSettings(state) {
     const fillMode = wallpaperFillModeIds.includes(w.fillMode) ? w.fillMode : "cover"
     return {
         engine: engine,
-        syncWindows: w.syncWindows !== false,
+        syncWindows: w.syncWindows === true,
+        cachePreview: w.cachePreview !== false,
         fillMode: fillMode,
         shared: shared,
         monitors: monitors,
@@ -192,12 +195,21 @@ function themeSyncSettings(state) {
 
 function validateWallpaper(state) {
     if (state.matugen !== undefined) {
+        if (state.matugen.syncTransitions !== undefined && typeof state.matugen.syncTransitions !== "boolean")
+            return "Choose whether to wait for Matugen before changing the wallpaper."
+        const limit = state.matugen.cacheLimit
+        if (limit !== undefined && (!Number.isInteger(limit) || limit < 0 || limit > 1000))
+            return "Choose a Matugen cache limit from 0 to 1000 palettes."
         if (state.matugen.mode !== undefined && !matugenModes.includes(state.matugen.mode))
             return "Choose a valid Matugen mode."
         if (state.matugen.scheme !== undefined && !matugenSchemes.some(s => s.id === state.matugen.scheme))
             return "Choose a valid Matugen color scheme."
     }
     if (state.wallpaper !== undefined) {
+        if (state.wallpaper.syncWindows !== undefined && typeof state.wallpaper.syncWindows !== "boolean")
+            return "Choose whether to sync the Windows accent color."
+        if (state.wallpaper.cachePreview !== undefined && typeof state.wallpaper.cachePreview !== "boolean")
+            return "Choose whether to cache a wallpaper preview."
         if (state.wallpaper.engine !== undefined && !wallpaperEngineIds.includes(state.wallpaper.engine))
             return "Choose a valid wallpaper engine."
         if (state.wallpaper.fillMode !== undefined && !wallpaperFillModeIds.includes(state.wallpaper.fillMode))

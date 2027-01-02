@@ -300,6 +300,22 @@ assert.equal(m.label("Weather"), "Weather")
 assert.equal(m.meta("Weather").icon, "\ue753")
 rich.matugen = { enabled: true, mode: "dark", scheme: "scheme-vibrant", monitor: "MSI G27C4X", autoSwitch: true }
 assert.equal(m.matugenSettings(rich).monitor, "MSI G27C4X")
+assert.equal(m.matugenSettings(rich).cacheLimit, 100)
+assert.equal(m.matugenSettings(rich).syncTransitions, false)
+rich.matugen.syncTransitions = true
+assert.equal(m.matugenSettings(m.parse(m.render(rich))).syncTransitions, true)
+rich.matugen.syncTransitions = "false"
+assert.match(m.validate(rich), /wait for Matugen/)
+delete rich.matugen.syncTransitions
+for (const limit of [0, 25, 1000]) {
+    rich.matugen.cacheLimit = limit
+    assert.equal(m.matugenSettings(m.parse(m.render(rich))).cacheLimit, limit)
+}
+for (const limit of [-1, 0.5, 1001]) {
+    rich.matugen.cacheLimit = limit
+    assert.match(m.validate(rich), /Matugen cache limit/)
+}
+rich.matugen.cacheLimit = 25
 rich.wallpaper = {
     shared: {
         enabled: true, folder: "C:\\Wallpapers", interval: 30, transition: "random",
@@ -316,14 +332,17 @@ assert.deepEqual(m.parse(m.render(rich)), m.copy(rich))
 assert.equal(m.wallpaperSettings(rich).shared.differentImagePerMonitor, true)
 assert.equal(m.wallpaperSettings(rich).shared.differentTransitionPerMonitor, true)
 assert.equal(m.wallpaperSettings(rich).engine, "windows")
-assert.equal(m.wallpaperSettings(rich).syncWindows, true)
+assert.equal(m.wallpaperSettings(rich).syncWindows, false)
+assert.equal(m.wallpaperSettings(rich).cachePreview, true)
+rich.wallpaper.cachePreview = false
+assert.equal(m.wallpaperSettings(m.parse(m.render(rich))).cachePreview, false)
 assert.equal(m.wallpaperSettings(rich).fillMode, "cover")
 rich.wallpaper.engine = "shell"
-rich.wallpaper.syncWindows = false
+rich.wallpaper.syncWindows = true
 rich.wallpaper.fillMode = "contain"
 assert.equal(m.validate(rich), "")
 assert.equal(m.wallpaperSettings(m.parse(m.render(rich))).engine, "shell")
-assert.equal(m.wallpaperSettings(m.parse(m.render(rich))).syncWindows, false)
+assert.equal(m.wallpaperSettings(m.parse(m.render(rich))).syncWindows, true)
 assert.equal(m.wallpaperSettings(m.parse(m.render(rich))).fillMode, "contain")
 rich.wallpaper.engine = "bogus"
 assert.match(m.validate(rich), /wallpaper engine/)
@@ -331,7 +350,7 @@ rich.wallpaper.engine = "shell"
 rich.wallpaper.fillMode = "bogus"
 assert.match(m.validate(rich), /fit mode/)
 rich.wallpaper.engine = "windows"
-rich.wallpaper.syncWindows = true
+rich.wallpaper.syncWindows = false
 rich.wallpaper.fillMode = "cover"
 assert.equal(m.monitorWallpaper(rich, "MSI G27C4X").interval, 5)
 assert.equal(m.monitorWallpaper(rich, "ASUS VG249").interval, 30)
@@ -566,6 +585,13 @@ assert.equal(m.screenRecovery(m.defaults()), true)
 assert.equal(m.screenRecovery(m.parse(m.render({...m.defaults(), screenRecovery: false}))), false)
 assert.equal(m.autoUpdateCheck(m.defaults()), true)
 assert.equal(m.autoUpdateCheck({ autoUpdateCheck: false }), false)
+assert.equal(m.autoUpdateIntervalHours(m.defaults()), 24)
+assert.equal(m.autoUpdateIntervalHours({ autoUpdateIntervalHours: 0 }), 0)
+assert.equal(m.autoUpdateIntervalHours({ autoUpdateIntervalHours: 6 }), 6)
+assert.equal(m.autoUpdateIntervalHours({ autoUpdateIntervalHours: 168 }), 168)
+assert.equal(m.autoUpdateIntervalHours({ autoUpdateIntervalHours: 99 }), 24)
+assert.equal(m.validate(Object.assign(m.defaults(), { autoUpdateIntervalHours: 6 })), "")
+assert.match(m.validate(Object.assign(m.defaults(), { autoUpdateIntervalHours: 99 })), /update check interval/)
 assert.ok(m.render(Object.assign(m.defaults(), { autoUpdateCheck: false })).includes("\nupdate_check: false\n"))
 assert.ok(m.render(m.defaults()).includes("\nupdate_check: true\n"))
 assert.equal(m.label("Launcher"), "App Launcher")

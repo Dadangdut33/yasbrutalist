@@ -43,7 +43,7 @@ QtObject {
 
     readonly property var searchCatalog: {
         const list = [
-            { title: "Matugen · Wallpaper Colors", desc: "Auto-extract palette, Smart mode, schemes & color swatches", page: 4, subTab: 1, icon: "\ue91b", tag: "Appearance", tone: "purple", keywords: "matugen wallpaper colors smart scheme tonal spot vibrant palette hex" },
+            { title: "Matugen · Wallpaper Colors", desc: "Auto-extract palette, Smart mode, schemes & color swatches", page: 4, subTab: 1, icon: "\ue91b", tag: "Appearance", tone: "purple", keywords: "matugen wallpaper colors smart scheme tonal spot vibrant palette hex cache limit size wait sync transitions" },
             { title: "Backdrop, Blur, Acrylic & Mica", desc: "Windows 11 blur, opacity sliders & floating/connected popup style", page: 4, subTab: 2, icon: "\ue74c", tag: "Appearance", tone: "sky", keywords: "backdrop blur acrylic mica opacity popup connected floating corners" },
             { title: "Motion & Theme Transitions", desc: "Theme effects, popup animations and shell speed", page: 4, subTab: 3, icon: "\ue945", tag: "Appearance", tone: "yellow", keywords: "motion theme transitions random effects duration circle sweep diamond popup animation speed slide fade zoom instant" },
             { title: "App Theme Sync · Windows Terminal, Discord & VS Code", desc: "Export & auto-sync active palette to Terminal, Vencord, VS Code, Cursor, Spicetify & more", page: 4, subTab: 4, icon: "\ue895", tag: "Appearance", tone: "green", keywords: "app sync export theme windows terminal discord vencord equicord vesktop betterdiscord vscode cursor spicetify wezterm alacritty obsidian css json" },

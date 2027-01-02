@@ -177,6 +177,8 @@ QtObject {
     readonly property int transitionMs: _ready && themeTransition.transition !== ""
         ? Motion.ms(themeTransition.duration) : 0
     property int _duration: 0
+    property int _wallpaperDuration: -1
+    property bool _followingWallpaper: false
     property var _effects: ({})
 
     // Draw once per switch. Every window on a display shares its effect.
@@ -200,6 +202,7 @@ QtObject {
     }
     property int _revision: 0
     property int _waiting: 0
+    readonly property bool capturingTheme: _waiting > 0
     property real reveal: 1
     signal captureTheme(int revision)
     signal showTheme(int revision)
@@ -210,7 +213,8 @@ QtObject {
         _deadline.stop()
         _wipe.stop()
         _waiting = 0
-        _duration = transitionMs
+        _followingWallpaper = _wallpaperDuration >= 0
+        _duration = _followingWallpaper && transitionMs > 0 ? _wallpaperDuration : transitionMs
         if (_duration > 0 && current !== _displayed) {
             _chooseEffects()
             captureTheme(_revision)
@@ -235,7 +239,7 @@ QtObject {
         _deadline.stop()
         _waiting = 0
         _displayed = current
-        const run = animate && transitionMs > 0
+        const run = animate && transitionMs > 0 && _duration > 0
         showTheme(run ? _revision : -1)
         reveal = run ? 0 : 1
         if (run) _wipe.restart()
@@ -252,7 +256,7 @@ QtObject {
         property: "reveal"
         from: 0; to: 1
         duration: skin._duration
-        easing.type: Easing.InOutSine
+        easing.type: skin._followingWallpaper ? Easing.OutCubic : Easing.InOutSine
     }
 
     function _paletteColors(entry) {
@@ -436,11 +440,16 @@ QtObject {
         }
     }
 
-    function applyMatugen(themeObj, switchTo) {
+    function applyMatugen(themeObj, switchTo, wallpaperDuration) {
         if (!themeObj || themeObj.id !== "matugen") return false
-        matugenTheme = themeObj
+        _wallpaperDuration = wallpaperDuration ?? -1
+        try {
+            matugenTheme = themeObj
+            if (switchTo !== false && currentId !== "matugen") select("matugen")
+        } finally {
+            _wallpaperDuration = -1
+        }
         FileStore.write(matugenFile, JSON.stringify(themeObj))
-        if (switchTo !== false) select("matugen")
         return true
     }
 

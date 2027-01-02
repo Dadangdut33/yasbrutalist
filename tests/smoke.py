@@ -62,10 +62,12 @@ class Store(QObject):
 
     @Slot(str, result=bool)
     def exists(self, path):
-        return path in self.data
+        return path in self.data or (Path(path).is_relative_to(base) and Path(path).is_file())
 
     @Slot(str, result=str)
     def resolve(self, path):
+        if "wallpaper-preview-" in path:
+            return str(base / Path(path).name)
         return path
 
     @Slot(QObject, str, result=str)
@@ -173,11 +175,16 @@ QtObject {
     property string output: ""
     property var data: null
     property string errorOutput: ""
+    property bool deferPalette: false
     signal received(string line)
     signal finished(int code)
     signal failed(string error)
     function start() { run() }
     function run() {
+        if (String(command).includes("matugen.ps1") && !deferPalette) {
+            data = {ok: false, error: "Matugen unavailable"}
+            finished(0)
+        }
         if (String(command).includes("theme_export.ps1") && command.includes("detect")) {
             data = {ok: true, apps: [{id: "spicetify", name: "Spicetify (Spotify)", category: "Music",
                     detected: true, desc: "Spotify theme", path: "Themes/Yasbrutalist/color.ini"}]}
@@ -781,6 +788,7 @@ QtObject {
     readonly property var wallpaperLayer: Shell.wallpaperLayer
     property QtObject matugen: Shell.matugen
     property QtObject fileShelf: Shell.fileShelf
+    property QtObject shell: Shell
     property var skin: Skin
     property var motion: Motion
     property int hotzoneCount: Shell.hotzones.count
@@ -878,6 +886,13 @@ Window {
 
 _horizontal = reveal_surface(False)
 _vertical = reveal_surface(True)
+if "--matugen-sync" in sys.argv:
+    from matugen_sync import exercise
+    exercise(base, host, evaluate, create, wait_for_reveal)
+    assert not errors, errors[:5]
+    print("Matugen synchronization and cache tests passed", flush=True)
+    os._exit(0)
+
 _orig_theme = evaluate(host, "skin.currentId").toString()
 _alt_theme = "night" if _orig_theme != "night" else "paper"
 assert evaluate(host, "skin._ready").toBool() is True
@@ -2644,16 +2659,23 @@ hit("wp-engine-shell")
 QTest.qWait(40)
 assert evaluate(editor, "draft.wallpaper.engine").toString() == "shell"
 assert lookup("wp-sync-windows").isVisible()
+assert lookup("wp-sync-windows").property("checked") is False
+assert lookup("wp-sync-windows-warning").isVisible()
+assert lookup("wp-cache-preview").property("checked")
+for expected in (False, True):
+    hit("wp-cache-preview")
+    assert evaluate(editor, "draft.wallpaper.cachePreview").toBool() == expected
 assert lookup("wp-fit-contain").isVisible()
 if os.environ.get("SHELL_PREVIEWS"):
     scroll_to("wp-engine-shell")
     QTest.qWait(50)
     editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "wallpapers-engine-shell.png"))
 hit("wp-sync-windows")
-assert evaluate(editor, "draft.wallpaper.syncWindows").toBool() is False
+assert evaluate(editor, "draft.wallpaper.syncWindows").toBool() is True
 hit("wp-fit-contain")
 assert evaluate(editor, "draft.wallpaper.fillMode").toString() == "contain"
 hit("wp-sync-windows")
+assert evaluate(editor, "draft.wallpaper.syncWindows").toBool() is False
 hit("wp-fit-cover")
 hit("wp-engine-windows")
 QTest.qWait(40)
@@ -2727,9 +2749,20 @@ assert evaluate(host, "skin.transitionMs").toInt() == 0
 scroll_to("appearance-subtab-1")
 hit("appearance-subtab-1")
 QTest.qWait(60)
+scroll_to("matugen-cache-limit")
+assert lookup("matugen-cache-size").property("label") == "0 B"
+assert lookup("matugen-cache-count").property("label") == "0 / 100 cached"
+evaluate(lookup("matugen-cache-limit"), "value = 27")
+evaluate(lookup("matugen-cache-limit"), "moved()")
+assert evaluate(editor, "draft.matugen.cacheLimit").toInt() == 27
+assert evaluate(host, "matugen.cache.limit").toInt() == 100
 scroll_to("matugen-enabled")
 hit("matugen-enabled")
 assert evaluate(editor, "draft.matugen.enabled").toBool()
+assert not lookup("matugen-sync-transitions").property("checked")
+for expected in (True, False):
+    hit("matugen-sync-transitions")
+    assert evaluate(editor, "draft.matugen.syncTransitions").toBool() == expected
 scroll_to("matugen-monitor-primary")
 hit("matugen-monitor-primary")
 assert evaluate(editor, "draft.matugen.monitor").toString() == "primary"
@@ -2757,21 +2790,55 @@ QTest.qWait(80)
 assert lookup("updates-card-version").isVisible()
 assert lookup("updates-card-inapp").isVisible()
 assert lookup("updates-auto-check").property("checked")
+assert lookup("updates-auto-interval-box").isVisible()
 hit("updates-auto-check")
 QTest.qWait(40)
 assert not evaluate(editor, "draft.autoUpdateCheck").toBool()
+assert not find_w(editor.contentItem(), "updates-auto-interval-box").isVisible()
 hit("updates-auto-check")
 QTest.qWait(40)
 assert evaluate(editor, "draft.autoUpdateCheck").toBool()
+assert lookup("updates-auto-interval-box").isVisible()
+hit("updates-auto-interval-6")
+assert evaluate(editor, "draft.autoUpdateIntervalHours").toInt() == 6
+hit("updates-auto-interval-24")
+assert evaluate(editor, "draft.autoUpdateIntervalHours").toInt() == 24
 assert lookup("updates-source-tag").isVisible()
 updates = lookup("updates-page")
 assert not updates.property("canInstall")
 evaluate(updates, 'checked({ok:true,revision:"v" + subject.version})')
 assert not updates.property("canInstall")
+assert not find_w(editor.contentItem(), "settings-update-pill").isVisible()
+assert not find_w(editor.contentItem(), "nav-update-badge").isVisible()
 # Use a known stable pair even when testing an RC or a newer major version.
 updates.property("svc").setProperty("version", "1.0.0")
 evaluate(updates, 'checked({ok:true,revision:"v1.1"})')
 assert updates.property("canInstall")
+assert lookup("settings-update-pill").isVisible()
+assert find_w(editor.contentItem(), "nav-update-badge").isVisible()
+# Clicking the titlebar update pill from another page navigates straight to Updates.
+editor.setProperty("page", 0)
+QTest.qWait(40)
+hit("settings-update-pill")
+QTest.qWait(50)
+assert editor.property("page") == 5
+updates = lookup("updates-page")
+# Verify channel-aware Nightly background update check, notification toast, and indicator.
+install_meta_key = (root / ".yasbrutalist-install.json").as_posix()
+store.data[install_meta_key] = json.dumps({"channel": "nightly", "commit": "1111111111111111111111111111111111111111", "repo": "Dadangdut33/yasbrutalist"})
+evaluate(host, "shell.runAutoUpdateCheck(true)")
+cmd_list = [str(x) for x in evaluate(host, "shell.autoUpdateProc.command").toVariant()]
+assert "-Channel" in cmd_list and cmd_list[cmd_list.index("-Channel") + 1] == "nightly", cmd_list
+assert evaluate(host, "shell.handleAutoUpdateResult({ok: true, revision: '2222222222222222222222222222222222222222'}, true)").toBool()
+assert evaluate(host, "shell.maintenance.updateAvailable").toBool()
+assert evaluate(host, "shell.maintenance.availableLabel").toString() == "Nightly 2222222"
+assert lookup("settings-update-pill").isVisible()
+assert find_w(editor.contentItem(), "nav-update-badge").isVisible()
+toast_titles = evaluate(host, "shell.toastStack ? Array.from({length: subject.shell.toastStack.toastModel.count}, (_, i) => subject.shell.toastStack.toastModel.get(i).title) : []").toVariant()
+assert any("Nightly update 2222222 available" in str(t) for t in toast_titles), toast_titles
+host.clearAllToasts()
+del store.data[install_meta_key]
+evaluate(host, "shell.maintenance.installedNightly = false; subject.shell.maintenance.installedCommit = ''; subject.shell.maintenance.selectChannel('release')")
 hit("updates-channel-nightly")
 assert not updates.property("canInstall")
 evaluate(updates, 'checked({ok:true,revision:"1234567890abcdef"})')
@@ -4945,6 +5012,10 @@ for option in ("screenTime","networkHistory","autoUpdateCheck"):
     assert not switch.property("checked"),ob_win.property("statusMsg")
     evaluate(switch,"clicked()")
     assert switch.property("checked")
+assert lookup("welcome-update-interval-box", ob_win).isVisible()
+for hours in (0, 6, 168, 24):
+    evaluate(lookup(f"welcome-update-interval-{hours}", ob_win), "clicked()")
+    assert evaluate(ob_win, "currentState.autoUpdateIntervalHours").toInt() == hours
 for step, setting in enumerate(("colorfulWidgets", "pasteOnSelect", "dashboardCompactTabs"), 1):
     evaluate(lookup("onboarding-finish", ob_win), "clicked()")
     QTest.qWait(200)
@@ -4965,10 +5036,18 @@ for step, setting in enumerate(("colorfulWidgets", "pasteOnSelect", "dashboardCo
         evaluate(lookup("welcome-frame-cancel", ob_win), "clicked()")
         QTest.qWait(40)
         assert not ob_win.findChild(QObject, "welcome-frame-confirm").isVisible()
-    if step == 3:
-        tab = lookup("welcome-tab-1", ob_win)
-        evaluate(tab, "clicked()")
-        assert tab.property("current")
+        # Matugen, Wallpapers, and Popup animation preview now live on Appearance step
+        sync_toggle = lookup("welcome-syncTransitions", ob_win)
+        assert not sync_toggle.property("checked")
+        for expected in (True, False):
+            evaluate(sync_toggle, "clicked()")
+            assert evaluate(ob_win, "currentState.matugen.syncTransitions").toBool() == expected
+        assert lookup("welcome-motion-preview-stage", ob_win).isVisible()
+        assert lookup("welcome-motion-replay-btn", ob_win).isVisible()
+        evaluate(lookup("welcome-animation-zoom", ob_win), "clicked()")
+        assert evaluate(ob_win, "currentState.popupEffect").toString() == "zoom"
+        evaluate(lookup("welcome-animation-slide", ob_win), "clicked()")
+        assert evaluate(ob_win, "currentState.popupEffect").toString() == "slide"
         # Exercise Onboarding wallpaper engine selection and live Shell Layer load/teardown
         evaluate(lookup("welcome-wp-engine-shell", ob_win), "clicked()")
         QTest.qWait(120)
@@ -4984,24 +5063,43 @@ for step, setting in enumerate(("colorfulWidgets", "pasteOnSelect", "dashboardCo
             img.fill(0xFFCC5522)
             img.save(str(sample_wp2))
         assert evaluate(host2, f"wallpaperLayer.applyStep(0, {json.dumps(str(sample_wp))}, 'circle', 60)").toBool()
-        QTest.qWait(100)
-        assert evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() == str(sample_wp)
+        deadline = time.monotonic() + 2
+        while evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() != str(sample_wp):
+            assert time.monotonic() < deadline, "First Shell Layer image did not finish decoding and displaying"
+            QTest.qWait(15)
         native_before = evaluate(host2, "wallpapers.sharedLib.lastSetPath").toString()
+        # With syncWindows off by default, wallpaper changes must not schedule a Windows accent sync
         step_data = dict(screen=0, path=str(sample_wp2), transition="circle", duration=60)
         assert evaluate(host2, f"wallpapers.enqueueSteps([Object.assign({json.dumps(step_data)}, {{ lib: subject.wallpapers.sharedLib }})])").toBool()
-        assert evaluate(host2, "wallpapers.accentSyncTimer.pendingPath").toString() == str(sample_wp2)
+        assert evaluate(host2, "wallpapers.accentSyncTimer.pendingPath").toString() == ""
+        assert evaluate(host2, "wallpapers.accentSyncTimer.running").toBool() is False
         deadline = time.time() + 2.0
         while time.time() < deadline and evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() != str(sample_wp2):
             QTest.qWait(40)
         assert evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() == str(sample_wp2), "Shell Layer must transition to second wallpaper"
         assert evaluate(host2, "wallpaperLayer.surfaces.objectAt(0).animating").toBool() is False
+        # When syncWindows is explicitly enabled, accent sync waits until the transition finishes
+        evaluate(ob_win, "applyQuickPatch(s => { const w = subject.currentState.wallpaper ? Object.assign({}, subject.currentState.wallpaper) : {}; w.syncWindows = true; s.wallpaper = w }, 'Enable sync')")
+        QTest.qWait(40)
+        step_back = dict(screen=0, path=str(sample_wp), transition="circle", duration=60)
+        assert evaluate(host2, f"wallpapers.enqueueSteps([Object.assign({json.dumps(step_back)}, {{ lib: subject.wallpapers.sharedLib }})])").toBool()
+        assert evaluate(host2, "wallpapers.accentSyncTimer.pendingPath").toString() == str(sample_wp)
+        deadline = time.time() + 2.5
+        while time.time() < deadline and evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() != str(sample_wp):
+            QTest.qWait(30)
+        assert evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() == str(sample_wp)
         while evaluate(host2, "wallpapers.accentSyncTimer.running").toBool():
             assert time.time() < deadline
             QTest.qWait(20)
+        evaluate(ob_win, "applyQuickPatch(s => { const w = Object.assign({}, s.wallpaper); w.syncWindows = false; s.wallpaper = w }, 'Disable sync')")
         assert evaluate(host2, "wallpapers.sharedLib.lastSetPath").toString() == native_before
         evaluate(lookup("welcome-wp-engine-windows", ob_win), "clicked()")
         QTest.qWait(80)
         assert evaluate(host2, "wallpaperLayer === null").toBool(), "Shell Wallpaper Layer must unload when switching back to windows"
+    if step == 3:
+        tab = lookup("welcome-tab-1", ob_win)
+        evaluate(tab, "clicked()")
+        assert tab.property("current")
     switch = lookup("welcome-" + setting, ob_win)
     before = switch.property("checked")
     evaluate(switch, "clicked()")

@@ -12,6 +12,13 @@ Window {
     id: surface
 
     required property var targetScreen
+    required property int displayIndex
+    required property bool cachePreview
+    readonly property string displayKey: screenName || ("screen-" + displayIndex)
+    readonly property bool frontReady: (frontSlot === 0 ? imgA : imgB)?.status === Image.Ready
+    readonly property bool previewReady: preview.status === Image.Ready
+    property var failedPaths: []
+    signal initialLoadFailed()
     property string fitMode: "cover" // "cover" | "contain" | "stretch"
     property string currentPath: ""
 
@@ -34,6 +41,7 @@ Window {
     property string pathA: ""
     property string pathB: ""
     property string pendingPath: ""
+    property var paletteGate: null
     property string activeTransition: ""
     property int activeDuration: 800
     property bool animating: false
@@ -45,12 +53,32 @@ Window {
     screen: targetScreen ?? Qt.application.screens[0]
     transientParent: null
     flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput
-    color: "#000000"
+    color: "transparent"
     x: targetScreen?.virtualX ?? 0
     y: targetScreen?.virtualY ?? 0
     width: targetScreen?.width ?? 1920
     height: targetScreen?.height ?? 1080
-    visible: !!targetScreen && !Shell.shuttingDown
+    visible: !!targetScreen && !Shell.shuttingDown && (frontReady || previewReady)
+
+    // Leave the native desktop visible until there is something to paint.
+    Rectangle { anchors.fill: parent; color: "black"; z: -2; visible: surface.frontReady || surface.previewReady }
+    StartupPreview {
+        id: preview
+        displayIndex: surface.displayIndex
+        displayName: surface.displayKey
+        displaySize: Qt.size(surface.targetScreen?.width ?? 0, surface.targetScreen?.height ?? 0)
+        fitMode: surface.fitMode
+        cacheEnabled: surface.cachePreview
+        currentPath: surface.currentPath
+        wallpaper: surface.frontSlot === 0 ? slotA : slotB
+        settled: surface.visible && surface.frontReady && !surface.pendingPath && !surface.animating
+    }
+
+    function seed(path) {
+        if (currentPath || pendingPath || !path || failedPaths.includes(path)) return false
+        preview.restore(path)
+        return setWallpaper(path, "", 0)
+    }
 
     function fileUrl(path) {
         return Model.photoUrl(path)
@@ -69,7 +97,7 @@ Window {
     onPhysWChanged: attachDebounce.restart()
     onPhysHChanged: attachDebounce.restart()
 
-    Component.onCompleted: {
+    onVisibleChanged: if (visible) {
         Qt.callLater(requestAttach)
         attachRetry.restart()
     }
@@ -101,33 +129,14 @@ Window {
         onTriggered: surface.requestAttach()
     }
 
-    function setWallpaper(path, transitionId, durationMs) {
+    function setWallpaper(path, transitionId, durationMs, gate) {
         const clean = String(path || "").trim()
         if (!clean) return false
         const dur = Math.max(0, Math.min(3000, Number(durationMs) || 0))
         const tr = dur <= 0 ? "" : String(transitionId || "")
 
-        // First wallpaper load on startup: show immediately in frontSlot with no double-buffer flash.
-        if (!currentPath) {
-            revealAnim.stop()
-            animating = false
-            pendingPath = ""
-            activeTransition = ""
-            activeDuration = 0
-            progress = 1.0
-            currentPath = clean
-            if (frontSlot === 0) {
-                pathA = clean
-                pathB = ""
-            } else {
-                pathB = clean
-                pathA = ""
-            }
-            transitionFinished(screenName, clean)
-            return true
-        }
-
         if (clean === currentPath && !animating && !pendingPath) {
+            if (gate) gate.arrive(surface, true, null)
             transitionFinished(screenName, clean)
             return true
         }
@@ -138,9 +147,10 @@ Window {
             finishTransition(false)
         }
 
+        paletteGate = gate ?? null
         pendingPath = clean
-        activeTransition = tr
-        activeDuration = dur
+        activeTransition = currentPath ? tr : ""
+        activeDuration = currentPath ? dur : 0
 
         // Load into the inactive back slot; animation starts once Image.Ready fires.
         if (frontSlot === 0) pathB = clean
@@ -159,15 +169,29 @@ Window {
         if (status === Image.Ready) {
             beginTransition()
         } else if (status === Image.Error) {
-            // Abort gracefully, keeping the previous wallpaper intact.
+            // An unreadable source must not recolor the shell or stall other screens.
+            if (paletteGate) paletteGate.arrive(surface, false, null)
+            paletteGate = null
+            if (!currentPath) failedPaths = failedPaths.concat([pendingPath])
             pendingPath = ""
             if (backSlot === 0) pathA = ""
             else pathB = ""
+            if (!currentPath && !previewReady) initialLoadFailed()
         }
     }
 
     function beginTransition() {
-        if (!pendingPath) return
+        if (!pendingPath || animating) return
+        if (paletteGate) {
+            const gate = paletteGate
+            const path = pendingPath
+            gate.arrive(surface, true, () => {
+                if (!surface || surface.paletteGate !== gate || surface.pendingPath !== path) return
+                surface.paletteGate = null
+                surface.beginTransition()
+            })
+            return
+        }
         if (!activeTransition || activeDuration <= 0) {
             finishTransition(true)
             return

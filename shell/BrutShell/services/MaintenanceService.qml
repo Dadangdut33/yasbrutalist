@@ -40,6 +40,12 @@ QtObject {
     property string operation: ""
     property bool inspectedOnce: false
 
+    // Persistent update availability state shared by background checks and Settings badges.
+    property bool updateAvailable: false
+    property string availableChannel: ""
+    property string availableRevision: ""
+    property string availableLabel: ""
+
     // Live step & percentage progress for Updates
     property int updateProgress: -1
     property string updateStep: ""
@@ -148,13 +154,42 @@ QtObject {
         _startScript(updateWorker, ["-Action", action].concat(args || []))
     }
 
+    function formatNotes(raw) {
+        return String(raw || "")
+            .replace(/^#{1,6}\s+/gm, "").replace(/^[ \t]*-[ \t]+/gm, "• ").replace(/\*\*/g, "").trim()
+    }
+
+    function applyAutoCheckResult(meta, rev, notes, available) {
+        const isNightly = meta?.channel === "nightly" || meta?.channel === "main"
+        const chan = isNightly ? "nightly" : "release"
+        const cleanRev = String(rev || "").trim()
+        const label = cleanRev ? (isNightly ? ("Nightly " + cleanRev.slice(0, 7)) : cleanRev) : ""
+        updateAvailable = !!available && cleanRev !== ""
+        availableChannel = updateAvailable ? chan : ""
+        availableRevision = updateAvailable ? cleanRev : ""
+        availableLabel = updateAvailable ? label : ""
+        if (meta?.version) version = meta.version
+        if (isNightly) {
+            installedNightly = true
+            if (meta.commit) installedCommit = meta.commit
+        }
+        if (updateAvailable && (!revision || channel === chan) && !updateBusy && !needsReload) {
+            channel = chan
+            revision = cleanRev
+            releaseNotes = isNightly ? "" : formatNotes(notes)
+            failed = false
+            message = isNightly
+                ? "Nightly build " + cleanRev.slice(0, 7) + " is available from the nightly branch. It may contain unfinished changes."
+                : "Stable release " + cleanRev + " is available."
+        }
+    }
+
     function handleChecked(result) {
         updateProgress = -1
         updateStep = ""
         updateDetail = ""
         revision = result?.ok ? result.revision ?? "" : ""
-        releaseNotes = revision && !development ? String(result.notes || "")
-            .replace(/^#{1,6}\s+/gm, "").replace(/^[ \t]*-[ \t]+/gm, "• ").replace(/\*\*/g, "").trim() : ""
+        releaseNotes = revision && !development ? formatNotes(result.notes) : ""
         failed = !revision
         if (failed) message = result?.error || "Could not check GitHub. Please try again."
         else if (development) message = canInstall
@@ -167,6 +202,13 @@ QtObject {
             } else if (switchingToStable) message = switchWarning
             else if (stableDiff > 0) message = "Stable release " + build + " is available."
             else message = stableDiff === 0 ? "You have the latest stable version." : "Your version is newer than the stable release."
+        }
+        if (!failed && development === installedNightly) {
+            const hasNew = canInstall && !switchingToStable
+            updateAvailable = hasNew
+            availableChannel = hasNew ? channel : ""
+            availableRevision = hasNew ? revision : ""
+            availableLabel = hasNew ? (development ? ("Nightly " + build) : build) : ""
         }
     }
 
@@ -186,6 +228,12 @@ QtObject {
         installedCommit = result.commit || ""
         installedNightly = ["main", "nightly"].includes(result.channel)
         if (installedNightly && !needsReload) channel = "nightly"
+        if (updateAvailable && availableChannel === "nightly" && installedCommit && installedCommit === availableRevision) {
+            updateAvailable = false
+            availableChannel = ""
+            availableRevision = ""
+            availableLabel = ""
+        }
     }
 
     function _handleUpdateFinished(result) {
@@ -196,6 +244,12 @@ QtObject {
         message = result?.message || result?.error || "The operation did not finish. Please try again."
         if (failed) return
         revision = ""
+        if (operation === "update") {
+            updateAvailable = false
+            availableChannel = ""
+            availableRevision = ""
+            availableLabel = ""
+        }
         if (operation !== "reload" && !result.pending) {
             needsReload = (result.updatedFiles ?? 0) > 0
             inspectUpdates(true)

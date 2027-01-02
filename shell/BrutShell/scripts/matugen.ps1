@@ -5,11 +5,14 @@ param(
     [int]$MonitorIndex = -1,
     [int]$MonitorX = 2147483647,
     [int]$MonitorY = 2147483647,
+    [string]$ImageBase64 = '',
     [switch]$Check
 )
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
+
+if ($ImageBase64) { $Image = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($ImageBase64)) }
 
 function Get-MonitorWallpaper {
     param(
@@ -35,7 +38,11 @@ if (-not $matugen) {
     if (Test-Path -LiteralPath $cargo) { $matugen = $cargo }
 }
 
-$wallpaper = if ($Image -and (Test-Path -LiteralPath $Image)) { $Image } else { Get-MonitorWallpaper -Index $MonitorIndex -X $MonitorX -Y $MonitorY }
+$wallpaper = if ($Image) {
+    if (Test-Path -LiteralPath $Image -PathType Leaf) { $Image }
+} else {
+    Get-MonitorWallpaper -Index $MonitorIndex -X $MonitorX -Y $MonitorY
+}
 
 if ($Check) {
     ConvertTo-Json -Compress -InputObject @{

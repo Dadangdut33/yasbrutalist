@@ -9,6 +9,7 @@ import "desktop/Grid"
 import "desktop/Tiles"
 import "overlays"
 import "services"
+import "services/Matugen" as Matugen
 import "../BrutSkin"
 import "../../widgets/Agenda"
 import "../../widgets/Clipboard"
@@ -1236,40 +1237,113 @@ QtObject {
     }
     readonly property string updateCheckFile: shellData.file("update_check.json")
     readonly property string updaterScript: decodeURIComponent(Qt.resolvedUrl("scripts/updater.ps1").toString().replace("file:///", ""))
+    property var _autoCheckMeta: null
+
+    function installedUpdateMeta() {
+        let version = ""
+        let meta = {}
+        try { version = String(JSON.parse(FileStore.read(Qt.resolvedUrl("../../manifest.json"))).shellVersion ?? "") } catch (_) {}
+        try {
+            const raw = FileStore.read(Qt.resolvedUrl("../../.yasbrutalist-install.json"))
+            if (raw) meta = JSON.parse(raw) || {}
+        } catch (_) {}
+        const rawChan = String(meta.channel || "").toLowerCase()
+        const isNightly = rawChan === "nightly" || rawChan === "main"
+        const repo = typeof meta.repo === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(meta.repo)
+            ? meta.repo : "Dadangdut33/yasbrutalist"
+        return {
+            channel: isNightly ? "nightly" : "release",
+            version: version,
+            commit: typeof meta.commit === "string" ? meta.commit.trim() : "",
+            repo: repo
+        }
+    }
+
+    function isRevisionNewer(meta, revision) {
+        const rev = String(revision || "").trim()
+        if (!rev) return false
+        if (meta.channel === "nightly") return /^[a-f0-9]{7,40}$/i.test(rev) && meta.commit !== rev
+        const diff = meta.version ? Release.compare(rev, meta.version) : null
+        return diff !== null && diff > 0
+    }
+
+    function handleAutoUpdateResult(data, notify) {
+        if (shuttingDown || !data?.ok || !data.revision) return false
+        const meta = _autoCheckMeta || installedUpdateMeta()
+        _autoCheckMeta = null
+        const rev = String(data.revision).trim()
+        const notes = typeof data.notes === "string" ? data.notes : ""
+        const available = isRevisionNewer(meta, rev)
+        FileStore.write(updateCheckFile, JSON.stringify({
+            checkedAt: Date.now(),
+            channel: meta.channel,
+            latest: rev,
+            notes: notes
+        }))
+        maintenance.applyAutoCheckResult(meta, rev, notes, available)
+        if (available && notify !== false) {
+            const title = meta.channel === "nightly"
+                ? ("Nightly update " + rev.slice(0, 7) + " available")
+                : ("Update " + rev + " available")
+            showToast("Yasbrutalist", title,
+                "Open Shell Settings → Updates to review and install.", "normal", "\ue895")
+        }
+        return available
+    }
+
+    function restoreCachedUpdateStatus() {
+        try {
+            const prev = JSON.parse(FileStore.read(updateCheckFile) || "{}")
+            const meta = installedUpdateMeta()
+            if (prev.latest && (!prev.channel || prev.channel === meta.channel)) {
+                const available = isRevisionNewer(meta, prev.latest)
+                maintenance.applyAutoCheckResult(meta, prev.latest, prev.notes || "", available)
+            }
+        } catch (_) {}
+    }
 
     readonly property Process autoUpdateProc: Process {
         id: autoUpdateProc
         format: "json"
         timeout: 20000
-        onFailed: {}
-        onFinished: {
-            if (shell.shuttingDown || !data?.ok || !data.revision) return
-            let curVer = ""
-            try { curVer = JSON.parse(FileStore.read(Qt.resolvedUrl("../../manifest.json"))).shellVersion ?? "" } catch (_) {}
-            const diff = curVer ? Release.compare(data.revision, curVer) : null
-            FileStore.write(shell.updateCheckFile, JSON.stringify({ checkedAt: Date.now(), latest: data.revision }))
-            if (diff !== null && diff > 0) {
-                shell.showToast("Yasbrutalist", "Update " + data.revision + " available",
-                    "Open Shell Settings → Updates to review and install.", "normal", "\ue895")
-            }
-        }
+        onFailed: { shell._autoCheckMeta = null }
+        onFinished: shell.handleAutoUpdateResult(data, true)
     }
 
     readonly property Timer autoUpdateTimer: Timer {
         interval: 12000
         repeat: false
-        onTriggered: shell.runAutoUpdateCheck()
+        onTriggered: shell.runAutoUpdateCheck(false)
     }
 
-    function runAutoUpdateCheck() {
+    // Re-check periodically while YASB stays running so multi-day sessions honor the chosen interval.
+    readonly property Timer autoUpdatePeriodicTimer: Timer {
+        interval: 900000
+        repeat: true
+        running: !shell.shuttingDown && shell.historyReady
+            && Model.autoUpdateCheck(shell.state) && Model.autoUpdateIntervalHours(shell.state) > 0
+        onTriggered: shell.runAutoUpdateCheck(false)
+    }
+
+    function runAutoUpdateCheck(force) {
         if (shuttingDown || !historyReady || !Model.autoUpdateCheck(state) || autoUpdateProc.running) return
+        const meta = installedUpdateMeta()
+        const intervalHours = Model.autoUpdateIntervalHours(state)
         try {
             const prev = JSON.parse(FileStore.read(updateCheckFile) || "{}")
-            if (prev.checkedAt && (Date.now() - Number(prev.checkedAt)) < 86400000) return
+            const sameChannel = (prev.channel || "release") === meta.channel
+            if (prev.latest && sameChannel) {
+                maintenance.applyAutoCheckResult(meta, prev.latest, prev.notes || "", isRevisionNewer(meta, prev.latest))
+            }
+            if (!force && intervalHours > 0 && sameChannel && prev.checkedAt
+                    && (Date.now() - Number(prev.checkedAt)) < intervalHours * 3600000) {
+                return
+            }
         } catch (_) {}
+        _autoCheckMeta = meta
         autoUpdateProc.command = [
             "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-File", updaterScript, "-Action", "check", "-Channel", "release", "-Repo", "Dadangdut33/yasbrutalist"
+            "-File", updaterScript, "-Action", "check", "-Channel", meta.channel, "-Repo", meta.repo
         ]
         if (typeof autoUpdateProc.run === "function") autoUpdateProc.run()
         else if (typeof autoUpdateProc.start === "function") autoUpdateProc.start()
@@ -1278,6 +1352,7 @@ QtObject {
     function checkFirstRun() {
         if (firstRunChecked) return
         firstRunChecked = true
+        restoreCachedUpdateStatus()
         // The detached updater finishes after Settings has already closed.
         try {
             const report = JSON.parse(FileStore.read(transferFile) || "{}")
@@ -1933,7 +2008,7 @@ QtObject {
         })
     }
 
-    readonly property MatugenService matugen: MatugenService {}
+    readonly property Matugen.MatugenService matugen: Matugen.MatugenService {}
     readonly property WallpaperEngine wallpapers: WallpaperEngine {}
     readonly property FileShelfService fileShelf: FileShelfService {}
     readonly property AiUsageService aiUsage: AiUsageService {}

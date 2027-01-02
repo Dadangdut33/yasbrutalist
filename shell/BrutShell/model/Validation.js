@@ -1,5 +1,6 @@
 .pragma library
 .import "Bars.js" as Bars
+.import "Config.js" as Config
 .import "Widgets.js" as Widgets
 .import "Performance.js" as Performance
 .import "WidgetEditor.js" as WidgetEditor
@@ -106,7 +107,8 @@ function validateBars(state, screens) {
 
 // Report the first error in the same order as earlier versions.
 function validate(state, screens) {
-    return Performance.validateHardwareProvider(state)
+    return Config.validateConfig(state)
+        || Performance.validateHardwareProvider(state)
         || Dashboard.validateDashboard(state)
         || Appearance.validateAppearance(state)
         || Desktop.validateDesktop(state)
