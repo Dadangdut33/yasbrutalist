@@ -6,8 +6,9 @@ using System.Runtime.InteropServices;
 
 // Desktop wallpaper layer management for Shell Layer mode:
 // Parents frameless Qt wallpaper windows directly behind desktop icons (SHELLDLL_DefView)
-// on both Windows 11 24H2/26H2 RaisedDesktop (child of Progman) and Windows 10 / 11 <=23H2
-// (child of sibling WorkerW), with automatic Explorer-restart re-attachment.
+// and strictly ABOVE Explorer's WorkerW on both Windows 11 24H2/26H2 RaisedDesktop
+// (children of Progman) and Windows 10 / 11 <=23H2 (child of sibling WorkerW), with
+// automatic Z-order enforcement and Explorer-restart re-attachment.
 public static partial class YbShellDaemon {
     [StructLayout(LayoutKind.Sequential)]
     private struct WPPOINT { public int X, Y; }
@@ -21,11 +22,11 @@ public static partial class YbShellDaemon {
     [DllImport("user32.dll")]
     private static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
+
     [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
     private static extern int SetWindowLong(IntPtr hwnd, int index, int newLong);
-
-    [DllImport("user32.dll")]
-    private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
@@ -45,36 +46,10 @@ public static partial class YbShellDaemon {
         new Dictionary<string, WallpaperLayerEntry>(StringComparer.Ordinal);
     private static IntPtr lastDesktopHost = IntPtr.Zero;
     private static IntPtr lastProgman = IntPtr.Zero;
+    private static IntPtr lastDefView = IntPtr.Zero;
+    private static bool lastIsRaised = false;
 
-    // Resolve desktop wallpaper host across Windows 10, Windows 11 <=23H2, and Windows 11 24H2+/26H2.
-    // Returns parent HWND to attach to, plus insertAfter HWND (SHELLDLL_DefView on 24H2+ RaisedDesktop,
-    // or IntPtr.Zero on legacy sibling WorkerW).
-    private static bool ResolveDesktopWallpaperHost(out IntPtr hostParent, out IntPtr insertAfter, out bool isRaisedDesktop) {
-        hostParent = IntPtr.Zero;
-        insertAfter = IntPtr.Zero;
-        isRaisedDesktop = false;
-
-        IntPtr progman = FindWindowW("Progman", null);
-        if (progman == IntPtr.Zero) return false;
-
-        UIntPtr res;
-        SendMessageTimeoutW(progman, 0x052C, new UIntPtr(0xD), new IntPtr(0x1), 0x0000, 1000, out res);
-
-        IntPtr progmanDefView = FindWindowExW(progman, IntPtr.Zero, "SHELLDLL_DefView", null);
-        IntPtr progmanWorker = FindWindowExW(progman, IntPtr.Zero, "WorkerW", null);
-
-        // Windows 11 24H2+ RaisedDesktop: SHELLDLL_DefView (WS_EX_LAYERED) and WorkerW are both children of Progman.
-        if (progmanDefView != IntPtr.Zero && progmanWorker != IntPtr.Zero) {
-            hostParent = progman;
-            insertAfter = progmanDefView;
-            isRaisedDesktop = true;
-            lastProgman = progman;
-            lastDesktopHost = progman;
-            return true;
-        }
-
-        // Windows 10 / Windows 11 <=23H2: SHELLDLL_DefView sits inside a top-level WorkerW,
-        // and the wallpaper WorkerW is the sibling directly behind it.
+    private static IntPtr FindLegacySiblingWorker() {
         IntPtr legacyWorker = IntPtr.Zero;
         EnumWindows(delegate(IntPtr top, IntPtr unused) {
             IntPtr dv = FindWindowExW(top, IntPtr.Zero, "SHELLDLL_DefView", null);
@@ -84,6 +59,55 @@ public static partial class YbShellDaemon {
             }
             return true;
         }, IntPtr.Zero);
+        return legacyWorker;
+    }
+
+    // Resolve desktop wallpaper host across Windows 10, Windows 11 <=23H2, and Windows 11 24H2+/26H2.
+    // IMPORTANT: Never send 0x052C to Progman when the desktop WorkerW already exists — sending
+    // 0x052C on Windows 11 24H2+/26H2 causes Explorer to raise WorkerW right below SHELLDLL_DefView,
+    // which would push already-attached wallpaper windows behind Explorer's opaque WorkerW!
+    private static bool ResolveDesktopWallpaperHost(out IntPtr hostParent, out IntPtr insertAfter, out bool isRaisedDesktop) {
+        hostParent = IntPtr.Zero;
+        insertAfter = IntPtr.Zero;
+        isRaisedDesktop = false;
+
+        IntPtr progman = FindWindowW("Progman", null);
+        if (progman == IntPtr.Zero) return false;
+
+        IntPtr progmanDefView = FindWindowExW(progman, IntPtr.Zero, "SHELLDLL_DefView", null);
+        IntPtr progmanWorker = FindWindowExW(progman, IntPtr.Zero, "WorkerW", null);
+
+        // Windows 11 24H2+ RaisedDesktop: SHELLDLL_DefView and WorkerW are already children of Progman.
+        if (progmanDefView != IntPtr.Zero && progmanWorker != IntPtr.Zero) {
+            hostParent = progman;
+            insertAfter = progmanDefView;
+            isRaisedDesktop = true;
+            lastProgman = progman;
+            lastDesktopHost = progman;
+            lastDefView = progmanDefView;
+            lastIsRaised = true;
+            return true;
+        }
+
+        // Windows 10 / 11 <=23H2: check if legacy sibling WorkerW already exists before sending 0x052C.
+        IntPtr legacyWorker = FindLegacySiblingWorker();
+        if (legacyWorker == IntPtr.Zero) {
+            UIntPtr res;
+            SendMessageTimeoutW(progman, 0x052C, new UIntPtr(0xD), new IntPtr(0x1), 0x0000, 1000, out res);
+            progmanDefView = FindWindowExW(progman, IntPtr.Zero, "SHELLDLL_DefView", null);
+            progmanWorker = FindWindowExW(progman, IntPtr.Zero, "WorkerW", null);
+            if (progmanDefView != IntPtr.Zero && progmanWorker != IntPtr.Zero) {
+                hostParent = progman;
+                insertAfter = progmanDefView;
+                isRaisedDesktop = true;
+                lastProgman = progman;
+                lastDesktopHost = progman;
+                lastDefView = progmanDefView;
+                lastIsRaised = true;
+                return true;
+            }
+            legacyWorker = FindLegacySiblingWorker();
+        }
 
         if (legacyWorker != IntPtr.Zero) {
             hostParent = legacyWorker;
@@ -91,16 +115,19 @@ public static partial class YbShellDaemon {
             isRaisedDesktop = false;
             lastProgman = progman;
             lastDesktopHost = legacyWorker;
+            lastDefView = IntPtr.Zero;
+            lastIsRaised = false;
             return true;
         }
 
-        // Fallback if WorkerW didn't spawn yet but Progman owns SHELLDLL_DefView directly.
         if (progmanDefView != IntPtr.Zero) {
             hostParent = progman;
             insertAfter = progmanDefView;
             isRaisedDesktop = true;
             lastProgman = progman;
             lastDesktopHost = progman;
+            lastDefView = progmanDefView;
+            lastIsRaised = true;
             return true;
         }
 
@@ -164,7 +191,6 @@ public static partial class YbShellDaemon {
             const int GWL_EXSTYLE = -20;
             const uint WS_CHILD = 0x40000000u;
             const uint WS_POPUP = 0x80000000u;
-            const uint WS_EX_LAYERED = 0x00080000u;
             const uint WS_EX_TRANSPARENT = 0x00000020u;
             const uint WS_EX_NOACTIVATE = 0x08000000u;
             const uint WS_EX_TOOLWINDOW = 0x00000080u;
@@ -172,11 +198,10 @@ public static partial class YbShellDaemon {
             uint style = unchecked((uint)GetWindowLong(hwnd, GWL_STYLE));
             SetWindowLong(hwnd, GWL_STYLE, unchecked((int)((style & ~WS_POPUP) | WS_CHILD)));
 
+            // Preserve Qt's native DirectComposition/DXGI flags (do not force SetLayeredWindowAttributes).
             uint ex = unchecked((uint)GetWindowLong(hwnd, GWL_EXSTYLE));
             uint nextEx = ex | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
-            if (isRaised) nextEx |= WS_EX_LAYERED;
             SetWindowLong(hwnd, GWL_EXSTYLE, unchecked((int)nextEx));
-            if (isRaised) SetLayeredWindowAttributes(hwnd, 0, 255, 2 /* LWA_ALPHA */);
 
             if (GetAncestor(hwnd, 1 /* GA_PARENT */) != hostParent) {
                 SetParent(hwnd, hostParent);
@@ -209,25 +234,45 @@ public static partial class YbShellDaemon {
         return true;
     }
 
-    // Re-attach registered wallpaper layers automatically if explorer.exe restarts and replaces Progman.
+    // Returns true if Explorer's WorkerW is positioned ABOVE hwnd inside Progman (which hides hwnd).
+    private static bool IsBehindWorkerW(IntPtr defView, IntPtr hwnd) {
+        if (defView == IntPtr.Zero || hwnd == IntPtr.Zero) return false;
+        var sb = new StringBuilder(64);
+        IntPtr cur = GetWindow(defView, 2 /* GW_HWNDNEXT */);
+        int guard = 0;
+        while (cur != IntPtr.Zero && guard++ < 64) {
+            if (cur == hwnd) return false; // Found our wallpaper BEFORE WorkerW -> visible!
+            sb.Length = 0;
+            GetClassNameW(cur, sb, sb.Capacity);
+            if (sb.ToString() == "WorkerW") return true; // WorkerW is above our wallpaper -> hidden!
+            cur = GetWindow(cur, 2 /* GW_HWNDNEXT */);
+        }
+        return true;
+    }
+
+    // Re-attach registered wallpaper layers automatically if explorer.exe restarts OR
+    // if Explorer raises WorkerW above our windows (e.g. during silent Windows wallpaper sync).
     public static void EnsureWallpapersAttached() {
         if (attachedWallpapers.Count == 0) return;
         IntPtr currentProgman = FindWindowW("Progman", null);
         if (currentProgman == IntPtr.Zero) return;
         bool progmanChanged = currentProgman != lastProgman || !IsWindow(lastDesktopHost);
-        if (!progmanChanged) {
-            bool anyDetached = false;
+        if (progmanChanged) {
             foreach (var kv in attachedWallpapers) {
-                IntPtr h = FindWallpaperHwnd(kv.Key);
-                if (h != IntPtr.Zero && GetAncestor(h, 1) != lastDesktopHost) {
-                    anyDetached = true;
-                    break;
-                }
+                AttachWallpaperNow(kv.Key, kv.Value.X, kv.Value.Y, kv.Value.W, kv.Value.H, false);
             }
-            if (!anyDetached) return;
+            return;
         }
+        IntPtr defView = lastIsRaised ? FindWindowExW(currentProgman, IntPtr.Zero, "SHELLDLL_DefView", null) : IntPtr.Zero;
         foreach (var kv in attachedWallpapers) {
-            AttachWallpaperNow(kv.Key, kv.Value.X, kv.Value.Y, kv.Value.W, kv.Value.H, false);
+            IntPtr h = FindWallpaperHwnd(kv.Key);
+            if (h == IntPtr.Zero) continue;
+            if (GetAncestor(h, 1) != lastDesktopHost) {
+                AttachWallpaperNow(kv.Key, kv.Value.X, kv.Value.Y, kv.Value.W, kv.Value.H, false);
+            } else if (lastIsRaised && defView != IntPtr.Zero && IsBehindWorkerW(defView, h)) {
+                // Fast Z-order bump right behind SHELLDLL_DefView (above WorkerW) with zero flicker.
+                SetWindowPos(h, defView, 0, 0, 0, 0, 0x0001u /* SWP_NOSIZE */ | 0x0002u /* SWP_NOMOVE */ | 0x0010u /* SWP_NOACTIVATE */ | 0x0040u /* SWP_SHOWWINDOW */);
+            }
         }
     }
 

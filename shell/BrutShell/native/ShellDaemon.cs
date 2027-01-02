@@ -332,7 +332,7 @@ public static partial class YbShellDaemon {
                     }
                 }
 
-                if (attachedWallpapers.Count > 0 && nowMs - lastWpCheck >= 1500) {
+                if (attachedWallpapers.Count > 0 && nowMs - lastWpCheck >= 160) {
                     lastWpCheck = nowMs;
                     EnsureWallpapersAttached();
                 }

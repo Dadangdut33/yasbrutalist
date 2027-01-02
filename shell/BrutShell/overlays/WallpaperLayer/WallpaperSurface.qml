@@ -147,7 +147,7 @@ Window {
         else pathA = clean
 
         const backImg = frontSlot === 0 ? imgB : imgA
-        if (backImg.status === Image.Ready && backImg.source.toString() === fileUrl(clean)) {
+        if (!animating && pendingPath === clean && backImg.status === Image.Ready && backImg.source.toString() === fileUrl(clean)) {
             beginTransition()
         }
         return true
@@ -224,15 +224,16 @@ Window {
         readonly property bool isCircleReveal: isIncoming && (tr === "circle" || tr === "circle_top")
 
         anchors.fill: parent
-        visible: imagePath !== "" && (isFront || isIncoming)
-        z: isIncoming ? 2 : 1
+        visible: imagePath !== ""
+        z: isIncoming ? 2 : isFront ? 1 : 0
         clip: true
 
-        // Outgoing motion (used by dive / hyperspeed)
+        // Outgoing motion (used by dive / hyperspeed); keep preloading back slot transparent until transition begins.
         scale: isOutgoing
             ? (tr === "dive" ? 1.0 - 0.12 * p : tr === "hyperspeed" ? 1.0 - 0.08 * p : 1.0)
             : 1.0
-        opacity: isOutgoing && tr === "dive" ? Math.max(0.15, 1.0 - 0.85 * p) : 1.0
+        opacity: (!isFront && !isIncoming) ? 0.0
+            : (isOutgoing && tr === "dive" ? Math.max(0.15, 1.0 - 0.85 * p) : 1.0)
 
         // Shape/wipe clipper for rectangular & rotated incoming transitions (diamond, split, sweep, drops)
         Rectangle {
@@ -291,18 +292,25 @@ Window {
                     return 1.0
                 }
 
-                Image {
-                    id: pic
+                Item {
+                    id: picHost
                     anchors.fill: parent
+                    clip: true
                     visible: !slot.isCircleReveal
-                    asynchronous: true
-                    cache: false
-                    smooth: true
-                    mipmap: true
-                    fillMode: surface.imgFillMode
-                    sourceSize: Qt.size(surface.physW, surface.physH)
-                    source: slot.imagePath ? surface.fileUrl(slot.imagePath) : ""
-                    onStatusChanged: surface.onSlotStatus(slot.slotIndex, status)
+                    layer.enabled: slot.isCircleReveal
+
+                    Image {
+                        id: pic
+                        anchors.fill: parent
+                        asynchronous: true
+                        cache: false
+                        smooth: true
+                        mipmap: true
+                        fillMode: surface.imgFillMode
+                        sourceSize: Qt.size(surface.physW, surface.physH)
+                        source: slot.imagePath ? surface.fileUrl(slot.imagePath) : ""
+                        onStatusChanged: surface.onSlotStatus(slot.slotIndex, status)
+                    }
                 }
 
                 // True GPU circular reveal for "circle" and "circle_top" (only active mid-transition).
@@ -317,7 +325,7 @@ Window {
 
                     ShapePath {
                         strokeColor: "transparent"
-                        fillItem: pic
+                        fillItem: picHost
                         PathRectangle {
                             x: (surface.width - circleMask.diam) / 2
                             y: slot.tr === "circle_top" ? -circleMask.diam / 2 : (surface.height - circleMask.diam) / 2

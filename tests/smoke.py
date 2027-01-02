@@ -2574,6 +2574,10 @@ QTest.qWait(40)
 assert evaluate(editor, "draft.wallpaper.engine").toString() == "shell"
 assert lookup("wp-sync-windows").isVisible()
 assert lookup("wp-fit-contain").isVisible()
+if os.environ.get("SHELL_PREVIEWS"):
+    scroll_to("wp-engine-shell")
+    QTest.qWait(50)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "wallpapers-engine-shell.png"))
 hit("wp-sync-windows")
 assert evaluate(editor, "draft.wallpaper.syncWindows").toBool() is False
 hit("wp-fit-contain")
@@ -4817,14 +4821,23 @@ for step, setting in enumerate(("colorfulWidgets", "pasteOnSelect", "dashboardCo
         assert evaluate(host2, "wallpaperLayer !== null").toBool(), "Shell Wallpaper Layer must load when engine=shell"
         assert evaluate(host2, "wallpaperLayer.surfaces.count").toInt() >= 1
         sample_wp = (base / "wp-layer-test.png")
-        if not sample_wp.exists():
+        sample_wp2 = (base / "wp-layer-test-2.png")
+        if not sample_wp.exists() or not sample_wp2.exists():
             from PySide6.QtGui import QImage
             img = QImage(32, 32, QImage.Format_RGB32)
             img.fill(0xFF336699)
             img.save(str(sample_wp))
+            img.fill(0xFFCC5522)
+            img.save(str(sample_wp2))
         assert evaluate(host2, f"wallpaperLayer.applyStep(0, {json.dumps(str(sample_wp))}, 'circle', 60)").toBool()
-        QTest.qWait(120)
+        QTest.qWait(100)
         assert evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() == str(sample_wp)
+        assert evaluate(host2, f"wallpaperLayer.applyStep(0, {json.dumps(str(sample_wp2))}, 'circle', 60)").toBool()
+        deadline = time.time() + 2.0
+        while time.time() < deadline and evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() != str(sample_wp2):
+            QTest.qWait(40)
+        assert evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() == str(sample_wp2), "Shell Layer must transition to second wallpaper"
+        assert evaluate(host2, "wallpaperLayer.surfaces.objectAt(0).animating").toBool() is False
         evaluate(lookup("welcome-wp-engine-windows", ob_win), "clicked()")
         QTest.qWait(80)
         assert evaluate(host2, "wallpaperLayer === null").toBool(), "Shell Wallpaper Layer must unload when switching back to windows"

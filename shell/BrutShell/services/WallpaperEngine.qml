@@ -196,7 +196,9 @@ QtObject {
         if (!step || path !== step.path) return
         watchdog.stop()
         if (step.silent) {
-            // Silent Windows sync behind Shell Layer: do not overwrite status or re-trigger Matugen.
+            // Silent Windows sync behind Shell Layer: re-assert Z-order in case Explorer raised WorkerW,
+            // and do not overwrite status or re-trigger Matugen.
+            if (Shell.wallpaperLayer) Shell.wallpaperLayer.ensureAttached()
             queueTimer.restart()
             activeStep = null
             return

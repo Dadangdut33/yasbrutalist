@@ -115,8 +115,20 @@ Item {
         Qt.callLater(seedAll)
     }
 
+    function ensureAttached() {
+        for (let i = 0; i < surfaces.count; ++i) {
+            surfaces.objectAt(i)?.requestAttach()
+        }
+    }
+
     Connections {
         target: Shell
+        function onShellDaemonReadyChanged() {
+            if (Shell.shellDaemonReady) {
+                if (typeof Shell.requestSystemWallpaper === "function") Shell.requestSystemWallpaper()
+                host.ensureAttached()
+            }
+        }
         function onSystemWallpaperReceived(path) {
             if (path) {
                 host.systemFallbackPath = path
