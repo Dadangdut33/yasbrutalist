@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
+import QtQuick.Layouts
 import Yasb
 import "../.."
 import "../../../BrutKit"
@@ -737,9 +738,9 @@ Window {
 
                         // 0. Wallpaper Engine choice (Windows Native vs Shell Layer)
                         Column {
-                            width: parent.width; spacing: 6
+                            width: parent.width; spacing: 8
                             Text { text: "Wallpaper engine"; font: guide.kit.strongFont; color: guide.kit.text }
-                            Row {
+                            RowLayout {
                                 width: parent.width; spacing: 10
                                 Repeater {
                                     model: Model.wallpaperEngines
@@ -747,9 +748,12 @@ Window {
                                         id: engBtn
                                         required property var modelData
                                         readonly property bool selected: wpOnbCard.wpConfig.engine === modelData.id
+                                        readonly property bool isShell: modelData.id === "shell"
                                         objectName: "welcome-wp-engine-" + modelData.id
-                                        width: Math.floor((wpOnbCol.width - 10) / 2)
-                                        height: engInner.implicitHeight + 20
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        Layout.fillHeight: true
+                                        implicitHeight: engInner.implicitHeight + 24
                                         padding: 0
                                         activeFocusOnTab: true
                                         Accessible.name: modelData.name + ", " + modelData.tag
@@ -761,31 +765,41 @@ Window {
                                         }, "Wallpaper engine set to " + engBtn.modelData.name + ".")
                                         background: Rectangle {
                                             radius: 10
-                                            color: engBtn.selected ? guide.kit.highlight : guide.kit.inset
+                                            color: engBtn.selected ? guide.kit.paper : (engBtn.hovered ? guide.kit.highlight : guide.kit.inset)
                                             border.width: engBtn.selected || engBtn.visualFocus ? 3 : 2
                                             border.color: engBtn.visualFocus ? guide.kit.accent : guide.kit.ink
                                         }
                                         contentItem: Column {
                                             id: engInner
-                                            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 12; rightMargin: 12 }
-                                            spacing: 4
-                                            Row {
-                                                width: parent.width; spacing: 6
+                                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+                                            spacing: 6
+                                            RowLayout {
+                                                width: parent.width; spacing: 8
+                                                Rectangle {
+                                                    Layout.preferredWidth: 28; Layout.preferredHeight: 28; radius: 7
+                                                    color: engBtn.isShell ? guide.kit.teal : guide.kit.yellow
+                                                    border.width: 1.5; border.color: guide.kit.ink
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: engBtn.modelData.icon || "\ue91b"
+                                                        font.family: guide.kit.iconFont.family; font.pixelSize: 14
+                                                        color: Skin.readable(parent.color, guide.kit.onFill)
+                                                    }
+                                                }
                                                 Text {
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    text: (engBtn.selected ? "✓ " : "") + engBtn.modelData.name
+                                                    Layout.fillWidth: true; elide: Text.ElideRight
+                                                    text: engBtn.modelData.name
                                                     font: guide.kit.strongFont; color: guide.kit.text
                                                 }
                                                 Tag {
-                                                    anchors.verticalCenter: parent.verticalCenter
                                                     look: guide.kit
-                                                    fill: engBtn.modelData.id === "shell" ? guide.kit.teal : guide.kit.yellow
-                                                    label: engBtn.modelData.tag
+                                                    fill: engBtn.selected ? guide.kit.green : guide.kit.face
+                                                    label: engBtn.selected ? "✓ Active" : engBtn.modelData.tag
                                                 }
                                             }
                                             Text {
                                                 width: parent.width; wrapMode: Text.WordWrap
-                                                text: engBtn.modelData.desc
+                                                text: engBtn.modelData.summary || engBtn.modelData.desc
                                                 font: guide.kit.smallFont; color: guide.kit.secondary
                                             }
                                         }

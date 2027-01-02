@@ -28,8 +28,32 @@ var wallpaperTransitions = [
 var allTransitionIds = wallpaperTransitions.map(t => t.id)
 var wallpaperTransitionChoices = [{ id: "random", name: "Random" }].concat(wallpaperTransitions, [{ id: "", name: "None" }])
 var wallpaperEngines = [
-    { id: "windows", name: "Windows Native", tag: "Low RAM", desc: "Uses Windows' built-in desktop wallpaper via YASB. Native Mica & Task View support; transitions may show a brief Windows handoff shift." },
-    { id: "shell", name: "Shell Layer", tag: "Zero flicker", desc: "Renders crisp GPU transitions directly behind desktop icons with zero post-transition flicker and simultaneous multi-monitor updates." }
+    {
+        id: "windows",
+        name: "Windows Native",
+        icon: "\ue7f4",
+        tag: "Low RAM",
+        summary: "Uses Windows' built-in desktop wallpaper via YASB.",
+        desc: "Uses Windows' built-in desktop wallpaper via YASB. Native Mica & Task View support; transitions may show a brief Windows handoff shift.",
+        bullets: [
+            "Lowest RAM & VRAM usage",
+            "Native Mica, Task View & Explorer support",
+            "Transitions may show a subtle Windows shift"
+        ]
+    },
+    {
+        id: "shell",
+        name: "Shell Layer",
+        icon: "\ue91b",
+        tag: "Zero flicker",
+        summary: "GPU wallpaper surface drawn behind your desktop icons.",
+        desc: "Renders crisp GPU transitions directly behind desktop icons with zero post-transition flicker and simultaneous multi-monitor updates.",
+        bullets: [
+            "Zero post-transition flicker & lossless quality",
+            "Simultaneous multi-monitor GPU transitions",
+            "Uses ~20–60 MB extra RAM/VRAM"
+        ]
+    }
 ]
 var wallpaperEngineIds = wallpaperEngines.map(e => e.id)
 var wallpaperFillModes = [
