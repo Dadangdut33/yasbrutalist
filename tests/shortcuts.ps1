@@ -4,17 +4,26 @@ Set-StrictMode -Version Latest
 $widgets = Join-Path $PSScriptRoot '..\widgets'
 $shell = Join-Path $PSScriptRoot '..\shell'
 $nativeDir = Join-Path $shell 'BrutShell\native'
-foreach ($csName in 'HotkeyDaemon.cs', 'BackdropDaemon.cs', 'WinVAdmin.cs') {
+foreach ($csName in 'HotkeyDaemon.cs', 'WinVAdmin.cs') {
     Add-Type -Path (Join-Path $nativeDir $csName)
 }
+$backdropParts = @(
+    'BackdropDaemon.cs',
+    'BackdropDaemon.Window.cs',
+    'BackdropDaemon.Activity.cs',
+    'BackdropDaemon.Ime.cs',
+    'BackdropDaemon.Everything.cs',
+    'BackdropDaemon.Input.cs'
+) | ForEach-Object { Join-Path $nativeDir $_ }
+Add-Type -Path $backdropParts
 
 # SendInput rejects an incorrect native union size, even if the key fields are correct.
 $clipCsPath = Join-Path $widgets 'Clipboard\ClipboardNative.cs'
-$backdropCsPath = Join-Path $nativeDir 'BackdropDaemon.cs'
+$backdropInputCsPath = Join-Path $nativeDir 'BackdropDaemon.Input.cs'
 $bridge = Get-Content -Raw -Encoding UTF8 -LiteralPath $clipCsPath
 # Compile the real paste loops against simulated focus, clipboard and keyboard
 # state. No desktop input or clipboard data is touched by these scenarios.
-foreach ($pair in @(@("YbClipNative", "Paste", $bridge), @("YbBackdropDaemon", "PasteToTarget", (Get-Content -Raw -Encoding UTF8 -LiteralPath $backdropCsPath)))) {
+foreach ($pair in @(@("YbClipNative", "Paste", $bridge), @("YbBackdropDaemon", "PasteToTarget", (Get-Content -Raw -Encoding UTF8 -LiteralPath $backdropInputCsPath)))) {
     $code = $pair[2]
     $from = $code.IndexOf("using System;")
     $until = $code.LastIndexOf("}")
