@@ -480,5 +480,6 @@ The [release workflow](.github/workflows/release.yml) checks the tag against the
 ## Credits & Support
 
 - Based on **[amnweb's Neobrutal](https://github.com/amnweb/yasb-addons/tree/main/configs/amnweb/neobrutal/1)** config for YASB 3.
+- Many early code reference taken from **[yasbelestia](https://github.com/AshbornXS/yasbelestia)** config for YASB 3.
 - Calendar parsing and event storage adapted from [amnweb.agenda](https://github.com/amnweb/yasb-addons) under the [MIT license](widgets/Agenda/LICENSE).
 - Inspired by **[Dux Shell (DMS)](https://github.com/duxlabs-dev/dux-shell)**
