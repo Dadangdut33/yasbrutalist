@@ -375,6 +375,8 @@ QtObject {
                     shell.backdropDaemonReady = true
                     if (shell._imeWatchers > 0) shell.enqueueDaemonCmd({ action: "imeWatch", enabled: true })
                 }
+                if (Number.isFinite(msg.photoX) && Number.isFinite(msg.photoY) && shell.watchPhotoHover)
+                    shell.photoPointer = Qt.point(msg.photoX, msg.photoY)
                 if (msg.type === "ime") {
                     shell.imeState = {
                         langId: Number(msg.langId) || 0,
@@ -2153,6 +2155,16 @@ QtObject {
             }
         }
         return instances
+    }
+    // One pointer sample for all locked photo widgets, only while hover mode needs it.
+    property var photoPointer: null
+    readonly property bool watchPhotoHover: backdropDaemonReady && !shuttingDown && tileInstances.some(({tile}) =>
+        (tile.kind === "Gallery" || tile.kind === "Collage") && tile.clickThrough
+        && tile.interactiveControls && tile.photoButtons === "hover")
+    onWatchPhotoHoverChanged: {
+        if (!watchPhotoHover) photoPointer = null
+        if (backdropDaemonReady && !shuttingDown)
+            enqueueDaemonCmd({action: "photoHover", enabled: watchPhotoHover})
     }
     readonly property Instantiator tiles: Instantiator {
         model: shell.tileInstances.length

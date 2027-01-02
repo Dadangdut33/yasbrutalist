@@ -28,7 +28,7 @@ Window {
         active: edit.canvasOpen
         sourceComponent: GalleryCanvas { editor: edit; photos: preview.mediaImages }
     }
-    title: adding ? "Add desktop widget" : "Edit " + draft.kind.toLowerCase()
+    title: adding ? "Add desktop widget" : "Edit " + Model.desktopLabel(draft.kind)
     flags: Qt.Tool | Qt.WindowTitleHint | Qt.WindowCloseButtonHint | Qt.WindowStaysOnTopHint
     transientParent: null
     screen: display
@@ -172,7 +172,7 @@ Window {
         if (remove) {
             confirmModal.ask(
                 "Remove desktop widget?",
-                "Remove this " + draft.kind.toLowerCase() + " widget from your desktop?",
+                "Remove this " + Model.desktopLabel(draft.kind) + " widget from your desktop?",
                 "Remove",
                 () => performCommit(true)
             )
@@ -257,7 +257,8 @@ Window {
                 Text {
                     width: parent.width - keepLabel.implicitWidth - keepOpen.width - 16
                     anchors.verticalCenter: parent.verticalCenter
-                    text: edit.adding ? "Add desktop widget" : "Edit " + edit.draft.kind.toLowerCase()
+                    objectName: "desktop-editor-heading"
+                    text: edit.title
                     font: edit.kit.titleFont
                     color: edit.kit.text
                     elide: Text.ElideRight
@@ -1177,7 +1178,7 @@ Window {
                         width: parent.width; spacing: 10
                         Column {
                             width: parent.width - 56; spacing: 2
-                            Caption { text: "Click-through (not clickable)" }
+                            Caption { text: "Click-through" }
                             Text {
                                 width: parent.width
                                 text: "Passes clicks to the desktop. Unlock later in Shell Settings → Desktop widgets."
@@ -1198,14 +1199,19 @@ Window {
                         }
                     }
                     Row {
-                        visible: !!edit.draft.clickThrough && ["Music", "Pomodoro", "Gallery", "Collage"].includes(edit.draft.kind)
+                        visible: !!edit.draft.clickThrough && ["Music", "Pomodoro", "Gallery", "Collage", "Note"].includes(edit.draft.kind)
                         width: parent.width; spacing: 10
                         Column {
                             width: parent.width - 56; spacing: 2
-                            Caption { text: "Allow button clicks" }
+                            Caption {
+                                id: controlsLabel
+                                text: edit.draft.kind === "Note" ? "Allow note editing" : "Allow button clicks"
+                            }
                             Text {
                                 width: parent.width
-                                text: edit.draft.kind === "Music"
+                                text: edit.draft.kind === "Note"
+                                    ? "Click the text area to type. The note stays locked and clicks on its edges pass through."
+                                    : edit.draft.kind === "Music"
                                     ? "Keep playback buttons clickable while the rest of the card passes clicks through."
                                     : edit.draft.kind === "Pomodoro"
                                         ? "Keep Start/Pause and Reset buttons clickable while the rest passes clicks through."
@@ -1220,15 +1226,15 @@ Window {
                             look: edit.kit
                             anchors.verticalCenter: parent.verticalCenter
                             activeFocusOnTab: true
-                            Accessible.name: "Allow button clicks while click-through"
+                            Accessible.name: controlsLabel.text + " while click-through is on"
                             checked: !!edit.draft.interactiveControls
                             Keys.onSpacePressed: clicked()
                             onClicked: edit.update("interactiveControls", !checked)
                         }
                     }
                     Column {
-                        visible: !!edit.draft.clickThrough && !!edit.draft.interactiveControls
-                            && ["Gallery", "Collage"].includes(edit.draft.kind)
+                        visible: ["Gallery", "Collage"].includes(edit.draft.kind)
+                            && (!edit.draft.clickThrough || !!edit.draft.interactiveControls)
                         width: parent.width; spacing: 6
                         Caption { text: "Photo buttons" }
                         Row {
@@ -1247,10 +1253,11 @@ Window {
                         Text {
                             width: parent.width; wrapMode: Text.WordWrap
                             font: edit.kit.smallFont; color: edit.kit.secondary
-                            visible: ["hover", "hidden"].includes(edit.draft.photoButtons)
-                            text: edit.draft.photoButtons === "hover"
-                                ? "Move over the bottom-right controls to reveal the arrows."
-                                : "The bottom-right arrows stay clickable even when hidden."
+                            text: preview.mediaImages.length < 2 ? "Add at least two photos to use the arrows."
+                                : edit.draft.photoButtons === "hover"
+                                ? "Hover anywhere on the photo to reveal the arrows."
+                                : edit.draft.photoButtons === "hidden" ? "The bottom-right arrows stay clickable even when hidden."
+                                : "The arrows stay visible in the bottom-right corner."
                         }
                     }
                     Row {

@@ -372,6 +372,7 @@ Column {
                                 id: wRow
                                 required property var modelData
                                 readonly property var t: modelData.tile
+                                readonly property string widgetName: Model.desktopLabel(t.kind)
                                 readonly property int wIdx: modelData.index
                                 readonly property bool wEnabled: t.enabled !== false
                                 width: parent.width
@@ -403,7 +404,7 @@ Column {
                                     Row {
                                         spacing: 6
                                         Text {
-                                            text: Model.desktopLabel(wRow.t.kind)
+                                            text: wRow.widgetName
                                             font: page.kit.strongFont; color: page.kit.text
                                             anchors.verticalCenter: parent.verticalCenter
                                         }
@@ -421,7 +422,7 @@ Column {
                                             visible: !!wRow.t.clickThrough
                                             anchors.verticalCenter: parent.verticalCenter
                                             look: page.kit; fill: page.kit.yellow
-                                            label: wRow.t.interactiveControls ? "Locked · Controls" : "Locked"
+                                            label: !wRow.t.interactiveControls ? "Locked" : wRow.t.kind === "Note" ? "Locked · Editable" : "Locked · Controls"
                                         }
                                     }
                                     Text {
@@ -445,7 +446,7 @@ Column {
                                         objectName: "desktop-enabled-" + wRow.wIdx
                                         look: page.kit; anchors.verticalCenter: parent.verticalCenter
                                         checked: wRow.wEnabled
-                                        Accessible.name: "Enable " + wRow.t.kind
+                                        Accessible.name: "Enable " + wRow.widgetName
                                         ToolTip.visible: hovered
                                         ToolTip.text: checked ? "Shown on desktop (click to disable)" : "Hidden from desktop (click to enable)"
                                         ToolTip.delay: 200
@@ -460,7 +461,7 @@ Column {
                                         objectName: "desktop-lock-" + wRow.wIdx
                                         look: page.kit; anchors.verticalCenter: parent.verticalCenter
                                         checked: !!wRow.t.clickThrough
-                                        Accessible.name: "Click-through " + wRow.t.kind
+                                        Accessible.name: "Click-through " + wRow.widgetName
                                         ToolTip.visible: hovered
                                         ToolTip.text: checked ? "Click-through ON (click to unlock)" : "Enable click-through"
                                         ToolTip.delay: 200
@@ -480,14 +481,13 @@ Column {
                                         objectName: "desktop-remove-" + wRow.wIdx
                                         look: page.kit; width: 32; height: 32
                                         glyph: "\ue74d"; fill: page.kit.coral
-                                        Accessible.name: "Remove " + wRow.t.kind
+                                        Accessible.name: "Remove " + wRow.widgetName
                                         ToolTip.visible: hovered; ToolTip.text: "Remove widget"; ToolTip.delay: 200
                                         onClicked: {
                                             const idx = wRow.wIdx
-                                            const kind = wRow.t.kind
                                             page.win.askConfirm(
                                                 "Remove desktop widget?",
-                                                "Remove this " + kind.toLowerCase() + " widget from your desktop?",
+                                                "Remove this " + wRow.widgetName + " widget from your desktop?",
                                                 "Remove",
                                                 () => {
                                                     const err = Shell.removeWidget(idx)

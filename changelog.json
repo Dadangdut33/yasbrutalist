@@ -18,7 +18,7 @@
           "category": "Desktop widgets",
           "items": [
             "New Quick add lets you search for widgets on each monitor. The full gallery groups widgets by category.",
-            "Added direct editing for desktop notes. Click a note to type, click away to save or press Escape to cancel.",
+            "Added direct editing for desktop notes, with an option to keep typing while the note is locked in place.",
             "Added options to keep Gallery and Collage arrows visible, reveal them on hover or hide them while keeping them clickable."
           ]
         },

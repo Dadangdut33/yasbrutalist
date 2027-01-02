@@ -864,6 +864,23 @@ public static class YbBackdropDaemon {
     private static extern IntPtr ImmGetDefaultIMEWnd(IntPtr hwnd);
 
     private static bool watchIme = false;
+
+    // Input-transparent photos cannot receive Qt hover events. Sample only on request.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CursorPoint { public int X, Y; }
+    [DllImport("user32.dll")]
+    private static extern bool GetPhysicalCursorPos(out CursorPoint point);
+    private static bool watchPhotos;
+    private static CursorPoint? lastPhotoPoint;
+
+    private static void CheckPhotoHover() {
+        CursorPoint point;
+        if (!GetPhysicalCursorPos(out point)) return;
+        if (lastPhotoPoint.HasValue && lastPhotoPoint.Value.X == point.X && lastPhotoPoint.Value.Y == point.Y) return;
+        lastPhotoPoint = point;
+        Console.WriteLine("{\"photoX\":" + point.X + ",\"photoY\":" + point.Y + "}");
+        Console.Out.Flush();
+    }
     private static IntPtr lastImeTarget = IntPtr.Zero;
 
     private static bool IsShellProcess(IntPtr hwnd) {
@@ -1034,6 +1051,9 @@ public static class YbBackdropDaemon {
             trackApps = FindJsonValue(raw, "trackApps") < 0 ? true : JsonBool(raw, "trackApps");
         } else if (action == "openPath" || action == "revealPath") {
             OpenLocalPathAsync(JsonString(raw, "path"), action == "revealPath");
+        } else if (action == "photoHover") {
+            watchPhotos = JsonBool(raw, "enabled");
+            lastPhotoPoint = null;
         } else if (action == "imeWatch") {
             watchIme = JsonBool(raw, "enabled");
             if (watchIme) {
@@ -1172,6 +1192,7 @@ public static class YbBackdropDaemon {
                 long nowMs = (Stopwatch.GetTimestamp() * 1000L) / Stopwatch.Frequency;
                 if (lastScreens == null || nowMs - lastFsCheck >= 160) {
                     lastFsCheck = nowMs;
+                    if (watchPhotos) CheckPhotoHover();
                     string screens = CoveredScreens();
                     if (screens != lastScreens) {
                         lastScreens = screens;

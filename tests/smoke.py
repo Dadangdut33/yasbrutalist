@@ -693,6 +693,7 @@ QtObject {
     function reopen() { Shell.open(bar) }
     function refreshSource() { Shell.refreshSource() }
     function removeDesktopForTest(index) { return Shell.removeWidget(index) }
+    function photoPointer(x, y) { Shell.photoPointer = x === null ? null : Qt.point(x, y) }
     function openPanel() { Shell.controlCenter(bar, bar) }
     property QtObject center: Shell.center
     property QtObject toastStack: Shell.toastStack
@@ -1407,7 +1408,6 @@ evaluate(lookup("updates-install-btn"), "clicked()")
 QTest.qWait(60)
 assert lookup("settings-confirm").isVisible()
 evaluate(lookup("confirm-cancel"), "clicked()")
-evaluate(lookup("open-backups"), "clicked()")
 # Selecting a different tab never turns a Stable installation into Nightly.
 evaluate(updates, 'selectChannel("nightly")')
 evaluate(updates, 'selectChannel("release")')
@@ -1442,6 +1442,7 @@ if os.environ.get("SHELL_PREVIEWS"):
 evaluate(lookup("confirm-accept"), "clicked()")
 assert evaluate(worker, 'command.slice(-8).join(" ")').toString() == (
     "-Action update -Channel release -Repo Dadangdut33/yasbrutalist -Revision v0.9.0")
+evaluate(lookup("open-backups"), "clicked()")
 QTest.qWait(80)
 assert editor.property("page") == 26
 backups = lookup("backups-page")
@@ -1732,6 +1733,7 @@ lookup("desktop-quick-search").setProperty("text", "Gallery")
 hit("desktop-quick-Gallery")
 photo_dialog = desktop_window("Add desktop widget")
 assert evaluate(photo_dialog, "draft.screen").toString() == "primary"
+assert lookup("photo-buttons-always", photo_dialog).isVisible()
 evaluate(lookup("desktop-click-through", photo_dialog), "clicked()")
 evaluate(lookup("desktop-click-through-controls", photo_dialog), "clicked()")
 evaluate(lookup("photo-buttons-hover", photo_dialog), "clicked()")
@@ -1775,7 +1777,14 @@ for kind in ("NetworkHistory", "ScreenTime"):
     assert evaluate(usage_dialog, "draft.historyDays").toInt() == 30
     if os.environ.get("SHELL_PREVIEWS"):
         usage_dialog.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / (kind + "-desktop.png")))
+    evaluate(usage_dialog, "commit(false)")
+    QTest.qWait(60)
+    evaluate(editor, "launchDesktop(1)")
+    title = "Edit " + ("Network usage" if kind == "NetworkHistory" else "Screen time")
+    usage_dialog = desktop_window(title)
+    assert lookup("desktop-editor-heading", usage_dialog).property("text") == title
     usage_dialog.close()
+    evaluate(host, "removeDesktopForTest(1)")
     QTest.qWait(50)
 hit("desktop-category-All")
 if os.environ.get("SHELL_PREVIEWS"):
@@ -1797,6 +1806,30 @@ QTest.mouseClick(note, Qt.LeftButton, Qt.NoModifier, QPoint(50, 70))
 lookup("desktop-note-input", note).setProperty("text", "discard")
 QTest.keyClick(note, Qt.Key_Escape)
 assert evaluate(note, "spec.text").toString() == "First line\n東京"
+# The note stays locked. Only the text area accepts input when explicitly enabled.
+evaluate(editor, "launchDesktop(1)")
+note_dialog = desktop_window("Edit Note")
+evaluate(lookup("desktop-click-through", note_dialog), "clicked()")
+evaluate(lookup("desktop-click-through-controls", note_dialog), "clicked()")
+evaluate(note_dialog, "commit(false)")
+QTest.qWait(80)
+note = desktop_window("Desktop widget · Note")
+assert note.flags() & Qt.WindowTransparentForInput
+note_zone = desktop_window("Desktop controls · Note")
+assert note_zone.width() < note.width() and note_zone.height() < note.height()
+assert not note_zone.flags() & (Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput)
+QTest.mouseClick(note_zone, Qt.LeftButton, Qt.NoModifier, QPoint(30, 25))
+lookup("desktop-note-input", note_zone).setProperty("text", "Locked note")
+QTest.keyClick(note_zone, Qt.Key_Return, Qt.ControlModifier)
+QTest.qWait(80)
+assert evaluate(editor, "draft.desktop[1].text").toString() == "Locked note"
+assert evaluate(editor, "draft.desktop[1].clickThrough && subject.draft.desktop[1].interactiveControls").toBool()
+note_zone = desktop_window("Desktop controls · Note")
+QTest.mouseClick(note_zone, Qt.LeftButton, Qt.NoModifier, QPoint(30, 25))
+lookup("desktop-note-input", note_zone).setProperty("text", "cancel this")
+QTest.keyClick(note_zone, Qt.Key_Escape)
+assert not find_w(note_zone.contentItem(), "desktop-note-input")
+assert evaluate(editor, "draft.desktop[1].text").toString() == "Locked note"
 evaluate(host, "removeDesktopForTest(1)")
 QTest.qWait(50)
 
@@ -1974,24 +2007,24 @@ assert not (tile.flags() & Qt.WindowTransparentForInput)
 # Desktop widget popup closes automatically when clicking outside (deactivating), unless pinned.
 QTest.mouseClick(tile, Qt.RightButton, Qt.NoModifier, QPoint(75, 80))
 QTest.qWait(220)
-dialog = desktop_window("Edit clock")
+dialog = desktop_window("Edit Clock")
 editor.requestActivate()
 QTest.qWait(90)
-assert not any(w.title() == "Edit clock" and w.isVisible() for w in app.topLevelWindows()), "Desktop editor should auto-close when losing focus"
+assert not any(w.title() == "Edit Clock" and w.isVisible() for w in app.topLevelWindows()), "Desktop editor should auto-close when losing focus"
 tile = desktop_window("Desktop widget · Clock")
 QTest.mouseClick(tile, Qt.RightButton, Qt.NoModifier, QPoint(75, 80))
 QTest.qWait(220)
-dialog = desktop_window("Edit clock")
+dialog = desktop_window("Edit Clock")
 pin_btn = dialog.findChild(QObject, "desktop-pin")
 QTest.mouseClick(dialog, Qt.LeftButton, Qt.NoModifier, pin_btn.mapToScene(QPoint(20, 14)).toPoint())
 assert dialog.property("pinned") and pin_btn.property("checked")
 QTest.qWait(60)
 editor.requestActivate()
 QTest.qWait(90)
-assert any(w.title() == "Edit clock" and w.isVisible() for w in app.topLevelWindows()), "Pinned desktop editor should remain open"
+assert any(w.title() == "Edit Clock" and w.isVisible() for w in app.topLevelWindows()), "Pinned desktop editor should remain open"
 
 # Edit custom clock format and save.
-dialog = desktop_window("Edit clock")
+dialog = desktop_window("Edit Clock")
 dialog.requestActivate()
 QTest.qWait(50)
 evaluate(dialog, "update('x', 100)")
@@ -5384,7 +5417,7 @@ for edge in ["left", "bottom"]:
 tile = desktop_window("Desktop widget · Clock")
 QTest.mouseClick(tile, Qt.RightButton, Qt.NoModifier, QPoint(30, 45))
 QTest.qWait(70)
-dialog = desktop_window("Edit clock")
+dialog = desktop_window("Edit Clock")
 # Item 13: Existing desktop widget editor must NOT allow switching widget kind!
 kind_picker = dialog.findChild(QObject, "editor-kind-picker")
 assert kind_picker is not None and not kind_picker.isVisible(), "Existing widget editor must hide kind-switcher"
@@ -5555,6 +5588,20 @@ for kind in ("Gallery","Collage"):
     assert evaluate(face, "mediaImages.length").toInt() == 6
     def first_photo():
         return face.collageImageAt(0)
+    art = lookup("photo-button-art", tile)
+    assert art.opacity() == 1
+    for direction in ("next", "prev"):
+        arrow = lookup("clickthrough-photo-" + direction, tile)
+        before = first_photo()
+        QTest.mouseClick(tile, Qt.LeftButton, Qt.NoModifier, arrow.mapToScene(QPointF(12, 12)).toPoint())
+        assert first_photo() != before, (kind, direction)
+    if os.environ.get("SHELL_PREVIEWS"):
+        tile.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / (kind + "-buttons.png")))
+    tile.setProperty("spec", dict(spec, photoButtons="hover"))
+    QTest.mouseMove(tile, QPoint(40, 40))
+    assert art.opacity() == 1
+    QTest.mouseMove(tile, QPoint(-10, -10))
+    assert art.opacity() == 0
     seen = {first_photo()}
     for i in range(5):
         before = first_photo()
@@ -5584,29 +5631,35 @@ for kind in ("Gallery","Collage"):
         if first_photo() != last:
             break
     assert first_photo() != last
-    # Verify selective click-through interactive zone keeps photo buttons clickable while main tile is locked
-    if kind == "Gallery":
-        tile.setProperty("spec", dict(spec, clickThrough=True, interactiveControls=True, interval=0))
-        QTest.qWait(90)
-        assert bool(tile.flags() & Qt.WindowTransparentForInput)
-        zone = next(w for w in app.topLevelWindows() if w.objectName() == "desktop-interactive-zone" and w.isVisible())
-        assert not (zone.flags() & Qt.WindowTransparentForInput)
-        prev_img = first_photo()
-        nxt = lookup("clickthrough-photo-next", zone)
-        art = lookup("photo-button-art", zone)
-        assert art.opacity() == 1
-        tile.setProperty("spec", dict(spec, clickThrough=True, interactiveControls=True, interval=0, photoButtons="hover"))
-        QTest.mouseMove(zone, QPoint(-5, -5))
-        QTest.qWait(35)
-        assert art.opacity() == 0
-        QTest.mouseMove(zone, QPoint(48, 12))
-        QTest.qWait(35)
-        assert art.opacity() == 1
-        tile.setProperty("spec", dict(spec, clickThrough=True, interactiveControls=True, interval=0, photoButtons="hidden"))
-        assert art.opacity() == 0
-        QTest.mouseClick(zone, Qt.LeftButton, Qt.NoModifier, nxt.mapToScene(QPointF(nxt.width()/2, nxt.height()/2)).toPoint())
-        QTest.qWait(50)
-        assert first_photo() != prev_img
+    # Locked photos paint arrows on the tile and receive clicks through the small companion window.
+    tile.setProperty("spec", dict(spec, clickThrough=True, interval=0))
+    assert not art.isVisible()
+    tile.setProperty("spec", dict(spec, clickThrough=True, interactiveControls=True, interval=0))
+    QTest.qWait(90)
+    assert bool(tile.flags() & Qt.WindowTransparentForInput)
+    zone = next(w for w in app.topLevelWindows() if w.objectName() == "desktop-interactive-zone" and w.isVisible())
+    assert not (zone.flags() & Qt.WindowTransparentForInput)
+    prev_img = first_photo()
+    nxt = lookup("clickthrough-photo-next", zone)
+    assert art.isVisible() and art.mapToGlobal(QPointF(0, 0)).toPoint() == zone.position()
+    assert art.opacity() == 1
+    tile.setProperty("spec", dict(spec, clickThrough=True, interactiveControls=True, interval=0, photoButtons="hover"))
+    QTest.mouseMove(zone, QPoint(-5, -5))
+    QTest.qWait(35)
+    assert art.opacity() == 0
+    # A locked widget passes the rest of the photo through to Windows.
+    evaluate(host2, f"photoPointer({tile.x()+10}, {tile.y()+10})")
+    assert art.opacity() == 1
+    evaluate(host2, "photoPointer(null, null)")
+    assert art.opacity() == 0
+    QTest.mouseMove(zone, QPoint(48, 12))
+    QTest.qWait(35)
+    assert art.opacity() == 1
+    tile.setProperty("spec", dict(spec, clickThrough=True, interactiveControls=True, interval=0, photoButtons="hidden"))
+    assert art.opacity() == 0
+    QTest.mouseClick(zone, Qt.LeftButton, Qt.NoModifier, nxt.mapToScene(QPointF(nxt.width()/2, nxt.height()/2)).toPoint())
+    QTest.qWait(50)
+    assert first_photo() != prev_img
     tile.hide()
     tile.deleteLater()
 

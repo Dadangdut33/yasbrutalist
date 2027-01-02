@@ -16,6 +16,17 @@ Window {
     }
     readonly property bool isNote: spec.kind === "Note"
     property var noteDraft: null
+    function beginNote() {
+        if (noteDraft) return
+        problem = ""
+        noteDraft = { index: modelData.index, baseline: modelData.baseline, spec: Model.copy(spec) }
+        const input = noteEditor.item.input
+        input.Window.window.requestActivate()
+        input.text = spec.text ?? ""
+        input.forceActiveFocus()
+        if (input.text === "Remember") input.selectAll()
+        else input.cursorPosition = input.length
+    }
     function finishNote(cancel) {
         const draft = noteDraft
         if (!draft) return
@@ -29,19 +40,20 @@ Window {
         if (error) problem = error
         else noteDraft = null
     }
-    onActiveChanged: if (!active && noteEditor.item) finishNote(false)
-    onLockedChanged: if (locked) noteDraft = null
+    onActiveChanged: if (!active && !locked && noteEditor.item) finishNote(false)
+    onLockedChanged: noteDraft = null
     onIsNoteChanged: if (!isNote) noteDraft = null
+    onAllowControlsChanged: if (locked && !allowControls) noteDraft = null
     readonly property bool isDashboard: spec.kind === "Dashboard"
     readonly property real factor: isDashboard
         ? Math.min(spec.size / 100, safeScreen.width / Model.tileBaseWidth(spec.kind), safeScreen.height / Model.tileBaseHeight(spec.kind))
         : spec.size / 100
     readonly property bool locked: !!spec.clickThrough
+    readonly property bool hasPhotos: (face.isGallery || face.isCollage) && face.mediaImages.length > 1
     readonly property bool allowControls: locked && !!spec.interactiveControls
-        && (spec.kind === "Music" || spec.kind === "Pomodoro"
-            || ((spec.kind === "Gallery" || spec.kind === "Collage") && face.mediaImages.length > 1))
+        && (isNote || spec.kind === "Music" || spec.kind === "Pomodoro" || hasPhotos)
     property string problem: ""
-    title: "Desktop widget · " + spec.kind
+    title: "Desktop widget · " + Model.desktopLabel(spec.kind)
     screen: safeScreen
     transientParent: null
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnBottomHint
@@ -165,20 +177,14 @@ Window {
             if (mouse.button === Qt.RightButton) { tile.edit(); return }
             if (!moved) {
                 if (tile.isNote && !resizeMode) {
-                    tile.noteDraft = { index: tile.modelData.index, baseline: tile.modelData.baseline, spec: Model.copy(tile.spec) }
-                    tile.requestActivate()
-                    const noteInput = noteEditor.item.input
-                    noteInput.text = tile.spec.text ?? ""
-                    noteInput.forceActiveFocus()
-                    if (noteInput.text === "Remember") noteInput.selectAll()
-                    else noteInput.cursorPosition = noteInput.length
+                    tile.beginNote()
                     return
                 }
                 // Single click on bottom control strip of a desktop Pomodoro card toggles Start/Pause or Reset.
                 if (tile.spec.kind === "Pomodoro" && mouse.button === Qt.LeftButton && mouse.y > height - Math.round(48 * tile.factor)) {
                     if (mouse.x < width * 0.56) PomodoroStore.toggle()
                     else PomodoroStore.reset()
-                } else if (["Gallery","Collage"].includes(tile.spec.kind) && mouse.button === Qt.LeftButton && face.mediaImages.length > 1) {
+                } else if (tile.hasPhotos && mouse.button === Qt.LeftButton) {
                     face.advancePhoto(mouse.x < width * 0.35 ? -1 : 1)
                 }
                 return
@@ -232,11 +238,14 @@ Window {
 
     Loader {
         id: noteEditor
+        // A locked note receives keyboard focus only in its text area.
+        parent: tile.isNote && tile.locked ? controlCatcherLoader.item?.contentItem ?? null : tile.contentItem
+        z: 1
         anchors.fill: parent
-        anchors.margins: 5
-        anchors.rightMargin: 11
-        anchors.bottomMargin: 11
-        active: tile.isNote && !tile.locked && !!tile.noteDraft
+        anchors.margins: tile.locked ? 0 : 5
+        anchors.rightMargin: tile.locked ? 0 : 11
+        anchors.bottomMargin: tile.locked ? 0 : 11
+        active: !!parent && tile.isNote && !!tile.noteDraft
         focus: active
         sourceComponent: Rectangle {
             property alias input: noteInput
@@ -289,37 +298,125 @@ Window {
         }
     }
 
-    // Selective click-through companion window: keeps ONLY the widget's interactive buttons clickable
-    // while the main DesktopTile window passes clicks through to the desktop.
+    // Paint on the photo itself so the arrows cannot fall behind a bottom-most window.
+    component PhotoTarget: MouseArea {
+        required property int direction
+        objectName: direction > 0 ? "clickthrough-photo-next" : "clickthrough-photo-prev"
+        width: parent.width / 2
+        height: parent.height
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        Accessible.role: Accessible.Button
+        Accessible.name: direction > 0 ? "Next photo" : "Previous photo"
+        Accessible.onPressAction: face.advancePhoto(direction)
+        onClicked: face.advancePhoto(direction)
+    }
+    component PhotoTargets: Row {
+        anchors.fill: parent
+        readonly property int hoveredIndex: prev.containsMouse ? 0 : next.containsMouse ? 1 : -1
+        PhotoTarget { id: prev; direction: -1 }
+        PhotoTarget { id: next; direction: 1 }
+    }
+    Item {
+        id: photoStrip
+        visible: tile.hasPhotos && (!tile.locked || tile.allowControls)
+        readonly property int hoveredIndex: !tile.locked ? directTargets.hoveredIndex
+            : controlCatcherLoader.item?.photoHoverIndex ?? -1
+        readonly property bool hovering: {
+            if (hoveredIndex >= 0) return true
+            if (!tile.locked) return pointer.containsMouse
+            const point = Shell.photoPointer
+            if (!point || !tile.safeScreen) return false
+            // Windows reports physical pixels. Qt scales offsets from each monitor's native origin.
+            const display = tile.safeScreen
+            const scale = display.devicePixelRatio || 1
+            const dx = (point.x - display.virtualX) / scale + display.virtualX - tile.x
+            const dy = (point.y - display.virtualY) / scale + display.virtualY - tile.y
+            return dx >= 0 && dy >= 0 && dx < tile.width && dy < tile.height
+        }
+        readonly property int inset: tile.spec.frameless ? 8 : 14
+        width: Math.min(64, Math.max(0, tile.width - 2 * inset))
+        height: 26
+        x: tile.width - width - inset
+        y: Math.max(0, tile.height - height - Math.max(inset,
+            (face.isGallery && tile.spec.caption) || !tile.locked ? 40 : 0))
+        Rectangle {
+            objectName: "photo-button-art"
+            anchors.fill: parent
+            opacity: tile.spec.photoButtons === "hidden" || (tile.spec.photoButtons === "hover" && !photoStrip.hovering) ? 0 : 1
+            radius: 7
+            color: Skin.current.paper
+            border.width: 2; border.color: Skin.current.ink
+            Row {
+                id: arrows
+                anchors.fill: parent
+                anchors.margins: 2
+                Repeater {
+                    model: 2
+                    delegate: Rectangle {
+                        id: arrow
+                        required property int index
+                        readonly property bool hovered: photoStrip.hoveredIndex === index
+                        width: arrows.width / 2; height: arrows.height; radius: 5
+                        color: hovered ? Skin.current.yellow : "transparent"
+                        Text {
+                            anchors.centerIn: parent
+                            text: arrow.index ? "›" : "‹"
+                            font.family: "Segoe UI"; font.pixelSize: 18; font.weight: Font.Black
+                            color: arrow.hovered ? Skin.chipText(Skin.current.yellow) : Skin.current.text
+                        }
+                    }
+                }
+            }
+        }
+        PhotoTargets { id: directTargets; visible: !tile.locked }
+    }
+
+    // Only the controls intercept clicks on an otherwise input-transparent tile.
     Loader {
         id: controlCatcherLoader
         active: tile.allowControls && tile.visible && !Shell.shuttingDown
         sourceComponent: Window {
             id: zone
             objectName: "desktop-interactive-zone"
-            title: "Desktop controls · " + tile.spec.kind
+            title: "Desktop controls · " + Model.desktopLabel(tile.spec.kind)
             screen: tile.safeScreen
-            transientParent: null
+            transientParent: tile
             flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnBottomHint
-                | (isDashboard && !locked ? 0 : Qt.WindowDoesNotAcceptFocus) | Qt.NoDropShadowWindowHint
+                | (tile.isNote ? 0 : Qt.WindowDoesNotAcceptFocus) | Qt.NoDropShadowWindowHint
             color: "transparent"
             readonly property bool isMusic: tile.spec.kind === "Music"
             readonly property bool isPomo: tile.spec.kind === "Pomodoro"
-            readonly property bool isPhoto: tile.spec.kind === "Gallery" || tile.spec.kind === "Collage"
-            x: isMusic ? tile.x + Math.round(192 * tile.factor)
-                : isPomo ? tile.x + Math.round(14 * tile.factor)
-                : tile.x + tile.width - width - (tile.spec.frameless ? 8 : 14)
-            y: isMusic ? tile.y + Math.round(92 * tile.factor)
-                : isPomo ? tile.y + tile.height - Math.round(46 * tile.factor)
-                : tile.y + tile.height - height - (tile.spec.frameless ? 8 : 14)
+            readonly property int photoHoverIndex: lockedTargets.hoveredIndex
+            readonly property int noteTop: Model.desktopCaption(tile.spec) ? Math.round(16 + 20 * tile.factor) : 10
+            x: tile.x + (isMusic ? Math.round(192 * tile.factor)
+                : isPomo ? Math.round(14 * tile.factor)
+                : tile.isNote ? 10 : photoStrip.x)
+            y: tile.y + (isMusic ? Math.round(92 * tile.factor)
+                : isPomo ? tile.height - Math.round(46 * tile.factor)
+                : tile.isNote ? noteTop : photoStrip.y)
             width: isMusic ? Math.max(96, Math.round(128 * tile.factor))
                 : isPomo ? Math.max(120, tile.width - Math.round(34 * tile.factor))
-                : 64
+                : tile.isNote ? tile.width - 26 : photoStrip.width
             height: isMusic ? Math.max(30, Math.round(38 * tile.factor))
                 : isPomo ? Math.max(24, Math.round(32 * tile.factor))
-                : 26
+                : tile.isNote ? tile.height - noteTop - 16 : photoStrip.height
             visible: tile.visible && tile.allowControls && !Shell.shuttingDown
-            Component.onCompleted: Qt.callLater(raise)
+            onActiveChanged: if (!active && tile.isNote && noteEditor.item) tile.finishNote(false)
+
+            Rectangle {
+                visible: tile.isNote || tile.hasPhotos
+                anchors.fill: parent
+                color: "#01000000"
+                PhotoTargets { id: lockedTargets; visible: tile.hasPhotos }
+                MouseArea {
+                    visible: tile.isNote && !tile.noteDraft
+                    objectName: "clickthrough-note"
+                    anchors.fill: parent
+                    cursorShape: Qt.IBeamCursor
+                    onClicked: tile.beginNote()
+                }
+            }
 
             // Music playback hit-targets
             Row {
@@ -380,46 +477,6 @@ Window {
                         anchors.fill: parent; hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: PomodoroStore.reset()
-                    }
-                }
-            }
-
-            // Keep the small hit area present on transparent Windows surfaces.
-            Rectangle {
-                visible: zone.isPhoto
-                anchors.fill: parent
-                color: "#01000000"
-                HoverHandler { id: photoHover }
-                Rectangle {
-                    objectName: "photo-button-art"
-                    anchors.fill: parent
-                    opacity: tile.spec.photoButtons === "hidden" || (tile.spec.photoButtons === "hover" && !photoHover.hovered) ? 0 : 1
-                    radius: 7
-                    color: Qt.alpha(Skin.current.paper, photoHover.hovered ? 0.96 : 0.78)
-                    border.width: 2; border.color: Skin.current.ink
-                    Row {
-                        anchors.fill: parent
-                        Repeater {
-                            model: 2
-                            delegate: Rectangle {
-                                id: arrow
-                                required property int index
-                                objectName: index ? "clickthrough-photo-next" : "clickthrough-photo-prev"
-                                width: zone.width / 2; height: zone.height; radius: 5
-                                color: photoArea.containsMouse ? Skin.current.yellow : "transparent"
-                                Text {
-                                    anchors.centerIn: parent; text: arrow.index ? "›" : "‹"
-                                    font.family: "Segoe UI"; font.pixelSize: 15; font.weight: Font.Black
-                                    color: photoArea.containsMouse ? Skin.chipText(Skin.current.yellow) : Skin.current.text
-                                }
-                                MouseArea {
-                                    id: photoArea
-                                    anchors.fill: parent; hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: face.advancePhoto(arrow.index ? 1 : -1)
-                                }
-                            }
-                        }
                     }
                 }
             }
