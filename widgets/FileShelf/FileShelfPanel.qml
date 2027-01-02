@@ -23,10 +23,9 @@ Column {
     readonly property var config: service.config
     property string activeCategory: "all"
     property string activeTag: ""
-    readonly property string preferredView: config.categories.find(c => c.id === activeCategory)?.options?.defaultView ?? config.defaultView
-    property string viewMode: preferredView
-    onActiveCategoryChanged: { activeTag = ""; viewMode = preferredView }
-    onPreferredViewChanged: viewMode = preferredView
+    property string viewScope: "dashboard"
+    readonly property string viewMode: service.viewFor(viewScope, activeCategory)
+    onActiveCategoryChanged: activeTag = ""
     property string query: ""
     property var collapsedGroups: ({})
     property string copiedPath: ""
@@ -123,7 +122,7 @@ Column {
                 Accessible.name: "Recent list view"
                 ToolTip.visible: hovered; ToolTip.text: "Recent list view"
                 fill: panel.viewMode === "recent" ? panel.kit.yellow : panel.kit.face
-                onClicked: panel.viewMode = "recent"
+                onClicked: panel.service.rememberView(panel.viewScope, panel.activeCategory, "recent")
             }
             Raised {
                 objectName: "fileshelf-view-gallery"
@@ -133,7 +132,7 @@ Column {
                 Accessible.name: "Gallery grid view"
                 ToolTip.visible: hovered; ToolTip.text: "Gallery grid view"
                 fill: panel.viewMode === "gallery" ? panel.kit.yellow : panel.kit.face
-                onClicked: panel.viewMode = "gallery"
+                onClicked: panel.service.rememberView(panel.viewScope, panel.activeCategory, "gallery")
             }
             Raised {
                 objectName: "fileshelf-view-grouped"
@@ -143,7 +142,7 @@ Column {
                 Accessible.name: "Grouped by subfolder"
                 ToolTip.visible: hovered; ToolTip.text: "Grouped by subfolder"
                 fill: panel.viewMode === "grouped" ? panel.kit.yellow : panel.kit.face
-                onClicked: panel.viewMode = "grouped"
+                onClicked: panel.service.rememberView(panel.viewScope, panel.activeCategory, "grouped")
             }
             Raised {
                 objectName: "fileshelf-refresh"
@@ -603,8 +602,9 @@ Column {
             clip: true
             cacheBuffer: 320
             boundsBehavior: Flickable.StopAtBounds
-            readonly property real usableWidth: width - (contentHeight > height + 1 ? 10 : 0)
-            cellWidth: Math.floor(usableWidth / panel.galleryCols)
+            // GridView computes contentHeight from cellWidth. Reserve scrollbar space from the known row count.
+            readonly property real usableWidth: width - (panel.galleryRows * panel.galleryCellHeight > height + 1 ? 10 : 0)
+            cellWidth: Math.max(1, Math.floor(usableWidth / panel.galleryCols))
             cellHeight: panel.galleryCellHeight
             model: visible ? panel.filteredItems : []
             ScrollBar.vertical: BrutScrollBar { look: panel.kit }

@@ -4098,6 +4098,17 @@ for t_idx in [1, 2, 3, 5, 6, 7, 0]:
         evaluate(tag_picker,"activated(0)")
         evaluate(lookup("fileshelf-view-gallery", dash_win), "clicked()")
         QTest.qWait(60)
+        dash_win.setProperty("currentTab", 6)
+        QTest.qWait(60)
+        assert not find_w(dash_win.contentItem(), "fileshelf-gallery-grid")
+        evaluate(host2, "fileShelf.viewChoices = ({})")
+        evaluate(host2, "fileShelf.loadViews()")
+        assert evaluate(host2, "fileShelf.viewFor('dashboard', 'all')").toString() == "gallery"
+        assert evaluate(host2, "fileShelf.viewFor('bar:yasb-bar', 'all')").toString() == "recent"
+        evaluate(host2, "fileShelf.rememberView('dashboard', 'downloads', 'grouped')")
+        assert evaluate(host2, "fileShelf.viewFor('dashboard', 'downloads')").toString() == "grouped"
+        dash_win.setProperty("currentTab", 7)
+        QTest.qWait(60)
         gal_grid = lookup("fileshelf-gallery-grid", dash_win)
         assert gal_grid is not None and gal_grid.isVisible() and gal_grid.property("count") == 4
         if os.environ.get("SHELL_PREVIEWS"):
