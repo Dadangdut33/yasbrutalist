@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 
 // Opt-in CJK IME language and conversion-mode watcher/switcher (active only when
 // a KeyboardInput widget requests watching).
-public static partial class YbBackdropDaemon {
+public static partial class YbShellDaemon {
     [StructLayout(LayoutKind.Sequential)]
     public struct GUITHREADINFO {
         public int cbSize;

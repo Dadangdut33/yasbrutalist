@@ -34,7 +34,7 @@ QtObject {
     }
     readonly property ScreenTimeLog screenTime: ScreenTimeLog {
         policy: Model.screenTimeSettings(shell.state)
-        ready: shell.historyReady && shell.backdropDaemonReady && !shell.shuttingDown
+        ready: shell.historyReady && shell.shellDaemonReady && !shell.shuttingDown
         onRecordingChanged: syncScreenTimeDaemon()
         onPolicyChanged: syncScreenTimeDaemon()
         onAppLimitReached: (appId, appName, limitMin) => {
@@ -42,7 +42,7 @@ QtObject {
                 shell.showScreenTimeReminder(appId, appName, limitMin, false, false)
         }
         function syncScreenTimeDaemon() {
-            if (!shell.shuttingDown && shell.backdropDaemonReady)
+            if (!shell.shuttingDown && shell.shellDaemonReady)
                 shell.enqueueDaemonCmd({action:"screenTime", enabled:recording, trackApps:!!policy.trackApps})
         }
     }
@@ -176,7 +176,7 @@ QtObject {
         interval: 380; repeat: false
         onTriggered: {
             if (shell.shuttingDown) return
-            shell.startBackdropDaemon()
+            shell.startShellDaemon()
             shell.syncHotkeys()
             startupStage3.start()
         }
@@ -214,7 +214,7 @@ QtObject {
             if (t) try { t.stop() } catch (_) {}
         }
         for (const proc of [
-            privacyWatcher, hotkeyDaemon, nativeSuppressor, lockKeysDaemon, backdropDaemon,
+            privacyWatcher, hotkeyDaemon, nativeSuppressor, lockKeysDaemon, shellDaemon,
             taskbarKeeper, taskbarRunner, clipboardHelper, dwmRunner, customCmdRunner, autoUpdateProc,
             aiUsage?.proc, fileShelf?.scanner, fileShelf?.cleaner, github?.fetchProc, github?.authProc,
             matugen?.checker, matugen?.runner, themeSync?.detectProc, themeSync?.exportProc,
@@ -313,9 +313,9 @@ QtObject {
     readonly property var liveNotifications: Model.notificationSettings(shell.editor ? shell.editor.draft : shell.state)
     readonly property var liveBackdrop: Model.backdropSettings(shell.editor ? shell.editor.draft : shell.state)
     readonly property string backdropScript: decodeURIComponent(Qt.resolvedUrl("scripts/backdrop.ps1").toString().replace("file:///", ""))
-    readonly property string backdropDaemonScript: decodeURIComponent(Qt.resolvedUrl("scripts/backdrop_daemon.ps1").toString().replace("file:///", ""))
-    readonly property string backdropCmdFile: shellData.file("backdrop_cmd.json")
-    property bool backdropDaemonReady: false
+    readonly property string shellDaemonScript: decodeURIComponent(Qt.resolvedUrl("scripts/shell_daemon.ps1").toString().replace("file:///", ""))
+    readonly property string shellDaemonCmdFile: shellData.file("shell_daemon_cmd.json")
+    property bool shellDaemonReady: false
     property var everythingInfo: ({ state: "unknown", connected: false, instance: "", version: "", dbLoaded: false })
     property var imeState: ({ langId: 0, primary: 0, supported: false, open: false, conv: 0, hwnd: 0 })
     property int _imeWatchers: 0
@@ -359,10 +359,10 @@ QtObject {
         }
     }
 
-    property int _backdropSeq: 0
+    property int _daemonSeq: 0
 
-    readonly property Process backdropDaemon: Process {
-        id: backdropDaemon
+    readonly property Process shellDaemon: Process {
+        id: shellDaemon
         format: "lines"
         timeout: 0
         onReceived: line => {
@@ -372,7 +372,7 @@ QtObject {
             try {
                 const msg = JSON.parse(text)
                 if (msg.ready === true) {
-                    shell.backdropDaemonReady = true
+                    shell.shellDaemonReady = true
                     if (shell._imeWatchers > 0) shell.enqueueDaemonCmd({ action: "imeWatch", enabled: true })
                 }
                 if (Number.isFinite(msg.photoX) && Number.isFinite(msg.photoY) && shell.watchPhotoHover)
@@ -401,24 +401,24 @@ QtObject {
                     shell.everythingSearchResult(String(msg.seq || ""), msg)
                 }
             } catch (_) {
-                if (text.includes('"ready":true')) shell.backdropDaemonReady = true
+                if (text.includes('"ready":true')) shell.shellDaemonReady = true
             }
         }
-        onFinished: { shell.backdropDaemonReady = false; shell.coveredScreens = [] }
-        onFailed: { shell.backdropDaemonReady = false; shell.coveredScreens = [] }
+        onFinished: { shell.shellDaemonReady = false; shell.coveredScreens = [] }
+        onFailed: { shell.shellDaemonReady = false; shell.coveredScreens = [] }
     }
 
     function setImeWatching(delta) {
         const prev = _imeWatchers
         _imeWatchers = Math.max(0, _imeWatchers + delta)
-        if (!shuttingDown && backdropDaemonReady) {
+        if (!shuttingDown && shellDaemonReady) {
             if (prev === 0 && _imeWatchers > 0) enqueueDaemonCmd({ action: "imeWatch", enabled: true })
             else if (prev > 0 && _imeWatchers === 0) enqueueDaemonCmd({ action: "imeWatch", enabled: false })
         }
     }
 
     function queryIme(hwnd) {
-        if (!shuttingDown && backdropDaemonReady)
+        if (!shuttingDown && shellDaemonReady)
             enqueueDaemonCmd({ action: "imeQuery", hwnd: Number(hwnd || 0) })
     }
 
@@ -430,7 +430,7 @@ QtObject {
             conv: Number(conv) >= 0 ? Number(conv) : imeState.conv,
             hwnd: target
         })
-        if (!shuttingDown && backdropDaemonReady) {
+        if (!shuttingDown && shellDaemonReady) {
             enqueueDaemonCmd({ action: "imeSet", hwnd: target, open: !!open, conv: Number(conv) })
             return true
         }
@@ -438,7 +438,7 @@ QtObject {
     }
 
     function fastCopyPaste(text, target, delayMs, paste) {
-        if (!backdropDaemonReady || typeof text !== "string" || text.length > 65536) return false
+        if (!shellDaemonReady || typeof text !== "string" || text.length > 65536) return false
         return enqueueDaemonCmd({
             action: "copyPaste",
             text: text,
@@ -448,28 +448,28 @@ QtObject {
         })
     }
 
-    function startBackdropDaemon() {
-        if (shuttingDown || backdropDaemon.running) return
+    function startShellDaemon() {
+        if (shuttingDown || shellDaemon.running) return
         ClipboardStore.fastPasteHandler = shell.fastCopyPaste
-        backdropDaemon.command = [
+        shellDaemon.command = [
             "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-File", backdropDaemonScript, "-CommandFile", backdropCmdFile
+            "-File", shellDaemonScript, "-CommandFile", shellDaemonCmdFile
         ]
-        if (typeof backdropDaemon.run === "function") backdropDaemon.run()
-        else if (typeof backdropDaemon.start === "function") backdropDaemon.start()
+        if (typeof shellDaemon.run === "function") shellDaemon.run()
+        else if (typeof shellDaemon.start === "function") shellDaemon.start()
     }
 
     function enqueueDaemonCmd(obj) {
-        if (!backdropDaemonReady || !backdropDaemon.running) return false
-        _backdropSeq += 1
-        const seqStr = String(_backdropSeq).padStart(6, "0") + "-" + Date.now()
+        if (!shellDaemonReady || !shellDaemon.running) return false
+        _daemonSeq += 1
+        const seqStr = String(_daemonSeq).padStart(6, "0") + "-" + Date.now()
         const payload = Object.assign({ seq: seqStr }, obj)
-        const qFile = shellData.file("bdq_" + seqStr + ".json")
+        const qFile = shellData.file("sdq_" + seqStr + ".json")
         return FileStore.write(qFile, JSON.stringify(payload)) ? seqStr : false
     }
 
     function searchEverything(query, maxResults) {
-        if (shuttingDown || !backdropDaemonReady) return ""
+        if (shuttingDown || !shellDaemonReady) return ""
         const seq = enqueueDaemonCmd({
             action: "everythingSearch",
             query: String(query || ""),
@@ -602,7 +602,7 @@ QtObject {
         const vkMap = { capslock: 0x14, numlock: 0x90, scrolllock: 0x91, insertKey: 0x2D }
         const vk = vkMap[name] || 0
         if (!vk) return false
-        if (backdropDaemonReady && enqueueDaemonCmd({ action: "toggleLockKey", vk: vk })) return true
+        if (shellDaemonReady && enqueueDaemonCmd({ action: "toggleLockKey", vk: vk })) return true
         // Fallback for offscreen tests or when daemon hasn't started yet
         const next = Object.assign({}, lockState)
         next[name] = !next[name]
@@ -2158,12 +2158,12 @@ QtObject {
     }
     // One pointer sample for all locked photo widgets, only while hover mode needs it.
     property var photoPointer: null
-    readonly property bool watchPhotoHover: backdropDaemonReady && !shuttingDown && tileInstances.some(({tile}) =>
+    readonly property bool watchPhotoHover: shellDaemonReady && !shuttingDown && tileInstances.some(({tile}) =>
         (tile.kind === "Gallery" || tile.kind === "Collage") && tile.clickThrough
         && tile.interactiveControls && tile.photoButtons === "hover")
     onWatchPhotoHoverChanged: {
         if (!watchPhotoHover) photoPointer = null
-        if (backdropDaemonReady && !shuttingDown)
+        if (shellDaemonReady && !shuttingDown)
             enqueueDaemonCmd({action: "photoHover", enabled: watchPhotoHover})
     }
     readonly property Instantiator tiles: Instantiator {

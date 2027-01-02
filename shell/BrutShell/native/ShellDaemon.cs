@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 // Core resident Windows helper loop and IPC command dispatcher.
 // All subsystems compile into one partial class so the shell keeps a single
 // low-RAM, low-latency helper process instead of spawning per-feature daemons.
-public static partial class YbBackdropDaemon {
+public static partial class YbShellDaemon {
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT { public int Left, Top, Right, Bottom; }
 
@@ -247,7 +247,7 @@ public static partial class YbBackdropDaemon {
         long lastFsCheck = 0, lastActivityCheck = 0, lastImeCheck = 0;
 
         using (var signal = new AutoResetEvent(false))
-        using (var watcher = new FileSystemWatcher(dir, "bdq_*.json"))
+        using (var watcher = new FileSystemWatcher(dir, "sdq_*.json"))
         using (var legacyWatcher = new FileSystemWatcher(dir, Path.GetFileName(legacyFile))) {
             watcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size;
             legacyWatcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size;
@@ -266,9 +266,9 @@ public static partial class YbBackdropDaemon {
             Console.Out.Flush();
 
             while (true) {
-                // 1. Immediately drain queued bdq_*.json commands BEFORE doing fullscreen polling
+                // 1. Immediately drain queued sdq_*.json commands BEFORE doing fullscreen polling
                 try {
-                    string[] files = Directory.GetFiles(dir, "bdq_*.json");
+                    string[] files = Directory.GetFiles(dir, "sdq_*.json");
                     if (files.Length > 1) Array.Sort(files, StringComparer.OrdinalIgnoreCase);
                     string pendingSoundRaw = null;
                     bool pendingSoundNoStop = true;

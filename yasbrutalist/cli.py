@@ -433,19 +433,30 @@ def confirm_prompt(question: str) -> bool:
 
 def relocated_shell_files(source: Path, target: Path) -> list[Path]:
     """Retire only known old files with a replacement in this payload."""
-    manifest = source / "shell/BrutShell/scripts/qml_moves.json"
-    if not manifest.is_file():
-        return []
     moved = []
-    for group in json.loads(manifest.read_text(encoding="utf-8")):
-        for folder in (group["source"], group["destination"]):
-            if not re.fullmatch(r"Brut(Kit|Menu|Shell)(/[\w-]+)*", folder):
-                raise ValueError("Invalid shell folder")
-        for name in group["files"]:
-            if not re.fullmatch(r"[\w-]+\.(qml|js)", name):
-                raise ValueError("Invalid shell filename")
-            old = Path("shell") / group["source"] / name
-            new = source / "shell" / group["destination"] / name
+    manifest = source / "shell/BrutShell/scripts/qml_moves.json"
+    if manifest.is_file():
+        for group in json.loads(manifest.read_text(encoding="utf-8")):
+            for folder in (group["source"], group["destination"]):
+                if not re.fullmatch(r"Brut(Kit|Menu|Shell)(/[\w-]+)*", folder):
+                    raise ValueError("Invalid shell folder")
+            for name in group["files"]:
+                if not re.fullmatch(r"[\w-]+\.(qml|js)", name):
+                    raise ValueError("Invalid shell filename")
+                old = Path("shell") / group["source"] / name
+                new = source / "shell" / group["destination"] / name
+                if (target / old).is_file() and not (source / old).exists() and new.is_file():
+                    if (target / old).resolve() != target.resolve() / old:
+                        raise ValueError(f"Unexpected link in shell path: {old}")
+                    moved.append(old)
+    renames = source / "shell/BrutShell/scripts/shell_renames.json"
+    if renames.is_file():
+        rel_rx = r"Brut(Kit|Menu|Shell)(/[\w-]+)*/[\w-]+(\.[\w-]+)*\.(qml|js|ps1|cs)"
+        for item in json.loads(renames.read_text(encoding="utf-8")):
+            if not re.fullmatch(rel_rx, item["from"]) or not re.fullmatch(rel_rx, item["to"]):
+                raise ValueError("Invalid shell rename path")
+            old = Path("shell") / item["from"]
+            new = source / "shell" / item["to"]
             if (target / old).is_file() and not (source / old).exists() and new.is_file():
                 if (target / old).resolve() != target.resolve() / old:
                     raise ValueError(f"Unexpected link in shell path: {old}")

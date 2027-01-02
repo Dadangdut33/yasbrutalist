@@ -7,23 +7,23 @@ $nativeDir = Join-Path $shell 'BrutShell\native'
 foreach ($csName in 'HotkeyDaemon.cs', 'WinVAdmin.cs') {
     Add-Type -Path (Join-Path $nativeDir $csName)
 }
-$backdropParts = @(
-    'BackdropDaemon.cs',
-    'BackdropDaemon.Window.cs',
-    'BackdropDaemon.Activity.cs',
-    'BackdropDaemon.Ime.cs',
-    'BackdropDaemon.Everything.cs',
-    'BackdropDaemon.Input.cs'
+$shellDaemonParts = @(
+    'ShellDaemon.cs',
+    'ShellDaemon.Window.cs',
+    'ShellDaemon.Activity.cs',
+    'ShellDaemon.Ime.cs',
+    'ShellDaemon.Everything.cs',
+    'ShellDaemon.Input.cs'
 ) | ForEach-Object { Join-Path $nativeDir $_ }
-Add-Type -Path $backdropParts
+Add-Type -Path $shellDaemonParts
 
 # SendInput rejects an incorrect native union size, even if the key fields are correct.
 $clipCsPath = Join-Path $widgets 'Clipboard\ClipboardNative.cs'
-$backdropInputCsPath = Join-Path $nativeDir 'BackdropDaemon.Input.cs'
+$shellDaemonInputCsPath = Join-Path $nativeDir 'ShellDaemon.Input.cs'
 $bridge = Get-Content -Raw -Encoding UTF8 -LiteralPath $clipCsPath
 # Compile the real paste loops against simulated focus, clipboard and keyboard
 # state. No desktop input or clipboard data is touched by these scenarios.
-foreach ($pair in @(@("YbClipNative", "Paste", $bridge), @("YbBackdropDaemon", "PasteToTarget", (Get-Content -Raw -Encoding UTF8 -LiteralPath $backdropInputCsPath)))) {
+foreach ($pair in @(@("YbClipNative", "Paste", $bridge), @("YbShellDaemon", "PasteToTarget", (Get-Content -Raw -Encoding UTF8 -LiteralPath $shellDaemonInputCsPath)))) {
     $code = $pair[2]
     $from = $code.IndexOf("using System;")
     $until = $code.LastIndexOf("}")
@@ -53,7 +53,7 @@ $size = [Runtime.InteropServices.Marshal]::SizeOf([Activator]::CreateInstance($i
 $offset = [Runtime.InteropServices.Marshal]::OffsetOf($inputType, 'keyboard').ToInt32()
 $expected = if ([IntPtr]::Size -eq 8) { 40 } else { 28 }
 if ($size -ne $expected -or $offset -ne [IntPtr]::Size) { throw "Invalid INPUT layout ($size, $offset)" }
-# Exercise clipboard_bridge.ps1's Paste overload and backdrop_daemon.ps1's C# compilation
+# Exercise clipboard_bridge.ps1's Paste overload and shell_daemon.ps1's C# compilation
 if ([YbClipNative]::Paste(0, 0, 25) -or [YbClipNative]::Paste([Int32]::MaxValue, 0, 25)) {
     throw 'Paste(delay) should reject a missing or mismatched foreground window'
 }
@@ -258,28 +258,28 @@ foreach ($bad in @('bad', '0', '99999999', '65537', '524374,0')) {
 
 foreach ($overlayPath in @((Join-Path $widgets 'ClipboardPlus\ClipboardPlusOverlay.qml'), (Join-Path $shell 'BrutShell\overlays\ShortcutAdminWindow.qml'))) {
     $overlay = Get-Content -LiteralPath $overlayPath -Raw
-    if ($overlay -notmatch '(?m)^\s*title: "([^"]+)"' -or ![YbBackdropDaemon]::IsShellOverlay($Matches[1])) {
+    if ($overlay -notmatch '(?m)^\s*title: "([^"]+)"' -or ![YbShellDaemon]::IsShellOverlay($Matches[1])) {
         throw "$overlayPath would be treated as a fullscreen application"
     }
 }
-if ([YbBackdropDaemon]::IsShellOverlay('Fullscreen game')) { throw 'Ordinary app excluded' }
+if ([YbShellDaemon]::IsShellOverlay('Fullscreen game')) { throw 'Ordinary app excluded' }
 foreach ($exe in 'ShareX.exe', 'ScreenClippingHost.exe', 'SnippingTool.exe', 'SnippingToolHost.exe', 'ScreenSketch.exe') {
-    if (![YbBackdropDaemon]::IsCaptureOverlay("C:\Apps\$($exe.ToUpperInvariant())")) { throw "Capture overlay counted as fullscreen: $exe" }
+    if (![YbShellDaemon]::IsCaptureOverlay("C:\Apps\$($exe.ToUpperInvariant())")) { throw "Capture overlay counted as fullscreen: $exe" }
 }
 foreach ($exe in '', 'game.exe', 'ShareX-viewer.exe', 'C:\ShareX.exe\game.exe') {
-    if ([YbBackdropDaemon]::IsCaptureOverlay($exe)) { throw "Ordinary fullscreen app excluded: $exe" }
+    if ([YbShellDaemon]::IsCaptureOverlay($exe)) { throw "Ordinary fullscreen app excluded: $exe" }
 }
 # Verify no-handle foreground app fallback (anti-cheat / PPL process name & window title fallback)
-$selfProcName = [YbBackdropDaemon]::ResolveProcessName([uint32]$PID)
+$selfProcName = [YbShellDaemon]::ResolveProcessName([uint32]$PID)
 if ([string]::IsNullOrWhiteSpace($selfProcName)) { throw 'ResolveProcessName failed for current PID' }
 [string]$aid = ''; [string]$aname = ''; [string]$apath = ''
-if (![YbBackdropDaemon]::ResolveAppIdentity('', 'GenshinImpact', 'Genshin Impact', [ref]$aid, [ref]$aname, [ref]$apath) -or $aid -ne 'genshinimpact' -or $aname -ne 'GenshinImpact' -or $apath -ne '') {
+if (![YbShellDaemon]::ResolveAppIdentity('', 'GenshinImpact', 'Genshin Impact', [ref]$aid, [ref]$aname, [ref]$apath) -or $aid -ne 'genshinimpact' -or $aname -ne 'GenshinImpact' -or $apath -ne '') {
     throw "No-handle process name fallback failed: id=$aid name=$aname path=$apath"
 }
-if (![YbBackdropDaemon]::ResolveAppIdentity('', '', 'Protected Game', [ref]$aid, [ref]$aname, [ref]$apath) -or $aid -ne 'win-protected-game' -or $aname -ne 'Protected Game') {
+if (![YbShellDaemon]::ResolveAppIdentity('', '', 'Protected Game', [ref]$aid, [ref]$aname, [ref]$apath) -or $aid -ne 'win-protected-game' -or $aname -ne 'Protected Game') {
     throw "Window title fallback failed: id=$aid name=$aname"
 }
-if ([YbBackdropDaemon]::ResolveAppIdentity('', 'yasb', 'Yasbrutalist', [ref]$aid, [ref]$aname, [ref]$apath)) {
+if ([YbShellDaemon]::ResolveAppIdentity('', 'yasb', 'Yasbrutalist', [ref]$aid, [ref]$aname, [ref]$apath)) {
     throw 'Excluded shell process must not be tracked as an app'
 }
 Write-Output 'Shortcut and fullscreen overlay tests passed'

@@ -79,7 +79,7 @@ Window {
     onCardWidthChanged: { if (visible) { place(); if (!useNativeBackdrop) Qt.callLater(refreshBackdrop) } }
     Connections {
         target: Shell
-        function onBackdropDaemonReadyChanged() { if (Shell.backdropDaemonReady) dash.refreshBackdrop() }
+        function onShellDaemonReadyChanged() { if (Shell.shellDaemonReady) dash.refreshBackdrop() }
     }
     Connections {
         target: Skin

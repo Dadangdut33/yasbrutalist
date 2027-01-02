@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 
 // Opt-in Screen Time activity sampling (every 5 s when enabled) and on-demand
 // physical cursor sampling for locked hover-reveal desktop photo widgets.
-public static partial class YbBackdropDaemon {
+public static partial class YbShellDaemon {
     [StructLayout(LayoutKind.Sequential)]
     private struct LastInput { public uint size, tick; }
 

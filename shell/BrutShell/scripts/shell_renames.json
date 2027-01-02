@@ -1,0 +1,9 @@
+[
+  {"from": "BrutShell/scripts/backdrop_daemon.ps1", "to": "BrutShell/scripts/shell_daemon.ps1"},
+  {"from": "BrutShell/native/BackdropDaemon.cs", "to": "BrutShell/native/ShellDaemon.cs"},
+  {"from": "BrutShell/native/BackdropDaemon.Window.cs", "to": "BrutShell/native/ShellDaemon.Window.cs"},
+  {"from": "BrutShell/native/BackdropDaemon.Activity.cs", "to": "BrutShell/native/ShellDaemon.Activity.cs"},
+  {"from": "BrutShell/native/BackdropDaemon.Ime.cs", "to": "BrutShell/native/ShellDaemon.Ime.cs"},
+  {"from": "BrutShell/native/BackdropDaemon.Everything.cs", "to": "BrutShell/native/ShellDaemon.Everything.cs"},
+  {"from": "BrutShell/native/BackdropDaemon.Input.cs", "to": "BrutShell/native/ShellDaemon.Input.cs"}
+]

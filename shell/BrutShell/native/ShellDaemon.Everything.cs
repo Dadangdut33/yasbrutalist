@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 // Native Everything 1.4 & 1.5a IPC (WM_COPYDATA) — event-driven on search commands only.
-public static partial class YbBackdropDaemon {
+public static partial class YbShellDaemon {
     [StructLayout(LayoutKind.Sequential)]
     private struct COPYDATASTRUCT { public IntPtr dwData; public int cbData; public IntPtr lpData; }
 

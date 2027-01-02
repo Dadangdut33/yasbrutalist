@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 
 // Fast Clipboard+ Unicode copy/paste, lock-key SendInput toggling, and preloaded
 // in-memory UI audio playback — event-driven on command only.
-public static partial class YbBackdropDaemon {
+public static partial class YbShellDaemon {
     [DllImport("winmm.dll", CharSet = CharSet.Unicode)]
     public static extern bool PlaySoundW(string pszSound, IntPtr hmod, uint fdwSound);
 

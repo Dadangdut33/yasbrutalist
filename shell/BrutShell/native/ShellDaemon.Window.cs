@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 
 // DWM window backdrop materials (Blur/Acrylic/Mica/Mica Alt), rounded region masking,
 // and per-monitor fullscreen visibility scanning.
-public static partial class YbBackdropDaemon {
+public static partial class YbShellDaemon {
     [StructLayout(LayoutKind.Sequential)]
     public struct MARGINS { public int cxLeftWidth, cxRightWidth, cyTopHeight, cyBottomHeight; }
 

@@ -31,15 +31,31 @@ function Assert-SnapshotPath([string]$Root, [string]$Relative) {
 # Only retire known shell files when their replacements ship in this payload.
 function Get-RelocatedShellFiles([string]$SourceRoot, [string]$DestRoot) {
     $map = Join-Path $SourceRoot 'shell\BrutShell\scripts\qml_moves.json'
-    if (!(Test-Path -LiteralPath $map -PathType Leaf)) { return }
-    foreach ($group in (Get-Content -LiteralPath $map -Raw | ConvertFrom-Json)) {
-        foreach ($dir in @($group.source, $group.destination)) {
-            if ($dir -notmatch '^Brut(Kit|Menu|Shell)(/[a-zA-Z0-9_-]+)*$') { throw 'Invalid shell folder.' }
+    if (Test-Path -LiteralPath $map -PathType Leaf) {
+        foreach ($group in (Get-Content -LiteralPath $map -Raw | ConvertFrom-Json)) {
+            foreach ($dir in @($group.source, $group.destination)) {
+                if ($dir -notmatch '^Brut(Kit|Menu|Shell)(/[a-zA-Z0-9_-]+)*$') { throw 'Invalid shell folder.' }
+            }
+            foreach ($name in $group.files) {
+                if ($name -notmatch '^[a-zA-Z0-9_-]+\.(qml|js)$') { throw 'Invalid shell filename.' }
+                $old = "shell/$($group.source)/$name"
+                $new = "shell/$($group.destination)/$name"
+                if ((Test-Path -LiteralPath (Join-Path $DestRoot $old) -PathType Leaf) -and
+                    !(Test-Path -LiteralPath (Join-Path $SourceRoot $old)) -and
+                    (Test-Path -LiteralPath (Join-Path $SourceRoot $new) -PathType Leaf)) {
+                    Assert-SnapshotPath $DestRoot $old
+                    $old
+                }
+            }
         }
-        foreach ($name in $group.files) {
-            if ($name -notmatch '^[a-zA-Z0-9_-]+\.(qml|js)$') { throw 'Invalid shell filename.' }
-            $old = "shell/$($group.source)/$name"
-            $new = "shell/$($group.destination)/$name"
+    }
+    $renames = Join-Path $SourceRoot 'shell\BrutShell\scripts\shell_renames.json'
+    if (Test-Path -LiteralPath $renames -PathType Leaf) {
+        $relRx = '^Brut(Kit|Menu|Shell)(/[a-zA-Z0-9_-]+)*/[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*\.(qml|js|ps1|cs)$'
+        foreach ($item in (Get-Content -LiteralPath $renames -Raw | ConvertFrom-Json)) {
+            if ($item.from -notmatch $relRx -or $item.to -notmatch $relRx) { throw 'Invalid shell rename path.' }
+            $old = "shell/$($item.from)"
+            $new = "shell/$($item.to)"
             if ((Test-Path -LiteralPath (Join-Path $DestRoot $old) -PathType Leaf) -and
                 !(Test-Path -LiteralPath (Join-Path $SourceRoot $old)) -and
                 (Test-Path -LiteralPath (Join-Path $SourceRoot $new) -PathType Leaf)) {

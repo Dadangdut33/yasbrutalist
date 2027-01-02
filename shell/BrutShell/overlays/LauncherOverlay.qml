@@ -356,7 +356,7 @@ Window {
                 search.search(query)
                 return
             }
-            if (Shell.backdropDaemonReady) {
+            if (Shell.shellDaemonReady) {
                 localApps = false
                 localFiles = true
                 if (!term.trim()) {

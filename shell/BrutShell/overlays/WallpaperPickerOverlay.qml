@@ -198,7 +198,7 @@ Window {
     onUseNativeBackdropChanged: refreshBackdrop()
     Connections {
         target: Shell
-        function onBackdropDaemonReadyChanged() { if (Shell.backdropDaemonReady) picker.refreshBackdrop() }
+        function onShellDaemonReadyChanged() { if (Shell.shellDaemonReady) picker.refreshBackdrop() }
     }
     Connections {
         target: Skin
