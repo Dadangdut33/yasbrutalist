@@ -110,13 +110,15 @@ Column {
         }
     }
 
-    // Boolean options as a clean 2-column switch grid
+    // Boolean options as a responsive 1/2-column switch grid
     Grid {
+        id: boolGrid
         visible: parent.boolKeys.length > 0
         width: parent.width
-        columns: 2
-        columnSpacing: 12
+        columns: width >= 430 ? 2 : 1
+        columnSpacing: 10
         rowSpacing: 10
+        readonly property real cellW: Math.floor((width - columnSpacing * (columns - 1)) / columns)
         Repeater {
             model: parent.parent.boolKeys
             delegate: Rectangle {
@@ -124,7 +126,7 @@ Column {
                 required property string modelData
                 readonly property bool current: page.bar.settings[page.activeWidget]?.[modelData]
                     ?? Model.options[Model.widgetType(page.activeWidget)][modelData][0]
-                width: Math.floor((parent.width - 12) / 2)
+                width: boolGrid.cellW
                 height: 46
                 radius: 9
                 color: page.kit.inset
@@ -171,10 +173,10 @@ Column {
                 width: spec.control === "text" || spec.control === "password"
                     ? parent.width
                     : spec.control === "slider"
-                    ? Math.min(parent.width, Math.max(260, Math.floor((parent.width - 16) / 2)))
+                    ? (parent.width >= 480 ? Math.floor((parent.width - 16) / 2) : parent.width)
                     : spec.control === "pills"
-                        ? Math.max(220, Math.min(parent.width, spec.values.length * 102))
-                        : 220
+                        ? Math.max(200, Math.min(parent.width, spec.values.length * 102))
+                        : Math.min(parent.width, 220)
                 spacing: 6
                 Connections {
                     target: page

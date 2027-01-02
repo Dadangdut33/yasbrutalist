@@ -1790,8 +1790,11 @@ hit("nav-page-1")  # widgets (redesigned WidgetsPage with selected-bar switcher)
 QTest.qWait(120)
 assert lookup("widgets-active-bar-tag").isVisible()
 assert lookup("widgets-bar-card-bar-1").isVisible()
-# Revamped Bar Widgets opens directly onto the live Widget Catalogue with real-option previews
-assert lookup("widget-catalog-card").isVisible()
+# Horizontal 2-column Bar Widgets Studio: live bar rail on the left, Widget Catalogue side-by-side on the right
+rail_item = lookup("widgets-live-rail")
+cat_card = lookup("widget-catalog-card")
+assert rail_item.isVisible() and cat_card.isVisible()
+assert cat_card.mapToScene(QPointF(0, 0)).x() >= rail_item.mapToScene(QPointF(rail_item.width(), 0)).x(), "Catalogue must render to the right of the live bar rail"
 assert lookup("catalog-preview-BrutClock").isVisible()
 assert lookup("catalog-preview-Weather").isVisible()
 if os.environ.get("SHELL_PREVIEWS"):
@@ -1801,6 +1804,25 @@ wp_item = lookup("widgets-page")
 assert evaluate(wp_item, 'contrastFor("#ffffff")').toString().lower() == "#141210"
 assert evaluate(wp_item, 'contrastFor("#121216")').toString().lower() == "#f7f4ee"
 assert evaluate(wp_item, 'resolvedChipFg("BrutClock")').toString() != evaluate(wp_item, 'resolvedChipBg("BrutClock")').toString()
+# Multi-add toggle keeps the catalogue open while adding widgets to the live rail on the left
+evaluate(lookup("catalog-stay-toggle"), "clicked()")
+QTest.qWait(40)
+assert evaluate(wp_item, "stayInCatalog").toBool() is True
+evaluate(lookup("catalog-add-Divider"), "clicked()")
+QTest.qWait(60)
+assert lookup("widget-catalog-card").isVisible(), "Multi-add mode should stay in the catalogue after adding"
+assert evaluate(editor, "bar.center.includes('Divider')").toBool()
+evaluate(lookup("catalog-stay-toggle"), "clicked()")
+QTest.qWait(30)
+hit("widget-Divider")
+QTest.qWait(40)
+evaluate(lookup("widget-remove-Divider"), "clicked()")
+QTest.qWait(40)
+hit("confirm-accept")
+QTest.qWait(50)
+assert not evaluate(editor, "bar.center.includes('Divider')").toBool()
+evaluate(lookup("open-catalog"), "clicked()")
+QTest.qWait(50)
 scroll_to("widget-PowerMenu")
 hit("widget-PowerMenu")
 perf_loader = wp_item.findChild(QObject, "performance-editor-loader")

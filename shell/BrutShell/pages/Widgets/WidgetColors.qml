@@ -220,8 +220,10 @@ Column {
 
         Row {
             width: parent.width
+            spacing: 8
             Text {
-                width: parent.width - 150
+                width: Math.max(120, parent.width - 158)
+                elide: Text.ElideRight
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Colors for " + Model.label(page.activeWidget) + " on this bar"
                 font: page.kit.strongFont
@@ -259,9 +261,10 @@ Column {
 
                 Row {
                     width: parent.width
-                    spacing: 10
+                    spacing: 8
                     Text {
-                        width: parent.width - 230
+                        width: Math.max(96, parent.width - 224)
+                        elide: Text.ElideRight
                         anchors.verticalCenter: parent.verticalCenter
                         text: colorRow.modelData.label
                         font: page.kit.smallFont
