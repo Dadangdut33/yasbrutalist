@@ -698,6 +698,23 @@ QtObject {
     property QtObject osdOverlay: Shell.osdOverlay
     function ensureOsd() { return Shell.ensureOsd() }
     function isOsdSuppressed(kind) { return Shell.isOsdSuppressed(kind) }
+    function clearOsdSuppress() { Shell._osdSuppressUntil = ({}) }
+    property string lastUiSound: Shell.lastUiSound
+    property int uiSoundCount: Shell.uiSoundCount
+    function getOsdRaw() { return JSON.parse(JSON.stringify((Shell.editor ? Shell.editor.draft : Shell.state).osd ?? ({}))) }
+    function getOsdJson() { return JSON.stringify(getOsdRaw()) }
+    function setOsdConfig(obj) {
+        if (Shell.editor) {
+            const next = JSON.parse(JSON.stringify(Shell.editor.draft))
+            next.osd = obj
+            Shell.editor.draft = next
+        } else {
+            const next = JSON.parse(JSON.stringify(Shell.state))
+            next.osd = obj
+            Shell.state = next
+        }
+    }
+    function setOsdJson(raw) { setOsdConfig(JSON.parse(raw)) }
     function coverScreen(on) {
         const s = Qt.application.screens[0]
         Shell.coveredScreens = on ? [[s.virtualX, s.virtualY]] : []
@@ -3721,13 +3738,56 @@ for ov_kind in ["volume", "brightness", "volumeBrightness", "controlCenter", "no
         evaluate(host2, "ensureOsd().audio.volume = (subject.ensureOsd().audio.volume + 5) % 90 + 5")
         QTest.qWait(40)
         assert evaluate(host2, "ensureOsd().active").toBool() is False, "Volume OSD must stay hidden while hotzone volume drawer is open"
+        # Hotzone volume scroll/mute must follow per-function OSD sound settings without showing visual OSD
+        prev_osd = evaluate(host2, "getOsdJson()").toString()
+        evaluate(host2, 'setOsdConfig(Object.assign({}, subject.getOsdRaw(), { sound: false, overrides: {} }))')
+        evaluate(host2, "ensureOsd().lastContinuousSoundAt = 0")
+        before_snd = host2.property("uiSoundCount")
+        evaluate(ov_win, "setVolumeWithFeedback(62)")
+        assert host2.property("uiSoundCount") == before_snd, "Hotzone volume must stay silent when OSD sound is disabled"
+        evaluate(host2, 'setOsdConfig(Object.assign({}, subject.getOsdRaw(), { sound: true, soundStyle: "pop", overrides: { volume: { sound: true, soundStyle: "glass" } } }))')
+        evaluate(host2, "ensureOsd().lastContinuousSoundAt = 0")
+        before_snd = host2.property("uiSoundCount")
+        evaluate(ov_win, "setVolumeWithFeedback(66)")
+        assert host2.property("uiSoundCount") == before_snd + 1 and host2.property("lastUiSound") == "glass"
+        assert evaluate(host2, "ensureOsd().active").toBool() is False
+        # Clamped / unchanged value must not re-fire sound
+        evaluate(host2, "ensureOsd().lastContinuousSoundAt = 0")
+        evaluate(ov_win, "setVolumeWithFeedback(66)")
+        assert host2.property("uiSoundCount") == before_snd + 1
+        # Mute plays toggle_off; unmute plays the configured per-function volume sound
+        evaluate(ov_win, "toggleMuteWithFeedback()")
+        assert host2.property("uiSoundCount") == before_snd + 2 and host2.property("lastUiSound") == "toggle_off"
+        evaluate(host2, "ensureOsd().lastContinuousSoundAt = 0")
+        evaluate(ov_win, "toggleMuteWithFeedback()")
+        assert host2.property("uiSoundCount") == before_snd + 3 and host2.property("lastUiSound") == "glass"
+        assert evaluate(host2, "ensureOsd().active").toBool() is False
+        evaluate(host2, f"setOsdJson({json.dumps(prev_osd)})")
     if ov_kind == "brightness":
+        evaluate(host2, "clearOsdSuppress()")
         evaluate(host2, "ensureOsd().hideAll()")
         assert evaluate(host2, 'isOsdSuppressed("brightness")').toBool() is True
         assert evaluate(host2, 'isOsdSuppressed("volume")').toBool() is False
         evaluate(host2, "ensureOsd().light.brightness = (subject.ensureOsd().light.brightness + 5) % 90 + 5")
         QTest.qWait(40)
         assert evaluate(host2, "ensureOsd().active").toBool() is False, "Brightness OSD must stay hidden while hotzone brightness drawer is open"
+        # Hotzone brightness scroll must follow per-function OSD sound settings without showing visual OSD
+        prev_osd = evaluate(host2, "getOsdJson()").toString()
+        evaluate(host2, 'setOsdConfig(Object.assign({}, subject.getOsdRaw(), { sound: true, soundStyle: "pop", overrides: { brightness: { sound: false } } }))')
+        evaluate(host2, "ensureOsd().lastContinuousSoundAt = 0")
+        before_snd = host2.property("uiSoundCount")
+        evaluate(ov_win, "setBrightnessWithFeedback(64)")
+        assert host2.property("uiSoundCount") == before_snd, "Hotzone brightness must stay silent when per-function brightness sound is off"
+        evaluate(host2, 'setOsdConfig(Object.assign({}, subject.getOsdRaw(), { sound: false, overrides: { brightness: { sound: true, soundStyle: "marimba" } } }))')
+        evaluate(host2, "ensureOsd().lastContinuousSoundAt = 0")
+        before_snd = host2.property("uiSoundCount")
+        evaluate(ov_win, "setBrightnessWithFeedback(70)")
+        assert host2.property("uiSoundCount") == before_snd + 1 and host2.property("lastUiSound") == "toggle_on"
+        assert evaluate(host2, "ensureOsd().active").toBool() is False
+        evaluate(host2, "ensureOsd().lastContinuousSoundAt = 0")
+        evaluate(ov_win, "setBrightnessWithFeedback(70)")
+        assert host2.property("uiSoundCount") == before_snd + 1
+        evaluate(host2, f"setOsdJson({json.dumps(prev_osd)})")
     if ov_kind == "volumeBrightness":
         assert 120 <= ov_win.width() <= 180, (ov_kind, ov_win.width())
         assert evaluate(host2, 'isOsdSuppressed("volume")').toBool() is True

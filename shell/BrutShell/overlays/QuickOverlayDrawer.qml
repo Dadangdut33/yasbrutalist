@@ -297,6 +297,32 @@ Window {
 
     AudioOutput { id: audio }
     DisplayBrightness { id: brightness; window: drawer; pollInterval: 0 }
+
+    function setVolumeWithFeedback(v) {
+        if (!audio.available) return
+        const next = Math.max(0, Math.min(100, Math.round(v)))
+        const changed = next !== audio.volume
+        Shell.suppressOsd("volume", 900)
+        audio.setVolume(next)
+        if (changed) Shell.playOsdFeedbackSound("volume", next)
+    }
+
+    function toggleMuteWithFeedback() {
+        if (!audio.available) return
+        const nextMuted = !audio.muted
+        Shell.suppressOsd("volume", 900)
+        audio.toggleMute()
+        Shell.playOsdFeedbackSound("volume", nextMuted ? 0 : audio.volume)
+    }
+
+    function setBrightnessWithFeedback(v) {
+        if (!brightness.available) return
+        const next = Math.max(0, Math.min(100, Math.round(v)))
+        const changed = next !== brightness.brightness
+        Shell.suppressOsd("brightness", 1500)
+        brightness.setBrightness(next)
+        if (changed) Shell.playOsdFeedbackSound("brightness", next)
+    }
     WifiNetworks { id: wifi; watching: drawer.visible && drawer.kind === "controlCenter" }
     BluetoothMonitor { id: bt; watching: drawer.visible && drawer.kind === "controlCenter" }
     DoNotDisturb { id: dnd }
@@ -448,8 +474,8 @@ Window {
                         fillColor: drawer.kit.accent
                         available: audio.available
                         dimmed: audio.muted
-                        onMoved: v => { Shell.suppressOsd("volume", 900); audio.setVolume(v) }
-                        onIconClicked: { Shell.suppressOsd("volume", 900); audio.toggleMute() }
+                        onMoved: v => drawer.setVolumeWithFeedback(v)
+                        onIconClicked: drawer.toggleMuteWithFeedback()
                     }
 
                     VerticalPillSlider {
@@ -459,7 +485,7 @@ Window {
                         glyph: "\ue706"
                         fillColor: drawer.kit.yellow
                         available: brightness.available
-                        onMoved: v => { Shell.suppressOsd("brightness", 1500); brightness.setBrightness(v) }
+                        onMoved: v => drawer.setBrightnessWithFeedback(v)
                         onIconClicked: Qt.openUrlExternally("ms-settings:display")
                     }
 
@@ -568,13 +594,13 @@ Window {
                         Raised {
                             look: drawer.kit; width: 34; height: 30
                             glyph: audio.muted ? "\ue74f" : "\ue767"
-                            onClicked: { Shell.suppressOsd("volume", 900); audio.toggleMute() }
+                            onClicked: drawer.toggleMuteWithFeedback()
                         }
                         BrutSlider {
                             look: drawer.kit; width: parent.width - 92
                             anchors.verticalCenter: parent.verticalCenter
                             from: 0; to: 100; stepSize: 1; value: audio.volume
-                            onMoved: { Shell.suppressOsd("volume", 900); audio.setVolume(Math.round(value)) }
+                            onMoved: drawer.setVolumeWithFeedback(Math.round(value))
                         }
                         Text {
                             width: 42; anchors.verticalCenter: parent.verticalCenter
@@ -595,7 +621,7 @@ Window {
                             look: drawer.kit; width: parent.width - 92
                             anchors.verticalCenter: parent.verticalCenter
                             from: 0; to: 100; stepSize: 1; value: Math.max(0, brightness.brightness)
-                            onMoved: { Shell.suppressOsd("brightness", 1500); brightness.setBrightness(Math.round(value)) }
+                            onMoved: drawer.setBrightnessWithFeedback(Math.round(value))
                         }
                         Text {
                             width: 42; anchors.verticalCenter: parent.verticalCenter

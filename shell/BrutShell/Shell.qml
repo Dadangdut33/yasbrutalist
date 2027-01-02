@@ -476,8 +476,12 @@ QtObject {
         return typeof seq === "string" ? seq : ""
     }
 
+    property string lastUiSound: ""
+    property int uiSoundCount: 0
     function playUiSound(soundName, noStop) {
         if (shuttingDown || !soundName) return
+        lastUiSound = String(soundName)
+        uiSoundCount += 1
         const wavPath = decodeURIComponent(Qt.resolvedUrl("sounds/" + soundName + ".wav").toString().replace("file:///", ""))
         if (enqueueDaemonCmd({ action: "sound", wav: wavPath, noStop: !!noStop })) return
         // Instant fallback if backdrop daemon is still starting up
@@ -1126,6 +1130,13 @@ QtObject {
         const host = ensureOsd()
         if (host && typeof host.trigger === "function")
             host.trigger(kind, title, value, subtitle || "", icon || "", screenName || "")
+    }
+
+    function playOsdFeedbackSound(kind, level) {
+        const host = ensureOsd()
+        if (host && typeof host.playFeedbackSound === "function")
+            return host.playFeedbackSound(kind, level)
+        return ""
     }
 
     function showToast(appName, title, body, urgency, icon) {

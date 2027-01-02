@@ -195,6 +195,26 @@ QtObject {
         return !!Model.osdConfigFor(cfg, k).sound
     }
 
+    function playFeedbackSound(k, lvl) {
+        if (Shell.shuttingDown) return ""
+        const kindName = String(k || "custom")
+        const eff = Model.osdConfigFor(cfg, kindName)
+        if (!eff.sound) return ""
+        const st = eff.soundStyle || "pop"
+        const numLevel = (typeof lvl === "number" && isFinite(lvl)) ? Math.max(-1, Math.min(100, Math.round(lvl))) : -1
+        const isContinuous = (kindName === "volume" && numLevel > 0) || kindName === "brightness"
+        const now = Date.now()
+        if (isContinuous && (now - lastContinuousSoundAt) < 60) return ""
+        if (isContinuous) lastContinuousSoundAt = now
+        let wav = "pop"
+        if (kindName === "lock-on") wav = st === "glass" ? "glass" : "toggle_on"
+        else if (kindName === "lock-off" || (kindName === "volume" && numLevel <= 0)) wav = "toggle_off"
+        else if (st === "marimba") wav = "toggle_on"
+        else if (st === "glass") wav = "glass"
+        Shell.playUiSound(wav, isContinuous)
+        return wav
+    }
+
     function volumeGlyph(v, m) {
         if (m) return "\ue74f"
         if (v <= 0) return "\ue992"
@@ -220,20 +240,7 @@ QtObject {
         showAnim.restart()
         dismissTimer.interval = Math.max(600, Math.min(8000, eff.duration ?? 1800))
         dismissTimer.restart()
-        if (eff.sound) {
-            const st = eff.soundStyle || "pop"
-            const isContinuous = (kind === "volume" && level > 0) || kind === "brightness"
-            const now = Date.now()
-            if (!isContinuous || (now - lastContinuousSoundAt) >= 60) {
-                if (isContinuous) lastContinuousSoundAt = now
-                let wav = "pop"
-                if (kind === "lock-on") wav = st === "glass" ? "glass" : "toggle_on"
-                else if (kind === "lock-off" || (kind === "volume" && level <= 0)) wav = "toggle_off"
-                else if (st === "marimba") wav = "toggle_on"
-                else if (st === "glass") wav = "glass"
-                Shell.playUiSound(wav, isContinuous)
-            }
-        }
+        playFeedbackSound(kind, level)
     }
 
     function hideAll() {
