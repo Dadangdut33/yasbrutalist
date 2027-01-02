@@ -483,7 +483,7 @@ Window {
                                         onWheel: event => {
                                             const delta = event.angleDelta.y || event.angleDelta.x
                                             if (delta === 0) { event.accepted = false; return }
-                                            audio.setVolume(deck.stepPercent(audio.volume, delta, 4))
+                                            audio.setVolume(deck.stepPercent(audio.volume, delta, deck.cfg.scrollStep))
                                             event.accepted = true
                                         }
                                     }
@@ -532,7 +532,7 @@ Window {
                                         onWheel: event => {
                                             const delta = event.angleDelta.y || event.angleDelta.x
                                             if (delta === 0) { event.accepted = false; return }
-                                            mic.setVolume(deck.stepPercent(mic.volume, delta, 4))
+                                            mic.setVolume(deck.stepPercent(mic.volume, delta, deck.cfg.scrollStep))
                                             event.accepted = true
                                         }
                                     }
@@ -579,7 +579,7 @@ Window {
                                         onWheel: event => {
                                             const delta = event.angleDelta.y || event.angleDelta.x
                                             if (delta === 0) { event.accepted = false; return }
-                                            brightness.setBrightness(deck.stepPercent(brightness.brightness, delta, 5))
+                                            brightness.setBrightness(deck.stepPercent(brightness.brightness, delta, deck.cfg.scrollStep))
                                             event.accepted = true
                                         }
                                     }

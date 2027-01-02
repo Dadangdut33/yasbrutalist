@@ -22,6 +22,7 @@ function quickControlSettings(state) {
     const qc = state?.quickControl ?? {}
     const rawW = Number(qc.width)
     const rawH = Number(qc.mixerMaxHeight)
+    const rawStep = Number(qc.scrollStep)
     const shortcuts = []
     const shortcutMap = {}
     if (Array.isArray(qc.shortcuts)) {
@@ -55,6 +56,7 @@ function quickControlSettings(state) {
         showSliders: qc.showSliders !== false,
         showMic: qc.showMic !== false,
         showBrightness: qc.showBrightness !== false,
+        scrollStep: Number.isFinite(rawStep) ? Math.max(1, Math.min(20, Math.round(rawStep))) : 2,
         showMixer: qc.showMixer !== false,
         mixerMaxHeight: Number.isFinite(rawH) ? Math.max(140, Math.min(420, Math.round(rawH))) : 220,
         showMedia: qc.showMedia !== false,

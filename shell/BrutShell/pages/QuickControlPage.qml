@@ -250,6 +250,29 @@ Column {
         }
 
         Column {
+            visible: page.cfg.showSliders
+            width: parent.width; spacing: 6
+            Item {
+                width: parent.width; height: 20
+                Text { text: "Slider scroll step"; font: page.kit.strongFont; color: page.kit.text }
+                Text { anchors.right: parent.right; text: page.cfg.scrollStep + "%"; font: page.kit.strongFont; color: page.kit.text }
+            }
+            BrutSlider {
+                objectName: "qc-scroll-step-slider"
+                look: page.kit; width: parent.width
+                from: 1; to: 20; stepSize: 1
+                value: page.cfg.scrollStep
+                Accessible.name: "Quick Control slider scroll step"
+                onMoved: page.updateQuickControl({ scrollStep: Math.round(value) })
+            }
+            Text {
+                width: parent.width; wrapMode: Text.WordWrap
+                text: "Amount changed per mouse-wheel tick on master volume, microphone, and brightness sliders."
+                font: page.kit.smallFont; color: page.kit.secondary
+            }
+        }
+
+        Column {
             visible: page.cfg.showMixer
             width: parent.width; spacing: 6
             Item {

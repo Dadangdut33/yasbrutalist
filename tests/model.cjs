@@ -481,11 +481,13 @@ const defQc = m.quickControlSettings(m.defaults())
 assert.equal(defQc.backdropScrim, true)
 assert.equal(defQc.clickOutsideClose, true)
 assert.equal(defQc.width, 476)
+assert.equal(defQc.scrollStep, 2)
 assert.equal(defQc.showMixer, true)
 assert.deepEqual(defQc.actions, m.quickControlDefaultActions)
 const customQc = m.quickControlSettings({
     quickControl: {
         width: 999,
+        scrollStep: 99,
         backdropScrim: false,
         actions: ["dnd", "launch:1", "lock", "bogus", "dnd"],
         shortcuts: [
@@ -496,6 +498,9 @@ const customQc = m.quickControlSettings({
 })
 assert.equal(customQc.width, 620)
 assert.equal(customQc.backdropScrim, false)
+assert.equal(customQc.scrollStep, 20)
+assert.equal(m.quickControlSettings({ quickControl: { scrollStep: 0 } }).scrollStep, 1)
+assert.equal(m.quickControlSettings({ quickControl: { scrollStep: 6 } }).scrollStep, 6)
 assert.deepEqual(customQc.actions, ["dnd", "launch:1", "lock"])
 const resolvedQc = m.quickControlResolvedActions({ quickControl: customQc })
 assert.equal(resolvedQc.length, 3)
