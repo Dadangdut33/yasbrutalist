@@ -4398,6 +4398,15 @@ for ov_kind in ["volume", "brightness", "volumeBrightness", "controlCenter", "no
         assert find_w(ov_win.contentItem(), "drawer-cc-tiles").isVisible()
     if os.environ.get("SHELL_PREVIEWS") and ov_kind in ("volume", "brightness", "volumeBrightness", "controlCenter", "notes"):
         ov_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"quick-drawer-{ov_kind}.png"))
+    if ov_kind == "controlCenter":
+        evaluate(ov_win, 'toggleCcExpand("Bluetooth")')
+        QTest.qWait(260)
+        def drawer_y(name):
+            return lookup("drawer-cc-" + name, ov_win).mapToScene(QPointF()).y()
+        assert drawer_y("tile-Bluetooth") < drawer_y("bt-picker") < drawer_y("tile-Microphone")
+        evaluate(ov_win, 'toggleCcExpand("Bluetooth")')
+        QTest.qWait(260)
+        assert find_w(ov_win.contentItem(), "drawer-cc-bt-picker") is None
     # Verify cursor leaving bounds auto-closes hover-opened drawer reliably
     ov_win.setProperty("pinned", False)
     for _ in range(3):
@@ -5465,7 +5474,7 @@ QTest.qWait(40)
 host2.openPanel()
 QTest.qWait(420)
 center = host2.property("center")
-assert center and center.property("visible")
+assert center and center.property("visible"), errors[-5:]
 popup = next(window for window in app.topLevelWindows() if window.title() == "Control center")
 def find_in(win_obj, obj_name):
     q = [win_obj.contentItem()]
@@ -5483,6 +5492,10 @@ for section in ("cc-weather-card", "cc-media-card", "cc-tiles-grid", "cc-speaker
     left = item.mapToItem(surface_item, QPointF(0, 0)).x()
     right = surface_item.width() - left - item.width()
     assert left == right == 16, (section, left, right)
+# Include optional tiles in this fixture so their row drawers can be tested.
+evaluate(center, 'tileOrderDraft = ["Wi-Fi","Bluetooth","Microphone","Do not disturb","Palette","Screenshot","Display","Accessibility"]')
+evaluate(center, "tileSizesDraft = ({})")
+QTest.qWait(60)
 grid = find_in(popup, "cc-tiles-grid")
 assert max(child.x() + child.width() for child in grid.childItems() if child.isVisible()) == grid.width()
 assert find_in(popup, "cc-tab-audio") is None, "Control Center must remain single-view without tabs"
@@ -5506,22 +5519,39 @@ QTest.qWait(50)
 assert cc_media_card.isVisible()
 if os.environ.get("SHELL_PREVIEWS"):
     assert popup.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "control-center.png"))
-# Clicking Palette opens the inline Palette chooser cleanly without tabs
+# Clicking Palette opens the inline Palette chooser directly underneath the Palette tile row
 prev_skin = evaluate(host2, "skin.currentId").toString()
 evaluate(center, 'action("Palette")')
-QTest.qWait(90)
+QTest.qWait(250)
 assert evaluate(center, "paletteOpen").toBool()
-assert find_in(popup, "cc-palette-chooser").isVisible()
+pal_box = find_in(popup, "cc-palette-chooser")
+assert pal_box is not None and pal_box.isVisible()
+pal_tile = find_in(popup, "control-Palette")
+assert pal_box.mapToItem(surface_item, QPointF(0, 0)).y() > pal_tile.mapToItem(surface_item, QPointF(0, 0)).y()
 if os.environ.get("SHELL_PREVIEWS"):
     popup.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "control-center-palette.png"))
-# Verify inline Wi-Fi, Bluetooth, Display (Win+P), and Accessibility (Win+A) drawers in Control Center
+# Verify inline Wi-Fi, Bluetooth, Display (Win+P), and Accessibility (Win+A) drawers open directly under their tile row
 for tile_key, picker_name in [("Wi-Fi", "cc-wifi-picker"), ("Bluetooth", "cc-bt-picker"), ("Display", "cc-display-picker"), ("Accessibility", "cc-a11y-picker")]:
     evaluate(center, f'toggleExpandTile({json.dumps(tile_key)})')
-    QTest.qWait(50)
-    assert find_in(popup, picker_name).isVisible(), f"Control center inline {tile_key} picker must be visible"
+    QTest.qWait(240)
+    picker_item = find_in(popup, picker_name)
+    assert picker_item is not None and picker_item.isVisible(), f"Control center inline {tile_key} picker must be visible"
+    tile_item = find_in(popup, "control-" + tile_key)
+    picker_y = picker_item.mapToItem(surface_item, QPointF(0, 0)).y()
+    tile_y = tile_item.mapToItem(surface_item, QPointF(0, 0)).y()
+    assert picker_y > tile_y, f"{tile_key} drawer must appear below its tile"
+    if tile_key == "Bluetooth":
+        mic_tile = find_in(popup, "control-Microphone")
+        if mic_tile is not None:
+            mic_y = mic_tile.mapToItem(surface_item, QPointF(0, 0)).y()
+            assert picker_y < mic_y, f"Bluetooth drawer ({picker_y}) must appear directly under Row 0 and above Microphone ({mic_y})"
+        if os.environ.get("SHELL_PREVIEWS"):
+            popup.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "control-center-bt.png"))
 evaluate(center, 'expandedTile = ""')
+QTest.qWait(260)
+assert find_in(popup, "cc-a11y-picker") is None, "Collapsed tile drawer Loader must unload after animation"
 evaluate(center, 'action("Palette")')
-QTest.qWait(50)
+QTest.qWait(250)
 nord_btn = find_in(popup, "cc-palette-nord")
 assert nord_btn is not None
 nord_btn.clicked.emit()
@@ -5554,15 +5584,50 @@ assert popup.isVisible()
 edit_btn = find_in(popup, "cc-edit-btn")
 assert edit_btn is not None
 edit_btn.clicked.emit()
-QTest.qWait(80)
+QTest.qWait(220)
 assert find_in(popup, "cc-inline-editor").isVisible()
-find_in(popup, "cc-tile-size-Wi-Fi-wide").clicked.emit()
-QTest.qWait(60)
+assert find_in(popup, "cc-tiles-grid").isVisible()
+
+def cc_point(name):
+    item = lookup(name, popup)
+    return item.mapToScene(QPointF(item.width()/2, item.height()/2)).toPoint()
+
+
+scroll = lookup("cc-scroll", popup)
+scroll.setProperty("contentY", max(0, grid.mapToScene(QPointF()).y() - 100))
+QTest.qWait(50)
+for size in ("compact", "standard", "wide"):
+    QTest.mouseClick(popup, Qt.LeftButton, Qt.NoModifier, cc_point("cc-tile-size-Wi-Fi-" + size))
+    QTest.qWait(80)
+    assert evaluate(center, "tileSizesDraft['Wi-Fi']").toString() == size.title()
+assert lookup("control-Wi-Fi", popup).width() == grid.width()
+start = cc_point("cc-tile-drag-Bluetooth")
+end = cc_point("control-Wi-Fi")
+QTest.mousePress(popup, Qt.LeftButton, Qt.NoModifier, start)
+QTest.mouseMove(popup, end, 20)
+QTest.qWait(40)
+assert lookup("cc-drag-ghost", popup).isVisible()
+QTest.mouseRelease(popup, Qt.LeftButton, Qt.NoModifier, end)
+QTest.qWait(80)
+assert not find_in(popup, "cc-drag-ghost").isVisible()
+assert evaluate(center, "tileOrderDraft[0]").toString() == "Bluetooth"
+lookup("control-Bluetooth", popup).forceActiveFocus()
+for arrow, index in [(Qt.Key_Right, 1), (Qt.Key_Left, 0)]:
+    QTest.keyClick(popup, arrow)
+    QTest.qWait(80)
+    assert evaluate(center, f"tileOrderDraft[{index}]").toString() == "Bluetooth"
+    assert lookup("control-Bluetooth", popup).hasActiveFocus()
 if os.environ.get("SHELL_PREVIEWS"):
     popup.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "control-center-edit.png"))
 find_in(popup, "cc-edit-done").clicked.emit()
-QTest.qWait(60)
+QTest.qWait(220)
 assert not find_in(popup, "cc-inline-editor").isVisible()
+center.hide()
+QTest.qWait(240)
+center.showPanel()
+QTest.qWait(120)
+assert evaluate(center, "tileOrderDraft[0]").toString() == "Bluetooth"
+assert lookup("control-Wi-Fi", popup).width() == grid.width()
 center.setProperty("devices", "Speaker")
 QTest.qWait(60)
 center.hide()

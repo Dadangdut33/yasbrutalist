@@ -24,12 +24,19 @@ Rectangle {
     property string wifiPasswordSsid: ""
     property string wifiPasswordText: ""
 
-    onPanelKeyChanged: {
+    function syncOnOpen() {
         wifiPasswordSsid = ""
         wifiPasswordText = ""
         if (panelKey === "Display" || panelKey === "Accessibility") Shell.systemQuick.refresh()
         if (panelKey === "Wi-Fi" && wifi?.enabled && typeof wifi.scan === "function") wifi.scan()
         if (panelKey === "Bluetooth" && bt?.radioOn && typeof bt.refresh === "function") bt.refresh()
+    }
+
+    property bool initialized: false
+    onPanelKeyChanged: if (initialized) syncOnOpen()
+    Component.onCompleted: {
+        initialized = true
+        syncOnOpen()
     }
 
     function deviceGlyph(kind) {
@@ -50,7 +57,8 @@ Rectangle {
     objectName: prefix + "-tile-drawer"
     visible: panelKey === "Wi-Fi" || panelKey === "Bluetooth" || panelKey === "Display" || panelKey === "Accessibility"
     width: parent ? parent.width : 360
-    height: visible ? (innerCol.implicitHeight + 20) : 0
+    implicitHeight: visible ? (innerCol.implicitHeight + 20) : 0
+    height: implicitHeight
     radius: 10
     color: kit.inset
     border.width: 2

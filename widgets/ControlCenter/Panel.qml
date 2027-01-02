@@ -33,10 +33,43 @@ MotionPopup {
     property string expandedTile: ""
     property bool paletteOpen: false
     property bool weatherSearchOpen: false
+    property string editError: ""
     property bool editMode: false
+    property string dragTileKey: ""
+    property int dragSourceIndex: -1
+    property int dragTargetIndex: -1
+    property real dragCursorX: 0
+    property real dragCursorY: 0
+    property real dragGrabX: 0
+    property real dragGrabY: 0
+    property real dragTileW: 186
+    property real dragTileH: 76
     property var tileOrderDraft: Model.tileOrder(Shell.state ?? {})
     property var tileSizesDraft: Model.copy(Shell.state?.tileSizes ?? {})
     readonly property var hiddenTiles: Model.quickTiles.filter(k => !tileOrderDraft.includes(k))
+    readonly property var tileRows: {
+        const rows = []
+        let cur = []
+        let used = 0
+        for (let i = 0; i < tileOrderDraft.length; ++i) {
+            const key = tileOrderDraft[i]
+            const span = Model.tileSpan({tileSizes: tileSizesDraft}, key)
+            if (cur.length > 0 && used + span > 4) {
+                rows.push(cur)
+                cur = []
+                used = 0
+            }
+            cur.push({ key: key, span: span, index: i })
+            used += span
+            if (used >= 4) {
+                rows.push(cur)
+                cur = []
+                used = 0
+            }
+        }
+        if (cur.length > 0) rows.push(cur)
+        return rows
+    }
     readonly property var activeDevice: devices === "Microphone" ? mic : sound
     readonly property string weatherUnits: panel.host?.spec?.settings?.Weather?.units
         ?? panel.host?.spec?.settings?.BrutClock?.units ?? "metric"
@@ -66,17 +99,84 @@ MotionPopup {
         tileSizesDraft = Model.copy(Shell.state?.tileSizes ?? {})
     }
     function commitTileDraft() {
-        Shell.saveQuickTiles(tileOrderDraft, tileSizesDraft)
+        const error = Shell.saveQuickTiles(tileOrderDraft, tileSizesDraft)
+        if (error) {
+            syncTileDraft()
+            editError = error
+        } else {
+            editError = ""
+        }
     }
-    function moveTile(key, delta) {
+    function reorderTile(key, targetIndex) {
         const list = tileOrderDraft.slice()
-        const idx = list.indexOf(key)
-        const next = idx + delta
-        if (idx < 0 || next < 0 || next >= list.length) return
-        list.splice(idx, 1)
-        list.splice(next, 0, key)
+        const from = list.indexOf(key)
+        const to = Math.max(0, Math.min(list.length - 1, Math.round(targetIndex)))
+        if (from < 0 || from === to) return false
+        list.splice(from, 1)
+        list.splice(to, 0, key)
         tileOrderDraft = list
         commitTileDraft()
+        return true
+    }
+    function moveFocusedTile(key, index) {
+        if (!reorderTile(key, index)) return
+        Qt.callLater(() => {
+            for (let i = 0; i < rowRepeater.count; ++i) {
+                const row = rowRepeater.itemAt(i)
+                const pos = row.rowKeys.indexOf(key)
+                if (pos >= 0) row.buttons.itemAt(pos).forceActiveFocus()
+            }
+        })
+    }
+    function cancelDrag() {
+        dragTileKey = ""
+        dragSourceIndex = -1
+        dragTargetIndex = -1
+    }
+    function hitTestTileIndex(gx, gy) {
+        let closest = dragSourceIndex
+        let distance = Infinity
+        for (let i = 0; i < rowRepeater.count; ++i) {
+            const buttons = rowRepeater.itemAt(i).buttons
+            for (let j = 0; j < buttons.count; ++j) {
+                const button = buttons.itemAt(j)
+                const pos = button.mapFromItem(tileGrid, gx, gy)
+                const dx = Math.max(0, -pos.x, pos.x - button.width)
+                const dy = Math.max(0, -pos.y, pos.y - button.height)
+                if (dx === 0 && dy === 0) return button.tileIndex
+                if (dx * dx + dy * dy < distance) {
+                    closest = button.tileIndex
+                    distance = dx * dx + dy * dy
+                }
+            }
+        }
+        return closest
+    }
+
+    // Keep the grabbed point under the cursor while scrolling a tall grid.
+    Timer {
+        interval: 16
+        repeat: true
+        running: panel.dragTileKey !== ""
+        onTriggered: {
+            const y = tileGrid.mapToItem(ccScroll, panel.dragCursorX, panel.dragCursorY).y
+            const delta = y < 32 ? -8 : y > ccScroll.height - 32 ? 8 : 0
+            if (!delta) return
+            const before = ccScroll.contentY
+            ccScroll.contentY = Math.max(0, Math.min(ccScroll.contentHeight - ccScroll.height, before + delta))
+            panel.dragCursorY += ccScroll.contentY - before
+            panel.dragTargetIndex = panel.hitTestTileIndex(panel.dragCursorX, panel.dragCursorY)
+        }
+    }
+    onEditModeChanged: {
+        cancelDrag()
+        if (editMode) {
+            editError = ""
+            expandedTile = ""
+            paletteOpen = false
+            devices = ""
+            syncTileDraft()
+        }
     }
     function setTileSize(key, sizeId) {
         const map = Object.assign({}, tileSizesDraft)
@@ -100,6 +200,7 @@ MotionPopup {
         expandedTile = ""
         paletteOpen = false
         editMode = false
+        cancelDrag()
         syncTileDraft()
         refreshMediaArt(true)
         probePlayingSession()
@@ -284,13 +385,20 @@ MotionPopup {
 
         Flickable {
             id: ccScroll
+            objectName: "cc-scroll"
             anchors.fill: parent
             anchors.margins: 14
             contentWidth: width
             contentHeight: content.implicitHeight + 8
             boundsBehavior: Flickable.StopAtBounds
+            interactive: panel.dragTileKey === ""
             clip: true
-            ScrollBar.vertical: BrutScrollBar { look: panel.kit }
+            ScrollBar.vertical: BrutScrollBar {
+                look: panel.kit
+                parent: panelSurface
+                anchors { right: parent.right; top: ccScroll.top; bottom: ccScroll.bottom; rightMargin: 2 }
+                width: 12
+            }
             SmoothWheel { flickable: ccScroll }
 
             Column {
@@ -336,7 +444,6 @@ MotionPopup {
                             Accessible.name: panel.editMode ? "Finish editing tiles" : "Edit quick tiles inline"
                             onClicked: {
                                 panel.editMode = !panel.editMode
-                                if (panel.editMode) panel.syncTileDraft()
                             }
                         }
                         Key { width: 34; glyph: "\ue713"; Accessible.name: "Settings"; onClicked: panel.settings(0) }
@@ -344,47 +451,66 @@ MotionPopup {
                     }
                 }
 
-                // Speaker slider + inline expandable output devices
-                Level {
-                    objectName: "cc-speaker-row"
+                // Speaker slider + smooth inline collapsible output devices
+                Column {
                     visible: panel.showMenuSpeaker
-                    glyph: sound.muted ? "\ue74f" : "\ue767"
-                    caption: "Speaker"
-                    level: sound.volume
-                    available: sound.available
-                    expanded: panel.devices === "Speaker"
-                    onToggle: sound.toggleMute()
-                    onAdjust: amount => sound.setVolume(amount)
-                    onExpand: panel.devices = panel.devices === "Speaker" ? "" : "Speaker"
-                }
-
-                Rectangle {
-                    visible: panel.showMenuSpeaker && panel.devices === "Speaker"
                     width: parent.width
-                    height: devCol.implicitHeight + 16
-                    radius: 10
-                    color: panel.kit.inset
-                    border.width: 2; border.color: panel.kit.ink
-                    Column {
-                        id: devCol
-                        x: 10; y: 8; width: parent.width - 20; spacing: 6
-                        Item {
-                            width: parent.width; height: 22
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: "Output devices"; font: panel.kit.smallFont; color: panel.kit.secondary }
-                            Key {
-                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                height: 22; label: "Sound settings"
-                                onClicked: panel.link("ms-settings:sound")
-                            }
-                        }
-                        Repeater {
-                            model: sound.devices
-                            delegate: Key {
-                                required property var modelData
-                                width: parent.width - 3; height: 30
-                                label: (modelData.current ? "✓  " : "") + (modelData.name ?? "")
-                                fill: modelData.current ? panel.kit.green : panel.kit.face
-                                onClicked: sound.setDevice(modelData.id)
+                    spacing: 0
+
+                    Level {
+                        objectName: "cc-speaker-row"
+                        glyph: sound.muted ? "\ue74f" : "\ue767"
+                        caption: "Speaker"
+                        level: sound.volume
+                        available: sound.available
+                        expanded: panel.devices === "Speaker"
+                        onToggle: sound.toggleMute()
+                        onAdjust: amount => sound.setVolume(amount)
+                        onExpand: panel.devices = panel.devices === "Speaker" ? "" : "Speaker"
+                    }
+
+                    Item {
+                        id: speakerDevWrap
+                        readonly property bool isOpen: panel.showMenuSpeaker && panel.devices === "Speaker"
+                        width: parent.width
+                        height: isOpen ? (speakerDevBox.implicitHeight + 10) : 0
+                        opacity: isOpen ? 1.0 : 0.0
+                        visible: isOpen || height > 0.5
+                        clip: true
+                        Behavior on height { NumberAnimation { duration: Motion.ms(210); easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Motion.ms(160); easing.type: Easing.OutCubic } }
+
+                        Rectangle {
+                            id: speakerDevBox
+                            y: 10
+                            width: parent.width
+                            implicitHeight: devCol.implicitHeight + 16
+                            height: implicitHeight
+                            radius: 10
+                            color: panel.kit.inset
+                            border.width: 2; border.color: panel.kit.ink
+                            Column {
+                                id: devCol
+                                x: 10; y: 8; width: parent.width - 20; spacing: 6
+                                Item {
+                                    width: parent.width; height: 22
+                                    Text { anchors.verticalCenter: parent.verticalCenter; text: "Output devices"; font: panel.kit.smallFont; color: panel.kit.secondary }
+                                    Key {
+                                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                        height: 22; label: "Sound settings"
+                                        onClicked: panel.link("ms-settings:sound")
+                                    }
+                                }
+                                Repeater {
+                                    model: speakerDevWrap.visible ? sound.devices : []
+                                    delegate: Key {
+                                        required property var modelData
+                                        width: parent.width - 3; height: 30
+                                        label: (modelData.current ? "✓  " : "") + (modelData.name ?? "")
+                                        fill: modelData.current ? panel.kit.green : panel.kit.face
+                                        onClicked: sound.setDevice(modelData.id)
+                                    }
+                                }
                             }
                         }
                     }
@@ -403,26 +529,46 @@ MotionPopup {
                     onExpand: panel.link("ms-settings:display")
                 }
 
-                // Direct Inline Tile Editor (shown when editMode is active)
-                Rectangle {
-                    objectName: "cc-inline-editor"
-                    visible: panel.showMenuTiles && panel.editMode
+                // Compact collapsible Edit Mode banner (tiles stay directly draggable & resizable on the live grid below)
+                Item {
+                    id: editBannerWrap
+                    readonly property bool isOpen: panel.showMenuTiles && panel.editMode
                     width: parent.width
-                    height: edCol.implicitHeight + 20
-                    radius: 10
-                    color: panel.kit.inset
-                    border.width: 2; border.color: panel.kit.ink
+                    height: isOpen ? editBanner.implicitHeight : 0
+                    opacity: isOpen ? 1.0 : 0.0
+                    visible: isOpen || height > 0.5
+                    clip: true
+                    Behavior on height { NumberAnimation { duration: Motion.ms(180); easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: Motion.ms(140); easing.type: Easing.OutCubic } }
 
-                    Column {
-                        id: edCol
-                        x: 10; y: 10; width: parent.width - 20; spacing: 8
+                    Rectangle {
+                        id: editBanner
+                        objectName: "cc-inline-editor"
+                        width: parent.width
+                        implicitHeight: edHeader.implicitHeight + 16
+                        height: implicitHeight
+                        radius: 10
+                        color: panel.kit.inset
+                        border.width: 2; border.color: panel.kit.ink
 
                         Item {
-                            width: parent.width; height: 28
+                            id: edHeader
+                            x: 12; y: 8
+                            width: parent.width - 24
+                            implicitHeight: Math.max(edHintCol.implicitHeight, 28)
+                            height: implicitHeight
+
                             Column {
+                                id: edHintCol
+                                width: parent.width - 68
                                 anchors.verticalCenter: parent.verticalCenter
+                                spacing: 1
                                 Text { text: "Edit quick tiles"; font: panel.kit.strongFont; color: panel.kit.text }
-                                Text { text: "Reorder, resize (S / M / W), hide or add tiles directly"; font: panel.kit.smallFont; color: panel.kit.secondary }
+                                Text {
+                                    width: parent.width; wrapMode: Text.WordWrap
+                                    text: panel.editError || "Drag or use ← → to reorder · Pick S, M or W to resize"
+                                    font: panel.kit.smallFont; color: panel.kit.secondary
+                                }
                             }
                             Key {
                                 objectName: "cc-edit-done"
@@ -431,83 +577,522 @@ MotionPopup {
                                 onClicked: panel.editMode = false
                             }
                         }
+                    }
+                }
 
-                        Column {
-                            id: tileOrderColumn
-                            width: parent.width; spacing: 6
-                            Repeater {
-                                model: panel.tileOrderDraft
-                                delegate: Rectangle {
-                                    id: edRow
-                                    required property string modelData
-                                    required property int index
-                                    readonly property string sz: panel.tileSizesDraft[modelData] || "standard"
-                                    objectName: "cc-edit-row-" + modelData
-                                    width: tileOrderColumn.width; height: 38; radius: 8
-                                    color: panel.kit.face
-                                    border.width: 2; border.color: panel.kit.ink
+                // Customizable Quick Tiles Grid (row-based for inline drawers + direct WYSIWYG drag & resize in edit mode)
+                Item {
+                    id: tileGridHost
+                    visible: panel.showMenuTiles
+                    width: parent.width
+                    implicitHeight: tileGrid.implicitHeight
+                    height: implicitHeight
 
-                                    Row {
-                                        x: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 6
-                                        Text {
-                                            text: panel.quick[edRow.modelData]?.[0] ?? ""
-                                            font.family: panel.kit.iconFont.family; font.pixelSize: 14
-                                            color: panel.kit.text; anchors.verticalCenter: parent.verticalCenter
-                                        }
-                                        Text {
-                                            width: 112; elide: Text.ElideRight
-                                            text: edRow.modelData
-                                            font: panel.kit.strongFont; color: panel.kit.text
-                                            anchors.verticalCenter: parent.verticalCenter
-                                        }
-                                    }
+                    Column {
+                        id: tileGrid
+                        objectName: "cc-tiles-grid"
+                        width: parent.width
+                        spacing: 10
 
-                                    Row {
-                                        anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                                        spacing: 4
-                                        Key {
-                                            objectName: "cc-tile-up-" + edRow.modelData
-                                            width: 26; height: 26; label: "↑"
-                                            enabled: edRow.index > 0
-                                            onClicked: panel.moveTile(edRow.modelData, -1)
-                                        }
-                                        Key {
-                                            objectName: "cc-tile-down-" + edRow.modelData
-                                            width: 26; height: 26; label: "↓"
-                                            enabled: edRow.index < panel.tileOrderDraft.length - 1
-                                            onClicked: panel.moveTile(edRow.modelData, 1)
-                                        }
-                                        Repeater {
-                                            model: [
-                                                { id: "compact", lbl: "S" },
-                                                { id: "standard", lbl: "M" },
-                                                { id: "wide", lbl: "W" }
-                                            ]
-                                            delegate: Key {
-                                                required property var modelData
-                                                objectName: "cc-tile-size-" + edRow.modelData + "-" + modelData.id
-                                                width: 26; height: 26; label: modelData.lbl
-                                                fill: edRow.sz === modelData.id ? panel.kit.yellow : panel.kit.paper
-                                                onClicked: panel.setTileSize(edRow.modelData, modelData.id)
+                        Repeater {
+                            id: rowRepeater
+                            model: panel.tileRows
+                            delegate: Column {
+                                id: tileRowBox
+                                property alias buttons: tileRepeater
+                                required property var modelData
+                                readonly property var rowKeys: modelData.map(it => it.key)
+                                width: tileGrid.width
+                                spacing: 0
+
+                                Row {
+                                    width: parent.width
+                                    spacing: 10
+                                    Repeater {
+                                        id: tileRepeater
+                                        model: tileRowBox.modelData
+                                        delegate: AbstractButton {
+                                            id: tile
+                                            required property var modelData
+                                            readonly property string tileKey: modelData.key
+                                            readonly property int span: modelData.span
+                                            readonly property int tileIndex: modelData.index
+                                            readonly property string szName: Model.tileSize({tileSizes: panel.tileSizesDraft}, tileKey)
+                                            readonly property var info: panel.quick[tileKey]
+                                            readonly property bool isDragged: panel.editMode && panel.dragTileKey === tileKey
+                                            readonly property bool isDropTarget: panel.editMode && panel.dragTileKey !== "" && panel.dragTileKey !== tileKey && panel.dragTargetIndex === tileIndex
+                                            readonly property bool dropAfter: isDropTarget && panel.dragSourceIndex < tileIndex
+                                            readonly property string shortTitle: tileKey === "Do not disturb" ? "DND"
+                                                : tileKey === "Microphone" ? "Mic"
+                                                : tileKey === "Accessibility" ? "Access"
+                                                : tileKey === "Airplane mode" ? "Plane"
+                                                : tileKey === "Screenshot" ? "Shot"
+                                                : tileKey === "Bluetooth" ? "BT"
+                                                : tileKey
+                                            objectName: "control-" + tileKey
+                                            width: Math.floor((tileGrid.width + 10) * span / 4) - 10
+                                            height: panel.editMode ? 76 : 58
+                                            Behavior on height { NumberAnimation { duration: Motion.ms(180); easing.type: Easing.OutCubic } }
+                                            ToolTip.visible: !panel.editMode && hovered && span === 1
+                                            ToolTip.text: Accessible.name
+                                            ToolTip.delay: 350
+                                            Accessible.name: tileKey + " " + info[1]
+                                            enabled: panel.editMode ? true : (tileKey === "Microphone" ? mic.available : tileKey === "Do not disturb" ? dnd.available : true)
+                                            opacity: isDragged ? 0.35 : (enabled ? 1 : 0.55)
+                                            Keys.onLeftPressed: event => {
+                                                event.accepted = panel.editMode
+                                                if (event.accepted) panel.moveFocusedTile(tileKey, tileIndex - 1)
+                                            }
+                                            Keys.onRightPressed: event => {
+                                                event.accepted = panel.editMode
+                                                if (event.accepted) panel.moveFocusedTile(tileKey, tileIndex + 1)
+                                            }
+                                            onClicked: if (!panel.editMode) panel.action(tileKey)
+
+                                            background: Rectangle {
+                                                visible: !tile.isDragged
+                                                x: 3; y: 3; radius: 10; color: panel.kit.ink
+                                            }
+
+                                            contentItem: Rectangle {
+                                                radius: 10
+                                                color: tile.isDragged
+                                                    ? panel.kit.inset
+                                                    : tile.isDropTarget
+                                                        ? panel.kit.highlight
+                                                        : (panel.editMode ? panel.kit.face : (tile.info[2] ? panel.kit.green : panel.kit.face))
+                                                border.width: tile.isDropTarget ? 3 : ((tile.hovered || tile.activeFocus) && !tile.isDragged ? 3 : 2)
+                                                border.color: tile.isDropTarget ? panel.kit.accent : panel.kit.ink
+                                                transform: Translate {
+                                                    x: !panel.editMode && tile.down ? 2 : !panel.editMode && tile.hovered ? -1 : 0; y: x
+                                                    Behavior on x { NumberAnimation { duration: Motion.ms(85) } }
+                                                }
+                                                Behavior on color { ColorAnimation { duration: Motion.ms(120) } }
+                                                readonly property color ink: !panel.editMode && tile.info[2] ? panel.kit.onFill : panel.kit.text
+                                                readonly property bool expandable: tile.tileKey === "Wi-Fi" || tile.tileKey === "Bluetooth" || tile.tileKey === "Display" || tile.tileKey === "Accessibility"
+                                                readonly property bool isExpanded: panel.expandedTile === tile.tileKey
+
+                                                // Insertion indicator bar on the exact landing edge during drag
+                                                Rectangle {
+                                                    visible: tile.isDropTarget
+                                                    z: 10
+                                                    x: tile.dropAfter ? parent.width - 5 : 1
+                                                    y: 6; width: 4; height: parent.height - 12; radius: 2
+                                                    color: panel.kit.accent
+                                                }
+
+                                                // ---- NORMAL MODE CONTENT ----
+                                                Item {
+                                                    anchors.fill: parent
+                                                    visible: !panel.editMode
+
+                                                    Text {
+                                                        x: tile.span === 1 ? (parent.width - width) / 2 : 12
+                                                        y: tile.span === 1 ? 7 : (parent.height - height) / 2
+                                                        text: tile.info[0]; font.family: panel.kit.iconFont.family
+                                                        font.pixelSize: 18; color: parent.parent.ink
+                                                    }
+                                                    Text {
+                                                        visible: tile.span === 1
+                                                        anchors.horizontalCenter: parent.horizontalCenter; y: 33
+                                                        text: tile.shortTitle
+                                                        font: panel.kit.smallFont; color: parent.parent.ink
+                                                    }
+                                                    Column {
+                                                        visible: tile.span > 1
+                                                        x: 42; anchors.verticalCenter: parent.verticalCenter
+                                                        Text { text: tile.tileKey; color: parent.parent.parent.ink; font: panel.kit.strongFont }
+                                                        Text {
+                                                            width: tile.width - (parent.parent.parent.expandable ? 78 : 54)
+                                                            text: tile.info[1]; textFormat: Text.PlainText; elide: Text.ElideRight
+                                                            color: parent.parent.parent.ink; font: panel.kit.smallFont
+                                                        }
+                                                    }
+                                                    Rectangle {
+                                                        objectName: "control-expand-" + tile.tileKey
+                                                        visible: parent.parent.expandable
+                                                        anchors { right: parent.right; rightMargin: tile.span === 1 ? 3 : 6; verticalCenter: parent.verticalCenter; verticalCenterOffset: tile.span === 1 ? -11 : 0 }
+                                                        width: 24; height: tile.span === 1 ? 24 : 32; radius: 7
+                                                        color: parent.parent.isExpanded ? panel.kit.yellow : (expArea.containsMouse ? Qt.alpha(panel.kit.ink, 0.14) : "transparent")
+                                                        border.width: activeFocus || parent.parent.isExpanded ? 1.5 : 0; border.color: panel.kit.ink
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: parent.parent.parent.isExpanded ? "\ue70e" : "\ue76c"
+                                                            font.family: panel.kit.iconFont.family; font.pixelSize: 11
+                                                            color: parent.parent.parent.isExpanded ? Skin.readable(panel.kit.yellow, panel.kit.onFill) : parent.parent.parent.ink
+                                                        }
+                                                        Accessible.role: Accessible.Button
+                                                        Accessible.name: "Show " + tile.tileKey + " options"
+                                                        Accessible.onPressAction: panel.toggleExpandTile(tile.tileKey)
+                                                        activeFocusOnTab: true
+                                                        Keys.onSpacePressed: panel.toggleExpandTile(tile.tileKey)
+                                                        Keys.onReturnPressed: panel.toggleExpandTile(tile.tileKey)
+                                                        MouseArea {
+                                                            id: expArea
+                                                            anchors.fill: parent
+                                                            hoverEnabled: true
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: panel.toggleExpandTile(tile.tileKey)
+                                                        }
+                                                    }
+                                                }
+
+                                                // ---- WYSIWYG EDIT MODE CONTENT (direct drag + inline S/M/W resize + remove) ----
+                                                Item {
+                                                    anchors.fill: parent
+                                                    visible: panel.editMode
+
+                                                    // Full-tile drag surface (sits below S/M/W and Remove buttons)
+                                                    MouseArea {
+                                                        id: dragArea
+                                                        objectName: "cc-tile-drag-" + tile.tileKey
+                                                        anchors.fill: parent
+                                                        enabled: panel.editMode
+                                                        preventStealing: true
+                                                        cursorShape: tile.isDragged ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                                        property real pressX: 0
+                                                        property real pressY: 0
+                                                        property bool dragging: false
+                                                        onPressed: mouse => {
+                                                            pressX = mouse.x
+                                                            pressY = mouse.y
+                                                            dragging = false
+                                                        }
+                                                        onPositionChanged: mouse => {
+                                                            if (!dragging && Math.hypot(mouse.x - pressX, mouse.y - pressY) >= 5) {
+                                                                dragging = true
+                                                                panel.dragTileKey = tile.tileKey
+                                                                panel.dragSourceIndex = tile.tileIndex
+                                                                panel.dragTargetIndex = tile.tileIndex
+                                                                panel.dragTileW = tile.width
+                                                                panel.dragTileH = tile.height
+                                                                panel.dragGrabX = pressX
+                                                                panel.dragGrabY = pressY
+                                                            }
+                                                            if (dragging) {
+                                                                const pt = mapToItem(tileGrid, mouse.x, mouse.y)
+                                                                panel.dragCursorX = pt.x
+                                                                panel.dragCursorY = pt.y
+                                                                panel.dragTargetIndex = panel.hitTestTileIndex(pt.x, pt.y)
+                                                            }
+                                                        }
+                                                        onReleased: {
+                                                            if (dragging && panel.dragTileKey === tile.tileKey) {
+                                                                panel.reorderTile(tile.tileKey, panel.dragTargetIndex)
+                                                            }
+                                                            dragging = false
+                                                            panel.cancelDrag()
+                                                        }
+                                                        onCanceled: {
+                                                            dragging = false
+                                                            panel.cancelDrag()
+                                                        }
+                                                    }
+
+                                                    // Top row: drag grip dots + icon + label + remove button
+                                                    Item {
+                                                        x: tile.span === 1 ? 6 : 9
+                                                        y: 7
+                                                        width: parent.width - (tile.span === 1 ? 12 : 16)
+                                                        height: 26
+
+                                                        Row {
+                                                            anchors { left: parent.left; right: removePill.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                                                            spacing: tile.span === 1 ? 4 : 6
+
+                                                            // Crisp 2x3 neo-brutalist drag grip dots
+                                                            Grid {
+                                                                visible: tile.span > 1
+                                                                anchors.verticalCenter: parent.verticalCenter
+                                                                columns: 2; spacing: 2.5
+                                                                Repeater {
+                                                                    model: 6
+                                                                    delegate: Rectangle {
+                                                                        width: 2.5; height: 2.5; radius: 1.5
+                                                                        color: panel.kit.secondary
+                                                                    }
+                                                                }
+                                                            }
+
+                                                            Text {
+                                                                anchors.verticalCenter: parent.verticalCenter
+                                                                text: tile.info[0]
+                                                                font.family: panel.kit.iconFont.family
+                                                                font.pixelSize: tile.span === 1 ? 13 : 15
+                                                                color: panel.kit.text
+                                                            }
+
+                                                            Text {
+                                                                anchors.verticalCenter: parent.verticalCenter
+                                                                width: Math.max(18, parent.width - (tile.span === 1 ? 18 : 34))
+                                                                elide: Text.ElideRight
+                                                                text: tile.span === 1 ? tile.shortTitle : tile.tileKey
+                                                                font: tile.span === 1 ? panel.kit.smallFont : panel.kit.strongFont
+                                                                color: panel.kit.text
+                                                            }
+                                                        }
+
+                                                        AbstractButton {
+                                                            id: removePill
+                                                            objectName: "cc-tile-remove-" + tile.tileKey
+                                                            z: 5
+                                                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                                            width: 20; height: 20; padding: 0
+                                                            enabled: panel.tileOrderDraft.length > 1
+                                                            opacity: enabled ? 1 : 0.4
+                                                            Accessible.name: "Remove " + tile.tileKey
+                                                            onClicked: panel.removeTile(tile.tileKey)
+                                                            background: Rectangle {
+                                                                radius: 5
+                                                                color: removePill.hovered ? panel.kit.danger : panel.kit.coral
+                                                                border.width: 1.5; border.color: panel.kit.ink
+                                                            }
+                                                            contentItem: Text {
+                                                                text: "×"
+                                                                horizontalAlignment: Text.AlignHCenter
+                                                                verticalAlignment: Text.AlignVCenter
+                                                                font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black
+                                                                color: Skin.readable(panel.kit.coral, panel.kit.onFill)
+                                                            }
+                                                        }
+                                                    }
+
+                                                    // Bottom row: inline S / M / W size buttons directly on the tile
+                                                    Row {
+                                                        z: 5
+                                                        anchors {
+                                                            horizontalCenter: tile.span === 1 ? parent.horizontalCenter : undefined
+                                                            left: tile.span > 1 ? parent.left : undefined
+                                                            leftMargin: tile.span > 1 ? 9 : 0
+                                                            bottom: parent.bottom; bottomMargin: 8
+                                                        }
+                                                        spacing: tile.span === 1 ? 3 : 5
+
+                                                        Repeater {
+                                                            model: [
+                                                                { id: "Compact", lbl: "S" },
+                                                                { id: "Standard", lbl: "M" },
+                                                                { id: "Wide", lbl: "W" }
+                                                            ]
+                                                            delegate: AbstractButton {
+                                                                id: szPill
+                                                                required property var modelData
+                                                                readonly property bool activeSz: tile.szName === modelData.id
+                                                                objectName: "cc-tile-size-" + tile.tileKey + "-" + modelData.id.toLowerCase()
+                                                                width: tile.span === 1 ? 22 : (tile.span === 4 ? 38 : 28)
+                                                                height: 22; padding: 0
+                                                                Accessible.name: tile.tileKey + " size " + modelData.id
+                                                                onClicked: panel.setTileSize(tile.tileKey, modelData.id)
+                                                                background: Rectangle {
+                                                                    radius: 5
+                                                                    color: szPill.activeSz ? panel.kit.yellow : (szPill.hovered ? panel.kit.highlight : panel.kit.paper)
+                                                                    border.width: szPill.activeSz ? 2 : 1.5
+                                                                    border.color: panel.kit.ink
+                                                                }
+                                                                contentItem: Text {
+                                                                    text: szPill.modelData.lbl
+                                                                    horizontalAlignment: Text.AlignHCenter
+                                                                    verticalAlignment: Text.AlignVCenter
+                                                                    font.family: "Segoe UI"; font.pixelSize: 10
+                                                                    font.weight: szPill.activeSz ? Font.Black : Font.Bold
+                                                                    color: szPill.activeSz ? Skin.readable(panel.kit.yellow, panel.kit.onFill) : panel.kit.text
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+
+                                                    // Subtle drag hint on standard/wide tiles
+                                                    Text {
+                                                        visible: tile.span > 1
+                                                        anchors { right: parent.right; rightMargin: 10; bottom: parent.bottom; bottomMargin: 11 }
+                                                        text: tile.span === 4 ? "Drag to move" : "Drag"
+                                                        font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.DemiBold
+                                                        color: panel.kit.secondary
+                                                    }
+                                                }
                                             }
                                         }
-                                        Key {
-                                            objectName: "cc-tile-remove-" + edRow.modelData
-                                            width: 26; height: 26; label: "×"
-                                            fill: panel.kit.coral
-                                            enabled: panel.tileOrderDraft.length > 1
-                                            onClicked: panel.removeTile(edRow.modelData)
+                                    }
+                                }
+
+                                QuickTileExpansion {
+                                    id: rowDrawerWrap
+                                    width: parent.width
+                                    kit: panel.kit
+                                    keys: tileRowBox.rowKeys
+                                    selected: panel.editMode ? "" : panel.paletteOpen ? "Palette" : panel.expandedTile
+                                    gap: 10
+                                    networks: wifi
+                                    bluetooth: bt
+                                    prefix: "cc"
+                                    onCloseRequested: panel.expandedTile = ""
+                                    onOpenExternal: url => panel.link(url)
+                                    palettePicker: Component {
+                                        Rectangle {
+                                            objectName: "cc-palette-chooser"
+                                            width: rowDrawerWrap.width
+                                            implicitHeight: palCol.implicitHeight + 20
+                                            height: implicitHeight
+                                            radius: 10
+                                            color: panel.kit.inset
+                                            border.width: 2; border.color: panel.kit.ink
+
+                                            Column {
+                                                id: palCol
+                                                x: 10; y: 10; width: parent.width - 20; spacing: 8
+                                                Item {
+                                                    width: parent.width; height: 26
+                                                    Text {
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        text: "Palette  ·  " + Skin.current.name
+                                                        font: panel.kit.strongFont; color: panel.kit.text
+                                                    }
+                                                    Row {
+                                                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                                        spacing: 6
+                                                        Key {
+                                                            height: 24; label: Shell.matugen.busy ? "Working…" : "Matugen"
+                                                            fill: panel.kit.purple; enabled: !Shell.matugen.busy
+                                                            onClicked: Shell.matugen.generate()
+                                                        }
+                                                        Key {
+                                                            height: 24; label: "Done"
+                                                            onClicked: panel.paletteOpen = false
+                                                        }
+                                                    }
+                                                }
+                                                Flow {
+                                                    width: parent.width
+                                                    spacing: 6
+                                                    Repeater {
+                                                        model: Skin.themes
+                                                        delegate: AbstractButton {
+                                                            id: swatchBtn
+                                                            required property var modelData
+                                                            readonly property bool active: Skin.current.id === modelData.id
+                                                            objectName: "cc-palette-" + modelData.id
+                                                            width: 116
+                                                            height: 40; padding: 0
+                                                            Accessible.name: "Palette " + modelData.name
+                                                            onClicked: Skin.select(modelData.id)
+
+                                                            background: Rectangle {
+                                                                radius: 7
+                                                                color: swatchBtn.modelData.paper
+                                                                border.color: swatchBtn.active ? panel.kit.yellow : swatchBtn.modelData.ink
+                                                                border.width: swatchBtn.active || swatchBtn.hovered || swatchBtn.activeFocus ? 3 : 2
+                                                            }
+                                                            contentItem: Item {
+                                                                Column {
+                                                                    anchors.fill: parent; anchors.margins: 5; spacing: 2
+                                                                    Row {
+                                                                        spacing: 4
+                                                                        Repeater {
+                                                                            model: [swatchBtn.modelData.accent, swatchBtn.modelData.green, swatchBtn.modelData.pink, swatchBtn.modelData.yellow]
+                                                                            delegate: Rectangle {
+                                                                                required property color modelData
+                                                                                width: 9; height: 7; radius: 2
+                                                                                color: modelData
+                                                                                border.width: 1; border.color: swatchBtn.modelData.ink
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                    Text {
+                                                                        width: parent.width; elide: Text.ElideRight
+                                                                        text: swatchBtn.modelData.name; textFormat: Text.PlainText
+                                                                        font.family: "Segoe UI"; font.pixelSize: 10
+                                                                        font.weight: swatchBtn.active ? Font.Black : Font.Bold
+                                                                        color: swatchBtn.modelData.text
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
+                    }
 
-                        // Add back hidden tiles
+                    // Lifted floating drag ghost following the pointer over the live grid
+                    Item {
+                        objectName: "cc-drag-ghost"
+                        visible: panel.editMode && panel.dragTileKey !== ""
+                        z: 50
+                        x: Math.max(-8, Math.min(tileGrid.width - width + 8, panel.dragCursorX - panel.dragGrabX))
+                        y: Math.max(-12, Math.min(tileGrid.height - height + 12, panel.dragCursorY - panel.dragGrabY))
+                        width: panel.dragTileW
+                        height: panel.dragTileH
+                        scale: 1.03
+
+                        Rectangle {
+                            x: 5; y: 5; width: parent.width; height: parent.height
+                            radius: 10; color: panel.kit.ink; opacity: 0.9
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 10
+                            color: panel.kit.yellow
+                            border.width: 3; border.color: panel.kit.ink
+                            readonly property var ghostInfo: panel.quick[panel.dragTileKey] ?? ["\ue9e9", "", false]
+                            readonly property color ghostFg: Skin.readable(panel.kit.yellow, panel.kit.onFill)
+                            Row {
+                                anchors { fill: parent; margins: 10 }
+                                spacing: 8
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: parent.parent.ghostInfo[0]
+                                    font.family: panel.kit.iconFont.family; font.pixelSize: 18
+                                    color: parent.parent.ghostFg
+                                }
+                                Column {
+                                    width: Math.max(20, parent.width - 30)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 1
+                                    Text {
+                                        width: parent.width; elide: Text.ElideRight
+                                        text: panel.dragTileKey
+                                        font: panel.kit.strongFont; color: parent.parent.parent.ghostFg
+                                    }
+                                    Text {
+                                        visible: panel.dragTileW > 120
+                                        text: "Drop to place"
+                                        font: panel.kit.smallFont; color: Qt.alpha(parent.parent.parent.ghostFg, 0.8)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Collapsible hidden-tile tray below the grid while in edit mode
+                Item {
+                    id: hiddenTrayWrap
+                    readonly property bool isOpen: panel.showMenuTiles && panel.editMode && panel.hiddenTiles.length > 0
+                    width: parent.width
+                    height: isOpen ? hiddenTrayBox.implicitHeight : 0
+                    opacity: isOpen ? 1.0 : 0.0
+                    visible: isOpen || height > 0.5
+                    clip: true
+                    Behavior on height { NumberAnimation { duration: Motion.ms(180); easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: Motion.ms(140); easing.type: Easing.OutCubic } }
+
+                    Rectangle {
+                        id: hiddenTrayBox
+                        width: parent.width
+                        implicitHeight: hiddenTrayCol.implicitHeight + 18
+                        height: implicitHeight
+                        radius: 10
+                        color: panel.kit.inset
+                        border.width: 2; border.color: panel.kit.ink
+
                         Column {
-                            visible: panel.hiddenTiles.length > 0
-                            width: parent.width; spacing: 6
-                            Text { text: "Add tile"; font: panel.kit.smallFont; color: panel.kit.secondary }
+                            id: hiddenTrayCol
+                            x: 10; y: 9; width: parent.width - 20; spacing: 6
+                            Text { text: "Add hidden tiles"; font: panel.kit.smallFont; color: panel.kit.secondary }
                             Flow {
                                 width: parent.width; spacing: 6
                                 Repeater {
@@ -518,195 +1103,6 @@ MotionPopup {
                                         height: 28; label: "+ " + modelData
                                         fill: panel.kit.accent
                                         onClicked: panel.addTile(modelData)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Customizable Quick Tiles Grid
-                Flow {
-                    id: tileGrid
-                    objectName: "cc-tiles-grid"
-                    visible: panel.showMenuTiles && !panel.editMode
-                    width: parent.width
-                    spacing: 10
-                    Repeater {
-                        model: panel.tileOrderDraft
-                        delegate: AbstractButton {
-                            id: tile
-                            required property string modelData
-                            readonly property var info: panel.quick[modelData]
-                            readonly property string szName: panel.tileSizesDraft[modelData] || "standard"
-                            readonly property int span: szName === "compact" ? 1 : szName === "wide" ? 4 : 2
-                            objectName: "control-" + modelData
-                            width: Math.floor((tileGrid.width + tileGrid.spacing) * span / 4) - tileGrid.spacing
-                            height: 58
-                            ToolTip.visible: hovered && span === 1
-                            ToolTip.text: Accessible.name
-                            ToolTip.delay: 350
-                            Accessible.name: modelData + " " + info[1]
-                            enabled: modelData === "Microphone" ? mic.available : modelData === "Do not disturb" ? dnd.available : true
-                            opacity: enabled ? 1 : 0.55
-                            onClicked: panel.action(modelData)
-                            background: Rectangle {
-                                x: 3; y: 3; radius: 10; color: panel.kit.ink
-                            }
-                            contentItem: Rectangle {
-                                radius: 10
-                                color: tile.info[2] ? panel.kit.green : panel.kit.face
-                                border.width: tile.hovered || tile.activeFocus ? 3 : 2
-                                border.color: panel.kit.ink
-                                transform: Translate {
-                                    x: tile.down ? 2 : tile.hovered ? -1 : 0; y: x
-                                    Behavior on x { NumberAnimation { duration: Motion.ms(85) } }
-                                }
-                                Behavior on color { ColorAnimation { duration: Motion.ms(120) } }
-                                readonly property color ink: tile.info[2] ? panel.kit.onFill : panel.kit.text
-                                readonly property bool expandable: tile.modelData === "Wi-Fi" || tile.modelData === "Bluetooth" || tile.modelData === "Display" || tile.modelData === "Accessibility"
-                                readonly property bool isExpanded: panel.expandedTile === tile.modelData
-                                Text {
-                                    x: tile.span === 1 ? (parent.width - width) / 2 : 12
-                                    y: tile.span === 1 ? 7 : (parent.height - height) / 2
-                                    text: tile.info[0]; font.family: panel.kit.iconFont.family
-                                    font.pixelSize: 18; color: parent.ink
-                                }
-                                Text {
-                                    visible: tile.span === 1
-                                    anchors.horizontalCenter: parent.horizontalCenter; y: 33
-                                    text: tile.modelData === "Do not disturb" ? "DND"
-                                        : tile.modelData === "Microphone" ? "Mic"
-                                        : tile.modelData === "Accessibility" ? "Access"
-                                        : tile.modelData === "Airplane mode" ? "Plane"
-                                        : tile.modelData
-                                    font: panel.kit.smallFont; color: parent.ink
-                                }
-                                Column {
-                                    visible: tile.span > 1
-                                    x: 42; anchors.verticalCenter: parent.verticalCenter
-                                    Text { text: tile.modelData; color: parent.parent.ink; font: panel.kit.strongFont }
-                                    Text {
-                                        width: tile.width - (parent.parent.expandable ? 78 : 54)
-                                        text: tile.info[1]; textFormat: Text.PlainText; elide: Text.ElideRight
-                                        color: parent.parent.ink; font: panel.kit.smallFont
-                                    }
-                                }
-                                Rectangle {
-                                    objectName: "control-expand-" + tile.modelData
-                                    visible: tile.span > 1 && parent.expandable
-                                    anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                                    width: 24; height: 32; radius: 7
-                                    color: parent.isExpanded ? panel.kit.yellow : (expArea.containsMouse ? Qt.alpha(panel.kit.ink, 0.14) : "transparent")
-                                    border.width: parent.isExpanded ? 1.5 : 0; border.color: panel.kit.ink
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: parent.parent.isExpanded ? "\ue70e" : "\ue76c"
-                                        font.family: panel.kit.iconFont.family; font.pixelSize: 11
-                                        color: parent.parent.isExpanded ? Skin.readable(panel.kit.yellow, panel.kit.onFill) : parent.parent.ink
-                                    }
-                                    MouseArea {
-                                        id: expArea
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: panel.toggleExpandTile(tile.modelData)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Shared inline expandable panel for Wi-Fi, Bluetooth, Display (Win+P), and Accessibility (Win+A)
-                QuickTileDrawer {
-                    kit: panel.kit
-                    panelKey: panel.expandedTile
-                    wifi: wifi
-                    bt: bt
-                    prefix: "cc"
-                    onCloseRequested: panel.expandedTile = ""
-                    onOpenExternal: url => panel.link(url)
-                }
-
-                // Inline collapsible Palette chooser (opened by clicking the Palette tile)
-                Rectangle {
-                    objectName: "cc-palette-chooser"
-                    visible: panel.paletteOpen
-                    width: parent.width
-                    height: palCol.implicitHeight + 20
-                    radius: 10
-                    color: panel.kit.inset
-                    border.width: 2; border.color: panel.kit.ink
-
-                    Column {
-                        id: palCol
-                        x: 10; y: 10; width: parent.width - 20; spacing: 8
-                        Item {
-                            width: parent.width; height: 26
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "Palette  ·  " + Skin.current.name
-                                font: panel.kit.strongFont; color: panel.kit.text
-                            }
-                            Row {
-                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                spacing: 6
-                                Key {
-                                    height: 24; label: Shell.matugen.busy ? "Working…" : "Matugen"
-                                    fill: panel.kit.purple; enabled: !Shell.matugen.busy
-                                    onClicked: Shell.matugen.generate()
-                                }
-                                Key {
-                                    height: 24; label: "Done"
-                                    onClicked: panel.paletteOpen = false
-                                }
-                            }
-                        }
-                        Flow {
-                            width: parent.width
-                            spacing: 6
-                            Repeater {
-                                model: Skin.themes
-                                delegate: AbstractButton {
-                                    id: swatchBtn
-                                    required property var modelData
-                                    readonly property bool active: Skin.current.id === modelData.id
-                                    objectName: "cc-palette-" + modelData.id
-                                    width: 116
-                                    height: 40; padding: 0
-                                    Accessible.name: "Palette " + modelData.name
-                                    onClicked: Skin.select(modelData.id)
-
-                                    background: Rectangle {
-                                        radius: 7
-                                        color: swatchBtn.modelData.paper
-                                        border.color: swatchBtn.active ? panel.kit.yellow : swatchBtn.modelData.ink
-                                        border.width: swatchBtn.active || swatchBtn.hovered || swatchBtn.activeFocus ? 3 : 2
-                                    }
-                                    contentItem: Item {
-                                        Column {
-                                            anchors.fill: parent; anchors.margins: 5; spacing: 2
-                                            Row {
-                                                spacing: 4
-                                                Repeater {
-                                                    model: [swatchBtn.modelData.accent, swatchBtn.modelData.green, swatchBtn.modelData.pink, swatchBtn.modelData.yellow]
-                                                    delegate: Rectangle {
-                                                        required property color modelData
-                                                        width: 9; height: 7; radius: 2
-                                                        color: modelData
-                                                        border.width: 1; border.color: swatchBtn.modelData.ink
-                                                    }
-                                                }
-                                            }
-                                            Text {
-                                                width: parent.width; elide: Text.ElideRight
-                                                text: swatchBtn.modelData.name; textFormat: Text.PlainText
-                                                font.family: "Segoe UI"; font.pixelSize: 10
-                                                font.weight: swatchBtn.active ? Font.Black : Font.Bold
-                                                color: swatchBtn.modelData.text
-                                            }
-                                        }
                                     }
                                 }
                             }

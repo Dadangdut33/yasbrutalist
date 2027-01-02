@@ -351,6 +351,12 @@ Window {
     WeatherForecast { id: weather; locationId: "weather"; units: "metric"; hideDecimal: true }
 
     readonly property var ccTiles: Array.isArray(popupOpts.tiles) ? popupOpts.tiles : Model.hotzoneDefaultControlCenterTiles
+    readonly property var ccTileRows: {
+        const rows = []
+        const list = ccTiles ?? []
+        for (let i = 0; i < list.length; i += 2) rows.push(list.slice(i, i + 2))
+        return rows
+    }
     readonly property bool ccHasMedia: ccPlayer.available && !!(ccPlayer.title || ccPlayer.artist || ccPlayer.playing)
 
     function ccTileMeta(key) {
@@ -702,68 +708,87 @@ Window {
                     width: parent.width
                     spacing: 10
 
-                    Row {
-                        objectName: "drawer-cc-volume-row"
+                    Column {
                         visible: drawer.popupOpts.showVolume !== false
-                        width: parent.width; spacing: 8
-                        Raised {
-                            look: drawer.kit; width: 34; height: 30
-                            glyph: audio.muted ? "\ue74f" : "\ue767"
-                            onClicked: drawer.toggleMuteWithFeedback()
-                        }
-                        Item {
-                            width: parent.width - (audio.devices.length > 0 ? 128 : 92); height: 30
-                            BrutSlider {
-                                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
-                                look: drawer.kit
-                                from: 0; to: 100; stepSize: 1; value: audio.volume
-                                onMoved: drawer.setVolumeWithFeedback(Math.round(value))
+                        width: parent.width
+                        spacing: 0
+
+                        Row {
+                            objectName: "drawer-cc-volume-row"
+                            width: parent.width; spacing: 8
+                            Raised {
+                                look: drawer.kit; width: 34; height: 30
+                                glyph: audio.muted ? "\ue74f" : "\ue767"
+                                onClicked: drawer.toggleMuteWithFeedback()
                             }
-                            WheelHandler {
-                                onWheel: wheel => {
-                                    const d = wheel.angleDelta.y || wheel.angleDelta.x
-                                    if (d === 0) return
-                                    const s = drawer.popupOpts.volumeStep ?? 4
-                                    const step = ((d > 0) !== !!drawer.popupOpts.invertWheel) ? s : -s
-                                    drawer.setVolumeWithFeedback(audio.volume + step)
+                            Item {
+                                width: parent.width - (audio.devices.length > 0 ? 128 : 92); height: 30
+                                BrutSlider {
+                                    anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
+                                    look: drawer.kit
+                                    from: 0; to: 100; stepSize: 1; value: audio.volume
+                                    onMoved: drawer.setVolumeWithFeedback(Math.round(value))
+                                }
+                                WheelHandler {
+                                    onWheel: wheel => {
+                                        const d = wheel.angleDelta.y || wheel.angleDelta.x
+                                        if (d === 0) return
+                                        const s = drawer.popupOpts.volumeStep ?? 4
+                                        const step = ((d > 0) !== !!drawer.popupOpts.invertWheel) ? s : -s
+                                        drawer.setVolumeWithFeedback(audio.volume + step)
+                                    }
                                 }
                             }
+                            Text {
+                                width: 40; anchors.verticalCenter: parent.verticalCenter
+                                horizontalAlignment: Text.AlignRight
+                                text: audio.volume + "%"; font: drawer.kit.strongFont; color: drawer.kit.text
+                            }
+                            Raised {
+                                objectName: "drawer-cc-devices-btn"
+                                visible: audio.devices.length > 0
+                                look: drawer.kit; width: 30; height: 30
+                                glyph: drawer.ccDevicesOpen ? "\ue70e" : "\ue76c"
+                                fill: drawer.ccDevicesOpen ? drawer.kit.yellow : drawer.kit.face
+                                Accessible.name: "Audio output devices"
+                                onClicked: drawer.ccDevicesOpen = !drawer.ccDevicesOpen
+                            }
                         }
-                        Text {
-                            width: 40; anchors.verticalCenter: parent.verticalCenter
-                            horizontalAlignment: Text.AlignRight
-                            text: audio.volume + "%"; font: drawer.kit.strongFont; color: drawer.kit.text
-                        }
-                        Raised {
-                            objectName: "drawer-cc-devices-btn"
-                            visible: audio.devices.length > 0
-                            look: drawer.kit; width: 30; height: 30
-                            glyph: drawer.ccDevicesOpen ? "\ue70e" : "\ue76c"
-                            fill: drawer.ccDevicesOpen ? drawer.kit.yellow : drawer.kit.face
-                            Accessible.name: "Audio output devices"
-                            onClicked: drawer.ccDevicesOpen = !drawer.ccDevicesOpen
-                        }
-                    }
 
-                    Rectangle {
-                        visible: drawer.popupOpts.showVolume !== false && drawer.ccDevicesOpen && audio.devices.length > 0
-                        width: parent.width
-                        height: ccDevCol.implicitHeight + 14
-                        radius: 9
-                        color: drawer.kit.inset
-                        border.width: 2; border.color: drawer.kit.ink
-                        Column {
-                            id: ccDevCol
-                            x: 8; y: 7; width: parent.width - 16; spacing: 5
-                            Text { text: "Output devices"; font: drawer.kit.smallFont; color: drawer.kit.secondary }
-                            Repeater {
-                                model: audio.devices.slice(0, 5)
-                                delegate: Raised {
-                                    required property var modelData
-                                    look: drawer.kit; width: parent.width - 3; height: 28
-                                    label: (modelData.current ? "✓  " : "") + (modelData.name ?? "")
-                                    fill: modelData.current ? drawer.kit.green : drawer.kit.face
-                                    onClicked: { audio.setDevice(modelData.id); drawer.ccDevicesOpen = false }
+                        Item {
+                            id: ccDevWrap
+                            readonly property bool isOpen: drawer.popupOpts.showVolume !== false && drawer.ccDevicesOpen && audio.devices.length > 0
+                            width: parent.width
+                            height: isOpen ? (ccDevBox.implicitHeight + 8) : 0
+                            opacity: isOpen ? 1.0 : 0.0
+                            visible: isOpen || height > 0.5
+                            clip: true
+                            Behavior on height { NumberAnimation { duration: Motion.ms(210); easing.type: Easing.OutCubic } }
+                            Behavior on opacity { NumberAnimation { duration: Motion.ms(160); easing.type: Easing.OutCubic } }
+
+                            Rectangle {
+                                id: ccDevBox
+                                y: 8
+                                width: parent.width
+                                implicitHeight: ccDevCol.implicitHeight + 14
+                                height: implicitHeight
+                                radius: 9
+                                color: drawer.kit.inset
+                                border.width: 2; border.color: drawer.kit.ink
+                                Column {
+                                    id: ccDevCol
+                                    x: 8; y: 7; width: parent.width - 16; spacing: 5
+                                    Text { text: "Output devices"; font: drawer.kit.smallFont; color: drawer.kit.secondary }
+                                    Repeater {
+                                        model: ccDevWrap.visible ? audio.devices.slice(0, 5) : []
+                                        delegate: Raised {
+                                            required property var modelData
+                                            look: drawer.kit; width: parent.width - 3; height: 28
+                                            label: (modelData.current ? "✓  " : "") + (modelData.name ?? "")
+                                            fill: modelData.current ? drawer.kit.green : drawer.kit.face
+                                            onClicked: { audio.setDevice(modelData.id); drawer.ccDevicesOpen = false }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -803,119 +828,138 @@ Window {
                         }
                     }
 
-                    Grid {
+                    // Row-based quick tiles so collapsible drawers expand directly underneath the clicked tile's row
+                    Column {
+                        id: drawerTileCol
                         objectName: "drawer-cc-tiles"
                         visible: drawer.popupOpts.showTiles !== false && drawer.ccTiles.length > 0
                         width: parent.width
-                        columns: 2
                         spacing: 8
+
                         Repeater {
-                            model: drawer.ccTiles
-                            delegate: AbstractButton {
-                                id: ccTile
-                                required property string modelData
-                                readonly property var meta: drawer.ccTileMeta(modelData)
-                                readonly property color bg: meta.active ? drawer.kit.green : (hovered ? drawer.kit.highlight : drawer.kit.face)
-                                readonly property color fg: meta.active ? Skin.readable(drawer.kit.green, drawer.kit.onFill) : drawer.kit.text
-                                objectName: "drawer-cc-tile-" + modelData
-                                width: Math.floor((parent.width - 8) / 2); height: 50; padding: 0
-                                enabled: meta.enabled
-                                opacity: enabled ? 1 : 0.55
-                                Accessible.name: modelData + " " + meta.sub
-                                onClicked: drawer.runCcTile(modelData)
-                                background: Rectangle {
-                                    radius: 9
-                                    color: ccTile.bg
-                                    border.width: ccTile.hovered || ccTile.activeFocus ? 3 : 2
-                                    border.color: drawer.kit.ink
-                                }
-                                contentItem: Item {
-                                    readonly property bool expandable: ccTile.modelData === "Wi-Fi" || ccTile.modelData === "Bluetooth" || ccTile.modelData === "Display" || ccTile.modelData === "Accessibility"
-                                    readonly property bool isExpanded: drawer.ccExpandedTile === ccTile.modelData
-                                    Row {
-                                        anchors { fill: parent; leftMargin: 10; rightMargin: parent.expandable ? 30 : 8 }
-                                        spacing: 8
-                                        Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: ccTile.meta.glyph
-                                            font.family: drawer.kit.iconFont.family; font.pixelSize: 16
-                                            color: ccTile.fg
-                                        }
-                                        Column {
-                                            width: parent.width - 28
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            Text {
-                                                width: parent.width; elide: Text.ElideRight
-                                                text: ccTile.modelData; font: drawer.kit.strongFont; color: ccTile.fg
+                            model: drawer.ccTileRows
+                            delegate: Column {
+                                id: dTileRowBox
+                                required property var modelData
+                                width: drawerTileCol.width
+                                spacing: 0
+
+                                Row {
+                                    width: parent.width
+                                    spacing: 8
+                                    Repeater {
+                                        model: dTileRowBox.modelData
+                                        delegate: AbstractButton {
+                                            id: ccTile
+                                            required property string modelData
+                                            readonly property var meta: drawer.ccTileMeta(modelData)
+                                            readonly property color bg: meta.active ? drawer.kit.green : (hovered ? drawer.kit.highlight : drawer.kit.face)
+                                            readonly property color fg: meta.active ? Skin.readable(drawer.kit.green, drawer.kit.onFill) : drawer.kit.text
+                                            objectName: "drawer-cc-tile-" + modelData
+                                            width: Math.floor((dTileRowBox.width - 8) / 2); height: 50; padding: 0
+                                            enabled: meta.enabled
+                                            opacity: enabled ? 1 : 0.55
+                                            Accessible.name: modelData + " " + meta.sub
+                                            onClicked: drawer.runCcTile(modelData)
+                                            background: Rectangle {
+                                                radius: 9
+                                                color: ccTile.bg
+                                                border.width: ccTile.hovered || ccTile.activeFocus ? 3 : 2
+                                                border.color: drawer.kit.ink
                                             }
-                                            Text {
-                                                width: parent.width; elide: Text.ElideRight
-                                                text: ccTile.meta.sub; font: drawer.kit.smallFont
-                                                color: ccTile.meta.active ? Qt.alpha(ccTile.fg, 0.86) : drawer.kit.secondary
+                                            contentItem: Item {
+                                                readonly property bool expandable: ccTile.modelData === "Wi-Fi" || ccTile.modelData === "Bluetooth" || ccTile.modelData === "Display" || ccTile.modelData === "Accessibility"
+                                                readonly property bool isExpanded: drawer.ccExpandedTile === ccTile.modelData
+                                                Row {
+                                                    anchors { fill: parent; leftMargin: 10; rightMargin: parent.expandable ? 30 : 8 }
+                                                    spacing: 8
+                                                    Text {
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        text: ccTile.meta.glyph
+                                                        font.family: drawer.kit.iconFont.family; font.pixelSize: 16
+                                                        color: ccTile.fg
+                                                    }
+                                                    Column {
+                                                        width: parent.width - 28
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        Text {
+                                                            width: parent.width; elide: Text.ElideRight
+                                                            text: ccTile.modelData; font: drawer.kit.strongFont; color: ccTile.fg
+                                                        }
+                                                        Text {
+                                                            width: parent.width; elide: Text.ElideRight
+                                                            text: ccTile.meta.sub; font: drawer.kit.smallFont
+                                                            color: ccTile.meta.active ? Qt.alpha(ccTile.fg, 0.86) : drawer.kit.secondary
+                                                        }
+                                                    }
+                                                }
+                                                Rectangle {
+                                                    objectName: "drawer-cc-expand-" + ccTile.modelData
+                                                    visible: parent.expandable
+                                                    anchors { right: parent.right; rightMargin: 5; verticalCenter: parent.verticalCenter }
+                                                    width: 22; height: 30; radius: 6
+                                                    color: parent.isExpanded ? drawer.kit.yellow : (dExpArea.containsMouse ? Qt.alpha(drawer.kit.ink, 0.14) : "transparent")
+                                                    border.width: parent.isExpanded ? 1.5 : 0; border.color: drawer.kit.ink
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: parent.parent.isExpanded ? "\ue70e" : "\ue76c"
+                                                        font.family: drawer.kit.iconFont.family; font.pixelSize: 10
+                                                        color: parent.parent.isExpanded ? Skin.readable(drawer.kit.yellow, drawer.kit.onFill) : ccTile.fg
+                                                    }
+                                                    MouseArea {
+                                                        id: dExpArea
+                                                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                        onClicked: drawer.toggleCcExpand(ccTile.modelData)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
-                                    Rectangle {
-                                        objectName: "drawer-cc-expand-" + ccTile.modelData
-                                        visible: parent.expandable
-                                        anchors { right: parent.right; rightMargin: 5; verticalCenter: parent.verticalCenter }
-                                        width: 22; height: 30; radius: 6
-                                        color: parent.isExpanded ? drawer.kit.yellow : (dExpArea.containsMouse ? Qt.alpha(drawer.kit.ink, 0.14) : "transparent")
-                                        border.width: parent.isExpanded ? 1.5 : 0; border.color: drawer.kit.ink
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: parent.parent.isExpanded ? "\ue70e" : "\ue76c"
-                                            font.family: drawer.kit.iconFont.family; font.pixelSize: 10
-                                            color: parent.parent.isExpanded ? Skin.readable(drawer.kit.yellow, drawer.kit.onFill) : ccTile.fg
-                                        }
-                                        MouseArea {
-                                            id: dExpArea
-                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                            onClicked: drawer.toggleCcExpand(ccTile.modelData)
-                                        }
-                                    }
                                 }
-                            }
-                        }
-                    }
 
-                    // Shared inline expandable panel for Wi-Fi, Bluetooth, Display, and Accessibility
-                    QuickTileDrawer {
-                        kit: drawer.kit
-                        panelKey: drawer.ccExpandedTile
-                        wifi: wifi
-                        bt: bt
-                        prefix: "drawer-cc"
-                        onCloseRequested: drawer.ccExpandedTile = ""
-                        onOpenExternal: url => { drawer.closeDrawer(); Qt.openUrlExternally(url) }
-                    }
-
-                    // Inline Palette quick-switcher when Palette tile is clicked
-                    Rectangle {
-                        visible: drawer.ccPaletteOpen
-                        width: parent.width
-                        height: ccPalCol.implicitHeight + 16
-                        radius: 9
-                        color: drawer.kit.inset
-                        border.width: 2; border.color: drawer.kit.ink
-                        Column {
-                            id: ccPalCol
-                            x: 8; y: 8; width: parent.width - 16; spacing: 6
-                            Item {
-                                width: parent.width; height: 22
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: "Palette · " + Skin.current.name; font: drawer.kit.strongFont; color: drawer.kit.text }
-                                Raised { anchors { right: parent.right; verticalCenter: parent.verticalCenter } look: drawer.kit; height: 22; label: "Done"; onClicked: drawer.ccPaletteOpen = false }
-                            }
-                            Flow {
-                                width: parent.width; spacing: 6
-                                Repeater {
-                                    model: Skin.themes
-                                    delegate: Raised {
-                                        required property var modelData
-                                        look: drawer.kit; height: 26
-                                        label: modelData.name
-                                        fill: Skin.current.id === modelData.id ? drawer.kit.yellow : drawer.kit.paper
-                                        onClicked: Skin.select(modelData.id)
+                                QuickTileExpansion {
+                                    id: dRowDrawerWrap
+                                    width: parent.width
+                                    kit: drawer.kit
+                                    keys: dTileRowBox.modelData
+                                    selected: drawer.ccPaletteOpen ? "Palette" : drawer.ccExpandedTile
+                                    gap: 8
+                                    networks: wifi
+                                    bluetooth: bt
+                                    prefix: "drawer-cc"
+                                    onCloseRequested: drawer.ccExpandedTile = ""
+                                    onOpenExternal: url => { drawer.closeDrawer(); Qt.openUrlExternally(url) }
+                                    palettePicker: Component {
+                                        Rectangle {
+                                            width: dRowDrawerWrap.width
+                                            implicitHeight: ccPalCol.implicitHeight + 16
+                                            height: implicitHeight
+                                            radius: 9
+                                            color: drawer.kit.inset
+                                            border.width: 2; border.color: drawer.kit.ink
+                                            Column {
+                                                id: ccPalCol
+                                                x: 8; y: 8; width: parent.width - 16; spacing: 6
+                                                Item {
+                                                    width: parent.width; height: 22
+                                                    Text { anchors.verticalCenter: parent.verticalCenter; text: "Palette · " + Skin.current.name; font: drawer.kit.strongFont; color: drawer.kit.text }
+                                                    Raised { anchors { right: parent.right; verticalCenter: parent.verticalCenter } look: drawer.kit; height: 22; label: "Done"; onClicked: drawer.ccPaletteOpen = false }
+                                                }
+                                                Flow {
+                                                    width: parent.width; spacing: 6
+                                                    Repeater {
+                                                        model: Skin.themes
+                                                        delegate: Raised {
+                                                            required property var modelData
+                                                            look: drawer.kit; height: 26
+                                                            label: modelData.name
+                                                            fill: Skin.current.id === modelData.id ? drawer.kit.yellow : drawer.kit.paper
+                                                            onClicked: Skin.select(modelData.id)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
