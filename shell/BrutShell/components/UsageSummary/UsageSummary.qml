@@ -356,7 +356,7 @@ Item {
                         }
                         Text {
                             width: parent.width; wrapMode: Text.Wrap
-                            text: "Pick a daily limit for any app using the timer button. When time runs out, you'll get a reminder notification — your app stays open and timers reset at midnight."
+                            text: "Pick a daily limit for any app using the timer button. When time runs out, you'll get a reminder notification (*Timer only show reminder and it resets at midnight)."
                             font: root.kit.smallFont; color: root.kit.secondary
                         }
                     }

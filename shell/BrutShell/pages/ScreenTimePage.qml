@@ -232,8 +232,8 @@ Column {
                         Text { text: "App timer reminder preview"; font: page.kit.strongFont; color: page.kit.text }
                         Text {
                             text: page.config.reminderDialog
-                                ? "Opens a centered dialog box when an app hits its daily limit (your app stays open)."
-                                : "Shown as a warning toast when an app hits its daily limit (your app stays open)."
+                                ? "Opens a centered dialog box reminder when an app hits its daily limit."
+                                : "Shown as a warning toast reminder when an app hits its daily limit."
                             font: page.kit.smallFont; color: page.kit.secondary; elide: Text.ElideRight; width: parent.width
                         }
                     }
@@ -321,7 +321,7 @@ Column {
                                 width: parent.width; padding: 12; spacing: 10
                                 Text {
                                     width: parent.width - 24; wrapMode: Text.WordWrap
-                                    text: "You've reached your 1h daily limit for Discord. Your app stays open — take a break or add 15 minutes."
+                                    text: "You've reached your 1h daily limit for Discord. Maybe it's time to take a quick break? You can dismiss this reminder, or add 15 more minutes for today."
                                     font: page.kit.smallFont; color: page.kit.text
                                 }
                                 Row {
