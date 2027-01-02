@@ -173,8 +173,8 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter; spacing: 4
                 Row {
                     spacing: 8
-                    Text { text: Skin.current.name; font: page.kit.titleFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
-                    Tag { look: page.kit; fill: page.kit.yellow; label: Skin.isDark ? "Dark" : "Light" }
+                    Text { text: Skin.live.name; font: page.kit.titleFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter }
+                    Tag { look: page.kit; fill: page.kit.yellow; label: Skin.live.dark ? "Dark" : "Light" }
                     Tag { look: page.kit; fill: page.kit.sky; label: Model.backdropModes.find(m => m.id === page.bCfg.mode)?.name ?? "Solid" }
                     Tag { look: page.kit; fill: page.kit.green; label: Model.popupStyle(page.win.draft) === "connected" ? "Connected popups" : "Floating popups" }
                 }
@@ -555,7 +555,7 @@ Column {
                 delegate: Rectangle {
                     id: tCard
                     required property var modelData
-                    readonly property bool active: Skin.currentId === modelData.id
+                    readonly property bool active: Skin.live.id === modelData.id
                     readonly property bool isCustom: !!modelData.custom
                     width: Math.floor((parent.width - 12) / 2)
                     height: 76
@@ -753,10 +753,10 @@ Column {
                             look: page.kit
                             fill: Shell.matugen.busy ? page.kit.yellow
                                 : !Shell.matugen.available ? page.kit.coral
-                                : Skin.currentId === "matugen" ? page.kit.green : page.kit.sky
+                                : Skin.live.id === "matugen" ? page.kit.green : page.kit.sky
                             label: Shell.matugen.busy ? "Generating…"
                                 : !Shell.matugen.available ? "Not installed"
-                                : Skin.currentId === "matugen" ? "Active theme" : "Ready"
+                                : Skin.live.id === "matugen" ? "Active theme" : "Ready"
                         }
                     }
 
@@ -777,7 +777,7 @@ Column {
                             onClicked: Shell.matugen.generate("", page.mCfg.scheme, page.mCfg.mode, true, page.mCfg.monitor)
                         }
                         Raised {
-                            visible: !!Skin.matugenTheme && Skin.currentId !== "matugen"
+                            visible: !!Skin.matugenTheme && Skin.live.id !== "matugen"
                             look: page.kit; height: 34; glyph: "\ue73e"
                             label: "Use generated palette"
                             fill: page.kit.yellow

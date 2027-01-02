@@ -14,6 +14,7 @@ import "../../Model.js" as Model
 
 Window {
     id: win
+    ThemeReveal {}
     required property Theme theme
     required property string initialBar
     readonly property Look kit: Look {

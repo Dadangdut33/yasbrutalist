@@ -12,6 +12,7 @@ import "../Model.js" as Model
 // global hotkey, hotzone, or bar right-click menu.
 Window {
     id: picker
+    ThemeReveal {}
 
     required property var theme
     property var display: Qt.application.screens[0]

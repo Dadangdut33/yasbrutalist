@@ -7,6 +7,7 @@ import "../../Model.js" as Model
 
 Window {
     id: tile
+    ThemeReveal {}
     required property var modelData
     readonly property var safeScreen: modelData?.display ?? Qt.application.screens[0]
     property var spec: ({ size: 100, kind: 'Clock', x: 0, y: 0 })

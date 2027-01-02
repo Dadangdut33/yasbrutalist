@@ -17,6 +17,7 @@ import "../Model.js" as Model
 // supports both floating and connected-to-bar/frame attachment modes.
 Window {
     id: drawer
+    ThemeReveal {}
 
     required property var theme
     property var display: Qt.application.screens[0]

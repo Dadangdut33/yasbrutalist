@@ -13,6 +13,7 @@ import "../Model.js" as Model
 // Match apps locally. QuickLaunchSearch handles recent items and the other search modes.
 Window {
     id: launcher
+    ThemeReveal {}
 
     required property var theme
     property var display: Qt.application.screens[0]

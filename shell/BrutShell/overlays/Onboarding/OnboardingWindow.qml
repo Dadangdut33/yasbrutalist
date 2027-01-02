@@ -12,6 +12,7 @@ import "../../Model.js" as Model
 // First-time Onboarding wizard and What's New Changelog viewer.
 Window {
     id: guide
+    ThemeReveal {}
 
     required property var theme
     property int tab: 0 // 0 = Welcome onboarding, 1 = Changelog
@@ -386,7 +387,7 @@ Window {
                                     width: Math.floor((palCol.width - 16) / 3); height: 36
                                     padding: 0
                                     text: swatch.name
-                                    checked: Skin.currentId === modelData
+                                    checked: Skin.live.id === modelData
                                     Accessible.name: text
                                     onClicked: Skin.select(modelData)
                                     background: Rectangle {

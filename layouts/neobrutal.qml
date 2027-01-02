@@ -13,6 +13,8 @@ import "../shell/BrutMenu"
 // widget in it sits on a raised chip.
 Bar {
     id: bar
+    // BarBase routes children into the padded slot area. Include the background and frame.
+    ThemeReveal { parent: bar; vertical: bar.vertical }
 
     // Use the shell's per-display scan so screen capture overlays stay transparent
     // to fullscreen detection. Keep the appbar registered during games.
@@ -69,8 +71,8 @@ Bar {
     }
 
     readonly property bool colorful: Shell.state?.colorfulWidgets === true
-    function chipFillFor(name, paletteOverride, darkOverride) {
-        const pal = paletteOverride ?? Skin.live
+    function chipFillFor(name) {
+        const pal = Skin.live
         const group = Model.groupOf(spec, name)
         const leader = mode === "frame" ? name : (group?.[0] ?? name)
         const leaderType = Model.widgetType(leader)
@@ -79,22 +81,12 @@ Bar {
         const tone = colorful && Model.colorfulTone(leaderType)
         if (tone && pal[tone]) return pal[tone]
         const specKey = chipToneKeys[leaderType]
-        if (!specKey) return paletteOverride ? (pal.face ?? chipColor) : chipColor
-        if (Array.isArray(specKey)) {
-            if (!paletteOverride) return Skin.live.adaptive(specKey[0], specKey[1])
-            const key = darkOverride ? specKey[1] : specKey[0]
-            return pal[key] ?? pal.face
-        }
-        return pal[specKey] ?? (paletteOverride ? pal.face : chipColor)
+        if (!specKey) return chipColor
+        if (Array.isArray(specKey)) return pal.adaptive(specKey[0], specKey[1])
+        return pal[specKey] ?? chipColor
     }
 
     function autoForegroundFor(name) {
-        const t = Skin.blend
-        if (t < 1 && Skin._fromPalette && Skin._toPalette) {
-            const c0 = Skin.chipText(chipFillFor(name, Skin._fromPalette, Skin._fromDark))
-            const c1 = Skin.chipText(chipFillFor(name, Skin._toPalette, Skin._toDark))
-            return Skin.lerpColor(c0, c1, t)
-        }
         return Skin.chipText(chipFillFor(name))
     }
 
@@ -263,9 +255,7 @@ Bar {
     // where a black shadow is lost. Chips cast a plain ink shadow onto the paper.
     property color shadowColor: Skin.live.slab
     property color chipColor: theme.colors.control
-    // Static token-name map so individual chips only subscribe to their own color
-    // token and never trigger full-bar layout rebuilds during theme transitions.
-    // Array entries [lightKey, darkKey] crossfade directly via Skin.live.adaptive().
+    // Keep geometry independent of the palette. Pairs select the light or dark role.
     readonly property var chipToneKeys: ({
         PowerMenu: "yellow",
         BrutTheme: "slab",

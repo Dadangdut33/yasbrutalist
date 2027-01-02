@@ -849,8 +849,34 @@ def lookup(name, window=None):
     raise AssertionError(name)
 
 assert evaluate(host, 'skin.readable("#004965","#121016")').toString() == "#ffffff"
-# Verify Skin.live smoothly transitions palette colors and adaptive dark/light chips
-# without rebuilding bar.shapes Repeaters, and snaps immediately when Motion is Off.
+# Theme changes paint the new palette once, then reveal it behind one old frame.
+def wait_for_reveal(condition, timeout=1.5):
+    deadline = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < deadline, "Theme reveal timed out"
+        QTest.qWait(8)
+
+
+def reveal_progress():
+    return evaluate(host, "skin.reveal").toNumber()
+
+
+def reveal_surface(vertical):
+    surface = create(b"""import QtQuick
+import "shell/BrutSkin"
+Window {
+    width: 220; height: 140
+    visible: true
+    required property bool vertical
+    Rectangle { anchors.fill: parent; color: Skin.live.paper }
+    ThemeReveal { vertical: parent.Window.window.vertical }
+}""", vertical=vertical)
+    assert QTest.qWaitForWindowExposed(surface)
+    return surface
+
+
+_horizontal = reveal_surface(False)
+_vertical = reveal_surface(True)
 _orig_theme = evaluate(host, "skin.currentId").toString()
 _alt_theme = "night" if _orig_theme != "night" else "paper"
 assert evaluate(host, "skin._ready").toBool() is True
@@ -868,12 +894,26 @@ QtObject {
 evaluate(host, f"skin.select({json.dumps(_alt_theme)})")
 _target_paper = evaluate(host, "skin.current.paper.toString()").toString().lower()
 assert _start_paper != _target_paper
-QTest.qWait(110)
-_mid_paper = evaluate(host, "skin.live.paper.toString()").toString().lower()
-_mid_adapt = evaluate(host, 'skin.live.adaptive("pink", "face").toString()').toString().lower()
-assert _mid_paper != _start_paper and _mid_paper != _target_paper, (_start_paper, _mid_paper, _target_paper)
-assert _mid_adapt != _start_adapt, (_start_adapt, _mid_adapt)
-QTest.qWait(260)
+wait_for_reveal(lambda: 0.25 < reveal_progress() < 0.75)
+assert evaluate(host, "skin.live.paper.toString()").toString().lower() == _target_paper
+assert evaluate(host, 'skin.live.adaptive("pink", "face").toString()').toString().lower() != _start_adapt
+for window, vertical in ((_horizontal, False), (_vertical, True)):
+    frame = window.grabWindow()
+    right = frame.pixelColor(frame.width() - 8, 8).name()
+    bottom = frame.pixelColor(8, frame.height() - 8).name()
+    expected = (_target_paper, _start_paper) if vertical else (_start_paper, _target_paper)
+    assert (right, bottom) == expected, (vertical, right, bottom, expected)
+wait_for_reveal(lambda: reveal_progress() == 1)
+for window in (_horizontal, _vertical):
+    assert window.grabWindow().pixelColor(8, 8).name() == _target_paper
+    assert window.findChild(QObject, "theme-reveal").property("snapshot") is None
+    window.close()
+# An interrupted transition must discard late grabs from the previous request.
+evaluate(host, f"skin.select({json.dumps(_orig_theme)})")
+wait_for_reveal(lambda: 0 < reveal_progress() < 1)
+evaluate(host, 'skin.select("mint")')
+evaluate(host, f"skin.select({json.dumps(_alt_theme)})")
+wait_for_reveal(lambda: reveal_progress() == 1 and evaluate(host, "skin._waiting").toInt() == 0)
 assert evaluate(host, "skin.live.paper.toString()").toString().lower() == _target_paper
 assert evaluate(_shapes_probe, "rebuilds").toInt() == 0, "Theme transition must not rebuild bar.shapes Repeaters"
 # Reduced motion (speed == 0) must snap immediately with zero animation delay.

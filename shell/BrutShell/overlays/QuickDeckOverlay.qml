@@ -14,6 +14,7 @@ import "../Model.js" as Model
 // and centered neo-brutalist card with audio sliders, app mixer, media, and quick toggles.
 Window {
     id: deck
+    ThemeReveal {}
 
     required property var theme
     property var display: Qt.application.screens[0]

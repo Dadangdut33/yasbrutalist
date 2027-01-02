@@ -6,5 +6,5 @@ Item {
     required property var spec
     required property color fgColor
     readonly property real factor: spec.size / 100
-    readonly property var paletteSet: Skin.current
+    readonly property var paletteSet: Skin.live
 }

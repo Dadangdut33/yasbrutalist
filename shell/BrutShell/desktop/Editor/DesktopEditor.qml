@@ -12,6 +12,7 @@ import "../../Model.js" as Model
 
 Window {
     id: edit
+    ThemeReveal {}
     required property var theme
     required property int widgetIndex
     required property var display

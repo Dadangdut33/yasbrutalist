@@ -9,6 +9,7 @@ import "../Model.js" as Model
 
 Window {
     id: dash
+    ThemeReveal {}
 
     required property var theme
     property var display: Qt.application.screens[0]

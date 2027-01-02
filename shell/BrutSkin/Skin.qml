@@ -168,17 +168,63 @@ QtObject {
     property string currentId: "paper"
     readonly property var current: themes.find(entry => entry.id === currentId) ?? staticThemes[0]
     property bool _ready: false
-    readonly property int transitionMs: _ready ? Motion.ms(300) : 0
-    readonly property var _tokenKeys: [
-        "paper", "frame", "face", "inset", "ink", "text", "secondary", "tertiary", "disabled",
-        "onFill", "accent", "highlight", "pressed", "success", "warning", "critical", "slab",
-        "yellow", "pink", "green", "purple", "coral", "sky", "teal", "orange", "lime", "tray", "trayText"
-    ]
-    property var _fromPalette: null
-    property var _toPalette: null
-    property bool _fromDark: false
-    property bool _toDark: false
-    property real blend: 1.0
+    // Exports and selection use current immediately. Visible surfaces keep their
+    // last palette just long enough to capture a frame for the reveal.
+    property var _displayed: null
+    readonly property var live: _paletteColors(_displayed ?? current)
+    readonly property int transitionMs: _ready ? Motion.ms(420) : 0
+    property int _revision: 0
+    property int _waiting: 0
+    property real reveal: 1
+    signal captureTheme(int revision)
+    signal showTheme(int revision)
+
+    onCurrentChanged: {
+        if (!_ready) return
+        _revision++
+        _deadline.stop()
+        _wipe.stop()
+        _waiting = 0
+        if (transitionMs > 0 && current !== _displayed) captureTheme(_revision)
+        if (_waiting) _deadline.start()
+        else _applyTheme(false)
+    }
+
+    onTransitionMsChanged: {
+        if (_ready && transitionMs === 0 && (_waiting || _wipe.running)) {
+            _wipe.stop()
+            _applyTheme(false)
+        }
+    }
+
+    function frameReady(revision) {
+        if (revision !== _revision || !_waiting) return
+        if (--_waiting === 0) _applyTheme(true)
+    }
+
+    function _applyTheme(animate) {
+        _deadline.stop()
+        _waiting = 0
+        _displayed = current
+        const run = animate && transitionMs > 0
+        showTheme(run ? _revision : -1)
+        reveal = run ? 0 : 1
+        if (run) _wipe.restart()
+    }
+
+    // A hidden or destroyed window may never finish a grab. Never delay the
+    // switch indefinitely or let a late callback replace a newer theme.
+    readonly property Timer _deadline: Timer {
+        interval: 90
+        onTriggered: skin._applyTheme(true)
+    }
+    readonly property NumberAnimation _wipe: NumberAnimation {
+        target: skin
+        property: "reveal"
+        from: 0; to: 1
+        duration: skin.transitionMs
+        easing.type: Easing.InOutSine
+    }
 
     function _paletteColors(entry) {
         const src = entry ?? staticThemes[0]
@@ -188,6 +234,10 @@ QtObject {
         const green = Qt.color(src.green)
         const slab = Qt.color(src.slab)
         return {
+            name: src.name,
+            id: src.id,
+            dark: _isDarkPalette(src),
+            adaptive: function(lightKey, darkKey) { return this[this.dark ? darkKey : lightKey] ?? this.face },
             paper: paper,
             frame: src.frame ? Qt.color(src.frame) : paper,
             face: Qt.color(src.face),
@@ -219,127 +269,11 @@ QtObject {
         }
     }
 
-    function _snapshotLive() {
-        const snap = {}
-        for (let i = 0; i < _tokenKeys.length; ++i) {
-            const k = _tokenKeys[i]
-            snap[k] = Qt.color(live[k])
-        }
-        return snap
-    }
-
-    function lerpColor(a, b, t) {
-        const c0 = Qt.color(a)
-        const c1 = Qt.color(b)
-        if (t <= 0) return c0
-        if (t >= 1) return c1
-        return Qt.rgba(
-            c0.r + (c1.r - c0.r) * t,
-            c0.g + (c1.g - c0.g) * t,
-            c0.b + (c1.b - c0.b) * t,
-            c0.a + (c1.a - c0.a) * t
-        )
-    }
-
-    function _applyBlend(t) {
-        const a = _fromPalette
-        const b = _toPalette
-        if (!a || !b) return
-        for (let i = 0; i < _tokenKeys.length; ++i) {
-            const k = _tokenKeys[i]
-            const next = lerpColor(a[k], b[k], t)
-            if (!Qt.colorEqual(live[k], next)) live[k] = next
-        }
-    }
-
     function _isDarkPalette(entry) {
         const cur = entry ?? staticThemes[0]
         if (cur.dark !== undefined) return !!cur.dark
         if (cur.mode) return cur.mode !== "light"
         return ["night", "cyber", "frappe", "macchiato", "mocha", "gruvbox", "nord", "rosepine", "tokyonight"].includes(cur.id)
-    }
-
-    function _snapToCurrent() {
-        _themeAnim.stop()
-        const target = _paletteColors(current)
-        const dark = _isDarkPalette(current)
-        _fromPalette = target
-        _toPalette = target
-        _fromDark = dark
-        _toDark = dark
-        blend = 1.0
-        _applyBlend(1.0)
-    }
-
-    onCurrentChanged: {
-        if (!_ready || transitionMs <= 0) {
-            _snapToCurrent()
-            return
-        }
-        _themeAnim.stop()
-        _fromPalette = _fromPalette ? _snapshotLive() : _paletteColors(staticThemes[0])
-        _fromDark = _toDark
-        _toPalette = _paletteColors(current)
-        _toDark = _isDarkPalette(current)
-        blend = 0.0
-        _themeAnim.restart()
-    }
-
-    onBlendChanged: _applyBlend(blend)
-
-    readonly property NumberAnimation _themeAnim: NumberAnimation {
-        target: skin
-        property: "blend"
-        from: 0.0
-        to: 1.0
-        duration: skin.transitionMs
-        easing.type: Easing.OutCubic
-    }
-
-    // Animated palette tokens driven by a single shared NumberAnimation so theme
-    // switches render smoothly without cascading 28 independent animation ticks.
-    // Skin.current always holds the exact target palette immediately for exports & metadata.
-    readonly property QtObject live: QtObject {
-        property color paper: "#F8EEE2"
-        property color frame: "#F8EEE2"
-        property color face: "#FFFAF3"
-        property color inset: "#EEDFCF"
-        property color ink: "#15110E"
-        property color text: "#15110E"
-        property color secondary: "#453D36"
-        property color tertiary: "#756A61"
-        property color disabled: "#A89C92"
-        property color onFill: "#15110E"
-        property color accent: "#8FBBFF"
-        property color highlight: "#FFE08A"
-        property color pressed: "#FFCF4D"
-        property color success: "#2F7A34"
-        property color warning: "#945F00"
-        property color critical: "#C0362C"
-        property color slab: "#FF7A45"
-        property color yellow: "#FFD24A"
-        property color pink: "#FFB7CD"
-        property color green: "#B4EA9F"
-        property color purple: "#CDBBFF"
-        property color coral: "#FF9D8C"
-        property color sky: "#7DD3FC"
-        property color teal: "#5EEAD4"
-        property color orange: "#FFA94D"
-        property color lime: "#C8F560"
-        property color tray: "#35302B"
-        property color trayText: "#F8EEE2"
-
-        // Smoothly interpolates light/dark role swaps (e.g. pink -> face) without
-        // snapping when Skin.isDark flips at the start of a transition.
-        function adaptive(lightKey, darkKey) {
-            const t = skin.blend
-            const a = skin._fromPalette
-            const b = skin._toPalette
-            if (!a || !b) return skin.live[skin.isDark ? darkKey : lightKey]
-            const c0 = a[skin._fromDark ? darkKey : lightKey] ?? a.face
-            const c1 = b[skin._toDark ? darkKey : lightKey] ?? b.face
-            return skin.lerpColor(c0, c1, t)
-        }
     }
 
     readonly property string dataConfigId: {
@@ -607,7 +541,7 @@ QtObject {
             const saved = FileStore.read(file)
             if (saved) currentId = JSON.parse(saved).theme ?? "paper"
         } catch (_) {}
-        _snapToCurrent()
+        _displayed = current
         Qt.callLater(() => { skin._ready = true })
     }
 }
