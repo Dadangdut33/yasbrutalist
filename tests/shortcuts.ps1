@@ -18,6 +18,24 @@ $shellDaemonParts = @(
 ) | ForEach-Object { Join-Path $nativeDir $_ }
 Add-Type -Path $shellDaemonParts
 
+# Test the image sampler without writing any Windows personalization settings.
+Add-Type -AssemblyName System.Drawing
+$samplePath = Join-Path ([IO.Path]::GetTempPath()) ("accent-" + [guid]::NewGuid() + ".png")
+$sample = [Drawing.Bitmap]::new(48, 48)
+try {
+    $graphics = [Drawing.Graphics]::FromImage($sample)
+    try { $graphics.Clear([Drawing.Color]::FromArgb(40, 100, 190)) } finally { $graphics.Dispose() }
+    $sample.Save($samplePath, [Drawing.Imaging.ImageFormat]::Png)
+    [byte]$red = 0
+    [byte]$green = 0
+    [byte]$blue = 0
+    if (![YbShellDaemon]::ExtractWallpaperAccentRgb($samplePath, [ref]$red, [ref]$green, [ref]$blue) -or
+        $blue -le $green -or $green -le $red) { throw 'Wallpaper accent should be blue' }
+} finally {
+    $sample.Dispose()
+    Remove-Item -LiteralPath $samplePath -ErrorAction SilentlyContinue
+}
+
 # SendInput rejects an incorrect native union size, even if the key fields are correct.
 $clipCsPath = Join-Path $widgets 'Clipboard\ClipboardNative.cs'
 $shellDaemonInputCsPath = Join-Path $nativeDir 'ShellDaemon.Input.cs'

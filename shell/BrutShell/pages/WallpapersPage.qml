@@ -614,10 +614,10 @@ Column {
                         spacing: 12
                         Column {
                             Layout.fillWidth: true; spacing: 2
-                            Text { text: "Sync Windows wallpaper silently"; font: page.kit.strongFont; color: page.kit.text }
+                            Text { text: "Sync Windows accent color"; font: page.kit.strongFont; color: page.kit.text }
                             Text {
                                 width: parent.width; wrapMode: Text.WordWrap
-                                text: "Updates Windows' underlying wallpaper behind the Shell Layer after each transition so Mica, Task View, and restarts stay in sync."
+                                text: "Match the Windows accent to this image. The Windows desktop wallpaper stays unchanged."
                                 font: page.kit.smallFont; color: page.kit.secondary
                             }
                         }
@@ -625,7 +625,7 @@ Column {
                             objectName: "wp-sync-windows"
                             look: page.kit
                             activeFocusOnTab: true
-                            Accessible.name: "Sync Windows wallpaper silently"
+                            Accessible.name: "Sync Windows accent color"
                             checked: page.wpConfig.syncWindows
                             Keys.onSpacePressed: clicked()
                             onClicked: page.updateWallpaperRoot({ syncWindows: !page.wpConfig.syncWindows })

@@ -4872,12 +4872,19 @@ for step, setting in enumerate(("colorfulWidgets", "pasteOnSelect", "dashboardCo
         assert evaluate(host2, f"wallpaperLayer.applyStep(0, {json.dumps(str(sample_wp))}, 'circle', 60)").toBool()
         QTest.qWait(100)
         assert evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() == str(sample_wp)
-        assert evaluate(host2, f"wallpaperLayer.applyStep(0, {json.dumps(str(sample_wp2))}, 'circle', 60)").toBool()
+        native_before = evaluate(host2, "wallpapers.sharedLib.lastSetPath").toString()
+        step_data = dict(screen=0, path=str(sample_wp2), transition="circle", duration=60)
+        assert evaluate(host2, f"wallpapers.enqueueSteps([Object.assign({json.dumps(step_data)}, {{ lib: subject.wallpapers.sharedLib }})])").toBool()
+        assert evaluate(host2, "wallpapers.accentSyncTimer.pendingPath").toString() == str(sample_wp2)
         deadline = time.time() + 2.0
         while time.time() < deadline and evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() != str(sample_wp2):
             QTest.qWait(40)
         assert evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() == str(sample_wp2), "Shell Layer must transition to second wallpaper"
         assert evaluate(host2, "wallpaperLayer.surfaces.objectAt(0).animating").toBool() is False
+        while evaluate(host2, "wallpapers.accentSyncTimer.running").toBool():
+            assert time.time() < deadline
+            QTest.qWait(20)
+        assert evaluate(host2, "wallpapers.sharedLib.lastSetPath").toString() == native_before
         evaluate(lookup("welcome-wp-engine-windows", ob_win), "clicked()")
         QTest.qWait(80)
         assert evaluate(host2, "wallpaperLayer === null").toBool(), "Shell Wallpaper Layer must unload when switching back to windows"

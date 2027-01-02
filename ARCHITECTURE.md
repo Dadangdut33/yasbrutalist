@@ -53,7 +53,7 @@ Its C# implementation is split into focused `partial class YbShellDaemon` module
 | [ShellDaemon.Ime.cs](shell/BrutShell/native/ShellDaemon.Ime.cs) | CJK IME language and conversion-mode query/switch (`QueryImeJson`, `SetImeModeJson`), including `ApplicationFrameHost` UWP child resolution | Opt-in only while a `KeyboardInput` widget is mounted (350 ms, emits only on change) |
 | [ShellDaemon.Everything.cs](shell/BrutShell/native/ShellDaemon.Everything.cs) | Native Everything 1.4 & 1.5a `WM_COPYDATA` search IPC (`EverythingSearchJson`) | Strictly event-driven on search commands; zero subprocess spawn |
 | [ShellDaemon.Input.cs](shell/BrutShell/native/ShellDaemon.Input.cs) | Fast Clipboard+ Unicode copy/paste (`SetClipboardUnicode`, `PasteToTarget`), lock-key `SendInput` toggling, preloaded in-memory `.wav` UI sounds (`PreloadSounds`, `PlayWav`) | Strictly event-driven; `.wav` files are pinned once in RAM with a 55 ms scroll-tick debounce |
-| [ShellDaemon.Wallpaper.cs](shell/BrutShell/native/ShellDaemon.Wallpaper.cs) | Optional Shell Wallpaper Layer desktop parenting behind `SHELLDLL_DefView` on both Windows 10/11 ≤23H2 (`WorkerW`) and Windows 11 24H2+/26H2 (`Progman` RaisedDesktop), Explorer-restart re-attachment, and current system wallpaper lookup | Inactive when Windows Native mode is selected; re-attach check runs every 1.5 s only when Shell Layer windows are registered |
+| [ShellDaemon.Wallpaper.cs](shell/BrutShell/native/ShellDaemon.Wallpaper.cs) | Optional Shell Wallpaper Layer desktop parenting behind `SHELLDLL_DefView` on both Windows 10/11 ≤23H2 (`WorkerW`) and Windows 11 24H2+/26H2 (`Progman` RaisedDesktop), Explorer-restart re-attachment, current system wallpaper lookup and optional Windows accent updates | Checks the desktop stacking order every 160 ms while layer windows are registered |
 
 ## Privacy indicator
 
@@ -112,6 +112,7 @@ When screen time is enabled, [ShellDaemon.Activity.cs](shell/BrutShell/native/Sh
 ## Wallpapers, Matugen and app theme sync
 
 - [WallpaperEngine.qml](shell/BrutShell/services/WallpaperEngine.qml) manages per-monitor and shared wallpaper libraries, slideshow intervals, transitions, and the [WallpaperPickerOverlay](shell/BrutShell/overlays/WallpaperPickerOverlay.qml).
+- In Shell Layer mode, **Sync Windows accent color** keeps the saved `syncWindows` setting. The daemon samples a thumbnail locally and updates the current user's Windows accent after a transition. The native wallpaper stays unchanged, so Task View and Mica can still show the previous Windows wallpaper. Turning off sync stops future accent updates and leaves the last color in place.
 - [MatugenService.qml](shell/BrutShell/services/MatugenService.qml) runs [matugen.ps1](shell/BrutShell/scripts/matugen.ps1) and [MatugenWallpaper.cs](shell/BrutShell/native/MatugenWallpaper.cs) to derive dynamic neo-brutalist color palettes from the active wallpaper and push them into [Skin](shell/BrutSkin/Skin.qml).
 - [ThemeSyncService.qml](shell/BrutShell/services/ThemeSyncService.qml) exports matching themes for Discord ([discord.css](shell/BrutShell/scripts/discord.css)), Spicetify, VS Code, and Windows Terminal via [theme_export.ps1](shell/BrutShell/scripts/theme_export.ps1).
 

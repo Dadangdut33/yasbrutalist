@@ -221,6 +221,8 @@ public static partial class YbShellDaemon {
             string wp = GetSystemWallpaperPath();
             Console.WriteLine("{\"seq\":\"" + seq.Replace("\"", "") + "\",\"action\":\"getSystemWallpaper\",\"path\":\"" + JsonEsc(wp) + "\"}");
             Console.Out.Flush();
+        } else if (action == "syncAccent") {
+            SyncWindowsAccentAsync(JsonString(raw, "path"), JsonString(raw, "color"));
         } else if (action == "copyPaste") {
             string text = JsonString(raw, "text");
             long target = JsonLong(raw, "target", 0);

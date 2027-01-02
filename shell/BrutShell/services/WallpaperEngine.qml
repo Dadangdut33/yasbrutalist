@@ -34,6 +34,7 @@ QtObject {
         return out
     }
 
+    property string accentSource: ""
     property string lastSharedPath: ""
     property var lastSharedByMonitor: ({})
     property string status: ""
@@ -71,7 +72,7 @@ QtObject {
     // Image decoding and Windows' desktop update are outside transitionDuration.
     // When wallpaper.engine === "shell", Shell.wallpaperLayer renders GPU transitions
     // directly behind desktop icons simultaneously across monitors, and optionally
-    // syncs the static Windows wallpaper silently underneath for Mica & Task View.
+    // syncs Windows' system accent color directly without touching the native wallpaper.
     readonly property bool useShellLayer: config.engine === "shell" && !!Shell.wallpaperLayer
     property var activeStep: null
     readonly property Connections completion: Connections {
@@ -83,7 +84,6 @@ QtObject {
         const layer = Shell.wallpaperLayer
         if (!layer || !steps?.length) return false
         const byMonitor = Object.assign({}, lastSharedByMonitor)
-        const silentSync = []
         let anyOk = false
         let lastFile = ""
         let touchesMatugen = false
@@ -104,17 +104,6 @@ QtObject {
                 touchesMatugen = true
                 matugenPath = step.path
             }
-            if (config.syncWindows && step.lib) {
-                silentSync.push({
-                    lib: step.lib,
-                    path: step.path,
-                    screen: all ? -1 : step.screen,
-                    display: all ? null : screens[step.screen],
-                    transition: "",
-                    duration: 0,
-                    silent: true
-                })
-            }
         }
         if (!anyOk) {
             status = "Wallpaper change failed"
@@ -125,31 +114,32 @@ QtObject {
             ? ("Set " + steps.length + " wallpapers on Shell Layer")
             : ("Set " + lastFile.replace(/\\/g, "/").split("/").pop() + (steps[0].screen === -1 ? " on all monitors" : ""))
         if (touchesMatugen && matugenPath) maybeMatugen(matugenPath, true, maxDur)
-        if (silentSync.length) {
-            // Delay silent Windows wallpaper sync until after the GPU transition completes so
-            // Explorer's background TranscodedWallpaper update never contends with frame pacing.
-            silentSyncQueue.pending = silentSync
-            silentSyncQueue.interval = Math.max(120, maxDur + 140)
-            silentSyncQueue.restart()
+        const accentPath = touchesMatugen && matugenPath ? matugenPath : lastFile
+        accentSource = config.syncWindows ? accentPath : ""
+        if (accentSource) {
+            // Defer accent extraction until the GPU transition is over.
+            accentSyncTimer.pendingPath = accentPath
+            accentSyncTimer.interval = Math.max(100, maxDur + 80)
+            accentSyncTimer.restart()
         }
         return true
     }
 
-    readonly property Timer silentSyncQueue: Timer {
-        id: silentSyncQueue
-        property var pending: []
-        interval: 940
+    readonly property Timer accentSyncTimer: Timer {
+        id: accentSyncTimer
+        property string pendingPath: ""
+        interval: 880
         onTriggered: {
-            const items = pending.slice()
-            pending = []
-            if (!items.length || Shell.shuttingDown || !engine.config.syncWindows) return
-            engine.enqueueWindowsSteps(items)
+            const p = pendingPath
+            pendingPath = ""
+            if (!p || Shell.shuttingDown || !engine.useShellLayer || !engine.config.syncWindows) return
+            Shell.syncWindowsAccent(p, "")
         }
     }
 
     function enqueueSteps(steps) {
         if (!steps?.length || Shell.shuttingDown) return false
-        if (useShellLayer) return applyViaShellLayer(steps)
+        if (config.engine === "shell") return applyViaShellLayer(steps)
         return enqueueWindowsSteps(steps)
     }
 
@@ -171,6 +161,10 @@ QtObject {
 
     function startNext() {
         if (Shell.shuttingDown || activeStep) return false
+        if (config.engine === "shell") {
+            pendingQueue = []
+            return false
+        }
         while (pendingQueue.length) {
             const step = pendingQueue[0]
             pendingQueue = pendingQueue.slice(1)
@@ -195,14 +189,6 @@ QtObject {
         const step = activeStep
         if (!step || path !== step.path) return
         watchdog.stop()
-        if (step.silent) {
-            // Silent Windows sync behind Shell Layer: re-assert Z-order in case Explorer raised WorkerW,
-            // and do not overwrite status or re-trigger Matugen.
-            if (Shell.wallpaperLayer) Shell.wallpaperLayer.ensureAttached()
-            queueTimer.restart()
-            activeStep = null
-            return
-        }
         const all = step.screen === -1
         const target = all || screens.indexOf(step.display) === matugenMonitorIndex()
         const byMonitor = Object.assign({}, lastSharedByMonitor)

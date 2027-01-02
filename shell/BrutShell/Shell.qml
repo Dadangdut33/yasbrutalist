@@ -1887,6 +1887,16 @@ QtObject {
         return enqueueDaemonCmd({ action: "getSystemWallpaper" })
     }
 
+    function syncWindowsAccent(imagePath, hexColor) {
+        if (shuttingDown || !shellDaemonReady) return false
+        if (!imagePath && !hexColor) return false
+        return enqueueDaemonCmd({
+            action: "syncAccent",
+            path: String(imagePath || ""),
+            color: String(hexColor || "")
+        })
+    }
+
     readonly property MatugenService matugen: MatugenService {}
     readonly property WallpaperEngine wallpapers: WallpaperEngine {}
     readonly property FileShelfService fileShelf: FileShelfService {}
