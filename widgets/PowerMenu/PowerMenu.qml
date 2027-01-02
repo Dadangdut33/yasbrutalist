@@ -3,13 +3,12 @@ pragma ComponentBehavior: Bound
 // A copy of YASB's PowerMenu widget with a neo-brutalist menu. Delete this folder to get YASB's own back.
 
 import QtQuick
-import "../../shell/BrutSkin"
-import QtQuick.Effects
-import QtQuick.Templates as T
 import Yasb
 import Yasb.Bar
 import Yasb.Themes
 import "../../shell/BrutKit"
+import "../../shell/BrutShell"
+import "../../shell/BrutSkin"
 
 Item {
     id: powerMenu
@@ -108,7 +107,7 @@ Item {
         theme: powerMenu.theme
     }
 
-    // Held so the garbage collector doesn't destroy the open menu
+    // Held so callers can inspect popupOpen and avoid duplicate dialogs
     property Window opened: null
     readonly property bool popupOpen: !!opened
 
@@ -118,13 +117,47 @@ Item {
     Accessible.name: qsTr("Power menu")
     Accessible.onPressAction: open()
 
+    Component.onDestruction: {
+        if (opened) {
+            try { opened.close() } catch (_) {}
+            opened = null
+        }
+    }
+
     function open() {
         if (opened)
             return
-        const screen = powerMenu.Screen
-        opened = overlay.createObject(null, {
-            area: Qt.rect(screen.virtualX, screen.virtualY, screen.width, screen.height)
+        const icons = {
+            user: settings.popupIcons.user,
+            lock: settings.popupIcons.lock,
+            signout: settings.popupIcons.signout,
+            sleep: settings.popupIcons.sleep,
+            hibernate: settings.popupIcons.hibernate,
+            restart: settings.popupIcons.restart,
+            shutdown: settings.popupIcons.shutdown,
+            forceRestart: settings.popupIcons.forceRestart,
+            forceShutdown: settings.popupIcons.forceShutdown
+        }
+        const win = Shell.openPowerMenu(powerMenu, {
+            buttons: settings.buttons,
+            showUser: settings.showUser,
+            avatarSize: settings.avatarSize,
+            showUptime: settings.showUptime,
+            dim: settings.dim,
+            animationDuration: settings.animationDuration,
+            userNameFont: settings.userNameFont,
+            emailFont: settings.emailFont,
+            accountTypeFont: settings.accountTypeFont,
+            buttonFont: settings.buttonFont,
+            uptimeFont: settings.uptimeFont,
+            popupIcons: icons
         })
+        if (win) {
+            opened = win
+            win.closed.connect(() => {
+                if (powerMenu.opened === win) powerMenu.opened = null
+            })
+        }
     }
 
     // force_restart reads popupIcons.forceRestart
@@ -143,14 +176,6 @@ Item {
         return qsTr("Up %1 min").arg(minutes)
     }
 
-    PowerSession {
-        id: power
-    }
-
-    User {
-        id: user
-    }
-
     Text {
         anchors.centerIn: parent
         text: powerMenu.settings.icon
@@ -165,326 +190,5 @@ Item {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
         onClicked: powerMenu.open()
-    }
-
-    Component {
-        id: overlay
-
-        Window {
-            id: window
-
-            required property rect area
-            property real reveal: 0
-            // The action to run once the menu has faded out, "" to only close
-            property string pending: ""
-
-            function dismiss(action: string) {
-                if (fadeOut.running)
-                    return
-                pending = action
-                fadeIn.stop()
-                fadeOut.start()
-            }
-
-            flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-            color: "transparent"
-            x: area.x
-            y: area.y
-            width: area.width
-            height: area.height
-
-            Component.onCompleted: {
-                power.refresh()
-                visible = true
-                requestActivate()
-                fadeIn.start()
-            }
-
-            onActiveChanged: {
-                if (!active)
-                    dismiss("")
-            }
-
-            onVisibleChanged: {
-                if (visible)
-                    return
-                // Cleared now, the window itself is deleted later, so the menu can open again straight away
-                powerMenu.opened = null
-                destroy()
-            }
-
-            NumberAnimation {
-                id: fadeIn
-
-                target: window
-                property: "reveal"
-                to: 1
-                duration: powerMenu.settings.animationDuration
-                easing.type: Easing.OutCubic
-            }
-
-            SequentialAnimation {
-                id: fadeOut
-
-                NumberAnimation {
-                    target: window
-                    property: "reveal"
-                    to: 0
-                    duration: powerMenu.settings.animationDuration
-                    easing.type: Easing.InCubic
-                }
-
-                ScriptAction {
-                    script: {
-                        const action = window.pending
-                        window.close()
-                        if (action)
-                            power.run(action)
-                    }
-                }
-            }
-
-            // Blurred behind when the bar has a backdrop, like the bar's popups, and fading with the menu
-            Backdrop {
-                bar: powerMenu.Window.window
-                item: shade
-            }
-
-            Rectangle {
-                id: shade
-
-                anchors.fill: parent
-                color: Qt.alpha("#000000", powerMenu.settings.dim)
-                opacity: window.reveal
-            }
-
-            // A click anywhere but a button closes the menu
-            MouseArea {
-                anchors.fill: parent
-                onClicked: window.dismiss("")
-            }
-
-            FocusScope {
-                anchors.fill: parent
-                focus: true
-                Keys.onEscapePressed: window.dismiss("")
-
-                Column {
-                    anchors.centerIn: parent
-                    spacing: 26
-                    opacity: window.reveal
-                    scale: 0.92 + 0.08 * window.reveal
-
-                    // Who is signed in
-                    Card {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        visible: powerMenu.settings.showUser
-                        look: powerMenu.look
-                        width: actions.implicitWidth + 2 * inset + 6
-                        inset: 24
-
-                        Row {
-                            spacing: 22
-
-                            Item {
-                                id: avatar
-
-                                width: powerMenu.settings.avatarSize
-                                height: powerMenu.settings.avatarSize
-
-                                Rectangle {
-                                    x: 5
-                                    y: 5
-                                    width: parent.width
-                                    height: parent.height
-                                    radius: 16
-                                    color: powerMenu.look.ink
-                                }
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: 16
-                                    color: powerMenu.look.accent
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        visible: picture.status !== Image.Ready
-                                        text: powerMenu.settings.popupIcons.user
-                                        color: powerMenu.look.onFill
-                                        font.family: powerMenu.look.iconFont.family
-                                        font.pixelSize: Math.round(powerMenu.settings.avatarSize * 0.4)
-                                    }
-                                }
-
-                                Item {
-                                    anchors.fill: parent
-                                    visible: picture.status === Image.Ready
-                                    layer.enabled: visible
-                                    layer.effect: MultiEffect {
-                                        maskEnabled: true
-                                        maskSource: mask
-                                        maskThresholdMin: 0.5
-                                        maskSpreadAtMin: 1
-                                    }
-
-                                    Image {
-                                        id: picture
-
-                                        anchors.fill: parent
-                                        source: user.picture
-                                        sourceSize: Qt.size(powerMenu.settings.avatarSize * 2, powerMenu.settings.avatarSize * 2)
-                                        fillMode: Image.PreserveAspectCrop
-                                        asynchronous: true
-                                    }
-
-                                    Rectangle {
-                                        id: mask
-
-                                        anchors.fill: parent
-                                        radius: 16
-                                        visible: false
-                                        layer.enabled: true
-                                    }
-                                }
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: 16
-                                    color: "transparent"
-                                    border.width: 3
-                                    border.color: powerMenu.look.ink
-                                }
-                            }
-
-                            Column {
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 6
-
-                                Text {
-                                    text: user.name
-                                    textFormat: Text.PlainText
-                                    color: powerMenu.look.text
-                                    font: powerMenu.settings.userNameFont
-                                }
-
-                                Text {
-                                    visible: text !== ""
-                                    text: user.email
-                                    textFormat: Text.PlainText
-                                    color: powerMenu.look.secondary
-                                    font: powerMenu.settings.emailFont
-                                }
-
-                                Row {
-                                    spacing: 10
-
-                                    Tag {
-                                        visible: user.accountType !== ""
-                                        look: powerMenu.look
-                                        fill: powerMenu.look.yellow
-                                        label: user.accountType
-                                    }
-
-                                    Tag {
-                                        visible: powerMenu.settings.showUptime
-                                        look: powerMenu.look
-                                        fill: powerMenu.look.green
-                                        label: powerMenu.uptimeText(power.uptime)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // The buttons
-                    Card {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        look: powerMenu.look
-                        width: actions.implicitWidth + 2 * inset + 6
-                        inset: 24
-
-                        Row {
-                            id: actions
-
-                            spacing: 20
-                            bottomPadding: 6
-
-                            Repeater {
-                                model: powerMenu.settings.buttons
-
-                                T.AbstractButton {
-                                    id: button
-
-                                    required property var modelData
-                                    required property int index
-                                    readonly property bool lit: hovered || visualFocus
-
-                                    objectName: `power-${modelData.action}`
-                                    width: 118
-                                    height: 118
-                                    hoverEnabled: true
-                                    focus: index === 0
-                                    text: modelData.label ?? modelData.action
-                                    Accessible.name: text
-                                    onClicked: window.dismiss(modelData.action)
-                                    Keys.onReturnPressed: clicked()
-                                    Keys.onEnterPressed: clicked()
-                                    Keys.onRightPressed: nextItemInFocusChain(true)?.forceActiveFocus(Qt.TabFocusReason)
-                                    Keys.onLeftPressed: nextItemInFocusChain(false)?.forceActiveFocus(Qt.BacktabFocusReason)
-
-                                    contentItem: Item {
-                                        Rectangle {
-                                            x: 6
-                                            y: 6
-                                            width: button.width
-                                            height: button.height
-                                            radius: 16
-                                            color: powerMenu.look.ink
-                                        }
-
-                                        // Lifts under the pointer or the focus, and sinks into its shadow while pressed
-                                        Rectangle {
-                                            x: button.pressed ? 5 : button.lit ? -3 : 0
-                                            y: x
-                                            width: button.width
-                                            height: button.height
-                                            radius: 16
-                                            color: [powerMenu.look.yellow, powerMenu.look.accent, powerMenu.look.purple,
-                                                powerMenu.look.coral, powerMenu.look.pink][button.index % 5]
-                                            border.width: button.visualFocus ? 4 : 3
-                                            border.color: powerMenu.look.ink
-
-                                            Behavior on x {
-                                                NumberAnimation { duration: Motion.ms(90) }
-                                            }
-
-                                            Column {
-                                                anchors.centerIn: parent
-                                                spacing: 12
-
-                                                Text {
-                                                    anchors.horizontalCenter: parent.horizontalCenter
-                                                    text: powerMenu.buttonIcon(button.modelData.action)
-                                                    color: powerMenu.look.onFill
-                                                    font.family: powerMenu.look.iconFont.family
-                                                    font.pixelSize: 34
-                                                }
-
-                                                Text {
-                                                    anchors.horizontalCenter: parent.horizontalCenter
-                                                    text: button.text
-                                                    color: powerMenu.look.onFill
-                                                    font: powerMenu.look.strongFont
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }

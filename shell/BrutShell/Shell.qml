@@ -57,6 +57,7 @@ QtObject {
     property Window wallpaperPicker: null
     property Window clipboardPlus: null
     property Window screenTimeReminderWin: null
+    property Window powerMenuOverlay: null
     // Read the foreground HWND before creating a tool window changes focus.
     readonly property ActiveWindowTracker pasteTarget: ActiveWindowTracker { monitorExclusive: false }
     property Window onboarding: null
@@ -240,7 +241,7 @@ QtObject {
                 } catch (_) {}
             }
         }
-        for (const w of [editor, desktopEditor, quickDrawer, dashboardDrawer, launcherOverlay, quickDeckOverlay, wallpaperPicker, clipboardPlus, screenTimeReminderWin, adminWindow, onboarding, osdOverlay, toastStack, center]) {
+        for (const w of [editor, desktopEditor, quickDrawer, dashboardDrawer, launcherOverlay, quickDeckOverlay, wallpaperPicker, clipboardPlus, screenTimeReminderWin, powerMenuOverlay, adminWindow, onboarding, osdOverlay, toastStack, center]) {
             if (!w) continue
             try {
                 if (typeof w.hideAll === "function") w.hideAll()
@@ -1484,6 +1485,43 @@ QtObject {
         else editor.page = 0
     }
 
+    function openPowerMenu(origin, opts) {
+        if (shuttingDown) return null
+        const themeObj = activeTheme
+        if (!themeObj) return null
+        if (powerMenuOverlay) {
+            try { powerMenuOverlay.dismiss("") } catch (_) {
+                try { powerMenuOverlay.close() } catch (__) {}
+            }
+            powerMenuOverlay = null
+            return null
+        }
+        const scrs = Qt.application.screens
+        let screen = null
+        if (origin) {
+            if (origin.Screen) screen = origin.Screen
+            else if (origin.screenName) screen = scrs.find(s => s.name === origin.screenName) ?? null
+            else if (origin.virtualX !== undefined && origin.width !== undefined) screen = origin
+        }
+        if (!screen) screen = scrs[0]
+        if (!screen) return null
+        const backdropWin = origin?.Window?.window ?? origin?.bar?.Window?.window ?? hostBar?.Window?.window ?? null
+        const comp = Qt.createComponent(Qt.resolvedUrl("overlays/PowerMenuOverlay.qml"))
+        if (comp.status !== Component.Ready) { console.error(comp.errorString()); return null }
+        const props = Object.assign({
+            theme: themeObj,
+            area: Qt.rect(screen.virtualX, screen.virtualY, screen.width, screen.height),
+            backdropBar: backdropWin
+        }, opts || {})
+        const win = comp.createObject(null, props)
+        if (!win) return null
+        powerMenuOverlay = win
+        win.closed.connect(() => {
+            if (shell.powerMenuOverlay === win) shell.powerMenuOverlay = null
+        })
+        return win
+    }
+
     signal dismissBarPopups()
     function closeOpenPopups() {
         dismissBarPopups()
@@ -1492,6 +1530,7 @@ QtObject {
         if (quickDrawer?.visible) { try { quickDrawer.closeDrawer() } catch (_) {} }
         if (quickDeckOverlay?.visible) { try { quickDeckOverlay.closeDeck() } catch (_) {} }
         if (wallpaperPicker?.visible) { try { wallpaperPicker.closePicker() } catch (_) {} }
+        if (powerMenuOverlay?.visible) { try { powerMenuOverlay.dismiss("") } catch (_) {} }
     }
 
     property var activeBarContextMenu: null

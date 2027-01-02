@@ -9,6 +9,7 @@ import "../../shell/BrutKit"
 import "../../shell/BrutShell"
 import "../../shell/BrutSkin"
 import "../../shell/BrutShell/Model.js" as Model
+import "../Media"
 import "../Weather/WeatherIcons.js" as WeatherIcons
 
 // Clean single-view Neo-Brutalist Control Center popup (reverted from tabbed hub).
@@ -31,8 +32,6 @@ MotionPopup {
     property bool paletteOpen: false
     property bool weatherSearchOpen: false
     property bool editMode: false
-    property bool powerOpen: false
-    property string confirmPowerAction: ""
     property var tileOrderDraft: Model.tileOrder(Shell.state ?? {})
     property var tileSizesDraft: Model.copy(Shell.state?.tileSizes ?? {})
     readonly property var hiddenTiles: Model.quickTiles.filter(k => !tileOrderDraft.includes(k))
@@ -86,22 +85,10 @@ MotionPopup {
         tileOrderDraft = tileOrderDraft.concat([key])
         commitTileDraft()
     }
-    function runPowerAction(actionId, destructive) {
-        if (destructive && confirmPowerAction !== actionId) {
-            confirmPowerAction = actionId
-            return
-        }
-        confirmPowerAction = ""
-        powerOpen = false
-        hide()
-        powerSession.run(actionId)
-    }
 
     function showPanel() {
         devices = ""
         editMode = false
-        powerOpen = false
-        confirmPowerAction = ""
         syncTileDraft()
         refreshMediaArt(true)
         probePlayingSession()
@@ -139,6 +126,7 @@ MotionPopup {
     DisplayBrightness { id: light; window: panel.host?.Window.window; pollInterval: 5000 }
     NowPlaying {
         id: player
+        readonly property PreferredPlayer selection: PreferredPlayer { sourcePlayer: player }
         objectName: "cc-media-source"
         positionInterval: panel.visible ? 1000 : 0
         onTitleChanged: panel.refreshMediaArt(false)
@@ -158,7 +146,7 @@ MotionPopup {
         ccArtTimer.restart()
     }
     function probePlayingSession() {
-        if (typeof player.switchSession !== "function") return
+        if (player.selection.preferred || typeof player.switchSession !== "function") return
         const count = player.sessionCount ?? 0
         if (count <= 1 || (player.playing && (player.title || player.artist))) return
         mediaProbeRem = Math.min(count - 1, 6)
@@ -171,7 +159,7 @@ MotionPopup {
         interval: 70
         repeat: false
         onTriggered: {
-            if (typeof player.switchSession !== "function") return
+            if (player.selection.preferred || typeof player.switchSession !== "function") return
             if (player.playing && (player.title || player.artist)) {
                 panel.mediaProbeRem = 0; panel.mediaProbeSteps = 0; return
             }
@@ -185,7 +173,6 @@ MotionPopup {
         }
     }
     WeatherForecast { id: weather; locationId: "weather"; units: panel.weatherUnits; hideDecimal: true }
-    PowerSession { id: powerSession }
 
     readonly property var quick: ({
         "Wi-Fi": ["\ue701", wifi.available ? (wifi.enabled ? net.primary.ssid || "On" : "Off") : "Settings", wifi.enabled],
@@ -311,11 +298,12 @@ MotionPopup {
                         Key {
                             objectName: "cc-power-btn"
                             width: 34; glyph: "\ue7e8"
-                            fill: panel.powerOpen ? panel.kit.coral : panel.kit.face
-                            Accessible.name: "Power options"
+                            fill: panel.kit.coral
+                            Accessible.name: "Power menu"
                             onClicked: {
-                                panel.powerOpen = !panel.powerOpen
-                                panel.confirmPowerAction = ""
+                                const targetBar = panel.host
+                                panel.hide()
+                                Shell.openPowerMenu(targetBar)
                             }
                         }
                         Key {
@@ -330,89 +318,6 @@ MotionPopup {
                         }
                         Key { width: 34; glyph: "\ue713"; Accessible.name: "Settings"; onClicked: panel.settings(0) }
                         Key { width: 34; glyph: "\ue711"; Accessible.name: "Close"; onClicked: panel.close() }
-                    }
-                }
-
-                // Inline Power Actions Drawer
-                Rectangle {
-                    objectName: "cc-power-drawer"
-                    visible: panel.powerOpen
-                    width: parent.width
-                    height: pwrCol.implicitHeight + 18
-                    radius: 10
-                    color: panel.kit.inset
-                    border.width: 2; border.color: panel.kit.ink
-
-                    Column {
-                        id: pwrCol
-                        x: 10; y: 9; width: parent.width - 20; spacing: 8
-
-                        Item {
-                            width: parent.width; height: 22
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "Power actions"
-                                font: panel.kit.strongFont; color: panel.kit.text
-                            }
-                            Text {
-                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                text: panel.confirmPowerAction ? "Click again to confirm" : "Lock, sleep or restart"
-                                font: panel.kit.smallFont
-                                color: panel.confirmPowerAction ? panel.kit.coral : panel.kit.secondary
-                            }
-                        }
-
-                        Flow {
-                            width: parent.width; spacing: 6
-                            Repeater {
-                                model: [
-                                    { id: "lock", label: "Lock", glyph: "\ue72e", color: "yellow", destructive: false },
-                                    { id: "sleep", label: "Sleep", glyph: "\ue708", color: "sky", destructive: false },
-                                    { id: "signout", label: "Sign out", glyph: "\uf3b1", color: "purple", destructive: true },
-                                    { id: "restart", label: "Restart", glyph: "\ue777", color: "orange", destructive: true },
-                                    { id: "shutdown", label: "Shut down", glyph: "\ue7e8", color: "coral", destructive: true }
-                                ]
-                                delegate: Key {
-                                    required property var modelData
-                                    objectName: "cc-power-" + modelData.id
-                                    height: 30
-                                    glyph: modelData.glyph; glyphSize: 13
-                                    label: modelData.label
-                                    fill: panel.confirmPowerAction === modelData.id
-                                        ? panel.kit.danger
-                                        : (panel.kit[modelData.color] ?? panel.kit.face)
-                                    onClicked: panel.runPowerAction(modelData.id, modelData.destructive)
-                                }
-                            }
-                        }
-
-                        // Inline destructive action confirmation strip
-                        Rectangle {
-                            objectName: "cc-power-confirm"
-                            visible: panel.confirmPowerAction !== ""
-                            width: parent.width; height: 38; radius: 8
-                            color: panel.kit.paper
-                            border.width: 2; border.color: panel.kit.ink
-                            Text {
-                                x: 10; anchors.verticalCenter: parent.verticalCenter
-                                text: "Confirm " + panel.confirmPowerAction + "?"
-                                font: panel.kit.strongFont; color: panel.kit.text
-                            }
-                            Row {
-                                anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                                spacing: 6
-                                Key {
-                                    height: 26; label: "Cancel"
-                                    onClicked: panel.confirmPowerAction = ""
-                                }
-                                Key {
-                                    objectName: "cc-power-confirm-go"
-                                    height: 26; label: "Confirm"
-                                    fill: panel.kit.coral
-                                    onClicked: panel.runPowerAction(panel.confirmPowerAction, false)
-                                }
-                            }
-                        }
                     }
                 }
 
