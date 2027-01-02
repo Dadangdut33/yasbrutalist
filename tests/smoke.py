@@ -2688,6 +2688,12 @@ lookup("settings-scroll").setProperty("contentY", 0)
 QTest.qWait(50)
 editor.setProperty("page", 4)
 QTest.qWait(80)
+for mode, theme_id in (("light", "mint"), ("dark", "nord")):
+    choice = lookup("theme-switch-" + mode)
+    idx = evaluate(choice, f'model.findIndex(t => t.id === "{theme_id}")').toInt()
+    assert idx >= 0
+    evaluate(choice, f"activated({idx})")
+    assert evaluate(editor, "draft.themeSwitch." + mode).toString() == theme_id
 hit("appearance-subtab-3")
 scroll_to("theme-tr-shared-random")
 hit("theme-tr-shared-random")

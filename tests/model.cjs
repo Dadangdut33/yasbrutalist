@@ -519,6 +519,8 @@ assert.equal(defQc.width, 476)
 assert.equal(defQc.scrollStep, 2)
 assert.equal(defQc.showMixer, true)
 assert.deepEqual(defQc.actions, m.quickControlDefaultActions)
+assert.equal(m.themeSwitchSettings({}).light, "paper")
+assert.equal(m.themeSwitchSettings({}).dark, "night")
 const customQc = m.quickControlSettings({
     quickControl: {
         width: 999,

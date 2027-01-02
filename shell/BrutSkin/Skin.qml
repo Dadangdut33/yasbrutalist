@@ -298,6 +298,15 @@ QtObject {
         }
     }
 
+    function palettesForMode(dark) {
+        return themes.filter(t => _isDarkPalette(t) === dark)
+    }
+
+    function paletteForMode(dark, preferred) {
+        const choices = palettesForMode(dark)
+        return choices.find(t => t.id === preferred) ?? choices[0]
+    }
+
     function _isDarkPalette(entry) {
         const cur = entry ?? staticThemes[0]
         if (cur.dark !== undefined) return !!cur.dark

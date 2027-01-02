@@ -239,6 +239,41 @@ Column {
     // ==================== SUB-TAB 0: COLOR PALETTES ====================
     CardBox {
         visible: page.subTab === 0
+        heading: "Light and dark themes"
+        subtitle: "Choose the palettes used by the Theme button in Control Center, Quick Control and the bar menu."
+
+        Row {
+            width: parent.width
+            spacing: 14
+            Repeater {
+                model: ["light", "dark"]
+                delegate: Column {
+                    id: modeChoice
+                    required property string modelData
+                    readonly property bool dark: modelData === "dark"
+                    readonly property string title: dark ? "Dark theme" : "Light theme"
+                    readonly property string preferred: Model.themeSwitchSettings(page.win.draft)[modelData]
+                    width: (parent.width - 14) / 2
+                    spacing: 6
+                    Text { text: modeChoice.title; font: page.kit.strongFont; color: page.kit.text }
+                    BrutCombo {
+                        objectName: "theme-switch-" + modeChoice.modelData
+                        width: parent.width
+                        look: page.kit
+                        Accessible.name: modeChoice.title
+                        model: Skin.palettesForMode(modeChoice.dark)
+                        labelFormatter: entry => entry.name
+                        currentIndex: Math.max(0, model.findIndex(t => t.id === modeChoice.preferred))
+                        onActivated: i => page.win.setValue(page.win.draft, "themeSwitch",
+                            Object.assign({}, Model.themeSwitchSettings(page.win.draft), { [modeChoice.modelData]: model[i].id }))
+                    }
+                }
+            }
+        }
+    }
+
+    CardBox {
+        visible: page.subTab === 0
         heading: "Color Palettes (" + Skin.themes.length + ")"
         subtitle: "Applies immediately across all displays, bars, widgets and popups."
 

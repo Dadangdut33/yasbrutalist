@@ -239,6 +239,7 @@ var quickControlActionIds = QuickControl.quickControlActionIds
 var quickControlDefaultActions = QuickControl.quickControlDefaultActions
 var quickControlSettings = QuickControl.quickControlSettings
 var quickControlResolvedActions = QuickControl.quickControlResolvedActions
+var themeSwitchSettings = QuickControl.themeSwitchSettings
 var quickTiles = QuickControl.quickTiles
 var tileOrder = QuickControl.tileOrder
 var tileSizes = QuickControl.tileSizes

@@ -158,7 +158,7 @@ Window {
         case "wifi": wifi.setEnabled(!wifi.enabled); break
         case "bt": bt.setRadio(!bt.radioOn); break
         case "power": cyclePowerPlan(); break
-        case "theme": Skin.select(Skin.isDark ? "paper" : "night"); break
+        case "theme": Shell.toggleThemeMode(); break
         case "snip": closeDeck(); Qt.openUrlExternally("ms-screenclip:"); break
         case "taskmgr": closeDeck(); Shell.runCustomCommand("taskmgr"); break
         case "settings": closeDeck(); Shell.openSettingsPage(0); break

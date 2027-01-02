@@ -1710,6 +1710,11 @@ QtObject {
         openLocalPath(configDir)
     }
 
+    function toggleThemeMode() {
+        const prefs = Model.themeSwitchSettings(state)
+        Skin.select(Skin.paletteForMode(!Skin.isDark, Skin.isDark ? prefs.light : prefs.dark).id)
+    }
+
     readonly property Component screenshotCheck: Component {
         Process {
             format: "json"
@@ -1796,7 +1801,7 @@ QtObject {
             openConfigFolder()
             break
         case "togglePalette":
-            Skin.select(Skin.isDark ? "paper" : "night")
+            toggleThemeMode()
             break
         case "reloadYasb":
             barObj?.context?.reload()

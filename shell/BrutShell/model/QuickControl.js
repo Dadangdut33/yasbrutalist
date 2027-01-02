@@ -6,7 +6,7 @@ var quickControlActions = [
     { id: "wifi", title: "Wi-Fi", glyph: "\ue701", desc: "Toggle Wi-Fi radio" },
     { id: "bt", title: "Bluetooth", glyph: "\ue702", desc: "Toggle Bluetooth radio" },
     { id: "power", title: "Power", glyph: "\ue945", desc: "Cycle Windows power plans" },
-    { id: "theme", title: "Theme", glyph: "\ue790", desc: "Switch between Paper (Light) and Night (Dark)" },
+    { id: "theme", title: "Theme", glyph: "\ue790", desc: "Switch between the light and dark palettes selected in Appearance" },
     { id: "snip", title: "Snip", glyph: "\ue722", desc: "Capture screen with Snipping Tool" },
     { id: "taskmgr", title: "Task Mgr", glyph: "\ue9d9", desc: "Open Windows Task Manager" },
     { id: "settings", title: "Settings", glyph: "\ue713", desc: "Open Yasbrutalist Shell Settings" },
@@ -109,6 +109,12 @@ function quickControlResolvedActions(state) {
 }
 
 var quickTiles = ["Wi-Fi", "Bluetooth", "Microphone", "Do not disturb", "Palette", "Screenshot", "Network", "Display", "Accessibility", "Airplane mode"]
+function themeSwitchSettings(state) {
+    const cfg = state?.themeSwitch
+    const pick = (v, fallback) => typeof v === "string" && v.trim() ? v.trim() : fallback
+    return { light: pick(cfg?.light, "paper"), dark: pick(cfg?.dark, "night") }
+}
+
 function tileOrder(state) { return state.quickTiles ?? quickTiles.slice(0, 6) }
 
 var tileSizes = ["Compact", "Standard", "Wide"]
