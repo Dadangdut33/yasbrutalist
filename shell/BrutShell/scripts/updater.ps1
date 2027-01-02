@@ -293,19 +293,35 @@ if ($Action -in @('rollback','restore','readSettings')) {
 
 # Run outside the active config. The native addon installer can stop this QML host
 # and replace every script in it, including the updater itself.
-if ($Action -eq 'migrate' -or ($Action -eq 'update' -and $Channel -eq 'release' -and !$TargetDir -and $manifest.source)) {
+# Stable updates prioritize yasbc whenever yasbc manages this active config folder
+# (including when switching back from a Nightly ZIP install whose manifest has no source).
+$useNativeTransfer = $Action -eq 'migrate'
+$nativeCli = $null
+if (!$useNativeTransfer -and $Action -eq 'update' -and $Channel -eq 'release' -and !$TargetDir -and $Repo -eq 'Dadangdut33/yasbrutalist' -and $manifest.id -eq 'dadangdut33.yasbrutalist') {
+    $nativeCli = Get-Command yasbc.exe -CommandType Application -ErrorAction SilentlyContinue
+    if ($nativeCli) {
+        try {
+            $activeDir = (& $nativeCli.Source -c 2>$null | Out-String).Trim()
+            if ($activeDir -and (Get-CanonicalPath $activeDir) -eq $dest) {
+                $useNativeTransfer = $true
+            }
+        } catch {}
+    }
+}
+if ($useNativeTransfer) {
     try {
         Write-StepProgress 10 'Verifying YASB installation…' 'Checking yasbc and install path'
-        $cli = Get-Command yasbc.exe -CommandType Application -ErrorAction Stop
+        $cli = if ($nativeCli) { $nativeCli } else { Get-Command yasbc.exe -CommandType Application -ErrorAction Stop }
         if ($TargetDir -or $manifest.id -ne 'dadangdut33.yasbrutalist' -or
-            (& $cli.Source -c | Out-String).Trim() -ne $dest) { throw 'Select the active Yasbrutalist installation.' }
+            (Get-CanonicalPath ((& $cli.Source -c | Out-String).Trim())) -ne $dest) { throw 'Select the active Yasbrutalist installation.' }
         if ($Action -eq 'migrate' -and $manifest.source) { throw 'This installation already uses yasbc.' }
         if ($Repo -ne "Dadangdut33/yasbrutalist") { throw "Unknown addon repository." }
         if ($manifest.source -and $manifest.source.TrimEnd('/') -ne "https://github.com/$Repo") {
             throw 'The installed addon source does not match this repository.'
         }
-        $snapshot = New-FullBackup $dest "pre-$Action" -OnProgress:$progressCallback -PctStart 18 -PctEnd 88
-        if ($Action -eq 'update') {
+        $transferMode = if ($Action -eq 'migrate' -or !$manifest.source) { 'migrate' } else { 'update' }
+        $snapshot = New-FullBackup $dest "pre-$transferMode" -OnProgress:$progressCallback -PctStart 18 -PctEnd 88
+        if ($transferMode -eq 'update') {
             $request = @{
                 revision = $Revision
                 starter = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($StarterBase64))
@@ -313,7 +329,7 @@ if ($Action -eq 'migrate' -or ($Action -eq 'update' -and $Channel -eq 'release' 
             [IO.File]::WriteAllText((Join-Path $snapshot.path 'update-request.json'), ($request | ConvertTo-Json -Compress))
         }
         Write-StepProgress 95 'Launching installer worker…' 'YASB will restart to apply the update'
-        $result = Start-TransferWorker $snapshot $Action
+        $result = Start-TransferWorker $snapshot $transferMode
         Write-StepProgress 100 'Ready to restart YASB' ''
     } catch { $result = @{ok=$false; error=$_.Exception.Message} }
     ConvertTo-Json -Compress -InputObject $result

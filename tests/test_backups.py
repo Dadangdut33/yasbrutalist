@@ -343,3 +343,46 @@ class BackupTests(unittest.TestCase):
         _, r_res = run_stream("-Action", "restore", "-Revision", b_res["backupName"])
         self.assertTrue(r_res["ok"], r_res)
         self.assertEqual(self.widget.read_bytes(), b"new version")
+
+    def test_stable_update_from_nightly_prioritizes_yasbc_migrate(self):
+        # Switching from Nightly (no manifest.source) back to Stable when yasbc manages
+        # the active config directory must use yasbc migrate so Backups recognizes yasbc again.
+        (self.target / "manifest.json").write_text(json.dumps({
+            "id": "dadangdut33.yasbrutalist", "version": 14, "shellVersion": "0.6.2"
+        }), encoding="utf-8")
+        (self.target / ".yasbrutalist-install.json").write_text(json.dumps({
+            "channel": "nightly", "commit": "a" * 40, "version": "0.6.2"
+        }), encoding="utf-8")
+        fake_bin = self.root / "fakebin"
+        fake_bin.mkdir()
+        (fake_bin / "yasbc.exe").write_text("", encoding="utf-8")
+        code = r"""
+        $ErrorActionPreference = 'Stop'
+        $global:capturedMode = ''
+        function Start-Process {
+            param($FilePath, $WindowStyle, $WorkingDirectory, $ArgumentList)
+            $idx = [Array]::IndexOf($ArgumentList, '-Mode')
+            if ($idx -ge 0 -and ($idx + 1) -lt $ArgumentList.Length) { $global:capturedMode = $ArgumentList[$idx + 1] }
+        }
+        function Get-Command {
+            param($Name, $CommandType, $ErrorAction)
+            if ($Name -eq 'yasbc' -or $Name -eq 'yasbc.exe') {
+                return [pscustomobject]@{ Source = 'yasbc-stub' }
+            }
+            return Microsoft.PowerShell.Core\Get-Command @PSBoundParameters
+        }
+        function yasbc-stub {
+            if ($args[0] -eq '-c') { return $env:TEST_DEST }
+            throw "Unexpected yasbc call: $($args -join ' ')"
+        }
+        $raw = & ./updater.ps1 -Action update -Channel release -Revision v0.6.2
+        $obj = $raw | ConvertFrom-Json
+        if (!$obj.ok -or !$obj.pending) { throw "Expected pending yasbc handoff: $raw" }
+        if ($global:capturedMode -ne 'migrate') { throw "Expected migrate mode, got '$($global:capturedMode)'" }
+        Write-Output "MODE=$($global:capturedMode)"
+        """
+        proc = subprocess.run(
+            PS + ["-Command", code], cwd=SHELL, capture_output=True, check=True, timeout=30,
+            env={**os.environ, "TEST_DEST": str(self.target)},
+        )
+        self.assertIn("MODE=migrate", proc.stdout.decode("utf-8-sig"))
