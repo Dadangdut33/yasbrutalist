@@ -825,7 +825,7 @@ for sample in ("", "ASCII", "Café", "写真", "📂", json.dumps({"folder": r"C
 assert evaluate(process_data, "list({0:'a', 1:'b', length:2}).join(',')").toString() == "a,b"
 assert evaluate(process_data, "list(null).length").toInt() == 0
 
-# Save both playback sources, destroy the page and reload the actual config header.
+# Save both playback orders, destroy the page and reload the actual config header.
 playback_baseline = store.data[path]
 editor.setProperty("page", 17)
 QTest.qWait(80)
@@ -835,6 +835,9 @@ def choose_app(combo, name):
     evaluate(combo, f"activated({index})")
 
 choose_app(lookup("source-combo-mediaApp"), "Spotify")
+choose_app(lookup("media-add-fallback"), "VLC")
+choose_app(lookup("media-add-fallback"), "Firefox")
+evaluate(lookup("media-order-up-2"), "clicked()")
 evaluate(lookup("source-combo-lyricsApp"), "activated(subject.count-1)")
 custom_source = lookup("source-lyricsApp")
 custom_source.setProperty("text", "Offline Player.exe")
@@ -845,13 +848,14 @@ evaluate(custom_source, "textEdited()")
 QTest.qWait(40)
 assert evaluate(lookup("source-combo-mediaApp"), "model[subject.currentIndex].value").toString() == "Spotify"
 assert evaluate(lookup("source-combo-lyricsApp"), "model[subject.currentIndex].custom").toBool()
+choose_app(lookup("lyrics-add-fallback"), "TIDAL")
 evaluate(editor, "requestApply()")
 QTest.qWait(60)
 evaluate(lookup("confirm-accept"), "clicked()")
 QTest.qWait(80)
 saved_sources = json.loads(store.data[path].splitlines()[0].removeprefix("# Yasbrutalist v1 "))["lyrics"]
-assert saved_sources["mediaApp"] == "Spotify"
-assert saved_sources["lyricsApp"] == "Offline Music Player.exe"
+assert saved_sources["mediaApp"] == "Spotify" and saved_sources["mediaFallbacks"] == ["Firefox", "VLC"]
+assert saved_sources["lyricsApp"] == "Offline Music Player.exe" and saved_sources["lyricsFallbacks"] == ["TIDAL"]
 editor.setProperty("page", 0)
 QTest.qWait(60)
 editor.reloadFile()
@@ -860,8 +864,53 @@ QTest.qWait(80)
 for key in ("mediaApp", "lyricsApp"):
     assert evaluate(lookup("source-combo-" + key), "model[subject.currentIndex].value").toString() == saved_sources[key]
 if os.environ.get("SHELL_PREVIEWS"):
-    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "playback-sources.png"))
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "playback-priority.png"))
 
+# The order in Windows differs from the preference order. Wait for a full selection,
+# including any return step to a higher priority session already passed.
+probe_source = create(b"""import QtQuick
+import "widgets/Media"
+QtObject {
+    id: player
+    property var names: ["Other", "Firefox", "VLC", "TIDAL"]
+    property int current: 0
+    readonly property int sessionCount: names.length
+    readonly property string appName: names[current] ?? ""
+    property string appId: ""
+    property string process: ""
+    property bool available: true
+    property bool playing: true
+    property int steps: 0
+    function switchSession(delta: int) {
+        steps++
+        current = (current + delta + sessionCount) % sessionCount
+    }
+    readonly property PreferredPlayer selection: PreferredPlayer { sourcePlayer: player }
+}""")
+def wait_player(app_name):
+    deadline = time.monotonic() + 4
+    while time.monotonic() < deadline:
+        QTest.qWait(25)
+        if not evaluate(probe_source, "selection.selecting").toBool() and probe_source.property("appName") == app_name:
+            return
+    raise AssertionError((app_name, probe_source.property("appName"), probe_source.property("steps"), errors))
+
+wait_player("Firefox")
+evaluate(probe_source, 'names = ["VLC", "Other", "Spotify"]')
+wait_player("Spotify")
+evaluate(probe_source, 'names = ["Other", "TIDAL", "VLC"]')
+wait_player("VLC")
+evaluate(probe_source, "selection.forLyrics = true")
+wait_player("TIDAL")
+evaluate(lookup("lyrics-order-remove-1"), "clicked()")
+assert evaluate(editor, "draft.lyrics.lyricsFallbacks.length").toInt() == 0
+evaluate(lookup("source-combo-lyricsApp"), "activated(0)")
+evaluate(editor, "requestApply()")
+QTest.qWait(50)
+evaluate(lookup("confirm-accept"), "clicked()")
+wait_player("VLC")
+probe_source.deleteLater()
+QTest.qWait(50)
 # Popup Save must update Settings and the disk, unlike a session override.
 source_surface = QQuickWindow()
 source_surface.resize(900, 760)
@@ -879,6 +928,7 @@ evaluate(lookup("save-media-source", source_window), "clicked()")
 QTest.qWait(80)
 assert evaluate(editor, "draft.lyrics.mediaApp").toString() == "TIDAL"
 assert evaluate(editor, "draft.lyrics.lyricsApp").toString() == "Spotify"
+assert json.loads(store.data[path].splitlines()[0].removeprefix("# Yasbrutalist v1 "))["lyrics"]["mediaFallbacks"] == ["Firefox", "VLC"]
 source_widget.deleteLater()
 source_surface.close()
 source_surface.deleteLater()

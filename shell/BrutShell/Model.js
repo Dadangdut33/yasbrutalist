@@ -189,6 +189,7 @@ var lyricsUnderlineModes = Lyrics.lyricsUnderlineModes
 var commonMediaApps = Lyrics.commonMediaApps
 var matchesMediaApp = Lyrics.matchesMediaApp
 var playbackSources = Lyrics.playbackSources
+var playbackOrder = Lyrics.playbackOrder
 var playbackOptions = Lyrics.playbackOptions
 var lyricsProviders = Lyrics.lyricsProviders
 var lyricsProviderIds = Lyrics.lyricsProviderIds

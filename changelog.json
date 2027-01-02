@@ -25,6 +25,7 @@
         {
           "category": "Media & lyrics",
           "items": [
+            "Added separate app priority lists for playback and lyrics. Each can fall back to the next available player.",
             "Added a choice to save playback sources from the Media popup or use them for the current session only."
           ]
         },

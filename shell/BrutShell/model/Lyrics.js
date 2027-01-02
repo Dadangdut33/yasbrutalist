@@ -39,16 +39,41 @@ function matchesMediaApp(preferred, appName, appId, processName) {
     // Custom AppUserModelId prefix/suffix match when user enters an app name for a UWP/Store player
     return fields.some(s => s.endsWith("!" + norm) || s.startsWith(norm + "_"))
 }
+function appKey(name) {
+    const key = name.trim().toLowerCase().replace(/\.exe$/, "")
+    return commonMediaApps.find(p => p.id.toLowerCase() === key || p.label.toLowerCase() === key || p.match.includes(key))?.id.toLowerCase() ?? key
+}
+
+// Keep the original single-app keys as the first choice for older layouts.
 function playbackSources(raw) {
     const out = {}
     for (const type of ["media", "lyrics"]) {
         const app = raw?.[type + "App"]
         const primary = typeof app === "string" ? app.trim() : ""
         const rule = raw?.[type + "Rule"]
+        const rest = raw?.[type + "Fallbacks"]
+        const seen = new Set([appKey(primary)])
+        const fallbacks = []
+        if (primary && Array.isArray(rest)) {
+            for (const entry of rest) {
+                if (typeof entry !== "string" || !entry.trim()) continue
+                const key = appKey(entry)
+                if (seen.has(key)) continue
+                seen.add(key)
+                fallbacks.push(entry.trim())
+            }
+        }
         out[type + "App"] = primary
         out[type + "Rule"] = lyricsSourceRules.includes(rule) ? rule : "priority"
+        out[type + "Fallbacks"] = fallbacks
     }
     return out
+}
+
+function playbackOrder(sources, type) {
+    const primary = sources[type + "App"]
+    if (!primary) return []
+    return sources[type + "Rule"] === "enforce" ? [primary] : [primary, ...sources[type + "Fallbacks"]]
 }
 
 function playbackOptions(detected) {
@@ -121,6 +146,10 @@ function validateLyrics(state) {
         if (l.offset !== undefined && (!Number.isInteger(l.offset) || Math.abs(l.offset) > 5000)) return "Lyrics timing must be within five seconds."
         for (const key of ["mediaApp","lyricsApp"])
             if (l[key] !== undefined && typeof l[key] !== "string") return "Choose a media session by app name."
+        for (const key of ["mediaFallbacks", "lyricsFallbacks"]) {
+            if (l[key] !== undefined && (!Array.isArray(l[key]) || l[key].some(v => typeof v !== "string" || !v.trim())))
+                return "Choose valid playback fallback apps."
+        }
         for (const key of ["mediaRule","lyricsRule"])
             if (l[key] !== undefined && !lyricsSourceRules.includes(l[key])) return "Choose Priority or Enforce for playback source matching."
         if (l.romanization !== undefined && typeof l.romanization !== "boolean") return "Choose whether to display romanization."

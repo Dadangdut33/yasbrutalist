@@ -1660,6 +1660,17 @@ assert.match(m.validate(sensorState),/sensor/)
     assert.equal(lyrRoundTrip.mediaRule, "enforce")
     assert.equal(lyrRoundTrip.lyricsApp, "Apple Music")
     assert.equal(lyrRoundTrip.lyricsRule, "priority")
+    const playback = m.playbackSources({...lyrRoundTrip, mediaFallbacks:[" VLC ", "vlc.exe", "Spotify.exe", "mpv"],
+        lyricsFallbacks:["Spotify", "VLC"]})
+    assert.deepEqual(playback.mediaFallbacks, ["VLC", "mpv"])
+    assert.deepEqual(m.playbackOrder(playback, "media"), ["Spotify"])
+    lyrState.lyrics = {...playback, mediaRule:"priority"}
+    const priorities = m.lyricsSettings(m.parse(m.render(lyrState)))
+    assert.deepEqual(m.playbackOrder(priorities, "media"), ["Spotify", "VLC", "mpv"])
+    assert.deepEqual(m.playbackOrder(priorities, "lyrics"), ["Apple Music", "Spotify", "VLC"])
+    assert.deepEqual(m.playbackSources({...priorities, mediaApp:""}).mediaFallbacks, [])
+    assert.match(m.validate({...lyrState, lyrics:{mediaFallbacks:"VLC"}}), /fallback apps/)
+    assert.match(m.validate({...lyrState, lyrics:{lyricsFallbacks:[null]}}), /fallback apps/)
     lyrState.lyrics.mediaRule = "strict"
     assert.match(m.validate(lyrState), /Priority or Enforce/)
 
