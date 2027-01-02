@@ -519,14 +519,25 @@ assert.equal(defQc.width, 476)
 assert.equal(defQc.scrollStep, 2)
 assert.equal(defQc.showMixer, true)
 assert.deepEqual(defQc.actions, m.quickControlDefaultActions)
+assert.ok(defQc.actions.includes("palette"))
+assert.equal(m.screenshotSettings({}).mode, "snip")
 assert.equal(m.themeSwitchSettings({}).light, "paper")
 assert.equal(m.themeSwitchSettings({}).dark, "night")
-assert.equal(m.screenshotSettings({}).mode, "snip")
 const sharedControls = m.defaults()
 sharedControls.screenshot = { mode: "command", command: "" }
 assert.match(m.validate(sharedControls), /screenshot command/i)
 sharedControls.screenshot.command = "capture.exe --region"
-assert.equal(m.screenshotSettings(m.parse(m.render(sharedControls))).command, "capture.exe --region")
+sharedControls.themeSwitch = { light: "mint", dark: "nord" }
+sharedControls.quickTiles = ["Theme", "Screenshot", "launch:example"]
+sharedControls.quickControl = { actions: ["palette", "launch:example"], shortcuts: [
+    { id: "launch:example", name: "Terminal", command: "wt.exe" }
+] }
+assert.equal(m.validate(sharedControls), "")
+const controlsRoundTrip = m.parse(m.render(sharedControls))
+assert.equal(m.tileTitle(controlsRoundTrip, "launch:example"), "Terminal")
+assert.equal(m.screenshotSettings(controlsRoundTrip).command, "capture.exe --region")
+assert.equal(m.themeSwitchSettings(controlsRoundTrip).dark, "nord")
+assert.equal(m.themeSwitchSettings(controlsRoundTrip).light, "mint")
 const customQc = m.quickControlSettings({
     quickControl: {
         width: 999,

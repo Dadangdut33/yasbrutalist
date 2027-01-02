@@ -727,8 +727,8 @@ QtObject {
     function refreshSource() { Shell.refreshSource() }
     function removeDesktopForTest(index) { return Shell.removeWidget(index) }
     function photoPointer(x, y) { Shell.photoPointer = x === null ? null : Qt.point(x, y) }
-    function cancelCapture() { const pending = Shell.screenshotDelay.running; Shell.screenshotDelay.stop(); return pending }
     function openPanel() { Shell.controlCenter(bar, bar) }
+    function cancelCapture() { const pending = Shell.screenshotDelay.running; Shell.screenshotDelay.stop(); return pending }
     property QtObject center: Shell.center
     property QtObject toastStack: Shell.toastStack
     property QtObject osdOverlay: Shell.osdOverlay
@@ -2615,6 +2615,7 @@ evaluate(vr_combo, "activated(0)")
 assert evaluate(editor, "bar.settings.Visualizer.framerate").toInt() == 0
 editor.setProperty("page", 6)
 QTest.qWait(80)
+assert find_w(editor.contentItem(), "nav-page-23") is None
 evaluate(lookup("controls-screenshot-mode"), "activated(2)")
 assert lookup("controls-screenshot-command").isVisible()
 evaluate(lookup("controls-screenshot-mode"), "activated(0)")
@@ -3320,7 +3321,7 @@ assert not any(w.objectName() == "yasbrutalist-toasts" and w.isVisible() for w i
 editor.setProperty("page", 11)
 QTest.qWait(50)
 
-# Verify dedicated Quick Control settings page (page 23) + custom icon & custom entry support
+# Page 23 remains a deep link to the Quick Control tab.
 editor.setProperty("page", 23)
 QTest.qWait(100)
 assert lookup("quick-control-page").isVisible()
@@ -3356,10 +3357,38 @@ hit("dashboard-pick-icon-2")
 hit("save-dashboard-launch")
 QTest.qWait(60)
 assert evaluate(editor, "draft.quickControl.shortcuts.some(s => s.id.startsWith('launch:') && s.name === 'Terminal' && s.command === 'wt.exe')").toBool()
+custom_id = evaluate(editor, "draft.quickControl.shortcuts.find(s => s.name === 'Terminal').id").toString()
+evaluate(lookup("controls-tab-6"), "clicked()")
+QTest.qWait(80)
+assert lookup("quick-add-" + custom_id).isVisible()
+evaluate(lookup("controls-tab-23"), "clicked()")
+QTest.qWait(80)
 scroll_to("qc-reset-defaults")
 hit("qc-reset-defaults")
 QTest.qWait(60)
 assert evaluate(editor, "draft.quickControl").isUndefined()
+# Create a bar action, reuse it in the overlay, then reset just the overlay.
+evaluate(lookup("controls-tab-6"), "clicked()")
+QTest.qWait(80)
+evaluate(lookup("cc-new-custom"), "clicked()")
+QTest.qWait(80)
+evaluate(lookup("dashboard-launch-name"), 'text = "Terminal"')
+evaluate(lookup("dashboard-launch-command"), 'text = "wt.exe"')
+evaluate(lookup("save-dashboard-launch"), "clicked()")
+QTest.qWait(80)
+shared_id = evaluate(editor, "draft.quickControl.shortcuts[0].id").toString()
+assert lookup("size-" + shared_id).isVisible()
+evaluate(lookup("controls-tab-23"), "clicked()")
+QTest.qWait(80)
+evaluate(lookup("qc-action-add-" + shared_id), "clicked()")
+assert evaluate(editor, f'draft.quickControl.actions.includes("{shared_id}")').toBool()
+evaluate(lookup("qc-reset-defaults"), "clicked()")
+assert evaluate(editor, "draft.quickControl.shortcuts[0].command").toString() == "wt.exe"
+evaluate(lookup("controls-tab-6"), "clicked()")
+QTest.qWait(80)
+assert lookup("size-" + shared_id).isVisible()
+evaluate(lookup("control-center-settings"), f'deleteControl("{shared_id}")')
+assert not evaluate(editor, f'draft.quickTiles.includes("{shared_id}")').toBool()
 
 # Verify revamped 2-column Bar Right-Click Menu Studio (page 14): live canvas, instant feedback banner, templates, headers & remove confirmation
 editor.setProperty("page", 14)
@@ -4528,6 +4557,21 @@ for slider_name in ("quick-deck-master-slider", "quick-deck-mic-slider", "quick-
 evaluate(lookup("quick-deck-devices-btn", qd_win), "clicked()")
 QTest.qWait(50)
 assert lookup("quick-deck-devices-panel", qd_win).isVisible()
+original_palette = evaluate(host2, "skin.currentId").toString()
+evaluate(lookup("quick-deck-tile-palette", qd_win), "clicked()")
+QTest.qWait(180)
+picker = lookup("quick-deck-palette-chooser", qd_win)
+assert lookup("quick-deck-tile-palette", qd_win).mapToScene(QPointF()).y() < picker.mapToScene(QPointF()).y() < lookup("quick-deck-tile-settings", qd_win).mapToScene(QPointF()).y()
+if os.environ.get("SHELL_PREVIEWS"):
+    qd_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "quick-deck-palettes.png"))
+evaluate(lookup("quick-deck-palette-nord", qd_win), "clicked()")
+QTest.qWait(300)
+for expected in ("mint", "nord"):
+    evaluate(lookup("quick-deck-tile-theme", qd_win), "clicked()")
+    QTest.qWait(320)
+    assert evaluate(host2, "skin.currentId").toString() == expected
+evaluate(host2, f'skin.select("{original_palette}")')
+QTest.qWait(320)
 # Clicking the backdrop scrim outside the card closes Quick Control
 evaluate(lookup("quick-deck-scrim", qd_win), "clicked(null)")
 QTest.qWait(60)

@@ -98,8 +98,8 @@ Window {
           terms: "light dark theme switch paper night bauhaus cyber sunset mono gruvbox nord rose pine tokyo night custom palette builder matugen wallpaper colors monitor scheme theme transitions random effects duration animation motion speed backdrop blur mica acrylic opacity popup connected app sync export windows terminal discord vencord equicord vesktop betterdiscord vscode cursor spicetify wezterm alacritty obsidian" },
         { title: "Updates", desc: "Version, CLI & releases", icon: "\ue895", tone: "coral", view: updatesPage,
           terms: "github pipx uvx cli backup zip manual" },
-        { title: "Control center", desc: "Quick settings & tiles", icon: "\ue9e9", tone: "accent", view: quickPage,
-          terms: "sound bluetooth wifi brightness weather palette chooser" },
+        { title: "Control center", desc: "Bar tiles & Quick Control", icon: "\ue9e9", tone: "accent", view: quickPage,
+          terms: "sound bluetooth wifi brightness weather palette chooser quick control screenshot snipping tool custom command" },
         { title: "Wallpapers", desc: "Folders, effects & timers", icon: "\ue91b", tone: "teal", view: wallpapersPage,
           terms: "wallpaper engine shell layer windows native flicker sync mica cover fit stretch auto change folder monitor interval transition random circle diamond split zoom hyperspeed sweep drops dive transform" },
         { title: "Hotzones", desc: "Edge, corner & free zones", icon: "\ue740", tone: "orange", view: hotzonesPage,
@@ -132,7 +132,7 @@ Window {
           terms: "file shelf recent media downloads screenshots folders subfolder tags grouped" },
         { title: "Notifications", desc: "Alerts, stack, sounds & suppression", icon: "\uea8f", tone: "yellow", view: notificationsPage,
           terms: "notification notifications toast alerts popup stack dnd sound timeout position monitor preview test fullscreen games backdrop opacity hide windows" },
-        { title: "Quick control", desc: "Sliders, app mixer & quick toggles", icon: "\ue9e9", tone: "purple", view: quickControlPage,
+        { title: "Quick control", desc: "Sliders, app mixer & quick toggles", icon: "\ue9e9", tone: "purple", view: quickPage,
           terms: "quick control deck app volume mixer per app audio mic brightness media toggles backdrop scrim click outside" },
         { title: "AI Usage", desc: "Codex, Claude & Antigravity", icon: "\ue99a", tone: "purple", view: aiUsagePage,
           terms: "ai usage codex claude antigravity tokens quota rate limit sessions turns local logs" },
@@ -448,7 +448,7 @@ Window {
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: win.pages[win.page].title
+                    text: win.pages[win.page === 23 ? 6 : win.page].title
                     font: win.kit.strongFont; color: win.kit.secondary
                 }
                 Rectangle {
@@ -571,14 +571,14 @@ Window {
                         }
 
                         Repeater {
-                            model: groupCol.modelData.items
+                            model: groupCol.modelData.items.filter(i => i !== 23 || !groupCol.modelData.items.includes(6))
                             delegate: AbstractButton {
                                 id: link
                                 required property int modelData
                                 objectName: "nav-page-" + modelData
                                 readonly property var entry: win.pages[modelData]
                                 readonly property color accent: win.kit[entry.tone]
-                                readonly property bool current: win.page === modelData
+                                readonly property bool current: win.page === modelData || (win.page === 23 && modelData === 6)
                                 width: 224; height: 54
                                 scale: down ? 0.965 : 1
                                 Behavior on scale { NumberAnimation { duration: Motion.ms(90) } }
@@ -625,7 +625,7 @@ Window {
         anchors { left: rail.right; right: parent.right; top: titleBar.bottom; margins: 22 }
         height: 42
         Text {
-            text: win.showingSearch ? "Search results" : win.pages[win.page].title
+            text: win.showingSearch ? "Search results" : win.pages[win.page === 23 ? 6 : win.page].title
             color: win.kit.text
             font.pixelSize: 30; font.weight: Font.Black
         }
@@ -776,7 +776,6 @@ Window {
 
     Component { id: launcherPage; Pages.QuickMenuPage { win: win; kit: win.kit; panel: "launcher" } }
     Component { id: fileShelfPage; Pages.FileShelfPage { win: win; kit: win.kit } }
-    Component { id: quickControlPage; Pages.QuickControlPage { win: win; kit: win.kit } }
     Component { id: aiUsagePage; Pages.AiUsagePage { win: win; kit: win.kit } }
     Component { id: githubPage; Pages.GitHubPage { win: win; kit: win.kit } }
     Component { id: screenTimePage; Pages.ScreenTimePage { win: win; kit: win.kit } }
@@ -793,7 +792,36 @@ Window {
         }
     }
 
-    Component { id: quickPage; Pages.ControlCenterPage { win: win } }
+    // Keep both existing page numbers as deep links into one settings view.
+    Component {
+        id: quickPage
+        Column {
+            spacing: 16
+            Row {
+                width: parent.width
+                spacing: 10
+                Repeater {
+                    model: [{ id: 6, label: "Bar panel" }, { id: 23, label: "Quick Control" }]
+                    delegate: Raised {
+                        required property var modelData
+                        objectName: "controls-tab-" + modelData.id
+                        look: win.kit
+                        width: (parent.width - 10) / 2
+                        height: 38
+                        label: modelData.label
+                        fill: win.page === modelData.id ? win.kit.yellow : win.kit.face
+                        onClicked: win.page = modelData.id
+                    }
+                }
+            }
+            Loader {
+                width: parent.width
+                sourceComponent: win.page === 23 ? deckSettings : panelSettings
+                Component { id: panelSettings; Pages.ControlCenterPage { win: win } }
+                Component { id: deckSettings; Pages.QuickControlPage { win: win; kit: win.kit } }
+            }
+        }
+    }
 
     Component {
         id: widgets

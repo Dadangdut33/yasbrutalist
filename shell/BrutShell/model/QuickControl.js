@@ -6,7 +6,8 @@ var quickControlActions = [
     { id: "wifi", title: "Wi-Fi", glyph: "\ue701", desc: "Toggle Wi-Fi radio" },
     { id: "bt", title: "Bluetooth", glyph: "\ue702", desc: "Toggle Bluetooth radio" },
     { id: "power", title: "Power", glyph: "\ue945", desc: "Cycle Windows power plans" },
-    { id: "theme", title: "Theme", glyph: "\ue790", desc: "Switch between the light and dark palettes selected in Appearance" },
+    { id: "theme", title: "Theme", glyph: "\ue706", desc: "Switch between the light and dark palettes selected in Appearance" },
+    { id: "palette", title: "Palette", glyph: "\ue790", desc: "Choose a color palette" },
     { id: "snip", title: "Screenshot", glyph: "\ue722", desc: "Run the screenshot action selected in Control Center" },
     { id: "taskmgr", title: "Task Mgr", glyph: "\ue9d9", desc: "Open Windows Task Manager" },
     { id: "settings", title: "Settings", glyph: "\ue713", desc: "Open Yasbrutalist Shell Settings" },
@@ -19,7 +20,7 @@ var quickControlActions = [
     { id: "airplane", title: "Airplane", glyph: "\ue709", desc: "Toggle Wi-Fi & Bluetooth radios (Airplane mode)" }
 ]
 var quickControlActionIds = quickControlActions.map(a => a.id)
-var quickControlDefaultActions = ["dnd", "wifi", "bt", "power", "theme", "snip", "taskmgr", "settings"]
+var quickControlDefaultActions = ["dnd", "wifi", "bt", "power", "theme", "palette", "snip", "taskmgr", "settings"]
 
 function quickControlSettings(state) {
     const qc = state?.quickControl ?? {}
@@ -108,7 +109,19 @@ function quickControlResolvedActions(state) {
     return out
 }
 
-var quickTiles = ["Wi-Fi", "Bluetooth", "Microphone", "Do not disturb", "Palette", "Screenshot", "Network", "Display", "Accessibility", "Airplane mode"]
+var quickTiles = ["Wi-Fi", "Bluetooth", "Microphone", "Do not disturb", "Palette", "Screenshot", "Network", "Display", "Accessibility", "Airplane mode", "Theme"]
+function customControls(state) {
+    return quickControlSettings(state).shortcuts.filter(s => s.id.startsWith("launch:"))
+}
+
+function availableTiles(state) {
+    return quickTiles.concat(customControls(state).map(s => s.id))
+}
+
+function tileTitle(state, key) {
+    return key.startsWith("launch:") ? customControls(state).find(s => s.id === key)?.name ?? "Shortcut" : key
+}
+
 var screenshotModes = [
     { id: "snip", label: "Snipping Tool" },
     { id: "bar", label: "Save bar image" },
@@ -137,7 +150,8 @@ function validateQuickTiles(state) {
     const shot = screenshotSettings(state)
     if (shot.mode === "command" && !shot.command.trim()) return "Enter a screenshot command in Control Center."
     const order = tileOrder(state)
-    if (order.some((n,i) => !quickTiles.includes(n) || order.indexOf(n) !== i || !tileSizes.includes(tileSize(state,n))))
+    const available = availableTiles(state)
+    if (order.some((n,i) => !available.includes(n) || order.indexOf(n) !== i || !tileSizes.includes(tileSize(state,n))))
         return "Choose distinct control center tiles and valid sizes."
     return ""
 }

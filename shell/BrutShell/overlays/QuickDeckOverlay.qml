@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import ".."
+import "../components"
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Yasb
@@ -19,6 +20,8 @@ Window {
     required property var theme
     property var display: Qt.application.screens[0]
     property bool opening: false
+    property bool paletteOpen: false
+    readonly property int paletteRow: Math.floor(resolvedActions.findIndex(a => a.id === "palette") / 4) + 1
     property bool devicesOpen: false
     property real reveal: 0
 
@@ -107,6 +110,9 @@ Window {
         case "theme":
             base = { glyph: "\ue790", title: "Theme", stateText: Skin.isDark ? "Dark" : "Light", active: false, activeTone: kit.pink }
             break
+        case "palette":
+            base = { glyph: "\ue790", title: "Palette", stateText: Skin.current.name, active: paletteOpen, activeTone: kit.yellow }
+            break
         case "snip":
             base = { glyph: "\ue722", title: "Screenshot", stateText: Model.screenshotSettings(Shell.state).label, active: false, activeTone: kit.accent }
             break
@@ -142,7 +148,7 @@ Window {
             break
         }
         base.glyph = entry.icon || base.glyph
-        base.image = entry.image || ""
+        base.image = entry.rawImage && FileStore.exists(entry.rawImage) ? entry.image : ""
         return base
     }
 
@@ -159,6 +165,15 @@ Window {
         case "bt": bt.setRadio(!bt.radioOn); break
         case "power": cyclePowerPlan(); break
         case "theme": Shell.toggleThemeMode(); break
+        case "palette":
+            paletteOpen = !paletteOpen
+            if (paletteOpen) Qt.callLater(() => {
+                if (paletteOpen) {
+                    const bottom = paletteLoader.mapToItem(contentCol, 0, paletteLoader.height).y
+                    outerScroll.contentY = Math.max(0, bottom - outerScroll.height)
+                }
+            })
+            break
         case "snip": closeDeck(); Shell.captureScreenshot(Shell.screenshotBar(display)); break
         case "taskmgr": closeDeck(); Shell.runCustomCommand("taskmgr"); break
         case "settings": closeDeck(); Shell.openSettingsPage(0); break
@@ -177,6 +192,8 @@ Window {
         const target = screens.find(s => s.name === screenName) ?? screens[0]
         if (target) display = target
         devicesOpen = false
+        paletteOpen = false
+        outerScroll.contentY = 0
         opening = true
         if (typeof audio.refreshApps === "function") audio.refreshApps()
         if (!PowerPlans.loading) PowerPlans.refresh()
@@ -191,6 +208,7 @@ Window {
     function closeDeck() {
         if (!visible) return
         devicesOpen = false
+        paletteOpen = false
         hide()
         reveal = 0
     }
@@ -895,7 +913,11 @@ Window {
                                     model: deck.resolvedActions
                                     delegate: AbstractButton {
                                         id: tile
+                                        required property int index
                                         required property var modelData
+                                        readonly property int row: Math.floor(index / 4)
+                                        Layout.column: index % 4
+                                        Layout.row: row + (deck.paletteOpen && row >= deck.paletteRow ? 1 : 0)
                                         readonly property var info: deck.tileMeta(modelData)
                                         readonly property color bg: info.active ? info.activeTone : (hovered ? deck.kit.highlight : deck.kit.face)
                                         readonly property color fg: Skin.readable(bg, info.active ? deck.kit.onFill : deck.kit.text)
@@ -983,6 +1005,20 @@ Window {
                                             }
                                         }
                                         HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                    }
+                                }
+                                Loader {
+                                    id: paletteLoader
+                                    Layout.column: 0
+                                    Layout.columnSpan: 4
+                                    Layout.row: deck.paletteRow
+                                    Layout.fillWidth: true
+                                    active: deck.paletteOpen
+                                    visible: active
+                                    sourceComponent: QuickPalettePicker {
+                                        kit: deck.kit
+                                        prefix: "quick-deck"
+                                        onCloseRequested: deck.paletteOpen = false
                                     }
                                 }
                             }

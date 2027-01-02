@@ -13,7 +13,7 @@ QtObject {
 
     readonly property var navGroups: [
         { id: "layout", title: "BARS & LAYOUT", items: [0, 1, 14, 3, 2] },
-        { id: "panels", title: "PANELS & HUBS", items: [16, 23, 6, 15] },
+        { id: "panels", title: "PANELS & HUBS", items: [16, 6, 23, 15] },
         { id: "features", title: "FEATURES", items: [18, 21, 19, 20] },
         { id: "integrations", title: "EXTERNAL INTEGRATIONS", items: [27, 24, 25, 17] },
         { id: "input", title: "INPUT & SHORTCUTS", items: [9, 8, 10] },
@@ -51,7 +51,7 @@ QtObject {
             { title: "Desktop Snap Grid", desc: "Grid size, auto-show during drag and snap-all controls", page: 2, subTab: 2, icon: "\uf0e2", tag: "Desktop widgets", tone: "green", keywords: "grid snap drag hud overlay align pixels" },
             { title: "Windhawk Taskbar Styler", desc: "Windows 11 floating dock presets, Tray/Search/Widgets toggles & JSON", page: 3, subTab: 4, icon: "\ue8a1", tag: "Dock", tone: "accent", keywords: "windhawk styler docklike taskbar tray widgets search json" },
             { title: "Dashboard Tabs & Quick Buttons", desc: "Choose which tabs appear in Dashboard (Wellbeing, Network, Files…)", page: 16, subTab: -1, icon: "\ue8a9", tag: "Dashboard", tone: "yellow", keywords: "dashboard tabs overview media performance weather wellbeing network files shortcuts" },
-            { title: "Quick Control · Sliders, App Mixer & Toggles", desc: "Customize backdrop, click-outside close, sections & quick action tiles", page: 23, subTab: -1, icon: "\ue9e9", tag: "Quick control", tone: "purple", keywords: "quick control deck app volume mixer per app audio mic brightness media hotkey keybind backdrop" },
+            { title: "Quick Control · Sliders, App Mixer & Toggles", desc: "Customize backdrop, click-outside close, sections & quick action tiles", page: 23, subTab: -1, icon: "\ue9e9", tag: "Control center", tone: "purple", keywords: "quick control deck app volume mixer per app audio mic brightness media hotkey keybind backdrop" },
             { title: "AI Usage · Codex, Claude & Antigravity", desc: "Local quota bars, tokens, sessions & Dashboard AI Usage tab", page: 24, subTab: -1, icon: "\ue99a", tag: "AI Usage", tone: "purple", keywords: "ai usage codex claude antigravity quota rate limits tokens turns" },
             { title: "GitHub · Contributions, Streak & Inbox", desc: "Configure username, gh CLI or local PAT for bar & desktop GitHub widgets", page: 25, subTab: -1, icon: "github", tag: "GitHub", tone: "green", keywords: "github contributions heatmap colors palette streak commits repos pull requests notifications token" },
             { title: "Custom Shortcuts & Block Windows Keys", desc: "Launch apps via global hotkeys or block Win+V, Win+W and more", page: 9, subTab: -1, icon: "\ue765", tag: "Hotkeys", tone: "sky", keywords: "hotkey shortcut keybind custom app block windows admin helper" },

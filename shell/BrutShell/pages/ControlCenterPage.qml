@@ -1,16 +1,44 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "../components"
 import "../../BrutKit"
 import "../../BrutSkin"
 import "../Model.js" as Model
 
 Column {
     id: page
+    objectName: "control-center-settings"
     required property var win
     readonly property var screenshot: Model.screenshotSettings(win.draft)
     function updateScreenshot(patch) {
         win.setValue(win.draft, "screenshot", Object.assign({ mode: screenshot.mode, command: screenshot.command }, patch))
     }
+    DashboardShortcutEditor {
+        id: customEditor
+        kit: page.win.kit
+        headingPrefix: "custom control"
+        onSaved: entry => {
+            const draft = page.win.draft
+            const cfg = Model.quickControlSettings(draft)
+            const creating = !cfg.shortcuts.some(s => s.id === entry.id)
+            cfg.shortcuts = cfg.shortcuts.filter(s => s.id !== entry.id).concat(entry)
+            draft.quickControl = cfg
+            if (creating) draft.quickTiles = Model.tileOrder(draft).concat(entry.id)
+            page.win.refresh()
+        }
+    }
+
+    function deleteControl(id) {
+        const draft = win.draft
+        const cfg = Model.quickControlSettings(draft)
+        cfg.actions = cfg.actions.filter(key => key !== id)
+        cfg.shortcuts = cfg.shortcuts.filter(s => s.id !== id)
+        draft.quickControl = cfg
+        draft.quickTiles = Model.tileOrder(draft).filter(key => key !== id)
+        if (draft.tileSizes) delete draft.tileSizes[id]
+        win.refresh()
+    }
+
     component Group: Rectangle {
         id: groupBox
         default property alias childrenHere: inner.data
@@ -72,7 +100,7 @@ Column {
                             width: 16; anchors.verticalCenter: parent.verticalCenter
                         }
                         Text {
-                            width: entry.width - 44; text: entry.modelData
+                            width: entry.width - 44; text: Model.tileTitle(page.win.draft, entry.modelData); textFormat: Text.PlainText
                             elide: Text.ElideRight; font: page.win.kit.strongFont; color: page.win.kit.text
                             anchors.verticalCenter: parent.verticalCenter
                         }
@@ -101,7 +129,7 @@ Column {
                             objectName: "size-" + entry.modelData
                             width: entry.span === 1 ? 28 : 102
                             label: entry.span === 1 ? "S" : Model.tileSize(page.win.draft, entry.modelData)
-                            Accessible.name: entry.modelData + " size " + Model.tileSize(page.win.draft, entry.modelData)
+                            Accessible.name: Model.tileTitle(page.win.draft, entry.modelData) + " size " + Model.tileSize(page.win.draft, entry.modelData)
                             fill: page.win.kit.accent
                             onClicked: {
                                 const sizes = Model.tileSizes
@@ -123,7 +151,7 @@ Column {
                                     if (modelData) entry.moveTo(entry.index + modelData)
                                     else page.win.askConfirm(
                                         "Remove quick tile?",
-                                        "Remove \"" + entry.modelData + "\" from the Control Center grid?",
+                                        "Remove \"" + Model.tileTitle(page.win.draft, entry.modelData) + "\" from the Control Center grid?",
                                         "Remove tile",
                                         () => page.win.setValue(page.win.draft, "quickTiles", Model.tileOrder(page.win.draft).filter(t => t !== entry.modelData))
                                     )
@@ -137,11 +165,11 @@ Column {
         Flow {
             width: parent.width; spacing: 12
             Repeater {
-                model: Model.quickTiles.filter(t => !Model.tileOrder(page.win.draft).includes(t))
+                model: Model.availableTiles(page.win.draft).filter(t => !Model.tileOrder(page.win.draft).includes(t))
                 delegate: Raised {
                     look: page.win.kit
                     required property string modelData
-                    label: "+ " + modelData
+                    label: "+ " + Model.tileTitle(page.win.draft, modelData)
                     objectName: "quick-add-" + modelData
                     fill: page.win.kit.green
                     onClicked: page.win.setValue(page.win.draft, "quickTiles", Model.tileOrder(page.win.draft).concat(modelData))
@@ -179,6 +207,54 @@ Column {
             placeholderText: "Executable or command, including any capture arguments"
             text: page.screenshot.command
             onTextEdited: page.updateScreenshot({ command: text })
+        }
+    }
+    Group {
+        heading: "Custom controls"
+        Text {
+            width: parent.width; wrapMode: Text.WordWrap
+            font: page.win.kit.strongFont; color: page.win.kit.secondary
+            text: "New controls appear in the grid above. Add them to Quick Control separately. Editing a command updates both panels."
+        }
+        Raised {
+            objectName: "cc-new-custom"
+            look: page.win.kit; label: "+ Custom control"; fill: page.win.kit.green
+            onClicked: customEditor.edit(null)
+        }
+        Repeater {
+            model: Model.customControls(page.win.draft)
+            delegate: Row {
+                id: control
+                required property var modelData
+                width: parent.width; spacing: 8
+                Column {
+                    width: parent.width - editControl.width - deleteControl.width - 16
+                    Text {
+                        text: control.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight
+                        width: parent.width; font: page.win.kit.strongFont; color: page.win.kit.text
+                    }
+                    Text {
+                        text: control.modelData.command; textFormat: Text.PlainText; elide: Text.ElideMiddle
+                        width: parent.width; font: page.win.kit.smallFont; color: page.win.kit.secondary
+                    }
+                }
+                Raised {
+                    id: editControl
+                    look: page.win.kit; label: "Edit"; fill: page.win.kit.sky
+                    Accessible.name: "Edit " + control.modelData.name
+                    onClicked: customEditor.edit(control.modelData)
+                }
+                Raised {
+                    id: deleteControl
+                    look: page.win.kit; label: "Delete"; fill: page.win.kit.coral
+                    Accessible.name: "Delete " + control.modelData.name
+                    onClicked: {
+                        const key = control.modelData.id
+                        page.win.askConfirm("Delete custom control?", "Remove this command from both panels?",
+                            "Delete", () => page.deleteControl(key))
+                    }
+                }
+            }
         }
     }
     Group {

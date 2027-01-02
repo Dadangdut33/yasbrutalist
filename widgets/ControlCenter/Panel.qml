@@ -46,7 +46,7 @@ MotionPopup {
     property real dragTileH: 76
     property var tileOrderDraft: Model.tileOrder(Shell.state ?? {})
     property var tileSizesDraft: Model.copy(Shell.state?.tileSizes ?? {})
-    readonly property var hiddenTiles: Model.quickTiles.filter(k => !tileOrderDraft.includes(k))
+    readonly property var hiddenTiles: Model.availableTiles(Shell.state).filter(k => !tileOrderDraft.includes(k))
     readonly property var tileRows: {
         const rows = []
         let cur = []
@@ -218,7 +218,14 @@ MotionPopup {
         if (Shell.editor) Shell.editor.page = page
     }
     function link(url) { hide(); Qt.openUrlExternally(url) }
+    readonly property var customControls: Model.customControls(Shell.state)
     function action(key) {
+        const shortcut = customControls.find(item => item.id === key)
+        if (shortcut) {
+            hide()
+            Shell.runCustomCommand(shortcut.command)
+            return
+        }
         switch (key) {
         case "Wi-Fi": return wifi.available ? wifi.setEnabled(!wifi.enabled) : link("ms-settings:network-wifi")
         case "Bluetooth": return bt.setRadio(!bt.radioOn)
@@ -229,6 +236,7 @@ MotionPopup {
             panel.paletteOpen = !panel.paletteOpen
             return
         case "Screenshot": hide(); Shell.captureScreenshot(host); break
+        case "Theme": Shell.toggleThemeMode(); break
         case "Network": link("ms-settings:network-status"); break
         case "Display": toggleExpandTile("Display"); break
         case "Accessibility": toggleExpandTile("Accessibility"); break
@@ -300,6 +308,7 @@ MotionPopup {
         "Do not disturb": ["\ue708", dnd.available ? dnd.active ? "On" : "Off" : "Unavailable", dnd.active],
         "Palette": ["\ue790", Skin.current.name, panel.paletteOpen],
         "Screenshot": ["\ue722", Model.screenshotSettings(Shell.state).label, false],
+        "Theme": ["\ue706", Skin.isDark ? "Dark" : "Light", Skin.isDark],
         "Network": ["\ue774", net.primary.name || "Connections", net.primary.connectivity === "internet"],
         "Display": ["\ue7f4", Shell.systemQuick.displayModeLabel(), panel.expandedTile === "Display"],
         "Accessibility": ["\ue776", Shell.systemQuick.activeAccessibilityCount() > 0 ? (Shell.systemQuick.activeAccessibilityCount() + " active") : "Windows Accessibility tools", panel.expandedTile === "Accessibility" || Shell.systemQuick.activeAccessibilityCount() > 0],
@@ -618,7 +627,9 @@ MotionPopup {
                                             readonly property int span: modelData.span
                                             readonly property int tileIndex: modelData.index
                                             readonly property string szName: Model.tileSize({tileSizes: panel.tileSizesDraft}, tileKey)
-                                            readonly property var info: panel.quick[tileKey]
+                                            readonly property var shortcut: panel.customControls.find(item => item.id === tileKey) ?? null
+                                            readonly property string caption: shortcut?.name ?? tileKey
+                                            readonly property var info: panel.quick[tileKey] ?? [shortcut?.icon || "\ue8a7", "Launch", false]
                                             readonly property bool isDragged: panel.editMode && panel.dragTileKey === tileKey
                                             readonly property bool isDropTarget: panel.editMode && panel.dragTileKey !== "" && panel.dragTileKey !== tileKey && panel.dragTargetIndex === tileIndex
                                             readonly property bool dropAfter: isDropTarget && panel.dragSourceIndex < tileIndex
@@ -628,7 +639,7 @@ MotionPopup {
                                                 : tileKey === "Airplane mode" ? "Plane"
                                                 : tileKey === "Screenshot" ? "Shot"
                                                 : tileKey === "Bluetooth" ? "BT"
-                                                : tileKey
+                                                : caption
                                             objectName: "control-" + tileKey
                                             width: Math.floor((tileGrid.width + 10) * span / 4) - 10
                                             height: panel.editMode ? 76 : 58
@@ -636,7 +647,7 @@ MotionPopup {
                                             ToolTip.visible: !panel.editMode && hovered && span === 1
                                             ToolTip.text: Accessible.name
                                             ToolTip.delay: 350
-                                            Accessible.name: tileKey + " " + info[1]
+                                            Accessible.name: caption + " " + info[1]
                                             enabled: panel.editMode ? true : (tileKey === "Microphone" ? mic.available : tileKey === "Do not disturb" ? dnd.available : true)
                                             opacity: isDragged ? 0.35 : (enabled ? 1 : 0.55)
                                             Keys.onLeftPressed: event => {
@@ -686,7 +697,18 @@ MotionPopup {
                                                     anchors.fill: parent
                                                     visible: !panel.editMode
 
+                                                    Image {
+                                                        id: customImage
+                                                        x: tile.span === 1 ? (parent.width - width) / 2 : 12
+                                                        y: tile.span === 1 ? 7 : (parent.height - height) / 2
+                                                        width: 20; height: 20; sourceSize: Qt.size(40, 40)
+                                                        fillMode: Image.PreserveAspectFit
+                                                        source: tile.shortcut?.image && FileStore.exists(tile.shortcut.image)
+                                                            ? Model.photoUrl(tile.shortcut.image) : ""
+                                                        visible: status === Image.Ready
+                                                    }
                                                     Text {
+                                                        visible: !customImage.visible
                                                         x: tile.span === 1 ? (parent.width - width) / 2 : 12
                                                         y: tile.span === 1 ? 7 : (parent.height - height) / 2
                                                         text: tile.info[0]; font.family: panel.kit.iconFont.family
@@ -695,13 +717,13 @@ MotionPopup {
                                                     Text {
                                                         visible: tile.span === 1
                                                         anchors.horizontalCenter: parent.horizontalCenter; y: 33
-                                                        text: tile.shortTitle
+                                                        text: tile.shortTitle; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; textFormat: Text.PlainText
                                                         font: panel.kit.smallFont; color: parent.parent.ink
                                                     }
                                                     Column {
                                                         visible: tile.span > 1
                                                         x: 42; anchors.verticalCenter: parent.verticalCenter
-                                                        Text { text: tile.tileKey; color: parent.parent.parent.ink; font: panel.kit.strongFont }
+                                                        Text { text: tile.caption; width: tile.width - 54; textFormat: Text.PlainText; elide: Text.ElideRight; color: parent.parent.parent.ink; font: panel.kit.strongFont }
                                                         Text {
                                                             width: tile.width - (parent.parent.parent.expandable ? 78 : 54)
                                                             text: tile.info[1]; textFormat: Text.PlainText; elide: Text.ElideRight
@@ -826,7 +848,7 @@ MotionPopup {
                                                                 anchors.verticalCenter: parent.verticalCenter
                                                                 width: Math.max(18, parent.width - (tile.span === 1 ? 18 : 34))
                                                                 elide: Text.ElideRight
-                                                                text: tile.span === 1 ? tile.shortTitle : tile.tileKey
+                                                                text: tile.span === 1 ? tile.shortTitle : tile.caption
                                                                 font: tile.span === 1 ? panel.kit.smallFont : panel.kit.strongFont
                                                                 color: panel.kit.text
                                                             }
@@ -840,7 +862,7 @@ MotionPopup {
                                                             width: 20; height: 20; padding: 0
                                                             enabled: panel.tileOrderDraft.length > 1
                                                             opacity: enabled ? 1 : 0.4
-                                                            Accessible.name: "Remove " + tile.tileKey
+                                                            Accessible.name: "Remove " + tile.caption
                                                             onClicked: panel.removeTile(tile.tileKey)
                                                             background: Rectangle {
                                                                 radius: 5
@@ -881,7 +903,7 @@ MotionPopup {
                                                                 objectName: "cc-tile-size-" + tile.tileKey + "-" + modelData.id.toLowerCase()
                                                                 width: tile.span === 1 ? 22 : (tile.span === 4 ? 38 : 28)
                                                                 height: 22; padding: 0
-                                                                Accessible.name: tile.tileKey + " size " + modelData.id
+                                                                Accessible.name: tile.caption + " size " + modelData.id
                                                                 onClicked: panel.setTileSize(tile.tileKey, modelData.id)
                                                                 background: Rectangle {
                                                                     radius: 5
@@ -928,88 +950,10 @@ MotionPopup {
                                     onCloseRequested: panel.expandedTile = ""
                                     onOpenExternal: url => panel.link(url)
                                     palettePicker: Component {
-                                        Rectangle {
-                                            objectName: "cc-palette-chooser"
-                                            width: rowDrawerWrap.width
-                                            implicitHeight: palCol.implicitHeight + 20
-                                            height: implicitHeight
-                                            radius: 10
-                                            color: panel.kit.inset
-                                            border.width: 2; border.color: panel.kit.ink
-
-                                            Column {
-                                                id: palCol
-                                                x: 10; y: 10; width: parent.width - 20; spacing: 8
-                                                Item {
-                                                    width: parent.width; height: 26
-                                                    Text {
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        text: "Palette  ·  " + Skin.current.name
-                                                        font: panel.kit.strongFont; color: panel.kit.text
-                                                    }
-                                                    Row {
-                                                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                                        spacing: 6
-                                                        Key {
-                                                            height: 24; label: Shell.matugen.busy ? "Working…" : "Matugen"
-                                                            fill: panel.kit.purple; enabled: !Shell.matugen.busy
-                                                            onClicked: Shell.matugen.generate()
-                                                        }
-                                                        Key {
-                                                            height: 24; label: "Done"
-                                                            onClicked: panel.paletteOpen = false
-                                                        }
-                                                    }
-                                                }
-                                                Flow {
-                                                    width: parent.width
-                                                    spacing: 6
-                                                    Repeater {
-                                                        model: Skin.themes
-                                                        delegate: AbstractButton {
-                                                            id: swatchBtn
-                                                            required property var modelData
-                                                            readonly property bool active: Skin.current.id === modelData.id
-                                                            objectName: "cc-palette-" + modelData.id
-                                                            width: 116
-                                                            height: 40; padding: 0
-                                                            Accessible.name: "Palette " + modelData.name
-                                                            onClicked: Skin.select(modelData.id)
-
-                                                            background: Rectangle {
-                                                                radius: 7
-                                                                color: swatchBtn.modelData.paper
-                                                                border.color: swatchBtn.active ? panel.kit.yellow : swatchBtn.modelData.ink
-                                                                border.width: swatchBtn.active || swatchBtn.hovered || swatchBtn.activeFocus ? 3 : 2
-                                                            }
-                                                            contentItem: Item {
-                                                                Column {
-                                                                    anchors.fill: parent; anchors.margins: 5; spacing: 2
-                                                                    Row {
-                                                                        spacing: 4
-                                                                        Repeater {
-                                                                            model: [swatchBtn.modelData.accent, swatchBtn.modelData.green, swatchBtn.modelData.pink, swatchBtn.modelData.yellow]
-                                                                            delegate: Rectangle {
-                                                                                required property color modelData
-                                                                                width: 9; height: 7; radius: 2
-                                                                                color: modelData
-                                                                                border.width: 1; border.color: swatchBtn.modelData.ink
-                                                                            }
-                                                                        }
-                                                                    }
-                                                                    Text {
-                                                                        width: parent.width; elide: Text.ElideRight
-                                                                        text: swatchBtn.modelData.name; textFormat: Text.PlainText
-                                                                        font.family: "Segoe UI"; font.pixelSize: 10
-                                                                        font.weight: swatchBtn.active ? Font.Black : Font.Bold
-                                                                        color: swatchBtn.modelData.text
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
+                                        QuickPalettePicker {
+                                            kit: panel.kit
+                                            prefix: "cc"
+                                            onCloseRequested: panel.paletteOpen = false
                                         }
                                     }
                                 }
@@ -1054,7 +998,7 @@ MotionPopup {
                                     spacing: 1
                                     Text {
                                         width: parent.width; elide: Text.ElideRight
-                                        text: panel.dragTileKey
+                                        text: Model.tileTitle(Shell.state, panel.dragTileKey)
                                         font: panel.kit.strongFont; color: parent.parent.parent.ghostFg
                                     }
                                     Text {
@@ -1100,7 +1044,7 @@ MotionPopup {
                                     delegate: Key {
                                         required property string modelData
                                         objectName: "cc-tile-add-" + modelData
-                                        height: 28; label: "+ " + modelData
+                                        height: 28; label: "+ " + Model.tileTitle(Shell.state, modelData)
                                         fill: panel.kit.accent
                                         onClicked: panel.addTile(modelData)
                                     }
