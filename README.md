@@ -361,19 +361,13 @@ We also provide a PowerShell helper script to update the shell and reload YASB. 
 
 You can simply run `yasbc addons update dadangdut33.yasbrutalist` to update your installed copy. The addon manager backs up your applied settings and restores them after the update.
 
-### Recover your settings
-
-Open **Shell Settings → Backups**. Applying changes saves a separate copy at `%LOCALAPPDATA%\YASB\data\dadangdut33.yasbrutalist\BrutShell\settings.yaml`. If an update replaces your layout with the starter config, the changelog window offers to restore that copy automatically after 30 seconds. Choose **Restore now** to skip the wait or **Cancel restore** to keep the starter layout. You can still choose **Restore saved settings** in Backups later.
-
-If you installed before this copy existed, find the ZIP or folder from before the change and choose **Settings only**. The newest snapshot may already contain the starter layout. **Files only** keeps your current settings. **Full restore** also restores the snapshot’s configuration. Both file restores take a safety backup first and leave extra files in place.
-
 ### In App / Shell Settings
 
-For the latest stable version, open **Shell Settings → Updates → Stable releases**, check GitHub, review the changes and install.
+You can go to  **Shell Settings → Updates**, review the changes and install.
 
 ### GUI Manager
 
-If you installed with the GUI manager, open it and click **Check for updates**. If a newer version is available, click **Update**.
+You can also use the GUI manager to check for updates. Open it and click **Check for updates**. If a newer version is available, click **Update**.
 
 ### Yasbrutalist CLI
 
@@ -386,6 +380,12 @@ To switch versions with **uvx** or **pipx**, use the same install command above 
 ```powershell
 uvx --from "git+https://github.com/Dadangdut33/yasbrutalist.git@v0.1.0" yasbrutalist update --reload
 ```
+
+## Recover your settings
+
+Open **Shell Settings → Backups**. Applying changes saves a separate copy at `%LOCALAPPDATA%\YASB\data\dadangdut33.yasbrutalist\BrutShell\settings.yaml`. If an update replaces your layout with the starter config, the changelog window offers to restore that copy automatically after 30 seconds. Choose **Restore now** to skip the wait or **Cancel restore** to keep the starter layout. You can still choose **Restore saved settings** in Backups later.
+
+If you installed before this copy existed, find the ZIP or folder from before the change and choose **Settings only**. The newest snapshot may already contain the starter layout. **Files only** keeps your current settings. **Full restore** also restores the snapshot’s configuration. Both file restores take a safety backup first and leave extra files in place.
 
 ## Uninstall
 
