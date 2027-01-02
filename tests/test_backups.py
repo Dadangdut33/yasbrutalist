@@ -386,3 +386,31 @@ class BackupTests(unittest.TestCase):
             env={**os.environ, "TEST_DEST": str(self.target)},
         )
         self.assertIn("MODE=migrate", proc.stdout.decode("utf-8-sig"))
+
+    def test_stop_install_helpers_clears_folder_locks_only_inside_target(self):
+        # Stop-InstallHelpers must terminate detached scripts running from inside target
+        # (like reload_guard.ps1) while leaving sibling backup-dir processes untouched.
+        target_script = self.target / "shell" / "hold.ps1"
+        target_script.parent.mkdir(parents=True, exist_ok=True)
+        target_script.write_text("Start-Sleep -Seconds 30\n", encoding="utf-8")
+        backup_script = self.history / "keep.ps1"
+        backup_script.write_text("Start-Sleep -Seconds 30\n", encoding="utf-8")
+        holder = subprocess.Popen(PS + ["-File", str(target_script)])
+        keeper = subprocess.Popen(PS + ["-File", str(backup_script)])
+        try:
+            code = r"""
+            . ./addon_transfer.ps1
+            Stop-InstallHelpers $env:TEST_DEST
+            """
+            subprocess.run(PS + ["-Command", code], cwd=SHELL, check=True, timeout=20,
+                           env={**os.environ, "TEST_DEST": str(self.target)})
+            self.assertIsNotNone(holder.wait(timeout=5))
+            self.assertIsNone(keeper.poll(), "Sibling yasb-backups process must not be stopped")
+        finally:
+            for p in (holder, keeper):
+                if p.poll() is None:
+                    p.terminate()
+                    try:
+                        p.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        p.kill()
