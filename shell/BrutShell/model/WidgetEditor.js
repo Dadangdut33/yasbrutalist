@@ -129,7 +129,7 @@ var optionMeta = {
     controls: {label: "Playback buttons", choices: {none: "None", play: "Play", all: "All"}, order: ["none", "play", "all"]},
     verticalTitle: {label: "Rotate title on vertical bar"},
     maxLabelWidth: {label: "Max label width", unit: "px", control: "slider", min: 80, max: 480, step: 10},
-    style: {label: "Visualizer style", choices: {wave: "Wave", bars: "Bars", dots: "Dots"}},
+    style: {label: "Visualizer style", choices: {wave: "Wave", bars: "Bars", dots: "Dots", spectrum: "Spectrum", steps: "Steps", ribbon: "Ribbon", mirror: "Mirror", orbit: "Orbit"}},
     length: {label: "Visualizer length", unit: "px", control: "slider", min: 32, max: 600, step: 4},
     sensitivity: {label: "Sensitivity", unit: "%", control: "slider", min: 1, max: 100, step: 1},
     hideIdle: {label: "Hide when nothing is playing"},

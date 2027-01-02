@@ -2386,6 +2386,25 @@ if os.environ.get("SHELL_PREVIEWS"):
     editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "widgets-media.png"))
 editor.setProperty("openWidget", "Visualizer")
 QTest.qWait(100)
+scroll_to("inspector-live-preview")
+viz_canvas = lookup("visualizer-preview-canvas")
+assert viz_canvas.property("mode") == "wave"
+# Verify all 8 visualizer styles render distinct live preview frames matching SpectrumDraw.js
+viz_styles = ["wave", "bars", "dots", "spectrum", "steps", "ribbon", "mirror", "orbit"]
+viz_hashes = {}
+for vst in viz_styles:
+    hit("visual-style-" + vst)
+    QTest.qWait(50)
+    assert viz_canvas.property("mode") == vst, (vst, viz_canvas.property("mode"))
+    prev_item = lookup("inspector-live-preview")
+    pt = prev_item.mapToScene(QPointF(0, 0)).toPoint()
+    crop = editor.grabWindow().copy(QRect(pt.x(), pt.y(), int(prev_item.width()), int(prev_item.height())))
+    viz_hashes[vst] = bytes(crop.constBits())
+    if os.environ.get("SHELL_PREVIEWS"):
+        crop.save(str(Path(os.environ["SHELL_PREVIEWS"]) / f"viz-style-{vst}.png"))
+assert len(set(viz_hashes.values())) == len(viz_styles), f"Expected all {len(viz_styles)} visualizer preview styles to render distinctly, got {len(set(viz_hashes.values()))}"
+hit("visual-style-wave")
+QTest.qWait(40)
 scroll_to("visual-slider-sensitivity")
 QTest.qWait(60)
 if os.environ.get("SHELL_PREVIEWS"):
