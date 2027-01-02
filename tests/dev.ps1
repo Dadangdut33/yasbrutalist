@@ -25,11 +25,14 @@ try {
     Add-Content -LiteralPath $config -Value '# local change'
     $custom = (Get-FileHash -LiteralPath $config).Hash
     $old = 'shell\BrutKit\Raised.qml'
-    $local = Join-Path $target 'shell\BrutKit\Local.qml'
+    $oldDaemon = 'shell\BrutShell\scripts\backdrop_daemon.ps1'
+    $local = Join-Path $target 'widgets\UserCustom\Local.qml'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $local) | Out-Null
     Set-Content -LiteralPath (Join-Path $target $old) -Value 'old control'
+    Set-Content -LiteralPath (Join-Path $target $oldDaemon) -Value 'old daemon'
     Set-Content -LiteralPath $local -Value 'custom'
     & $dev sync -Destination $target -WhatIf 6>$null | Out-Null
-    if (!(Test-Path -LiteralPath (Join-Path $target $old))) { throw 'Dry run removed old control' }
+    if (!(Test-Path -LiteralPath (Join-Path $target $old)) -or !(Test-Path -LiteralPath (Join-Path $target $oldDaemon))) { throw 'Dry run removed old shell files' }
     # Keep version, length and timestamp unchanged so only the contents differ.
     $timestamp = [IO.File]::GetLastWriteTimeUtc($model)
     $bytes = [IO.File]::ReadAllBytes($model)
@@ -44,9 +47,12 @@ try {
     if ((Get-FileHash -LiteralPath $config).Hash -ne $custom) { throw 'Overwrote live config' }
     $backup = Get-ChildItem -LiteralPath $backupRoot -Directory
     if ((Test-Path -LiteralPath (Join-Path $target $old)) -or
+        (Test-Path -LiteralPath (Join-Path $target $oldDaemon)) -or
         !(Test-Path -LiteralPath (Join-Path $target 'shell\BrutKit\components\Raised.qml')) -or
+        !(Test-Path -LiteralPath (Join-Path $target 'shell\BrutShell\scripts\shell_daemon.ps1')) -or
         (Get-Content -LiteralPath (Join-Path $backup.FullName $old)) -ne 'old control' -or
-        (Get-Content -LiteralPath $local) -ne 'custom') { throw 'Control migration failed' }
+        (Get-Content -LiteralPath (Join-Path $backup.FullName $oldDaemon)) -ne 'old daemon' -or
+        (Get-Content -LiteralPath $local) -ne 'custom') { throw 'Shell clean-sync failed' }
     if ((Get-FileHash -LiteralPath "$($backup.FullName)\shell\BrutShell\Model.js").Hash -ne $oldHash) {
         throw 'Missing original shell file in backup'
     }

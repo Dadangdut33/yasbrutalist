@@ -63,7 +63,9 @@ class BackupTests(unittest.TestCase):
             old = self.widget.read_bytes()
             moved = "shell/BrutKit/Raised.qml"
             renamed = "shell/BrutShell/scripts/backdrop_daemon.ps1"
-            for rel in (moved, renamed):
+            stale_dir_file = "shell/BrutShell/legacy/Obsolete.cs"
+            custom_user = "widgets/UserCustom/UserCustom.qml"
+            for rel in (moved, renamed, stale_dir_file, custom_user):
                 (self.target / rel).parent.mkdir(parents=True, exist_ok=True)
                 (self.target / rel).write_text("previous")
             with zipfile.ZipFile(archive, "w") as bundle:
@@ -73,16 +75,17 @@ class BackupTests(unittest.TestCase):
                              "themes/neobrutal.qml", "widgets/one.qml"):
                     bundle.writestr(prefix + file, channel)
                 bundle.write(SHELL / "qml_moves.json", prefix + "shell/BrutShell/scripts/qml_moves.json")
-                bundle.write(SHELL / "shell_renames.json", prefix + "shell/BrutShell/scripts/shell_renames.json")
                 bundle.writestr(prefix + "shell/BrutKit/components/Raised.qml", channel)
                 bundle.writestr(prefix + "shell/BrutShell/scripts/shell_daemon.ps1", channel)
             result = run(channel, revision)
             self.assertTrue(result["ok"], result)
             self.assertEqual((Path(result["backupDir"]) / "widgets/one.qml").read_bytes(), old)
             self.assertEqual(self.widget.read_text(), channel)
-            for rel in (moved, renamed):
+            for rel in (moved, renamed, stale_dir_file):
                 self.assertFalse((self.target / rel).exists())
                 self.assertEqual((Path(result["backupDir"]) / rel).read_text(), "previous")
+            self.assertFalse((self.target / "shell/BrutShell/legacy").exists())
+            self.assertEqual((self.target / custom_user).read_text(), "previous")
             self.assertEqual(self.config.read_bytes(), CONFIG.encode())
             meta = json.loads((self.target / ".yasbrutalist-install.json").read_text(encoding="utf-8-sig"))
             self.assertEqual(meta["channel"], channel)

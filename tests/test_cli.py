@@ -61,21 +61,27 @@ class TestYasbrutalistCLI(unittest.TestCase):
         self.assertEqual(backups[0]["meta"]["kind"], "update")
         self.assertIn("layouts/FrameArc.qml", backups[0]["meta"]["files"])
 
-    def test_moved_components_only(self) -> None:
+    def test_shell_clean_sync_preserves_custom_widgets(self) -> None:
         args = ["--target", str(self.target), "--backup-dir", str(self.backups)]
         self.assertEqual(cli.main(["install", *args]), 0)
         old = self.target / "shell/BrutShell/pages/WidgetsPage.qml"
-        local = old.with_name("Custom.qml")
+        old_daemon = self.target / "shell/BrutShell/scripts/backdrop_daemon.ps1"
+        custom_widget = self.target / "widgets/UserCustom/Custom.qml"
+        custom_widget.parent.mkdir(parents=True, exist_ok=True)
         old.write_text("previous page")
-        local.write_text("local page")
+        old_daemon.write_text("previous daemon")
+        custom_widget.write_text("local widget")
         self.assertEqual(cli.main(["update", "--dry-run", *args]), 0)
-        self.assertTrue(old.is_file())
+        self.assertTrue(old.is_file() and old_daemon.is_file())
         self.assertEqual(cli.main(["update", *args]), 0)
         self.assertFalse(old.exists())
-        self.assertEqual(local.read_text(), "local page")
+        self.assertFalse(old_daemon.exists())
+        self.assertEqual(custom_widget.read_text(), "local widget")
         self.assertTrue((old.parent / "Widgets/WidgetsPage.qml").is_file())
+        self.assertTrue((self.target / "shell/BrutShell/scripts/shell_daemon.ps1").is_file())
         backup, = cli.list_backups(self.backups)
         self.assertIn(old.relative_to(self.target).as_posix(), backup["meta"]["files"])
+        self.assertIn(old_daemon.relative_to(self.target).as_posix(), backup["meta"]["files"])
 
     def test_replace_other_shell_backs_up_and_restores(self) -> None:
         # Simulate another shell installed in the YASB config directory

@@ -432,35 +432,21 @@ def confirm_prompt(question: str) -> bool:
 
 
 def relocated_shell_files(source: Path, target: Path) -> list[Path]:
-    """Retire only known old files with a replacement in this payload."""
+    """Clean-sync internal shell/: retire any file in target/shell not shipped in source/shell."""
+    src_shell = source / "shell"
+    dst_shell = target / "shell"
+    if not (src_shell / "BrutShell/Shell.qml").is_file() or not dst_shell.is_dir():
+        return []
+    target_root = target.resolve()
+    if dst_shell.is_symlink() or dst_shell.resolve() != target_root / "shell":
+        raise ValueError("Unexpected link in shell path: shell")
     moved = []
-    manifest = source / "shell/BrutShell/scripts/qml_moves.json"
-    if manifest.is_file():
-        for group in json.loads(manifest.read_text(encoding="utf-8")):
-            for folder in (group["source"], group["destination"]):
-                if not re.fullmatch(r"Brut(Kit|Menu|Shell)(/[\w-]+)*", folder):
-                    raise ValueError("Invalid shell folder")
-            for name in group["files"]:
-                if not re.fullmatch(r"[\w-]+\.(qml|js)", name):
-                    raise ValueError("Invalid shell filename")
-                old = Path("shell") / group["source"] / name
-                new = source / "shell" / group["destination"] / name
-                if (target / old).is_file() and not (source / old).exists() and new.is_file():
-                    if (target / old).resolve() != target.resolve() / old:
-                        raise ValueError(f"Unexpected link in shell path: {old}")
-                    moved.append(old)
-    renames = source / "shell/BrutShell/scripts/shell_renames.json"
-    if renames.is_file():
-        rel_rx = r"Brut(Kit|Menu|Shell)(/[\w-]+)*/[\w-]+(\.[\w-]+)*\.(qml|js|ps1|cs)"
-        for item in json.loads(renames.read_text(encoding="utf-8")):
-            if not re.fullmatch(rel_rx, item["from"]) or not re.fullmatch(rel_rx, item["to"]):
-                raise ValueError("Invalid shell rename path")
-            old = Path("shell") / item["from"]
-            new = source / "shell" / item["to"]
-            if (target / old).is_file() and not (source / old).exists() and new.is_file():
-                if (target / old).resolve() != target.resolve() / old:
-                    raise ValueError(f"Unexpected link in shell path: {old}")
-                moved.append(old)
+    for item in sorted(dst_shell.rglob("*")):
+        rel = item.relative_to(target)
+        if item.is_symlink() or item.resolve() != target_root / rel:
+            raise ValueError(f"Unexpected link in shell path: {rel}")
+        if item.is_file() and not (source / rel).is_file():
+            moved.append(rel)
     return moved
 
 
@@ -546,7 +532,16 @@ def cmd_install(args: argparse.Namespace, source: Path | None = None) -> int:
         target.mkdir(parents=True, exist_ok=True)
         copy_changes(changes)
         for old in relocated:
-            (target / old).unlink()
+            old_path = target / old
+            if old_path.is_file():
+                old_path.unlink()
+        shell_root = target / "shell"
+        if shell_root.is_dir():
+            for folder in sorted((p for p in shell_root.rglob("*") if p.is_dir()), reverse=True):
+                try:
+                    folder.rmdir()
+                except OSError:
+                    pass
         for mod in LEGACY_WIDGET_SHELL_DIRS:
             legacy_dir = target / "widgets" / mod
             if legacy_dir.is_dir():
