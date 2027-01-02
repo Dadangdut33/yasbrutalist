@@ -167,6 +167,70 @@ QtObject {
     readonly property var themes: staticThemes.concat(matugenTheme ? [matugenTheme] : [], customThemes)
     property string currentId: "paper"
     readonly property var current: themes.find(entry => entry.id === currentId) ?? staticThemes[0]
+    property bool _ready: false
+    readonly property int transitionMs: _ready ? Motion.ms(260) : 0
+
+    // Animated palette tokens for live UI surfaces. Skin.current always holds the
+    // exact target palette immediately for exports, custom editing, and metadata.
+    readonly property QtObject live: QtObject {
+        property color paper: skin.current.paper
+        property color frame: skin.current.frame ?? skin.current.paper
+        property color face: skin.current.face
+        property color inset: skin.current.inset
+        property color ink: skin.current.ink
+        property color text: skin.current.text
+        property color secondary: skin.current.secondary
+        property color tertiary: skin.current.tertiary
+        property color disabled: skin.current.disabled
+        property color onFill: skin.current.onFill
+        property color accent: skin.current.accent
+        property color highlight: skin.current.highlight
+        property color pressed: skin.current.pressed
+        property color success: skin.current.success
+        property color warning: skin.current.warning
+        property color critical: skin.current.critical
+        property color slab: skin.current.slab
+        property color yellow: skin.current.yellow
+        property color pink: skin.current.pink
+        property color green: skin.current.green
+        property color purple: skin.current.purple
+        property color coral: skin.current.coral
+        property color sky: skin.current.sky ?? skin.current.accent
+        property color teal: skin.current.teal ?? skin.current.green
+        property color orange: skin.current.orange ?? skin.current.slab
+        property color lime: skin.current.lime ?? skin.current.green
+        property color tray: skin.current.tray ?? skin.current.ink
+        property color trayText: skin.current.trayText ?? skin.current.paper
+
+        Behavior on paper { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on frame { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on face { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on inset { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on ink { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on text { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on secondary { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on tertiary { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on disabled { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on onFill { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on accent { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on highlight { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on pressed { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on success { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on warning { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on critical { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on slab { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on yellow { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on pink { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on green { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on purple { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on coral { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on sky { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on teal { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on orange { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on lime { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on tray { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        Behavior on trayText { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+    }
 
     readonly property string dataConfigId: {
         try {
@@ -436,5 +500,6 @@ QtObject {
             const saved = FileStore.read(file)
             if (saved) currentId = JSON.parse(saved).theme ?? "paper"
         } catch (_) {}
+        Qt.callLater(() => { skin._ready = true })
     }
 }

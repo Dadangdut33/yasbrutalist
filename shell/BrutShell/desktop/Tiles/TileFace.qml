@@ -11,7 +11,7 @@ import "../../Model.js" as Model
 Item {
     id: tile
     required property var spec
-    readonly property var paletteSet: Skin.current
+    readonly property var paletteSet: Skin.live
     readonly property real factor: spec.size / 100
     property bool dashboardPreview: false
     readonly property bool isDashboard: spec.kind === "Dashboard"

@@ -44,7 +44,7 @@ Meter {
     mode: Model.meterMode(meter.settings, { sensor: spec })
     iconFont: meter.bar.theme.bar.iconFont
     labelFont: meter.bar.theme.bar.font
-    ink: spec.color ? Model.resolvedColor(Skin.current, spec.color, "text") : meter.settings.textColor
+    ink: spec.color ? Model.resolvedColor(Skin.live, spec.color, "text") : meter.settings.textColor
     percent: reading < 0 ? -1 : Math.min(100, reading * 100 / spec.scale)
     label: valid ? Math.round(reading) + spec.unit : "N/A"
     samples: history

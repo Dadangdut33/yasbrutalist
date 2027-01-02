@@ -209,9 +209,9 @@ Window {
         width: coordLabel.implicitWidth + 14
         height: 22
         radius: 6
-        color: Skin.current.yellow
+        color: Skin.live.yellow
         border.width: 2
-        border.color: Skin.current.ink
+        border.color: Skin.live.ink
         Text {
             id: coordLabel
             anchors.centerIn: parent
@@ -219,22 +219,22 @@ Window {
             font.family: "Segoe UI"
             font.pixelSize: 11
             font.weight: Font.Bold
-            color: Skin.current.onFill
+            color: Skin.live.onFill
         }
     }
     Rectangle {
         x: parent.width - 35; y: parent.height - 35
         width: 26; height: 26; radius: 6
-        color: Skin.current.face; border.width: 2; border.color: Skin.current.ink
+        color: Skin.live.face; border.width: 2; border.color: Skin.live.ink
         opacity: !tile.locked && (pointer.containsMouse || pointer.pressed) ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Motion.ms(110) } }
-        Text { anchors.centerIn: parent; text: "↘"; color: Skin.current.text; font.bold: true }
+        Text { anchors.centerIn: parent; text: "↘"; color: Skin.live.text; font.bold: true }
     }
     Rectangle {
         visible: !!tile.problem && !tile.noteDraft
         anchors.fill: parent
-        color: Skin.current.coral
-        Text { anchors.fill: parent; anchors.margins: 12; wrapMode: Text.Wrap; text: tile.problem; color: Skin.current.onFill }
+        color: Skin.live.coral
+        Text { anchors.fill: parent; anchors.margins: 12; wrapMode: Text.Wrap; text: tile.problem; color: Skin.live.onFill }
     }
 
     Loader {
@@ -250,12 +250,12 @@ Window {
         focus: active
         sourceComponent: Rectangle {
             property alias input: noteInput
-            color: Model.resolvedColor(Skin.current, tile.spec.fill, "yellow")
+            color: Model.resolvedColor(Skin.live, tile.spec.fill, "yellow")
             radius: 8
             Text {
                 x: 10; y: 6; width: parent.width - 20
                 text: tile.problem || "Ctrl+Enter to save  ·  Esc to cancel"
-                color: tile.problem ? Skin.current.ink : face.fgColor
+                color: tile.problem ? Skin.live.ink : face.fgColor
                 font.pixelSize: 11 * tile.factor
                 font.bold: true
                 elide: Text.ElideRight
@@ -354,8 +354,8 @@ Window {
             anchors.fill: parent
             opacity: tile.spec.photoButtons === "hidden" || (tile.spec.photoButtons === "hover" && !photoStrip.hovering) ? 0 : 1
             radius: 7
-            color: Skin.current.paper
-            border.width: 2; border.color: Skin.current.ink
+            color: Skin.live.paper
+            border.width: 2; border.color: Skin.live.ink
             Row {
                 id: arrows
                 anchors.fill: parent
@@ -367,14 +367,14 @@ Window {
                         required property int index
                         readonly property bool hovered: photoStrip.hoveredIndex === index
                         width: arrows.width / (tile.photoRandom ? 1 : 2); height: arrows.height; radius: 5
-                        color: hovered ? Skin.current.yellow : "transparent"
+                        color: hovered ? Skin.live.yellow : "transparent"
                         Text {
                             anchors.centerIn: parent
                             text: tile.photoRandom ? "\ue8b1" : (arrow.index ? "›" : "‹")
                             font.family: tile.photoRandom ? "Segoe MDL2 Assets" : "Segoe UI"
                             font.pixelSize: tile.photoRandom ? 12 : 18
                             font.weight: tile.photoRandom ? Font.Normal : Font.Black
-                            color: arrow.hovered ? Skin.chipText(Skin.current.yellow) : Skin.current.text
+                            color: arrow.hovered ? Skin.chipText(Skin.live.yellow) : Skin.live.text
                         }
                     }
                 }
@@ -443,9 +443,9 @@ Window {
                         width: Math.round((index === 1 ? 41 : 34) * tile.factor)
                         height: parent.height
                         radius: 8
-                        color: mArea.containsMouse ? Qt.alpha(Skin.current.yellow, 0.24) : "#01000000"
+                        color: mArea.containsMouse ? Qt.alpha(Skin.live.yellow, 0.24) : "#01000000"
                         border.width: mArea.containsMouse ? 2 : 0
-                        border.color: Skin.current.ink
+                        border.color: Skin.live.ink
                         MouseArea {
                             id: mArea
                             anchors.fill: parent
@@ -466,9 +466,9 @@ Window {
                     objectName: "clickthrough-pomo-toggle"
                     width: (parent.width - 8) * 0.56
                     height: parent.height; radius: 7
-                    color: pToggleArea.containsMouse ? Qt.alpha(Skin.current.yellow, 0.22) : "#01000000"
+                    color: pToggleArea.containsMouse ? Qt.alpha(Skin.live.yellow, 0.22) : "#01000000"
                     border.width: pToggleArea.containsMouse ? 2 : 0
-                    border.color: Skin.current.ink
+                    border.color: Skin.live.ink
                     MouseArea {
                         id: pToggleArea
                         anchors.fill: parent; hoverEnabled: true
@@ -480,9 +480,9 @@ Window {
                     objectName: "clickthrough-pomo-reset"
                     width: (parent.width - 8) * 0.44
                     height: parent.height; radius: 7
-                    color: pResetArea.containsMouse ? Qt.alpha(Skin.current.yellow, 0.22) : "#01000000"
+                    color: pResetArea.containsMouse ? Qt.alpha(Skin.live.yellow, 0.22) : "#01000000"
                     border.width: pResetArea.containsMouse ? 2 : 0
-                    border.color: Skin.current.ink
+                    border.color: Skin.live.ink
                     MouseArea {
                         id: pResetArea
                         anchors.fill: parent; hoverEnabled: true

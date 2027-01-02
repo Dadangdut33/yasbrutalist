@@ -89,29 +89,29 @@ QtObject {
     readonly property Theme shellTheme: Theme {
         readonly property string mono: Qt.fontFamilies().includes("JetBrains Mono") ? "JetBrains Mono" : "Cascadia Mono"
         colors {
-            text: Skin.current.text
-            textSecondary: Skin.current.secondary
-            textTertiary: Skin.current.tertiary
-            textDisabled: Skin.current.disabled
-            textOnAccent: Skin.current.onFill
-            background: Skin.current.paper
-            backgroundSecondary: Skin.current.inset
-            card: Skin.current.face
-            cardBorder: Skin.current.ink
-            border: Skin.current.ink
-            divider: Skin.current.ink
-            hover: Qt.alpha(Skin.current.text, 0.08)
-            pressed: Qt.alpha(Skin.current.text, 0.15)
-            selected: Qt.alpha(Skin.current.text, 0.14)
-            control: Skin.current.face
-            controlHover: Skin.current.highlight
-            controlPressed: Skin.current.pressed
-            controlBorder: Skin.current.ink
+            text: Skin.live.text
+            textSecondary: Skin.live.secondary
+            textTertiary: Skin.live.tertiary
+            textDisabled: Skin.live.disabled
+            textOnAccent: Skin.live.onFill
+            background: Skin.live.paper
+            backgroundSecondary: Skin.live.inset
+            card: Skin.live.face
+            cardBorder: Skin.live.ink
+            border: Skin.live.ink
+            divider: Skin.live.ink
+            hover: Qt.alpha(Skin.live.text, 0.08)
+            pressed: Qt.alpha(Skin.live.text, 0.15)
+            selected: Qt.alpha(Skin.live.text, 0.14)
+            control: Skin.live.face
+            controlHover: Skin.live.highlight
+            controlPressed: Skin.live.pressed
+            controlBorder: Skin.live.ink
             smoke: Qt.alpha("#000000", 0.4)
-            accent: Skin.current.accent
-            success: Skin.current.success
-            warning: Skin.current.warning
-            critical: Skin.current.critical
+            accent: Skin.live.accent
+            success: Skin.live.success
+            warning: Skin.live.warning
+            critical: Skin.live.critical
         }
         bar {
             background: colors.background

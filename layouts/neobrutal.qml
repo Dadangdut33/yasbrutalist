@@ -40,7 +40,7 @@ Bar {
     readonly property int frameWidth: mode === "frame" ? cross : 8
     readonly property int startClearance: Model.extraTrim(Shell.bars, spec, vertical ? "top" : "left", screenName, Qt.application.screens[0]?.name)
     readonly property int endClearance: Model.extraTrim(Shell.bars, spec, vertical ? "bottom" : "right", screenName, Qt.application.screens[0]?.name)
-    readonly property color paper: Model.resolvedColor(Skin.current, spec?.color, "paper")
+    readonly property color paper: Model.resolvedColor(Skin.live, spec?.color, "paper")
 
     // Re-apply scoped widget settings & colors immediately whenever config.yaml updates,
     // even when YASB does not recreate the bar (e.g., edits stored in the header comment).
@@ -74,9 +74,9 @@ Bar {
         const leader = mode === "frame" ? name : (group?.[0] ?? name)
         const leaderType = Model.widgetType(leader)
         const fill = spec?.paint?.[leader]?.background
-        if (fill) return Model.resolvedColor(Skin.current, fill, "face")
+        if (fill) return Model.resolvedColor(Skin.live, fill, "face")
         const tone = colorful && Model.colorfulTone(leaderType)
-        return tone && Skin.current[tone] ? Skin.current[tone] : (chipColors[leaderType] ?? chipColor)
+        return tone && Skin.live[tone] ? Skin.live[tone] : (chipColors[leaderType] ?? chipColor)
     }
 
     function autoForegroundFor(name) {
@@ -128,7 +128,7 @@ Bar {
                     _paintedKeys[name] = true
                     for (const key of colorKeys) {
                         if (loader.item.settings[key] !== undefined)
-                            loader.item.settings[key] = Qt.binding(() => Model.resolvedColor(Skin.current, color, "text"))
+                            loader.item.settings[key] = Qt.binding(() => Model.resolvedColor(Skin.live, color, "text"))
                     }
                 } else if (base === "Divider") {
                     if (_paintedKeys[name]) {
@@ -242,44 +242,44 @@ Bar {
     }
 
     readonly property color ink: spec?.borderColor
-        ? Model.resolvedColor(Skin.current, spec.borderColor, "ink")
+        ? Model.resolvedColor(Skin.live, spec.borderColor, "ink")
         : theme.colors.border
     // Under the islands and popups: a colored slab with its own outline, which shows on a dark wallpaper
     // where a black shadow is lost. Chips cast a plain ink shadow onto the paper.
-    property color shadowColor: Skin.current.slab
+    property color shadowColor: Skin.live.slab
     property color chipColor: theme.colors.control
     property var chipColors: ({
-        PowerMenu: Skin.current.yellow,
-        BrutTheme: Skin.current.slab,
-        Systray: Skin.current.tray,
-        Media: Skin.current.pink,
-        Lyrics: Skin.isDark ? Skin.current.face : Skin.current.pink,
-        Cpu: Skin.current.green,
-        Memory: Skin.current.purple,
+        PowerMenu: Skin.live.yellow,
+        BrutTheme: Skin.live.slab,
+        Systray: Skin.live.tray,
+        Media: Skin.live.pink,
+        Lyrics: Skin.isDark ? Skin.live.face : Skin.live.pink,
+        Cpu: Skin.live.green,
+        Memory: Skin.live.purple,
         BrutClock: theme.colors.accent,
-        Notifications: Skin.current.coral,
-        Clipboard: Skin.isDark ? Skin.current.face : Skin.current.sky,
-        ClipboardPlus: Skin.isDark ? Skin.current.face : Skin.current.sky,
-        Dashboard: Skin.current.accent,
-        Launcher: Skin.current.yellow,
-        Notes: Skin.isDark ? Skin.current.face : Skin.current.yellow,
-        Tasks: Skin.isDark ? Skin.current.face : Skin.current.teal,
-        Weather: Skin.isDark ? Skin.current.face : Skin.current.sky,
-        WallpaperChooser: Skin.isDark ? Skin.current.face : Skin.current.teal,
-        Pomodoro: Skin.current.coral,
-        NetworkTraffic: Skin.isDark ? Skin.current.face : Skin.current.sky,
-        Privacy: Skin.current.coral,
-        PowerPlan: Skin.isDark ? Skin.current.face : Skin.current.yellow,
-        RecycleBin: Skin.isDark ? Skin.current.face : Skin.current.orange,
-        VolumeBrightness: Skin.isDark ? Skin.current.face : Skin.current.yellow,
-        ScreenTime: Skin.isDark ? Skin.current.face : Skin.current.teal,
-        FileShelf: Skin.isDark ? Skin.current.face : Skin.current.sky,
-        KeyboardInput: Skin.isDark ? Skin.current.face : Skin.current.teal,
-        ActiveKeys: Skin.isDark ? Skin.current.face : Skin.current.yellow,
-        KomorebiControl: Skin.isDark ? Skin.current.face : Skin.current.purple,
-        GlazeWmControl: Skin.isDark ? Skin.current.face : Skin.current.teal,
-        MotionWmControl: Skin.isDark ? Skin.current.face : Skin.current.teal,
-        MotionWmKeybinds: Skin.isDark ? Skin.current.face : Skin.current.yellow
+        Notifications: Skin.live.coral,
+        Clipboard: Skin.isDark ? Skin.live.face : Skin.live.sky,
+        ClipboardPlus: Skin.isDark ? Skin.live.face : Skin.live.sky,
+        Dashboard: Skin.live.accent,
+        Launcher: Skin.live.yellow,
+        Notes: Skin.isDark ? Skin.live.face : Skin.live.yellow,
+        Tasks: Skin.isDark ? Skin.live.face : Skin.live.teal,
+        Weather: Skin.isDark ? Skin.live.face : Skin.live.sky,
+        WallpaperChooser: Skin.isDark ? Skin.live.face : Skin.live.teal,
+        Pomodoro: Skin.live.coral,
+        NetworkTraffic: Skin.isDark ? Skin.live.face : Skin.live.sky,
+        Privacy: Skin.live.coral,
+        PowerPlan: Skin.isDark ? Skin.live.face : Skin.live.yellow,
+        RecycleBin: Skin.isDark ? Skin.live.face : Skin.live.orange,
+        VolumeBrightness: Skin.isDark ? Skin.live.face : Skin.live.yellow,
+        ScreenTime: Skin.isDark ? Skin.live.face : Skin.live.teal,
+        FileShelf: Skin.isDark ? Skin.live.face : Skin.live.sky,
+        KeyboardInput: Skin.isDark ? Skin.live.face : Skin.live.teal,
+        ActiveKeys: Skin.isDark ? Skin.live.face : Skin.live.yellow,
+        KomorebiControl: Skin.isDark ? Skin.live.face : Skin.live.purple,
+        GlazeWmControl: Skin.isDark ? Skin.live.face : Skin.live.teal,
+        MotionWmControl: Skin.isDark ? Skin.live.face : Skin.live.teal,
+        MotionWmKeybinds: Skin.isDark ? Skin.live.face : Skin.live.yellow
     })
     // Neighbors from this list share one chip, with a dot between them
     property list<string> capsule: ["Volume", "Network"]
@@ -488,7 +488,7 @@ Bar {
         height: !bar.vertical ? bar.frameWidth : bar.height
         x: bar.edge === "right" ? bar.width - width : 0
         y: bar.edge === "bottom" ? bar.height - height : 0
-        color: Qt.alpha(Model.resolvedColor(Skin.current, bar.frame?.color, "frame"), bar.surfaceAlpha)
+        color: Qt.alpha(Model.resolvedColor(Skin.live, bar.frame?.color, "frame"), bar.surfaceAlpha)
         // Optional inner workspace border line when a custom bar outline color is configured on a frame bar.
         Rectangle {
             visible: !!bar.spec?.borderColor && bar.mode === "frame"
@@ -536,7 +536,7 @@ Bar {
                 height: bar.vertical ? Math.max(0, join.dy) : bar.height - bar.frameWidth
                 x: bar.vertical ? (join.atRight ? 0 : bar.frameWidth) : (join.atRight ? bar.width - width : 0)
                 y: bar.vertical ? (join.atBottom ? bar.height - height : 0) : (join.atBottom ? 0 : bar.frameWidth)
-                color: Qt.alpha(Model.resolvedColor(Skin.current, join.modelData.capColor, "frame"), bar.surfaceAlpha)
+                color: Qt.alpha(Model.resolvedColor(Skin.live, join.modelData.capColor, "frame"), bar.surfaceAlpha)
             }
             FrameArc {
                 width: join.modelData.radius
@@ -544,7 +544,7 @@ Bar {
                 atBottom: join.atBottom
                 x: atRight ? bar.width - join.dx - width : join.dx
                 y: atBottom ? bar.height - join.dy - height : join.dy
-                paintColor: Qt.alpha(Model.resolvedColor(Skin.current, join.modelData.color, "frame"), bar.surfaceAlpha)
+                paintColor: Qt.alpha(Model.resolvedColor(Skin.live, join.modelData.color, "frame"), bar.surfaceAlpha)
             }
         }
     }

@@ -747,6 +747,7 @@ QtObject {
     property QtObject matugen: Shell.matugen
     property QtObject fileShelf: Shell.fileShelf
     property var skin: Skin
+    property var motion: Motion
     property int hotzoneCount: Shell.hotzones.count
     property int hotkeyCount: Shell.activeHotkeys.length
     property int motionWmConsumers: Shell.motionWm.consumers
@@ -814,6 +815,24 @@ def lookup(name, window=None):
     raise AssertionError(name)
 
 assert evaluate(host, 'skin.readable("#004965","#121016")').toString() == "#ffffff"
+# Verify Skin.live smoothly transitions palette colors when motion is enabled, and snaps immediately when Off.
+_orig_theme = evaluate(host, "skin.currentId").toString()
+_alt_theme = "night" if _orig_theme != "night" else "paper"
+assert evaluate(host, "skin._ready").toBool() is True
+_start_paper = evaluate(host, "skin.live.paper.toString()").toString().lower()
+evaluate(host, f"skin.select({json.dumps(_alt_theme)})")
+_target_paper = evaluate(host, "skin.current.paper.toString()").toString().lower()
+assert _start_paper != _target_paper
+QTest.qWait(70)
+_mid_paper = evaluate(host, "skin.live.paper.toString()").toString().lower()
+assert _mid_paper != _start_paper and _mid_paper != _target_paper, (_start_paper, _mid_paper, _target_paper)
+QTest.qWait(320)
+assert evaluate(host, "skin.live.paper.toString()").toString().lower() == _target_paper
+# Reduced motion (speed == 0) must snap immediately with zero animation delay.
+evaluate(host, "motion.speed = 0")
+evaluate(host, f"skin.select({json.dumps(_orig_theme)})")
+assert evaluate(host, "skin.live.paper.toString()").toString().lower() == _start_paper
+evaluate(host, "motion.speed = 1")
 # Exercise both directions of the JSON bridge used by the PowerShell services.
 process_data = create(b'''import QtQuick
 import "shell/BrutShell/ProcessData.js" as Data
