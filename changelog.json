@@ -1,6 +1,27 @@
 {
-  "current": "0.6.1",
+  "current": "0.6.2",
   "releases": [
+    {
+      "version": "0.6.2",
+      "tag": "v0.6.2",
+      "date": "2027-01-02",
+      "title": "What’s new in v0.6.2",
+      "highlights": [
+        {
+          "category": "Updates & onboarding",
+          "items": [
+            "Added separate controls for checking updates on startup and periodically while YASB stays running (Off, 6 hours, 12 hours, Daily, or Weekly) in both Onboarding and Settings → Updates."
+          ]
+        },
+        {
+          "category": "Fixes",
+          "items": [
+            "Fixed Nightly update checks offering older builds after installing a newer commit by comparing commit order on GitHub and clearing cached update results whenever the installed build changes.",
+            "Fixed icon clipping and padding inside the Settings titlebar update indicator pill."
+          ]
+        }
+      ]
+    },
     {
       "version": "0.6.1",
       "tag": "v0.6.1",
