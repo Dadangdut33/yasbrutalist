@@ -44,12 +44,15 @@ Item {
     }
     property real rememberedHwnd: 0
 
-    // Identify IME-capable languages from active keyboard language (Japanese, Chinese, Korean)
+    // Identify IME-capable languages from active keyboard language (Japanese, Chinese, Korean).
+    // Only fall back to native HKL primary language while KeyboardLanguage hasn't reported
+    // a valid code yet; never let stale IME state override an explicit non-IME language (e.g. EN).
     readonly property string imeFamily: {
         const c = code
         if (c === "JA" || c === "JP" || c === "JPN") return "ja"
         if (c === "ZH" || c === "CHS" || c === "CHT") return "zh"
         if (c === "KO" || c === "KR" || c === "KOR") return "ko"
+        if (c && c !== "—") return ""
         const p = Number(Shell.imeState?.primary || 0)
         if (p === 0x11) return "ja"
         if (p === 0x04) return "zh"
@@ -84,8 +87,12 @@ Item {
     readonly property string activeImeId: {
         if (!imeSupported) return ""
         const st = Shell.imeState ?? {}
-        const isOpen = !!st.open
-        const conv = Number(st.conv) || 0
+        const expectedPrimary = imeFamily === "ja" ? 0x11 : imeFamily === "zh" ? 0x04 : imeFamily === "ko" ? 0x12 : 0
+        const statePrimary = Number(st.primary) || 0
+        // Ignore stale IME flags still belonging to a different language until daemon sync completes.
+        const staleFamily = statePrimary !== 0 && statePrimary !== expectedPrimary
+        const isOpen = staleFamily ? false : !!st.open
+        const conv = staleFamily ? 0 : (Number(st.conv) || 0)
         const hasNative = (conv & 0x0001) !== 0
         const hasKata = (conv & 0x0002) !== 0
         const hasFull = (conv & 0x0008) !== 0
@@ -144,12 +151,23 @@ Item {
         rememberedHwnd = Number(Shell.pasteTarget.window?.hwnd || Shell.imeState?.hwnd || 0)
         keyboard.rememberWindow()
         keyboard.refresh()
-        if (imeSupported) Shell.queryIme(rememberedHwnd)
+        Shell.queryIme(rememberedHwnd)
         placePopup()
         popup.open()
     }
 
     function closePopup() { popup.close() }
+
+    onCodeChanged: {
+        if (code && code !== "—") Shell.queryIme(0)
+    }
+
+    Timer {
+        id: imeRefreshTimer
+        interval: 140
+        repeat: false
+        onTriggered: Shell.queryIme(chip.rememberedHwnd)
+    }
 
     visible: shown || popupOpen
     implicitWidth: bar.vertical ? vertContent.implicitWidth : horizContent.implicitWidth
@@ -163,6 +181,7 @@ Item {
 
     Component.onCompleted: Shell.setImeWatching(1)
     Component.onDestruction: {
+        imeRefreshTimer.stop()
         Shell.setImeWatching(-1)
         popup.hide()
     }
@@ -635,6 +654,7 @@ Item {
                             const target = modelData.id
                             chip.closePopup()
                             chip.keyboard.activate(target)
+                            imeRefreshTimer.restart()
                         }
                         background: Rectangle {
                             anchors.top: parent.top

@@ -687,6 +687,7 @@ QtObject {
     property int hotkeyCount: Shell.activeHotkeys.length
     property int motionWmConsumers: Shell.motionWm.consumers
     function dismissGrid() { Shell.dismissGrid() }
+    function setImeState(s) { Shell.imeState = s }
     function openOverlay(kind) { Shell.toggleQuickOverlay(kind, "") }
     function openWallpaperPicker() { Shell.openWallpaperPicker("") }
     function openClipboardPlus() { Shell.openClipboardPlus("") }
@@ -3976,7 +3977,22 @@ for panel in [bar, bar2]:
                 chip.togglePrimaryIme()
                 QTest.qWait(30)
                 assert chip.property("activeImeId") == "alphanumeric" and "A" in str(chip.property("label")), chip.property("label")
-                # Restore EN and reopen to verify layout click behavior
+                # Switching out of an IME language to EN must hide the IME badge immediately
+                # even when Shell.imeState still holds stale primary=0x11 from the previous layout.
+                evaluate(host2, "setImeState({langId: 0x0411, primary: 0x11, supported: true, open: true, conv: 0x0019, hwnd: 123})")
+                QTest.qWait(20)
+                evaluate(chip, "keyboard.language = {language_code:'EN',country_code:'US',full_name:'English'}")
+                QTest.qWait(30)
+                assert not evaluate(chip, "imeSupported").toBool(), "Non-IME EN must not inherit stale JA IME state"
+                assert str(chip.property("imeBadge")) == "", chip.property("imeBadge")
+                assert "あ" not in str(chip.property("label")) and "A" not in str(chip.property("label")), chip.property("label")
+                bar_ime = chip.findChild(QObject, "keyboard-bar-ime")
+                assert bar_ime is not None and not bar_ime.isVisible()
+                # Switching to another IME family (ZH) with stale JA primary must not misread JA open flag
+                evaluate(chip, "keyboard.language = {language_code:'ZH',country_code:'CN',full_name:'Chinese'}")
+                QTest.qWait(20)
+                assert chip.property("activeImeId") == "english", chip.property("activeImeId")
+                evaluate(host2, "setImeState({langId: 0, primary: 0, supported: false, open: false, conv: 0, hwnd: 0})")
                 evaluate(chip, "keyboard.language = {language_code:'EN',country_code:'US',full_name:'English'}")
                 QTest.qWait(30)
                 chip.togglePopup()
