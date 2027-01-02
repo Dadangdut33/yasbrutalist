@@ -23,6 +23,12 @@
           ]
         },
         {
+          "category": "Media & lyrics",
+          "items": [
+            "Added a choice to save playback sources from the Media popup or use them for the current session only."
+          ]
+        },
+        {
           "category": "GitHub",
           "items": [
             "Added optional month labels to contribution heatmaps on the desktop, dashboard and bar.",
@@ -32,6 +38,7 @@
         {
           "category": "Fixes",
           "items": [
+            "Fixed saved playback sources appearing as Auto when Windows refreshed its app list.",
             "Fixed GitHub desktop totals overlapping the heatmap and added space around the grid.",
             "Fixed hard-to-see widget icons in monitor previews and the desktop widget list.",
             "Fixed Files forgetting your last view. The dashboard and each bar now remember your choice for each category."

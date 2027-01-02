@@ -2,3 +2,5 @@ singleton LyricsStore 1.0 LyricsStore.qml
 LyricsPanel 1.0 LyricsPanel.qml
 MusicTile 1.0 MusicTile.qml
 PreferredPlayer 1.0 PreferredPlayer.qml
+PlaybackSourcePicker 1.0 PlaybackSourcePicker.qml
+PlaybackApps 1.0 PlaybackApps.qml

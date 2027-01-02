@@ -475,7 +475,8 @@ Item {
         readonly property bool isCompact: media.settings.popupLayout === "compact"
         readonly property int cardWidth: (isCompact ? Math.max(media.settings.popupWidth, 356) : media.settings.popupWidth) + 40
         width: cardWidth + (Skin.popupConnected ? 0 : media.look.shadow)
-        height: cards.implicitHeight + (Skin.popupConnected ? 0 : media.look.shadow)
+        height: Math.max(cards.implicitHeight, sourceMenu.visible ? sourceMenu.height + 64 : 0)
+            + (Skin.popupConnected ? 0 : media.look.shadow)
         anchor: media.popupAnchor
         font: media.settings.popupFont
         theme: media.theme
@@ -492,6 +493,7 @@ Item {
             anchors.fill: parent
 
             WheelHandler {
+                enabled: !sourceMenu.visible
                 onWheel: event => {
                     const delta = event.angleDelta.y || event.angleDelta.x
                     if (delta !== 0)
@@ -546,322 +548,118 @@ Item {
                                 Popup {
                                     id: sourceMenu
                                     objectName: "media-source-menu"
-                                    property string mediaRuleDraft: "priority"
-                                    property string lyricsRuleDraft: "priority"
-                                    property bool customMedia: false
-                                    property bool customLyrics: false
-                                    property int scanRemaining: 0
-                                    readonly property bool scanning: scanRemaining > 0
+                                    property var draft: Model.playbackSources(null)
+                                    property string problem: ""
+                                    readonly property var appOptions: Model.playbackOptions(detectedApps)
 
-                                    readonly property var detectedApps: {
-                                        const seen = []
-                                        const byKey = {}
-                                        const pushApp = (name, proc, appId, playing) => {
-                                            const cleanName = String(name || "").trim()
-                                            const cleanProc = String(proc || "").trim()
-                                            const label = cleanName || cleanProc.replace(/\.exe$/i, "")
-                                            if (!label) return
-                                            const lower = label.toLowerCase()
-                                            if (lower === "system sounds" || lower === "windows shell experience host") return
-                                            const key = (cleanProc || label).toLowerCase().replace(/\.exe$/, "")
-                                            if (byKey[key]) {
-                                                if (playing) byKey[key].playing = true
-                                                return
-                                            }
-                                            const entry = {
-                                                key: key,
-                                                value: label,
-                                                label: label,
-                                                process: cleanProc,
-                                                appId: String(appId || "").trim(),
-                                                playing: !!playing
-                                            }
-                                            byKey[key] = entry
-                                            seen.push(entry)
-                                        }
-                                        if (player.available)
-                                            pushApp(player.appName, player.process, player.appId, player.playing)
-                                        const stored = LyricsStore.seenApps || []
-                                        for (let i = 0; i < stored.length; ++i) {
-                                            const s = stored[i]
-                                            if (s) pushApp(s.label || s.id, s.process, s.appId, s.playing)
-                                        }
-                                        const aList = audio.apps
-                                        if (aList && typeof aList.length === "number") {
-                                            for (let i = 0; i < aList.length; ++i) {
-                                                const a = aList[i]
-                                                if (a) pushApp(a.name, a.process, a.appId, false)
-                                            }
-                                        }
-                                        return seen
+                                    function updateSources(patch) {
+                                        draft = Model.playbackSources(Object.assign({}, draft, patch))
                                     }
-
-                                    function appOptionsFor(isLyrics) {
-                                        const out = [{
-                                            value: "",
-                                            label: isLyrics ? "Follow media player" : "Auto (any active app)",
-                                            kind: "auto"
-                                        }]
-                                        const used = {}
-                                        for (let i = 0; i < detectedApps.length; ++i) {
-                                            const a = detectedApps[i]
-                                            const norm = a.value.toLowerCase()
-                                            if (used[norm]) continue
-                                            used[norm] = true
-                                            out.push({
-                                                value: a.value,
-                                                label: (a.playing ? "● " : "○ ") + a.label + (a.playing ? " (Playing)" : " (Active)"),
-                                                kind: "live"
-                                            })
+                                    function applySources(persist) {
+                                        updateSources({mediaApp: mediaPicker.currentApp(), lyricsApp: lyricsPicker.currentApp()})
+                                        if (persist) {
+                                            problem = Shell.savePlaybackSources(draft)
+                                            if (problem) return
+                                        } else {
+                                            Shell.sessionSources = draft
                                         }
-                                        for (let i = 0; i < Model.commonMediaApps.length; ++i) {
-                                            const p = Model.commonMediaApps[i]
-                                            const norm = p.id.toLowerCase()
-                                            const matchedDetected = detectedApps.some(d => Model.matchesMediaApp(p.id, d.label, d.appId, d.process))
-                                            if (used[norm] || matchedDetected) continue
-                                            used[norm] = true
-                                            out.push({ value: p.id, label: p.label, kind: "preset" })
-                                        }
-                                        out.push({ value: "__custom__", label: "Custom app…", kind: "custom" })
-                                        return out
+                                        sourceMenu.close()
                                     }
-
-                                    function indexForValue(opts, val, forceCustom) {
-                                        if (forceCustom) return opts.length - 1
-                                        const v = String(val || "").trim().toLowerCase()
-                                        if (!v) return 0
-                                        const idx = opts.findIndex(o => o.kind !== "custom" && o.value.toLowerCase() === v)
-                                        return idx >= 0 ? idx : opts.length - 1
+                                    readonly property Loader appScan: Loader {
+                                        active: sourceMenu.visible
+                                        sourceComponent: PlaybackApps {}
                                     }
+                                    readonly property bool scanning: appScan.item?.scanningApps ?? false
+                                    readonly property var detectedApps: appScan.item?.detectedApps ?? []
 
-                                    function isKnown(opts, val) {
-                                        const v = String(val || "").trim().toLowerCase()
-                                        if (!v) return true
-                                        return opts.some(o => o.kind !== "custom" && o.value.toLowerCase() === v)
-                                    }
-
-                                    function scanActiveApps() {
-                                        if (player.available) LyricsStore.rememberSession(player)
-                                        if (typeof audio.refreshApps === "function") audio.refreshApps()
-                                        const count = player.available ? Math.max(0, Number(player.sessionCount) || 0) : 0
-                                        if (count > 1 && typeof player.switchSession === "function") {
-                                            scanRemaining = Math.min(count, 10)
-                                            sourceScanTimer.restart()
-                                        }
-                                    }
-
-                                    Timer {
-                                        id: sourceScanTimer
-                                        interval: 120
-                                        onTriggered: {
-                                            if (player.available) LyricsStore.rememberSession(player)
-                                            if (sourceMenu.scanRemaining <= 0) return
-                                            sourceMenu.scanRemaining -= 1
-                                            if (typeof player.switchSession === "function") player.switchSession(1)
-                                            if (sourceMenu.scanRemaining > 0) restart()
-                                        }
-                                    }
-
-                                    readonly property var mediaOptions: appOptionsFor(false)
-                                    readonly property var lyricsOptions: appOptionsFor(true)
-
-                                    closePolicy: (mediaCombo.popup.visible || lyricsCombo.popup.visible)
-                                        ? Popup.NoAutoClose
-                                        : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
+                                    closePolicy: (mediaPicker.popupOpen || lyricsPicker.popupOpen)
+                                        ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
                                     y: parent.height + 4; padding: 12
-                                    width: Math.min(340, Math.max(256, mediaHeader.width))
-                                    height: fields.implicitHeight + 24
+                                    width: Math.min(368, Math.max(276, mediaHeader.width))
+                                    height: Math.min(fields.implicitHeight + 24, 500,
+                                        Math.max(150, (media.bar.screen?.height ?? 800) - (media.bar.vertical ? 0 : media.bar.height) - 128))
                                     onAboutToShow: {
                                         x = (mediaHeader.width - width) / 2 - parent.mapToItem(mediaHeader, 0, 0).x
                                         if (player.available) LyricsStore.rememberSession(player)
-                                        if (typeof audio.refreshApps === "function") audio.refreshApps()
-                                        mediaField.text = player.selection.mediaApp
-                                        lyricsField.text = player.selection.lyricsApp
-                                        mediaRuleDraft = player.selection.mediaRule
-                                        lyricsRuleDraft = player.selection.lyricsRule
-                                        customMedia = !!mediaField.text && !isKnown(mediaOptions, mediaField.text)
-                                        customLyrics = !!lyricsField.text && !isKnown(lyricsOptions, lyricsField.text)
-                                    }
-                                    onClosed: {
-                                        sourceScanTimer.stop()
-                                        scanRemaining = 0
+                                        problem = ""
+                                        draft = Shell.playbackSources
+                                        mediaPicker.resetInput()
+                                        lyricsPicker.resetInput()
+                                        form.contentY = 0
                                     }
                                     background: Rectangle { radius: 10; color: media.look.paper; border.width: 2; border.color: media.look.ink }
-                                    contentItem: Column {
-                                        id: fields; spacing: 8
-
-                                        // Top session hint + scan active Windows apps button
-                                        Item {
-                                            width: parent.width; height: 22
-                                            Text {
-                                                anchors { left: parent.left; right: refreshAppsBtn.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                                                text: "Session source override"
-                                                font: media.look.smallFont; color: media.look.secondary
-                                                elide: Text.ElideRight
+                                    contentItem: Flickable {
+                                        id: form
+                                        clip: true
+                                        contentWidth: width
+                                        contentHeight: fields.implicitHeight
+                                        boundsBehavior: Flickable.StopAtBounds
+                                        ScrollBar.vertical: BrutScrollBar { look: media.look }
+                                        Column {
+                                            id: fields
+                                            width: form.width - 12
+                                            spacing: 10
+                                            Item {
+                                                width: parent.width; height: 25
+                                                Text {
+                                                    anchors { left: parent.left; right: refreshAppsBtn.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                                                    text: "Playback sources"
+                                                    font: media.look.strongFont; color: media.look.text
+                                                }
+                                                Raised {
+                                                    id: refreshAppsBtn
+                                                    objectName: "runtime-scan-apps"
+                                                    anchors.right: parent.right
+                                                    look: media.look; width: 28; height: 24
+                                                    glyph: "\ue72c"; glyphSize: 11
+                                                    enabled: !sourceMenu.scanning
+                                                    Accessible.name: "Detect active Windows media apps"
+                                                    ToolTip.visible: hovered
+                                                    ToolTip.text: sourceMenu.scanning ? "Scanning active apps…" : "Detect active Windows apps"
+                                                    onClicked: sourceMenu.appScan.item?.scanActiveApps()
+                                                }
+                                            }
+                                            PlaybackSourcePicker {
+                                                id: mediaPicker
+                                                width: parent.width; kit: media.look; compact: true; kind: "media"
+                                                config: sourceMenu.draft; options: sourceMenu.appOptions
+                                                onEdited: patch => sourceMenu.updateSources(patch)
+                                            }
+                                            PlaybackSourcePicker {
+                                                id: lyricsPicker
+                                                width: parent.width; kit: media.look; compact: true; kind: "lyrics"
+                                                config: sourceMenu.draft; options: sourceMenu.appOptions
+                                                onEdited: patch => sourceMenu.updateSources(patch)
                                             }
                                             Raised {
-                                                id: refreshAppsBtn
-                                                objectName: "runtime-scan-apps"
-                                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                                look: media.look; width: 24; height: 22
-                                                glyph: "\ue72c"; glyphSize: 11
-                                                enabled: !sourceMenu.scanning
-                                                Accessible.name: "Detect active Windows media apps"
-                                                ToolTip.visible: hovered
-                                                ToolTip.text: sourceMenu.scanning ? "Scanning active apps…" : "Detect active Windows apps"
-                                                ToolTip.delay: 250
-                                                onClicked: sourceMenu.scanActiveApps()
-                                            }
-                                        }
-
-                                        // Playback source header + Priority / Enforce toggle
-                                        Item {
-                                            width: parent.width; height: 24
-                                            Text {
-                                                anchors { left: parent.left; right: mediaRuleRow.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                                                text: "Playback"
-                                                font: media.look.strongFont; color: media.look.text
-                                                elide: Text.ElideRight
-                                            }
-                                            Row {
-                                                id: mediaRuleRow
-                                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                                spacing: 4
-                                                Raised {
-                                                    objectName: "runtime-media-rule-priority"
-                                                    look: media.look; height: 22; label: "Priority"
-                                                    fill: sourceMenu.mediaRuleDraft !== "enforce" ? media.look.yellow : media.look.face
-                                                    onClicked: sourceMenu.mediaRuleDraft = "priority"
-                                                }
-                                                Raised {
-                                                    objectName: "runtime-media-rule-enforce"
-                                                    look: media.look; height: 22; label: "Enforce"
-                                                    fill: sourceMenu.mediaRuleDraft === "enforce" ? media.look.coral : media.look.face
-                                                    onClicked: sourceMenu.mediaRuleDraft = "enforce"
-                                                }
-                                            }
-                                        }
-
-                                        BrutCombo {
-                                            id: mediaCombo
-                                            objectName: "runtime-media-combo"
-                                            width: parent.width; height: 32
-                                            look: media.look
-                                            model: sourceMenu.mediaOptions
-                                            currentIndex: sourceMenu.indexForValue(sourceMenu.mediaOptions, mediaField.text, sourceMenu.customMedia)
-                                            labelFormatter: item => item?.label ?? ""
-                                            Accessible.name: "Preferred playback app"
-                                            onActivated: idx => {
-                                                const chosen = sourceMenu.mediaOptions[idx]
-                                                if (!chosen) return
-                                                if (chosen.kind === "custom") {
-                                                    sourceMenu.customMedia = true
-                                                    mediaField.forceActiveFocus()
-                                                } else {
-                                                    sourceMenu.customMedia = false
-                                                    mediaField.text = chosen.value
-                                                }
-                                            }
-                                        }
-
-                                        BrutField {
-                                            id: mediaField
-                                            objectName: "runtime-media-source"
-                                            visible: sourceMenu.customMedia
-                                            width: parent.width; look: media.look
-                                            placeholderText: "e.g. Spotify, vlc.exe, AppUserModelId"
-                                            Accessible.name: "Custom playback app"
-                                        }
-
-                                        // Lyrics source header + Priority / Enforce toggle
-                                        Item {
-                                            width: parent.width; height: 24
-                                            Text {
-                                                anchors { left: parent.left; right: lyricsRuleRow.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                                                text: "Lyrics"
-                                                font: media.look.strongFont; color: media.look.text
-                                                elide: Text.ElideRight
-                                            }
-                                            Row {
-                                                id: lyricsRuleRow
-                                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                                spacing: 4
-                                                Raised {
-                                                    objectName: "runtime-lyrics-rule-priority"
-                                                    look: media.look; height: 22; label: "Priority"
-                                                    fill: sourceMenu.lyricsRuleDraft !== "enforce" ? media.look.yellow : media.look.face
-                                                    onClicked: sourceMenu.lyricsRuleDraft = "priority"
-                                                }
-                                                Raised {
-                                                    objectName: "runtime-lyrics-rule-enforce"
-                                                    look: media.look; height: 22; label: "Enforce"
-                                                    fill: sourceMenu.lyricsRuleDraft === "enforce" ? media.look.coral : media.look.face
-                                                    onClicked: sourceMenu.lyricsRuleDraft = "enforce"
-                                                }
-                                            }
-                                        }
-
-                                        BrutCombo {
-                                            id: lyricsCombo
-                                            objectName: "runtime-lyrics-combo"
-                                            width: parent.width; height: 32
-                                            look: media.look
-                                            model: sourceMenu.lyricsOptions
-                                            currentIndex: sourceMenu.indexForValue(sourceMenu.lyricsOptions, lyricsField.text, sourceMenu.customLyrics)
-                                            labelFormatter: item => item?.label ?? ""
-                                            Accessible.name: "Preferred lyrics app"
-                                            onActivated: idx => {
-                                                const chosen = sourceMenu.lyricsOptions[idx]
-                                                if (!chosen) return
-                                                if (chosen.kind === "custom") {
-                                                    sourceMenu.customLyrics = true
-                                                    lyricsField.forceActiveFocus()
-                                                } else {
-                                                    sourceMenu.customLyrics = false
-                                                    lyricsField.text = chosen.value
-                                                }
-                                            }
-                                        }
-
-                                        BrutField {
-                                            id: lyricsField
-                                            objectName: "runtime-lyrics-source"
-                                            visible: sourceMenu.customLyrics
-                                            width: parent.width; look: media.look
-                                            placeholderText: "e.g. Spotify, Apple Music, foobar2000"
-                                            Accessible.name: "Custom lyrics app"
-                                        }
-
-                                        Raised {
-                                            visible: !!player.appName && lyricsField.text.trim().toLowerCase() !== player.appName.trim().toLowerCase()
-                                            label: "Use " + player.appName + " for lyrics"
-                                            width: parent.width; look: media.look
-                                            onClicked: {
-                                                sourceMenu.customLyrics = !sourceMenu.isKnown(sourceMenu.lyricsOptions, player.appName)
-                                                lyricsField.text = player.appName
-                                            }
-                                        }
-
-                                        Row {
-                                            spacing: 6
-                                            Raised {
-                                                objectName: "apply-media-source"; label: "Apply"; look: media.look; fill: media.look.yellow
+                                                visible: !!player.appName && sourceMenu.draft.lyricsApp !== player.appName
+                                                label: "Use " + player.appName + " for lyrics"
+                                                width: parent.width; look: media.look
                                                 onClicked: {
-                                                    LyricsStore.runtimeLyrics = lyricsField.text.trim()
-                                                    LyricsStore.runtimeMedia = mediaField.text.trim()
-                                                    LyricsStore.runtimeMediaRule = sourceMenu.mediaRuleDraft
-                                                    LyricsStore.runtimeLyricsRule = sourceMenu.lyricsRuleDraft
-                                                    sourceMenu.close()
+                                                    sourceMenu.updateSources({lyricsApp: player.appName})
+                                                    lyricsPicker.resetInput()
                                                 }
                                             }
-                                            Raised {
-                                                objectName: "reset-media-source"; label: "Use saved"; look: media.look
-                                                onClicked: {
-                                                    LyricsStore.runtimeMedia = null
-                                                    LyricsStore.runtimeLyrics = null
-                                                    LyricsStore.runtimeMediaRule = null
-                                                    LyricsStore.runtimeLyricsRule = null
-                                                    sourceMenu.close()
+                                            Text {
+                                                width: parent.width; visible: !!text; wrapMode: Text.Wrap
+                                                text: sourceMenu.problem; font: media.look.smallFont; color: media.look.text
+                                            }
+                                            Flow {
+                                                width: parent.width; spacing: 6
+                                                Raised {
+                                                    objectName: "save-media-source"; label: "Save"; look: media.look; fill: media.look.yellow
+                                                    onClicked: sourceMenu.applySources(true)
+                                                }
+                                                Raised {
+                                                    objectName: "apply-media-source"; label: "Session only"; look: media.look
+                                                    onClicked: sourceMenu.applySources(false)
+                                                }
+                                                Raised {
+                                                    objectName: "reset-media-source"; label: "Use saved"; look: media.look
+                                                    onClicked: {
+                                                        Shell.sessionSources = null
+                                                        sourceMenu.close()
+                                                    }
                                                 }
                                             }
                                         }

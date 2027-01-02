@@ -39,6 +39,33 @@ function matchesMediaApp(preferred, appName, appId, processName) {
     // Custom AppUserModelId prefix/suffix match when user enters an app name for a UWP/Store player
     return fields.some(s => s.endsWith("!" + norm) || s.startsWith(norm + "_"))
 }
+function playbackSources(raw) {
+    const out = {}
+    for (const type of ["media", "lyrics"]) {
+        const app = raw?.[type + "App"]
+        const primary = typeof app === "string" ? app.trim() : ""
+        const rule = raw?.[type + "Rule"]
+        out[type + "App"] = primary
+        out[type + "Rule"] = lyricsSourceRules.includes(rule) ? rule : "priority"
+    }
+    return out
+}
+
+function playbackOptions(detected) {
+    const options = []
+    const used = new Set()
+    for (const app of detected) {
+        const key = app.value.toLowerCase()
+        if (used.has(key)) continue
+        used.add(key)
+        options.push({value: app.value, label: app.label + (app.playing ? "  (Playing)" : "  (Active)")})
+    }
+    for (const preset of commonMediaApps) {
+        if (!used.has(preset.id.toLowerCase())) options.push({value:preset.id, label:preset.label})
+    }
+    return options
+}
+
 var lyricsProviders = [
     { id: "lrclib", name: "LRCLIB", desc: "Open-source (MIT) primary catalog with exact match & normalized search" },
     { id: "netease", name: "NetEase Cloud Music (163)", desc: "Japanese, anime & global synced catalog with timed romanization" },
@@ -67,7 +94,7 @@ function lyricsSettings(state) {
         : []
     const cacheLimit = l.searchCacheLimit === 0 ? 0
         : Number.isInteger(l.searchCacheLimit) ? Math.max(10, Math.min(1000, l.searchCacheLimit)) : 30
-    return {
+    return Object.assign(playbackSources(l), {
         source: lyricsSources.includes(l.source) ? l.source : "lrclib",
         folder: typeof l.folder === "string" ? l.folder.trim() : "",
         dashboard: l.dashboard === true,
@@ -80,14 +107,10 @@ function lyricsSettings(state) {
         disabledProviders: disabled,
         emptyMode: lyricsEmptyModes.includes(l.emptyMode) ? l.emptyMode : "compact",
         collapsible: l.collapsible !== false,
-        mediaApp: typeof l.mediaApp === "string" ? l.mediaApp.trim() : "",
-        lyricsApp: typeof l.lyricsApp === "string" ? l.lyricsApp.trim() : "",
-        mediaRule: lyricsSourceRules.includes(l.mediaRule) ? l.mediaRule : "priority",
-        lyricsRule: lyricsSourceRules.includes(l.lyricsRule) ? l.lyricsRule : "priority",
         romanization: l.romanization !== false,
         manualOnly: l.manualOnly === true,
         searchCacheLimit: cacheLimit
-    }
+    })
 }
 
 function validateLyrics(state) {

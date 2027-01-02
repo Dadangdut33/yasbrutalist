@@ -825,6 +825,69 @@ for sample in ("", "ASCII", "Café", "写真", "📂", json.dumps({"folder": r"C
 assert evaluate(process_data, "list({0:'a', 1:'b', length:2}).join(',')").toString() == "a,b"
 assert evaluate(process_data, "list(null).length").toInt() == 0
 
+# Save both playback sources, destroy the page and reload the actual config header.
+playback_baseline = store.data[path]
+editor.setProperty("page", 17)
+QTest.qWait(80)
+def choose_app(combo, name):
+    index = evaluate(combo, f"model.findIndex(o => o.value === {json.dumps(name)})").toInt()
+    assert index > 0, name
+    evaluate(combo, f"activated({index})")
+
+choose_app(lookup("source-combo-mediaApp"), "Spotify")
+evaluate(lookup("source-combo-lyricsApp"), "activated(subject.count-1)")
+custom_source = lookup("source-lyricsApp")
+custom_source.setProperty("text", "Offline Player.exe")
+evaluate(custom_source, "textEdited()")
+# Keeping the same numeric index across model changes must not show Auto.
+custom_source.setProperty("text", "Offline Music Player.exe")
+evaluate(custom_source, "textEdited()")
+QTest.qWait(40)
+assert evaluate(lookup("source-combo-mediaApp"), "model[subject.currentIndex].value").toString() == "Spotify"
+assert evaluate(lookup("source-combo-lyricsApp"), "model[subject.currentIndex].custom").toBool()
+evaluate(editor, "requestApply()")
+QTest.qWait(60)
+evaluate(lookup("confirm-accept"), "clicked()")
+QTest.qWait(80)
+saved_sources = json.loads(store.data[path].splitlines()[0].removeprefix("# Yasbrutalist v1 "))["lyrics"]
+assert saved_sources["mediaApp"] == "Spotify"
+assert saved_sources["lyricsApp"] == "Offline Music Player.exe"
+editor.setProperty("page", 0)
+QTest.qWait(60)
+editor.reloadFile()
+editor.setProperty("page", 17)
+QTest.qWait(80)
+for key in ("mediaApp", "lyricsApp"):
+    assert evaluate(lookup("source-combo-" + key), "model[subject.currentIndex].value").toString() == saved_sources[key]
+if os.environ.get("SHELL_PREVIEWS"):
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "playback-sources.png"))
+
+# Popup Save must update Settings and the disk, unlike a session override.
+source_surface = QQuickWindow()
+source_surface.resize(900, 760)
+source_surface.show()
+source_widget = create("widgets/Media/Media.qml", bar=bar)
+source_widget.setParentItem(source_surface.contentItem())
+evaluate(source_widget, "togglePopup()")
+QTest.qWait(120)
+source_window = next(w for w in app.topLevelWindows() if w.title() == "Now playing" and w.isVisible())
+evaluate(lookup("media-source-picker", source_window), "clicked()")
+QTest.qWait(100)
+choose_app(lookup("runtime-media-combo", source_window), "TIDAL")
+choose_app(lookup("runtime-lyrics-combo", source_window), "Spotify")
+evaluate(lookup("save-media-source", source_window), "clicked()")
+QTest.qWait(80)
+assert evaluate(editor, "draft.lyrics.mediaApp").toString() == "TIDAL"
+assert evaluate(editor, "draft.lyrics.lyricsApp").toString() == "Spotify"
+source_widget.deleteLater()
+source_surface.close()
+source_surface.deleteLater()
+QTest.qWait(70)
+store.data[path] = playback_baseline
+editor.reloadFile()
+editor.setProperty("page", 0)
+QTest.qWait(50)
+
 page_count = evaluate(editor, "pages.length").toInt()
 assert page_count >= 26
 assert evaluate(editor, "pages.every(p => p.title && p.icon && p.desc && p.terms && p.view && subject.kit[p.tone])").toBool()

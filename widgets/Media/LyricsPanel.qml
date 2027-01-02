@@ -13,7 +13,7 @@ Item {
     id: lyrics
     required property var mediaPlayer
     // Follow the host, including a manually selected session, until overridden.
-    readonly property string preferredApp: LyricsStore.runtimeLyrics ?? config.lyricsApp
+    readonly property string preferredApp: Shell.playbackSources.lyricsApp
     readonly property var player: otherSession.item ?? mediaPlayer
     Loader {
         id: otherSession

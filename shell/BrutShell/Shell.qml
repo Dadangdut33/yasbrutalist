@@ -1040,6 +1040,32 @@ QtObject {
         }
     }
 
+    // Popup overrides are shared by players until saved playback settings change.
+    property var sessionSources: null
+    readonly property string savedSourceSignature: JSON.stringify(Model.playbackSources(state?.lyrics))
+    readonly property var playbackSources: sessionSources ?? Model.playbackSources(state?.lyrics)
+    onSavedSourceSignatureChanged: sessionSources = null
+
+    function savePlaybackSources(values) {
+        const disk = FileStore.read(path)
+        const next = Model.parse(disk)
+        if (!next) return "Cannot read config.yaml."
+        const patch = Model.playbackSources(values)
+        if (editor && JSON.stringify(Model.playbackSources(editor.draft.lyrics)) !== JSON.stringify(Model.playbackSources(next.lyrics)))
+            return "Apply or discard your playback changes in Settings first."
+        next.lyrics = Object.assign({}, next.lyrics, patch)
+        const err = save(next, disk)
+        if (!err) {
+            sessionSources = null
+            if (editor && Model.normalize(editor.baseline) === Model.normalize(disk)) {
+                editor.draft.lyrics = Object.assign({}, editor.draft.lyrics, patch)
+                editor.baseline = source
+                editor.refresh()
+            }
+        }
+        return err
+    }
+
     function saveQuickTiles(order, sizes) {
         const disk = FileStore.read(path)
         const next = Model.parse(disk)

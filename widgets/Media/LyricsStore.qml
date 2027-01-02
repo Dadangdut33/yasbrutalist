@@ -21,11 +21,6 @@ QtObject {
     }
     readonly property var validProviders: ["lrclib", "netease", "petitlyrics", "kugou", "local"]
 
-    // null follows the saved preference. Empty strings explicitly select Auto / Follow.
-    property var runtimeMedia: null
-    property var runtimeLyrics: null
-    property var runtimeMediaRule: null
-    property var runtimeLyricsRule: null
     // Active / recently seen Windows media apps reported by NowPlaying sessions.
     property var seenApps: []
     function rememberSession(player) {

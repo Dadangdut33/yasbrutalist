@@ -9,11 +9,11 @@ QtObject {
     objectName: "player-selection"
     required property var sourcePlayer
     property bool forLyrics: false
-    readonly property var config: Model.lyricsSettings(Shell.state)
-    readonly property string mediaApp: LyricsStore.runtimeMedia ?? config.mediaApp
-    readonly property string lyricsApp: LyricsStore.runtimeLyrics ?? config.lyricsApp
-    readonly property string mediaRule: LyricsStore.runtimeMediaRule ?? config.mediaRule
-    readonly property string lyricsRule: LyricsStore.runtimeLyricsRule ?? config.lyricsRule
+    readonly property var config: Shell.playbackSources
+    readonly property string mediaApp: config.mediaApp
+    readonly property string lyricsApp: config.lyricsApp
+    readonly property string mediaRule: config.mediaRule
+    readonly property string lyricsRule: config.lyricsRule
     readonly property string preferred: (forLyrics && lyricsApp ? lyricsApp : mediaApp).trim().toLowerCase()
     // When Lyrics follows Media player (lyricsApp is empty), inherit mediaRule; otherwise use lyricsRule.
     readonly property string activeRule: (forLyrics && lyricsApp) ? lyricsRule : mediaRule
