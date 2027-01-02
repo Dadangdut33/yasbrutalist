@@ -67,9 +67,9 @@ QtObject {
     readonly property bool cardStyle: activeCfg.style === "card"
     readonly property bool hasLevel: level >= 0
     readonly property bool hasMeter: hasLevel && activeCfg.showBar
-    readonly property int cardW: verticalStyle ? (hasMeter ? 76 : 86) : (cardStyle ? 324 : 284)
+    readonly property int cardW: verticalStyle ? (hasMeter ? 60 : 84) : (cardStyle ? 324 : 284)
     readonly property int cardH: verticalStyle
-        ? (hasMeter ? (activeCfg.showPercent ? 228 : 196) : 126)
+        ? (hasMeter ? (activeCfg.showPercent ? 204 : 180) : 118)
         : (cardStyle ? (hasMeter ? 104 : 82) : 62)
 
     readonly property bool isLockOff: kind === "lock-off"
@@ -605,23 +605,26 @@ QtObject {
                         }
                     }
 
-                    // 3. VERTICAL BAR STYLE (tall gauge for meter events; compact totem with state badge for status events!)
+                    // 3. VERTICAL BAR STYLE (slim balanced gauge for meter events; compact totem for status events)
                     Column {
                         visible: ctrl.verticalStyle
-                        anchors { fill: parent; margins: 11 }
-                        spacing: ctrl.hasMeter ? 10 : 8
+                        anchors.centerIn: parent
+                        width: parent.width - 14
+                        spacing: ctrl.hasMeter ? 8 : 7
 
                         OsdBadge {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: 44; height: 44; radius: 11
-                            glyphSize: 20
+                            width: ctrl.hasMeter ? 38 : 42
+                            height: ctrl.hasMeter ? 38 : 42
+                            radius: 10
+                            glyphSize: ctrl.hasMeter ? 17 : 19
                         }
 
-                        // Upright gauge for Volume / Brightness
+                        // Chunky upright gauge for Volume / Brightness
                         Rectangle {
                             visible: ctrl.hasMeter
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: 22; height: 110; radius: 8
+                            width: 30; height: 116; radius: 9
                             color: ctrl.kit.inset
                             border.width: 2; border.color: ctrl.kit.ink
                             Rectangle {
@@ -629,18 +632,18 @@ QtObject {
                                 width: parent.width - 4
                                 height: Math.max(0, Math.round((parent.height - 4) * Math.max(0, ctrl.level) / 100))
                                 y: parent.height - 2 - height
-                                radius: 5
+                                radius: 6
                                 color: ctrl.badgeTone
                                 Behavior on height { enabled: Motion.speed > 0; NumberAnimation { duration: Motion.ms(75) } }
                             }
                         }
 
-                        // Numeric percentage under the gauge
+                        // Crisp numeric percentage / MUTE readout under the gauge
                         Text {
                             visible: ctrl.hasMeter && ctrl.activeCfg.showPercent
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: ctrl.level + "%"
-                            font.family: "Cascadia Mono"; font.pixelSize: 13; font.weight: Font.Black
+                            text: (ctrl.kind === "volume" && ctrl.level <= 0) ? "MUTE" : (ctrl.level + "%")
+                            font.family: "Cascadia Mono"; font.pixelSize: 12; font.weight: Font.Black
                             color: ctrl.kit.text
                         }
 

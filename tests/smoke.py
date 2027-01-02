@@ -2458,7 +2458,9 @@ QTest.qWait(220)
 osd_win = next((w for w in app.topLevelWindows() if w.objectName() == "yasbrutalist-osd" and w.isVisible()), None)
 assert osd_win is not None, "OSD preview window should appear when clicking Test Volume"
 assert osd_win.property("pos") == "top-right"
-assert osd_win.width() == 81, f"Volume vertical meter style should be 76+5=81px wide, got {osd_win.width()}"
+assert osd_win.width() == 65 and osd_win.height() == 209, f"Volume vertical meter style should be 60+5 x 204+5, got {osd_win.width()}x{osd_win.height()}"
+if os.environ.get("SHELL_PREVIEWS"):
+    osd_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "osd-vertical-volume.png"))
 # Brightness must still use Default style (card = 324+5=329px) and Default position (top-center)
 hit("osd-test-brightness")
 QTest.qWait(160)
@@ -2479,7 +2481,7 @@ QTest.qWait(40)
 hit("osd-test-capslock")
 QTest.qWait(140)
 osd_vlock = next((w for w in app.topLevelWindows() if w.objectName() == "yasbrutalist-osd" and w.isVisible()), None)
-assert osd_vlock is not None and osd_vlock.width() == 91 and osd_vlock.height() == 131, f"Vertical non-meter OSD should be compact totem 91x131, got {osd_vlock.width()}x{osd_vlock.height()}"
+assert osd_vlock is not None and osd_vlock.width() == 89 and osd_vlock.height() == 123, f"Vertical non-meter OSD should be compact totem 89x123, got {osd_vlock.width()}x{osd_vlock.height()}"
 if os.environ.get("SHELL_PREVIEWS"):
     osd_vlock.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "osd-vertical-lock.png"))
 evaluate(lookup("osd-reset-placement"), "clicked()")
