@@ -249,20 +249,37 @@ header[class*="header_"] {
   padding: 10px 12px !important;
 }
 
-/* Reactions */
-[class*="reaction_"] {
-  background: var(--yb-face) !important;
-  border: 1.5px solid var(--yb-ink) !important;
-  border-radius: var(--yb-radius-sm) !important;
-  box-shadow: 1.5px 1.5px 0 var(--yb-ink) !important;
-}
-[class*="reaction_"][class*="reactionMe_"] {
-  background: var(--yb-yellow) !important;
-  border-color: var(--yb-ink) !important;
-}
-[class*="reaction_"][class*="reactionMe_"] [class*="reactionCount_"] {
-  color: var(--yb-on-yellow) !important;
-  font-weight: 800 !important;
+/* Keep the emoji on a neutral surface. Only the count gets a solid accent. */
+[class*="reactions_"] {
+  --reaction-text-default: var(--yb-text);
+  --reaction-text-hover: var(--yb-text);
+  --reaction-text-active: var(--yb-text);
+
+  & :is([class*="reaction_"], [class*="reactionBtn_"][class*="forceShow_"]) {
+    background: var(--yb-face) !important;
+    border: 1px solid var(--yb-ink) !important;
+    border-radius: var(--yb-radius-sm) !important;
+    box-shadow: var(--yb-shadow-sm) !important;
+
+    &:is(:hover, :focus-within, [class*="reactionMe_"]) {
+      border-color: var(--yb-link) !important;
+    }
+  }
+  & [class*="reactionCount_"] {
+    color: var(--yb-text) !important;
+    font-weight: 700;
+  }
+  & [class*="reactionMe_"] [class*="reactionCount_"] {
+    background: var(--yb-accent);
+    color: var(--yb-on-accent) !important;
+    border-radius: 5px;
+    padding-inline: 4px;
+    line-height: 1.25;
+    font-weight: 800;
+  }
+  & [class*="reaction_"] .emoji {
+    filter: drop-shadow(0 1px 1px var(--yb-ink));
+  }
 }
 
 /* New Messages / Date Dividers */
@@ -340,6 +357,67 @@ header[class*="header_"] {
     border: var(--yb-border) !important;
     border-radius: var(--yb-radius-lg) !important;
     box-shadow: var(--yb-shadow-lg);
+  }
+
+  /* Channel permissions. Keep role colors and Discord's responsive columns. */
+  & :is([class*="settingCard_"], [class*="permissionsForm_"]:has([class*="passthrough_"])) {
+    background: var(--yb-face) !important;
+    border: var(--yb-border);
+    border-radius: var(--yb-radius-lg);
+    box-shadow: var(--yb-shadow);
+  }
+  & [class*="permissionsForm_"]:has([class*="passthrough_"]) {
+    padding: 16px;
+    --border-subtle: color-mix(in srgb, var(--yb-text) 20%, var(--yb-face));
+    --text-muted: var(--yb-secondary);
+  }
+  & [class*="permissionSearch_"] {
+    border-radius: var(--yb-radius-sm);
+    box-shadow: 0 0 0 2px var(--yb-ink), var(--yb-shadow);
+
+    &:focus-within { outline: 2px solid var(--yb-link); }
+  }
+  & [class*="layoutStyle_"] [class*="item_"]:has([class*="roleContent_"]) {
+    border-radius: var(--yb-radius-sm);
+    color: var(--yb-text);
+
+    &:hover { background: var(--yb-face); }
+    &:is([class*="selected_"], [aria-selected="true"]) {
+      background: var(--yb-face) !important;
+      box-shadow: inset 0 0 0 2px var(--yb-link);
+      font-weight: 700;
+    }
+  }
+  & [class*="group_"]:has(> [class*="passthrough_"]) {
+    background: var(--yb-paper);
+    border: var(--yb-border);
+    border-radius: var(--yb-radius-sm);
+    box-shadow: var(--yb-shadow-sm);
+    flex-shrink: 0;
+
+    & > [class*="deny_"] {
+      --yb-choice: var(--yb-coral);
+      --yb-on-choice: var(--yb-on-coral);
+    }
+    & > [class*="passthrough_"] {
+      --yb-choice: var(--yb-accent);
+      --yb-on-choice: var(--yb-on-accent);
+    }
+    & > [class*="allow_"] {
+      --yb-choice: var(--yb-green);
+      --yb-on-choice: var(--yb-on-green);
+    }
+    & > [class*="item_"] {
+      background: transparent;
+      color: var(--yb-secondary);
+
+      &:hover { background: color-mix(in srgb, var(--yb-choice) 18%, var(--yb-paper)); }
+      &:is([class*="selected_"], [aria-checked="true"]) {
+        background: var(--yb-choice);
+        color: var(--yb-on-choice);
+      }
+      &:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+    }
   }
 }
 

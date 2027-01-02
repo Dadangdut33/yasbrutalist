@@ -93,7 +93,13 @@ Assert-ShortcutEvent 0xA4 $false $false
 #    must still block and trigger Win+Space / Win+V, and auto-repeat must NOT double-fire consumed keys.
 # 2. A desktop switch (Lock/Unlock/UAC via RequestHookStateReset) or genuinely abandoned modifier (>1.5s
 #    with no repeat and OS reporting up) must clear stale Win so plain Space/Y never fire spuriously.
-$null = [YbHotkeyDaemon]::Configure(@('quickDeck=win+space', 'clipboardPlus=win+v', 'wallpapers=win+y'), @('win+space', 'win+v', 'win+w'))
+# MatchKey only sees hook events. Force every tested binding through the hook
+# so a free Win+Y on a clean runner cannot take the RegisterHotKey path.
+$registered = [YbHotkeyDaemon]::Configure(
+    @('quickDeck=win+space', 'clipboardPlus=win+v', 'wallpapers=win+y'),
+    @('win+space', 'win+v', 'win+w', 'win+y')
+)
+if ($registered.Count) { throw 'Reset tests require all shortcuts to use the keyboard hook' }
 $t0 = 10000
 $osZero = [Func[uint32]]{ return [uint32]0 }
 $osWin = [Func[uint32]]{ return [uint32]8 }
