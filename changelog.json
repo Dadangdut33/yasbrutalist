@@ -1,6 +1,45 @@
 {
-  "current": "0.5.3",
+  "current": "0.5.4",
   "releases": [
+    {
+      "version": "0.5.4",
+      "tag": "v0.5.4",
+      "date": "2027-01-02",
+      "title": "What’s new in v0.5.4",
+      "highlights": [
+        {
+          "category": "Bar widgets & Settings",
+          "items": [
+            "Redesigned Bar Widgets into a side-by-side workspace where you can browse live previews and drag widgets directly into any bar section.",
+            "Moved bar creation and removal into the Configured bars list and added clear indicators for disabled bars in Bar Widgets."
+          ]
+        },
+        {
+          "category": "OSD & Hotzones",
+          "items": [
+            "Added full per-function OSD customization so Volume, Brightness, Media, Do Not Disturb and Lock keys can each use their own layout style, position, display, duration and sound.",
+            "Improved Card and Vertical Bar OSD layouts for media, Do Not Disturb and lock keys, and hid duplicate volume and brightness OSDs when adjusting them from a hotzone drawer."
+          ]
+        },
+        {
+          "category": "Control Center, System Tray & Widgets",
+          "items": [
+            "Added optional network, volume, Bluetooth and battery indicators (with battery percentage) to the Control Center bar button, and wired its power button to the full-screen Power Menu.",
+            "Added one-click pinning inside the System Tray popup so you can pin and unpin tray apps directly on the bar.",
+            "Added a Gallery view toggle, thumbnail cache size reporting and Clear cache option to File Shelf.",
+            "Improved Media and Lyrics source selection with active Windows app pickers and Priority or Enforce playback rules in both Settings and the Media popup."
+          ]
+        },
+        {
+          "category": "Fixes",
+          "items": [
+            "Fixed global Windows shortcuts occasionally firing without the Windows key after a restart or getting stuck after lock screens and focus switches.",
+            "Fixed the Keyboard Input widget keeping a stale input-method badge when switching to languages without an input method.",
+            "Fixed bar widgets displaying hover tooltips directly on the bar and corrected the System Tray preview in Settings."
+          ]
+        }
+      ]
+    },
     {
       "version": "0.5.3",
       "tag": "v0.5.3",
