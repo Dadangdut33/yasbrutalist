@@ -1,6 +1,23 @@
 {
-  "current": "0.6.0",
+  "current": "0.6.1",
   "releases": [
+    {
+      "version": "0.6.1",
+      "tag": "v0.6.1",
+      "date": "2027-01-02",
+      "title": "What’s new in v0.6.1",
+      "highlights": [
+        {
+          "category": "Wallpaper colors with Matugen",
+          "items": [
+            "Shell Layer now starts the theme and wallpaper transitions together. Your chosen theme effect follows the wallpaper’s timing.",
+            "Windows Native now starts the theme change as soon as YASB accepts the wallpaper request.",
+            "Added a local palette cache so returning to a wallpaper with the same scheme and mode skips color extraction. Appearance → Matugen shows disk usage and lets you adjust the limit or clear the cache.",
+            "Wallpaper changes wait up to three seconds for colors. If Matugen takes longer, the wallpaper changes on its own and the theme stays in place."
+          ]
+        }
+      ]
+    },
     {
       "version": "0.6.0",
       "tag": "v0.6.0",
@@ -8,9 +25,40 @@
       "title": "What’s new in v0.6.0",
       "highlights": [
         {
+          "category": "Shell Layer wallpapers",
+          "items": [
+            "New Shell Layer animates wallpapers across monitors together while keeping your Windows wallpaper in place. Windows Native remains available for Task View and Mica.",
+            "Added optional Windows accent color matching for Shell Layer wallpapers."
+          ]
+        },
+        {
+          "category": "Theme transitions",
+          "items": [
+            "Added animated theme changes across the shell. Appearance → Motion lets you preview effects and choose a different random transition for each display.",
+            "Added separate light and dark palette choices for the Theme toggle."
+          ]
+        },
+        {
+          "category": "Control Center & Quick Control",
+          "items": [
+            "Added in-place tile editing and drag-and-drop reordering in Control Center. Device and palette pickers open beneath their tiles.",
+            "Combined both panels’ settings so they can share commands while keeping separate layouts. Screenshot opens Snipping Tool by default.",
+            "Added mouse-wheel control for volume, microphone and brightness in Quick Control, with an adjustable step size."
+          ]
+        },
+        {
+          "category": "Bar widgets",
+          "items": [
+            "New Bluetooth, Display, Accessibility and Airplane Mode widgets bring Windows controls directly to the bar.",
+            "The Bar widgets editor now shows each group as one card so you can see which widgets share a background.",
+            "Weather now uses a color scale to compare daily temperature ranges in the seven-day forecast."
+          ]
+        },
+        {
           "category": "Network usage & screen time",
           "items": [
             "New desktop widgets show network usage and screen time history, including how today's screen time compares with your daily limit.",
+            "Added a Show all option to see every app recorded for the selected day.",
             "History stays on your PC. You can pause recording in Network or Screen time settings. Adding a widget leaves recording preferences unchanged."
           ]
         },
@@ -19,7 +67,8 @@
           "items": [
             "New Quick add lets you search for widgets on each monitor. The full gallery groups widgets by category.",
             "Added direct editing for desktop notes, with an option to keep typing while the note is locked in place.",
-            "Added options to keep Gallery and Collage arrows visible, reveal them on hover or hide them while keeping them clickable."
+            "Added options to keep Gallery and Collage arrows visible, reveal them on hover or hide them while keeping them clickable.",
+            "Added a Shuffle button to Gallery when random order is on."
           ]
         },
         {
@@ -37,9 +86,11 @@
           ]
         },
         {
-          "category": "Updates",
+          "category": "Updates & backups",
           "items": [
-            "Added a way to switch from Nightly to Stable even when Nightly is newer. A warning explains what may change before you confirm."
+            "Added a way to switch from Nightly to Stable even when Nightly is newer. A warning explains what may change before you confirm.",
+            "Updates and backups now keep running as you browse Settings. Returning to the page shows the current step and progress.",
+            "Improved upgrades by backing up and removing obsolete shell files that could interfere with newer versions."
           ]
         },
         {
@@ -48,7 +99,10 @@
             "Fixed saved playback sources appearing as Auto when Windows refreshed its app list.",
             "Fixed GitHub desktop totals overlapping the heatmap and added space around the grid.",
             "Fixed hard-to-see widget icons in monitor previews and the desktop widget list.",
-            "Fixed Files forgetting your last view. The dashboard and each bar now remember your choice for each category."
+            "Fixed Files forgetting your last view. The dashboard and each bar now remember your choice for each category.",
+            "Fixed bars briefly disappearing after a wallpaper change when fullscreen hiding was enabled.",
+            "Fixed Screen time missing some apps and games, and made the app timer hint stay dismissed.",
+            "Fixed Visualizer previews in Bar widgets so each style matches the bar."
           ]
         }
       ]
