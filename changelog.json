@@ -10,10 +10,8 @@
         {
           "category": "Wallpaper colors with Matugen",
           "items": [
-            "Shell Layer now starts the theme and wallpaper transitions together. Your chosen theme effect follows the wallpaper’s timing.",
-            "Windows Native now starts the theme change as soon as YASB accepts the wallpaper request.",
-            "Added a local palette cache so returning to a wallpaper with the same scheme and mode skips color extraction. Appearance → Matugen shows disk usage and lets you adjust the limit or clear the cache.",
-            "Wallpaper changes wait up to three seconds for colors. If Matugen takes longer, the wallpaper changes on its own and the theme stays in place."
+            "Added optional synchronized theme and wallpaper transitions in Matugen settings and onboarding. By default, wallpapers change as soon as they’re ready. Enabling Wait for Matugen allows up to three seconds for color extraction.",
+            "Added a local palette cache so returning to a wallpaper with the same scheme and mode skips color extraction. Appearance → Matugen shows disk usage and lets you adjust the limit or clear the cache."
           ]
         }
       ]

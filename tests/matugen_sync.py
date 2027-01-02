@@ -10,10 +10,10 @@ def exercise(base, host, evaluate, create, wait):
 import "shell/BrutShell"
 import "shell/BrutShell/Model.js" as Model
 QtObject {
-    function configure(engine, limit) {
+    function configure(engine, limit, sync = true) {
         const cfg = Model.parse(Shell.source)
         cfg.wallpaper = {engine: engine}
-        cfg.matugen = {enabled: true, cacheLimit: limit}
+        cfg.matugen = {enabled: true, cacheLimit: limit, syncTransitions: sync}
         Shell.source = Model.render(cfg)
     }
 }""")
@@ -97,3 +97,21 @@ QtObject {
     read("matugen.generate(" + json.dumps(second) + ")")
     complete(second)
     assert read("matugen.cache.entries.length") == 0
+
+    # Fast mode never holds the wallpaper for a delayed generator.
+    evaluate(setup, 'configure("windows", 0, false)')
+    read("wallpapers.queueTimer.stop()")
+    assert read(f"wallpapers.applyToScreens(subject.wallpapers.sharedLib, {json.dumps(third)}, [], 600, 'fade')")
+    assert read("wallpapers.sharedLib.lastSetPath") == third
+    assert read("skin.current.source") == second
+    complete(third)
+    assert read("skin.current.source") == third
+    evaluate(setup, 'configure("shell", 0, false)')
+    wait(lambda: read(surface + "currentPath") == third)
+    select(first)
+    wait(lambda: read(surface + "currentPath") == first)
+    assert not read("wallpapers.paletteSync.paletteTimeout.running")
+    assert read("skin.current.source") == third
+    complete(first)
+    assert read("skin.current.source") == first
+    assert read("skin._duration") == read("skin.transitionMs")

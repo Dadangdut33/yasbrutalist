@@ -8,8 +8,8 @@ QtObject {
     id: sync
     required property var engine
 
-    // Prepare the source palette and decode the wallpaper concurrently. The shell
-    // layer waits for the source image and theme snapshot before starting both.
+    // Decode and prepare in parallel. By default each image starts as soon
+    // as it is ready. Only synchronized changes wait for the theme snapshot.
     property var preparing: null
     property var capturing: null
     readonly property Connections themeReady: Connections {
@@ -38,13 +38,16 @@ QtObject {
         const cfg = Model.matugenSettings(Shell.state)
         if (!cfg.enabled || !step || !source) return null
         const job = {
-            cfg: cfg, screen: source,
-            duration: step.transition ? (step.duration ?? 800) : 0,
+            cfg: cfg, screen: source, shellLayer: !submit,
+            duration: cfg.syncTransitions ? (step.transition ? (step.duration ?? 800) : 0) : undefined,
             paletteReady: false, imageReady: !!submit, theme: null,
-            submit: submit, onRelease: null, starts: [], released: false,
+            submit: cfg.syncTransitions ? submit : null, onRelease: null, starts: [], released: false,
             arrive: function(surface, ok, start) {
                 if (job.released) { if (start) start(); return }
-                if (start) job.starts.push(start)
+                if (start) {
+                    if (cfg.syncTransitions) job.starts.push(start)
+                    else start()
+                }
                 if (surface.targetScreen !== source) return
                 job.imageReady = true
                 if (!ok) { job.theme = null; job.paletteReady = true }
@@ -64,7 +67,16 @@ QtObject {
         // New selections replace the pending surface slots synchronously. Release
         // only those old callbacks whose screen was not replaced.
         if (previous) Qt.callLater(previous.release)
-        paletteTimeout.restart()
+        paletteTimeout.stop()
+        if (cfg.syncTransitions) paletteTimeout.restart()
+        else {
+            // Let Windows start before launching Matugen. Shell Layer slots
+            // start independently in arrive(), including non-source displays.
+            if (submit && !submit(null)) {
+                preparing = null
+                return job
+            }
+        }
         Shell.matugen.request(step.path, cfg, true, (theme, cached) => {
             if (sync.preparing !== job) return
             job.theme = theme
@@ -79,6 +91,10 @@ QtObject {
         if (preparing !== job || !job.imageReady || !job.paletteReady) return
         preparing = null
         paletteTimeout.stop()
+        if (!job.cfg.syncTransitions) {
+            if (engine.useShellLayer === job.shellLayer) applyPalette(job)
+            return
+        }
         if (job.submit) {
             job.release()
             return

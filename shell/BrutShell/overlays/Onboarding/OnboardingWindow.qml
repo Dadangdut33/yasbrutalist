@@ -705,6 +705,19 @@ Window {
                     heading: "Quiet fullscreen apps"
                     explanation: "Hide notification popups on a display while a game or video fills it."
                 }
+                Preference {
+                    visible: guide.step === 3
+                    group: "matugen"; key: "enabled"; initial: false
+                    heading: "Generate theme colors from wallpapers"
+                    explanation: "Use Matugen to update your theme when the wallpaper changes. Requires Matugen on this PC."
+                }
+                Preference {
+                    visible: guide.step === 3
+                    group: "matugen"; key: "syncTransitions"; initial: false
+                    heading: "Wait for Matugen"
+                    explanation: "When automatic colors are enabled, wait up to 3 seconds to start the theme and wallpaper transitions together. Leave off for faster changes."
+                }
+
                 // Wallpaper source folder & optional auto-rotation (rearranged cleanly)
                 Rectangle {
                     id: wpOnbCard

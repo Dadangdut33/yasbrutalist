@@ -826,22 +826,38 @@ Column {
                 }
             }
 
-            Rectangle {
-                width: parent.width; height: autoRow.implicitHeight + 18; radius: 10
-                color: page.kit.inset; border.width: 2; border.color: page.kit.ink
-                Row {
-                    id: autoRow
-                    x: 12; y: 9; width: parent.width - 24; spacing: 12
-                    Column {
-                        width: parent.width - 62; anchors.verticalCenter: parent.verticalCenter; spacing: 2
-                        Text { text: "Auto-generate on wallpaper change"; font: page.kit.strongFont; color: page.kit.text }
-                        Text { width: parent.width; wrapMode: Text.WordWrap; text: "Starts the theme transition with the selected wallpaper and matches its duration."; font: page.kit.smallFont; color: page.kit.secondary }
-                    }
-                    BrutSwitch {
-                        objectName: "matugen-enabled"
-                        look: page.kit; anchors.verticalCenter: parent.verticalCenter
-                        checked: page.mCfg.enabled
-                        onClicked: page.setMatugen({ enabled: !page.mCfg.enabled }, false)
+            Repeater {
+                model: [
+                    { key: "enabled", name: "matugen-enabled", title: "Auto-generate on wallpaper change",
+                      hint: "Update the theme when the selected monitor’s wallpaper changes." },
+                    { key: "syncTransitions", name: "matugen-sync-transitions", title: "Wait for Matugen",
+                      hint: "When auto-generation is on, wait up to 3 seconds to start both transitions together. Leave off to show the wallpaper as soon as it’s ready." }
+                ]
+                delegate: Rectangle {
+                    id: option
+                    required property var modelData
+                    width: parent.width; height: optionRow.implicitHeight + 18; radius: 10
+                    color: page.kit.inset; border.width: 2; border.color: page.kit.ink
+                    Row {
+                        id: optionRow
+                        x: 12; y: 9; width: parent.width - 24; spacing: 12
+                        Column {
+                            width: parent.width - 62; anchors.verticalCenter: parent.verticalCenter; spacing: 2
+                            Text { text: option.modelData.title; font: page.kit.strongFont; color: page.kit.text }
+                            Text {
+                                width: parent.width; wrapMode: Text.WordWrap
+                                text: option.modelData.hint; font: page.kit.smallFont; color: page.kit.secondary
+                            }
+                        }
+                        BrutSwitch {
+                            objectName: option.modelData.name
+                            look: page.kit; anchors.verticalCenter: parent.verticalCenter
+                            activeFocusOnTab: true
+                            Keys.onSpacePressed: clicked()
+                            Accessible.name: option.modelData.title
+                            checked: page.mCfg[option.modelData.key]
+                            onClicked: page.setMatugen({ [option.modelData.key]: !checked }, false)
+                        }
                     }
                 }
             }

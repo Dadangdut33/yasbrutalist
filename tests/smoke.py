@@ -2749,6 +2749,10 @@ assert evaluate(host, "matugen.cache.limit").toInt() == 100
 scroll_to("matugen-enabled")
 hit("matugen-enabled")
 assert evaluate(editor, "draft.matugen.enabled").toBool()
+assert not lookup("matugen-sync-transitions").property("checked")
+for expected in (True, False):
+    hit("matugen-sync-transitions")
+    assert evaluate(editor, "draft.matugen.syncTransitions").toBool() == expected
 scroll_to("matugen-monitor-primary")
 hit("matugen-monitor-primary")
 assert evaluate(editor, "draft.matugen.monitor").toString() == "primary"
@@ -4988,6 +4992,11 @@ for step, setting in enumerate(("colorfulWidgets", "pasteOnSelect", "dashboardCo
         tab = lookup("welcome-tab-1", ob_win)
         evaluate(tab, "clicked()")
         assert tab.property("current")
+        sync_toggle = lookup("welcome-syncTransitions", ob_win)
+        assert not sync_toggle.property("checked")
+        for expected in (True, False):
+            evaluate(sync_toggle, "clicked()")
+            assert evaluate(ob_win, "currentState.matugen.syncTransitions").toBool() == expected
         # Exercise Onboarding wallpaper engine selection and live Shell Layer load/teardown
         evaluate(lookup("welcome-wp-engine-shell", ob_win), "clicked()")
         QTest.qWait(120)

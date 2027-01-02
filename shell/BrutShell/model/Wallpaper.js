@@ -69,6 +69,7 @@ function matugenSettings(state) {
         scheme: matugenSchemes.some(s => s.id === m.scheme) ? m.scheme : "scheme-tonal-spot",
         monitor: typeof m.monitor === "string" && m.monitor.trim() !== "" ? m.monitor : "primary",
         autoSwitch: m.autoSwitch !== false,
+        syncTransitions: m.syncTransitions === true,
         cacheLimit: Number.isInteger(m.cacheLimit) ? Math.max(0, Math.min(1000, m.cacheLimit)) : 100
     }
 }
@@ -193,6 +194,8 @@ function themeSyncSettings(state) {
 
 function validateWallpaper(state) {
     if (state.matugen !== undefined) {
+        if (state.matugen.syncTransitions !== undefined && typeof state.matugen.syncTransitions !== "boolean")
+            return "Choose whether to wait for Matugen before changing the wallpaper."
         const limit = state.matugen.cacheLimit
         if (limit !== undefined && (!Number.isInteger(limit) || limit < 0 || limit > 1000))
             return "Choose a Matugen cache limit from 0 to 1000 palettes."

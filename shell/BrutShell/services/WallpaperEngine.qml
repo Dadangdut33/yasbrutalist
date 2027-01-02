@@ -124,7 +124,7 @@ QtObject {
             accentSyncTimer.pendingPath = accentPath
             accentSyncTimer.interval = Math.max(100, maxDur + 80)
             accentSyncTimer.stop()
-            if (gate && !gate.released) {
+            if (gate?.cfg.syncTransitions && !gate.released) {
                 gate.onRelease = () => {
                     if (engine.accentSource === accentPath) accentSyncTimer.restart()
                 }

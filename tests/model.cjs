@@ -301,6 +301,12 @@ assert.equal(m.meta("Weather").icon, "\ue753")
 rich.matugen = { enabled: true, mode: "dark", scheme: "scheme-vibrant", monitor: "MSI G27C4X", autoSwitch: true }
 assert.equal(m.matugenSettings(rich).monitor, "MSI G27C4X")
 assert.equal(m.matugenSettings(rich).cacheLimit, 100)
+assert.equal(m.matugenSettings(rich).syncTransitions, false)
+rich.matugen.syncTransitions = true
+assert.equal(m.matugenSettings(m.parse(m.render(rich))).syncTransitions, true)
+rich.matugen.syncTransitions = "false"
+assert.match(m.validate(rich), /wait for Matugen/)
+delete rich.matugen.syncTransitions
 for (const limit of [0, 25, 1000]) {
     rich.matugen.cacheLimit = limit
     assert.equal(m.matugenSettings(m.parse(m.render(rich))).cacheLimit, limit)
