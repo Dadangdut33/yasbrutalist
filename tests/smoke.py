@@ -947,6 +947,18 @@ for page in range(page_count):
         evaluate(lookup("calendar-event-save"), "clicked()")
         QTest.qWait(80)
     if page == 17:
+        assert lookup("lyrics-source-section").isVisible()
+        assert lookup("lyrics-scan-apps").isVisible()
+        assert lookup("source-combo-mediaApp").isVisible()
+        assert lookup("source-combo-lyricsApp").isVisible()
+        evaluate(lookup("lyrics-mediaRule-enforce"), "clicked()")
+        assert evaluate(editor, "draft.lyrics.mediaRule").toString() == "enforce"
+        evaluate(lookup("lyrics-lyricsRule-enforce"), "clicked()")
+        assert evaluate(editor, "draft.lyrics.lyricsRule").toString() == "enforce"
+        evaluate(lookup("lyrics-mediaRule-priority"), "clicked()")
+        evaluate(lookup("lyrics-lyricsRule-priority"), "clicked()")
+        assert evaluate(editor, "draft.lyrics.mediaRule").toString() == "priority"
+        assert evaluate(editor, "draft.lyrics.lyricsRule").toString() == "priority"
         assert lookup("lyrics-local-section").isVisible()
         assert lookup("lyrics-cache-limit").isVisible()
         evaluate(lookup("lyrics-prov-up-netease"), "clicked()")
@@ -3330,13 +3342,23 @@ for panel in [bar, bar2]:
                         break
                     QTest.qWait(20)
                 assert session.property("switchCalls") == 2 and not selection.property("selecting")
+                # Enforce rule must block non-matching sessions until the enforced app is active
+                evaluate(src_btn, "clicked()")
+                QTest.qWait(70)
+                evaluate(lookup("runtime-media-rule-enforce", mp_win), "clicked()")
+                evaluate(lookup("apply-media-source", mp_win), "clicked()")
+                QTest.qWait(70)
+                assert selection.property("enforced") is True and selection.property("blocked") is True
+                assert item.property("hasTrack") is False
                 session.setProperty("sessionCount", 1)
                 session.setProperty("appName", "Audio")
+                QTest.qWait(40)
+                assert selection.property("blocked") is False and item.property("hasTrack") is True
                 evaluate(src_btn, "clicked()")
                 QTest.qWait(70)
                 evaluate(lookup("reset-media-source", mp_win), "clicked()")
                 QTest.qWait(70)
-                assert not selection.property("preferred") and not selection.property("lyricsApp")
+                assert not selection.property("preferred") and not selection.property("lyricsApp") and selection.property("mediaRule") == "priority"
                 evaluate(mp_lyr, r'lines = subject.parse("[00:01.00]First line\n[00:20.00]<00:20.00>This <00:20.80>is <00:21.40>a <00:22.00>very <00:22.70>long <00:23.40>wrapped <00:24.20>lyric <00:25.00>line <00:26.00>with <00:27.00>real <00:28.00>word-by-word <00:29.50>underline <00:31.00>timing<00:33.00>\n[00:35.00]Following line")')
                 QTest.qWait(140)
                 assert mp_lyr.mapToScene(QPointF(0, 0)).y() > mp_vol.mapToScene(QPointF(0, 0)).y(), "Lyrics must render below volume row"

@@ -1,7 +1,44 @@
 .pragma library
 
 var lyricsSources = ["lrclib", "cached", "local"]
+var lyricsSourceRules = ["priority", "enforce"]
 var lyricsUnderlineModes = ["word", "line"]
+var commonMediaApps = [
+    { id: "Spotify", label: "Spotify", match: ["spotify", "spotifyab.spotifymusic"] },
+    { id: "Apple Music", label: "Apple Music", match: ["apple music", "applemusic", "appleinc.applemusicwin"] },
+    { id: "YouTube Music", label: "YouTube Music", match: ["youtube music", "pear desktop", "ytmdesktop", "th-ch.youtube-music"] },
+    { id: "TIDAL", label: "TIDAL", match: ["tidal"] },
+    { id: "Cider", label: "Cider", match: ["cider"] },
+    { id: "foobar2000", label: "foobar2000", match: ["foobar2000"] },
+    { id: "MusicBee", label: "MusicBee", match: ["musicbee"] },
+    { id: "VLC", label: "VLC", match: ["vlc"] },
+    { id: "AIMP", label: "AIMP", match: ["aimp"] },
+    { id: "Google Chrome", label: "Google Chrome", match: ["chrome", "google chrome"] },
+    { id: "Microsoft Edge", label: "Microsoft Edge", match: ["msedge", "edge", "microsoft edge"] },
+    { id: "Firefox", label: "Firefox", match: ["firefox"] },
+    { id: "Zen", label: "Zen Browser", match: ["zen", "zen browser"] }
+]
+
+function matchesMediaApp(preferred, appName, appId, processName) {
+    const raw = String(preferred || "").trim().toLowerCase()
+    if (!raw) return false
+    const norm = raw.replace(/\.exe$/, "")
+    const fields = [appName, appId, processName]
+        .map(s => String(s || "").trim().toLowerCase())
+        .filter(Boolean)
+    if (!fields.length) return false
+    const bare = fields.map(s => s.replace(/\.exe$/, ""))
+    if (bare.some(s => s === norm)) return true
+    // Match known app aliases (e.g. "Spotify" -> "SpotifyAB.SpotifyMusic_...!Spotify")
+    const preset = commonMediaApps.find(p => p.id.toLowerCase() === norm
+        || p.label.toLowerCase() === norm
+        || p.match.includes(norm))
+    if (preset) {
+        return bare.some(s => preset.match.some(alias => s === alias || s.startsWith(alias + ".") || s.startsWith(alias + "_") || s.includes("!" + alias)))
+    }
+    // Custom AppUserModelId prefix/suffix match when user enters an app name for a UWP/Store player
+    return fields.some(s => s.endsWith("!" + norm) || s.startsWith(norm + "_"))
+}
 var lyricsProviders = [
     { id: "lrclib", name: "LRCLIB", desc: "Open-source (MIT) primary catalog with exact match & normalized search" },
     { id: "netease", name: "NetEase Cloud Music (163)", desc: "Japanese, anime & global synced catalog with timed romanization" },
@@ -45,6 +82,8 @@ function lyricsSettings(state) {
         collapsible: l.collapsible !== false,
         mediaApp: typeof l.mediaApp === "string" ? l.mediaApp.trim() : "",
         lyricsApp: typeof l.lyricsApp === "string" ? l.lyricsApp.trim() : "",
+        mediaRule: lyricsSourceRules.includes(l.mediaRule) ? l.mediaRule : "priority",
+        lyricsRule: lyricsSourceRules.includes(l.lyricsRule) ? l.lyricsRule : "priority",
         romanization: l.romanization !== false,
         manualOnly: l.manualOnly === true,
         searchCacheLimit: cacheLimit
@@ -59,6 +98,8 @@ function validateLyrics(state) {
         if (l.offset !== undefined && (!Number.isInteger(l.offset) || Math.abs(l.offset) > 5000)) return "Lyrics timing must be within five seconds."
         for (const key of ["mediaApp","lyricsApp"])
             if (l[key] !== undefined && typeof l[key] !== "string") return "Choose a media session by app name."
+        for (const key of ["mediaRule","lyricsRule"])
+            if (l[key] !== undefined && !lyricsSourceRules.includes(l[key])) return "Choose Priority or Enforce for playback source matching."
         if (l.romanization !== undefined && typeof l.romanization !== "boolean") return "Choose whether to display romanization."
         if (l.emptyMode !== undefined && !lyricsEmptyModes.includes(l.emptyMode)) return "Choose how to display missing lyrics."
         if (l.underlineMode !== undefined && !lyricsUnderlineModes.includes(l.underlineMode)) return "Choose a lyrics underline style."

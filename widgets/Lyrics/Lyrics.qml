@@ -53,8 +53,8 @@ Item {
     readonly property var cfg: Model.lyricsSettings(Shell.state)
     // NowPlaying can report playback before the title arrives. A manual search,
     // an instrumental gap or a provider request must not collapse the bar slot.
-    readonly property bool hasTrack: player.available && !!(player.playing || player.title || player.artist)
-    readonly property bool canFetch: player.available && !!player.title.trim()
+    readonly property bool hasTrack: player.available && player.selection.allowPlayback && !!(player.playing || player.title || player.artist)
+    readonly property bool canFetch: player.available && player.selection.allowPlayback && !!player.title.trim()
     readonly property string bKey: LyricsStore.baseKey(player.title, player.artist, player.duration)
     readonly property string cKey: LyricsStore.cacheKey(player.title, player.artist, player.albumTitle, player.duration, cfg)
     readonly property var storeEntry: LyricsStore.lookupResult(player.title, player.artist, player.albumTitle, player.duration, cfg)
@@ -137,7 +137,11 @@ Item {
         autoFetchDelay.restart()
     }
 
-    Connections { target: player.selection; function onSelectingChanged() { root.maybeFetch() } }
+    Connections {
+        target: player.selection
+        function onSelectingChanged() { root.maybeFetch() }
+        function onAllowPlaybackChanged() { root.maybeFetch() }
+    }
     onBKeyChanged: maybeFetch()
     onCKeyChanged: maybeFetch()
     onCanFetchChanged: maybeFetch()
@@ -292,12 +296,16 @@ Item {
                         spacing: 1
                         Text {
                             width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                            text: root.hasTrack ? (player.title || player.appName || "Now playing") : "Lyrics"
+                            text: root.hasTrack ? (player.title || player.appName || "Now playing")
+                                : player.selection.blocked ? ("Waiting for " + (player.selection.lyricsApp || player.selection.mediaApp || "selected app"))
+                                : "Lyrics"
                             font: root.look.titleFont; color: root.look.text
                         }
                         Text {
                             width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                            text: root.hasTrack ? (player.artist || "Open Lyrics settings to configure providers") : "Play a track to see synced lyrics"
+                            text: root.hasTrack ? (player.artist || "Open Lyrics settings to configure providers")
+                                : player.selection.blocked ? "Playback source rule is set to Enforce"
+                                : "Play a track to see synced lyrics"
                             font: root.look.smallFont; color: root.look.secondary
                         }
                     }

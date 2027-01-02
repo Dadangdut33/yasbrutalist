@@ -75,25 +75,35 @@ Item {
     }
 
     readonly property var config: Model.lyricsSettings(Shell.state)
+    readonly property bool sourceAllowed: player?.selection?.allowPlayback !== false
+    readonly property bool sourceBlocked: player?.selection?.blocked === true
+    readonly property string enforcedLabel: {
+        const sel = player?.selection
+        if (!sel) return ""
+        return (sel.forLyrics && sel.lyricsApp) ? sel.lyricsApp : sel.mediaApp
+    }
     readonly property bool wordUnderline: config.underline && config.underlineMode !== "line"
     readonly property string bKey: LyricsStore.baseKey(player?.title, player?.artist, player?.duration)
     readonly property string cKey: LyricsStore.cacheKey(player?.title, player?.artist, player?.albumTitle, player?.duration, config)
     readonly property bool hasManual: LyricsStore.hasManualOverride(player?.title, player?.artist, player?.duration)
     readonly property var storeEntry: LyricsStore.lookupResult(player?.title, player?.artist, player?.albumTitle, player?.duration, config)
-    readonly property bool loading: LyricsStore.isLoading(player?.title, player?.artist, player?.albumTitle, player?.duration, config)
+    readonly property bool loading: sourceAllowed && LyricsStore.isLoading(player?.title, player?.artist, player?.albumTitle, player?.duration, config)
 
     property var lines: {
         if (usingLocalOverride && manualLines !== null) return manualLines
+        if (!sourceAllowed) return []
         if (!storeEntry || !storeEntry.syncedLyrics) return []
         return parse(storeEntry.syncedLyrics)
     }
     readonly property string plain: {
         if (usingLocalOverride && manualLines !== null) return manualPlain
+        if (!sourceAllowed) return ""
         if (!storeEntry || lines.length > 0 || !config.allowPlain) return ""
         return String(storeEntry.plainLyrics || "")
     }
     readonly property string status: {
         if (usingLocalOverride && manualLines !== null) return manualStatus
+        if (sourceBlocked) return "Waiting for " + (enforcedLabel || "selected app")
         if (loading) return "Looking up lyrics…"
         if (!player?.available || !player?.title) return ""
         if (!storeEntry) return ""
@@ -119,7 +129,7 @@ Item {
         && (sourceBadge !== "" || hasLyrics || isEmptyResult)
 
     readonly property bool hasLyrics: lines.length > 0 || plain !== ""
-    readonly property bool needsPrompt: config.manualOnly && !hasManual && !storeEntry && !loading
+    readonly property bool needsPrompt: config.manualOnly && sourceAllowed && !hasManual && !storeEntry && !loading
         && !prompted && !searchOpen && !usingLocalOverride && !!player?.available && !!player?.title
     readonly property bool isEmptyResult: !hasLyrics && !loading && !!storeEntry && storeEntry.status !== "found"
     readonly property bool shown: needsPrompt || searchOpen || hasLyrics || loading
@@ -214,6 +224,7 @@ Item {
     function scheduleLookup(force) {
         stop()
         if (!fetch && !force) return
+        if (!sourceAllowed) return
         if (!player?.available || !player?.title) return
         if (player?.selection?.selecting) return
         if (!force && (config.manualOnly && !prompted)) return
@@ -233,6 +244,7 @@ Item {
         manualLines = null
         lines = Qt.binding(() => {
             if (lyrics.usingLocalOverride && lyrics.manualLines !== null) return lyrics.manualLines
+            if (!lyrics.sourceAllowed) return []
             if (!lyrics.storeEntry || !lyrics.storeEntry.syncedLyrics) return []
             return lyrics.parse(lyrics.storeEntry.syncedLyrics)
         })
@@ -301,6 +313,7 @@ Item {
     Connections {
         target: lyrics.player?.selection ?? null
         function onSelectingChanged() { lyrics.scheduleLookup(false) }
+        function onAllowPlaybackChanged() { lyrics.scheduleLookup(false) }
     }
     Connections {
         target: lyrics.player ?? null
@@ -312,7 +325,7 @@ Item {
         id: delay
         interval: 450
         onTriggered: {
-            if (!lyrics.fetch || !lyrics.player?.title) return
+            if (!lyrics.fetch || !lyrics.sourceAllowed || !lyrics.player?.title) return
             LyricsStore.request(lyrics.player.title, lyrics.player.artist, lyrics.player.albumTitle, lyrics.player.duration, lyrics.config, false)
         }
     }

@@ -1479,7 +1479,7 @@ assert.match(m.validate(sensorState),/sensor/)
     assert.equal(m.optionControlSpec("Recording", "host", m.options.Recording.host).control, "text")
     assert.equal(m.optionControlSpec("Recording", "port", m.options.Recording.port).control, "number")
 }
-// FileShelf gallery default view
+// FileShelf gallery default view + Lyrics playback source rules & app matching
 {
     const fsState = m.defaults()
     fsState.fileShelf = Object.assign({}, m.fileShelfSettings(fsState), { defaultView: "gallery" })
@@ -1487,5 +1487,25 @@ assert.match(m.validate(sensorState),/sensor/)
     assert.equal(m.fileShelfSettings(m.parse(m.render(fsState))).defaultView, "gallery")
     fsState.fileShelf.defaultView = "bogus"
     assert.ok(m.validate(fsState))
+
+    const lyrState = m.defaults()
+    const defLyr = m.lyricsSettings(lyrState)
+    assert.equal(defLyr.mediaRule, "priority")
+    assert.equal(defLyr.lyricsRule, "priority")
+    lyrState.lyrics = Object.assign({}, defLyr, { mediaApp: "Spotify", mediaRule: "enforce", lyricsApp: "Apple Music", lyricsRule: "priority" })
+    assert.equal(m.validate(lyrState), "")
+    const lyrRoundTrip = m.lyricsSettings(m.parse(m.render(lyrState)))
+    assert.equal(lyrRoundTrip.mediaApp, "Spotify")
+    assert.equal(lyrRoundTrip.mediaRule, "enforce")
+    assert.equal(lyrRoundTrip.lyricsApp, "Apple Music")
+    assert.equal(lyrRoundTrip.lyricsRule, "priority")
+    lyrState.lyrics.mediaRule = "strict"
+    assert.match(m.validate(lyrState), /Priority or Enforce/)
+
+    assert.equal(m.matchesMediaApp("Spotify", "Spotify", "", "Spotify.exe"), true)
+    assert.equal(m.matchesMediaApp("Spotify", "", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", ""), true)
+    assert.equal(m.matchesMediaApp("Apple Music", "", "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App", ""), true)
+    assert.equal(m.matchesMediaApp("Audio.exe", "Audio", "mock.app", ""), true)
+    assert.equal(m.matchesMediaApp("Spotify", "Google Chrome", "chrome.exe", "chrome.exe"), false)
 }
 console.log("Shell model tests passed")

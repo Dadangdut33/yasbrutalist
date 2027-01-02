@@ -138,7 +138,7 @@ Item {
     readonly property string edge: bar.edge
     readonly property string label: !hasTrack ? "" : [settings.showTitle ? player.title || player.appName : "",
         settings.showArtist ? player.artist : ""].filter(Boolean).join("  /  ")
-    readonly property bool hasTrack: player.available && !!(player.title || player.artist || player.playing)
+    readonly property bool hasTrack: player.available && player.selection.allowPlayback && !!(player.title || player.artist || player.playing)
     readonly property string coverSource: hasTrack && player.thumbnail ? player.thumbnail : ""
     property double manualSessionAt: 0
     property int probeRemaining: 0
@@ -211,14 +211,14 @@ Item {
         }
     }
 
-    readonly property bool shown: (!settings.hideEmpty || hasTrack) && (!settings.hidePaused || player.playing)
+    readonly property bool shown: (!settings.hideEmpty || hasTrack) && (!settings.hidePaused || (hasTrack && player.playing))
 
     implicitWidth: shown ? row.implicitWidth : 0
     implicitHeight: shown ? row.implicitHeight : 0
     visible: shown
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
-    Accessible.name: player.available ? `${player.appName}: ${player.title}` : "Nothing playing"
+    Accessible.name: hasTrack ? `${player.appName}: ${player.title}` : "Nothing playing"
     Accessible.onPressAction: togglePopup()
     Keys.onReturnPressed: togglePopup()
     Keys.onSpacePressed: togglePopup()
@@ -521,7 +521,9 @@ Item {
                             width: Math.min(implicitWidth, Math.max(38, parent.width - sessionActions.width - 10))
                             enabled: media.hasTrack
                             image: media.hasTrack ? (media.app?.icon ?? "") : ""
-                            label: media.hasTrack ? (player.appName || "Media") : "Nothing playing"
+                            label: media.hasTrack ? (player.appName || "Media")
+                                : player.selection.blocked ? ("Waiting · " + (player.selection.mediaApp || "App"))
+                                : "Nothing playing"
                             onClicked: {
                                 player.openApp()
                                 popup.close()
@@ -543,22 +545,64 @@ Item {
                                 Popup {
                                     id: sourceMenu
                                     objectName: "media-source-menu"
+                                    property string mediaRuleDraft: "priority"
+                                    property string lyricsRuleDraft: "priority"
                                     y: parent.height + 4; padding: 12
-                                    width: Math.min(310, mediaHeader.width); height: fields.implicitHeight + 24
+                                    width: Math.min(324, mediaHeader.width); height: fields.implicitHeight + 24
                                     onAboutToShow: {
                                         x = (mediaHeader.width - width) / 2 - parent.mapToItem(mediaHeader, 0, 0).x
                                         mediaField.text = player.selection.mediaApp
                                         lyricsField.text = player.selection.lyricsApp
+                                        mediaRuleDraft = player.selection.mediaRule
+                                        lyricsRuleDraft = player.selection.lyricsRule
                                     }
                                     background: Rectangle { radius: 10; color: media.look.paper; border.width: 2; border.color: media.look.ink }
                                     contentItem: Column {
                                         id: fields; spacing: 8
-                                        Text { text: "Playback · this session"; font: media.look.strongFont; color: media.look.text }
+                                        Item {
+                                            width: parent.width; height: 24
+                                            Text { anchors.verticalCenter: parent.verticalCenter; text: "Playback · this session"; font: media.look.strongFont; color: media.look.text }
+                                            Row {
+                                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                                spacing: 4
+                                                Raised {
+                                                    objectName: "runtime-media-rule-priority"
+                                                    look: media.look; height: 22; label: "Priority"
+                                                    fill: sourceMenu.mediaRuleDraft !== "enforce" ? media.look.yellow : media.look.face
+                                                    onClicked: sourceMenu.mediaRuleDraft = "priority"
+                                                }
+                                                Raised {
+                                                    objectName: "runtime-media-rule-enforce"
+                                                    look: media.look; height: 22; label: "Enforce"
+                                                    fill: sourceMenu.mediaRuleDraft === "enforce" ? media.look.coral : media.look.face
+                                                    onClicked: sourceMenu.mediaRuleDraft = "enforce"
+                                                }
+                                            }
+                                        }
                                         BrutField {
                                             id: mediaField; objectName: "runtime-media-source"; width: parent.width; look: media.look
                                             placeholderText: "Auto"; Accessible.name: "Preferred player"
                                         }
-                                        Text { text: "Lyrics"; font: media.look.strongFont; color: media.look.text }
+                                        Item {
+                                            width: parent.width; height: 24
+                                            Text { anchors.verticalCenter: parent.verticalCenter; text: "Lyrics"; font: media.look.strongFont; color: media.look.text }
+                                            Row {
+                                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                                spacing: 4
+                                                Raised {
+                                                    objectName: "runtime-lyrics-rule-priority"
+                                                    look: media.look; height: 22; label: "Priority"
+                                                    fill: sourceMenu.lyricsRuleDraft !== "enforce" ? media.look.yellow : media.look.face
+                                                    onClicked: sourceMenu.lyricsRuleDraft = "priority"
+                                                }
+                                                Raised {
+                                                    objectName: "runtime-lyrics-rule-enforce"
+                                                    look: media.look; height: 22; label: "Enforce"
+                                                    fill: sourceMenu.lyricsRuleDraft === "enforce" ? media.look.coral : media.look.face
+                                                    onClicked: sourceMenu.lyricsRuleDraft = "enforce"
+                                                }
+                                            }
+                                        }
                                         BrutField {
                                             id: lyricsField; objectName: "runtime-lyrics-source"; width: parent.width; look: media.look
                                             placeholderText: "Follow media player"; Accessible.name: "Preferred lyrics source"
@@ -576,6 +620,8 @@ Item {
                                                 onClicked: {
                                                     LyricsStore.runtimeLyrics = lyricsField.text.trim()
                                                     LyricsStore.runtimeMedia = mediaField.text.trim()
+                                                    LyricsStore.runtimeMediaRule = sourceMenu.mediaRuleDraft
+                                                    LyricsStore.runtimeLyricsRule = sourceMenu.lyricsRuleDraft
                                                     sourceMenu.close()
                                                 }
                                             }
@@ -584,6 +630,8 @@ Item {
                                                 onClicked: {
                                                     LyricsStore.runtimeMedia = null
                                                     LyricsStore.runtimeLyrics = null
+                                                    LyricsStore.runtimeMediaRule = null
+                                                    LyricsStore.runtimeLyricsRule = null
                                                     sourceMenu.close()
                                                 }
                                             }
@@ -678,13 +726,17 @@ Item {
 
                             Text {
                                 width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                                text: media.hasTrack ? (player.title || player.appName || "Unknown Title") : "Nothing playing"
+                                text: media.hasTrack ? (player.title || player.appName || "Unknown Title")
+                                    : player.selection.blocked ? ("Waiting for " + (player.selection.mediaApp || "selected app"))
+                                    : "Nothing playing"
                                 font.family: "Segoe UI"; font.pixelSize: 17; font.weight: Font.Black
                                 color: media.look.text
                             }
                             Text {
                                 width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                                text: media.hasTrack ? (player.artist || "") : "Open a media player"
+                                text: media.hasTrack ? (player.artist || "")
+                                    : player.selection.blocked ? "Playback rule is set to Enforce"
+                                    : "Open a media player"
                                 font.family: "Segoe UI"; font.pixelSize: 13
                                 color: media.look.secondary
                             }
@@ -737,19 +789,19 @@ Item {
                                     Raised {
                                         look: media.look; width: 34; height: 34
                                         glyph: media.settings.popupIcons.previous; glyphSize: 13
-                                        enabled: player.canPrevious; Accessible.name: "Previous"
+                                        enabled: media.hasTrack && player.canPrevious; Accessible.name: "Previous"
                                         onClicked: player.previous()
                                     }
                                     Raised {
                                         look: media.look; width: 42; height: 34; fill: media.look.yellow
-                                        glyph: player.playing ? media.settings.popupIcons.pause : media.settings.popupIcons.play; glyphSize: 15
-                                        enabled: player.canPlayPause; Accessible.name: player.playing ? "Pause" : "Play"
+                                        glyph: (media.hasTrack && player.playing) ? media.settings.popupIcons.pause : media.settings.popupIcons.play; glyphSize: 15
+                                        enabled: media.hasTrack && player.canPlayPause; Accessible.name: (media.hasTrack && player.playing) ? "Pause" : "Play"
                                         onClicked: { media.noteManualSession(); player.playPause() }
                                     }
                                     Raised {
                                         look: media.look; width: 34; height: 34
                                         glyph: media.settings.popupIcons.next; glyphSize: 13
-                                        enabled: player.canNext; Accessible.name: "Next"
+                                        enabled: media.hasTrack && player.canNext; Accessible.name: "Next"
                                         onClicked: player.next()
                                     }
                                 }
@@ -843,7 +895,9 @@ Item {
                         Text {
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
-                            text: media.hasTrack ? (player.title || player.appName || "Unknown Title") : "Nothing playing"
+                            text: media.hasTrack ? (player.title || player.appName || "Unknown Title")
+                                : player.selection.blocked ? ("Waiting for " + (player.selection.mediaApp || "selected app"))
+                                : "Nothing playing"
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             font: media.look.titleFont
@@ -853,7 +907,9 @@ Item {
                         Text {
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
-                            text: media.hasTrack ? (player.artist || "") : ""
+                            text: media.hasTrack ? (player.artist || "")
+                                : player.selection.blocked ? "Playback rule is set to Enforce"
+                                : ""
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             font: media.look.smallFont
@@ -914,8 +970,8 @@ Item {
                             implicitWidth: 38
                             implicitHeight: 38
                             glyph: media.settings.popupIcons.shuffle
-                            enabled: player.canShuffle
-                            fill: player.shuffle ? media.look.accent : media.look.face
+                            enabled: media.hasTrack && player.canShuffle
+                            fill: media.hasTrack && player.shuffle ? media.look.accent : media.look.face
                             Accessible.name: player.shuffle ? "Shuffle on" : "Shuffle"
                             onClicked: player.toggleShuffle()
                         }
@@ -927,7 +983,7 @@ Item {
                             implicitHeight: 42
                             glyph: media.settings.popupIcons.previous
                             glyphSize: 15
-                            enabled: player.canPrevious
+                            enabled: media.hasTrack && player.canPrevious
                             Accessible.name: "Previous"
                             onClicked: player.previous()
                         }
@@ -938,10 +994,10 @@ Item {
                             implicitHeight: 54
                             radius: 14
                             fill: media.look.yellow
-                            glyph: player.playing ? media.settings.popupIcons.pause : media.settings.popupIcons.play
+                            glyph: (media.hasTrack && player.playing) ? media.settings.popupIcons.pause : media.settings.popupIcons.play
                             glyphSize: 20
-                            enabled: player.canPlayPause
-                            Accessible.name: player.playing ? "Pause" : "Play"
+                            enabled: media.hasTrack && player.canPlayPause
+                            Accessible.name: (media.hasTrack && player.playing) ? "Pause" : "Play"
                             onClicked: { media.noteManualSession(); player.playPause() }
                         }
 
@@ -952,7 +1008,7 @@ Item {
                             implicitHeight: 42
                             glyph: media.settings.popupIcons.next
                             glyphSize: 15
-                            enabled: player.canNext
+                            enabled: media.hasTrack && player.canNext
                             Accessible.name: "Next"
                             onClicked: player.next()
                         }
@@ -963,8 +1019,8 @@ Item {
                             implicitWidth: 38
                             implicitHeight: 38
                             glyph: player.repeat === "track" ? media.settings.popupIcons.repeatOne : media.settings.popupIcons.repeat
-                            enabled: player.canRepeat
-                            fill: player.repeat !== "none" ? media.look.accent : media.look.face
+                            enabled: media.hasTrack && player.canRepeat
+                            fill: media.hasTrack && player.repeat !== "none" ? media.look.accent : media.look.face
                             Accessible.name: `Repeat: ${player.repeat}`
                             onClicked: player.cycleRepeat()
                         }
@@ -974,7 +1030,7 @@ Item {
                         id: volumeRow
                         objectName: "media-volume-row"
                         width: parent.width
-                        visible: media.app !== null
+                        visible: media.hasTrack && media.app !== null
                         spacing: 10
 
                         Text {
@@ -1003,7 +1059,7 @@ Item {
                         maxHeight: 172
                         height: preferredHeight
                         visible: media.settings.showLyrics && (shown || searchOpen)
-                        fetch: media.settings.showLyrics && popup.visible && media.hasTrack
+                        fetch: media.settings.showLyrics && popup.visible && (media.hasTrack || !!mediaLyrics.preferredApp)
                         mediaPlayer: media.currentPlayer; ink: media.look.text
                     }
                 }

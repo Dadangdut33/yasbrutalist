@@ -214,7 +214,7 @@ Item {
         onArtistChanged: dash.refreshMediaArt(false)
         onAppIdChanged: dash.refreshMediaArt(false)
     }
-    readonly property bool hasMedia: playerService.available && !!(playerService.title || playerService.artist || playerService.playing)
+    readonly property bool hasMedia: playerService.available && playerService.selection.allowPlayback && !!(playerService.title || playerService.artist || playerService.playing)
     property bool mediaArtRefreshing: false
     property string lastMediaArtKey: ""
     property int mediaProbeRem: 0
@@ -848,7 +848,7 @@ Item {
                                         x: 10; y: parent.height - 8; radius: 2; height: 4; width: parent.width - 20; color: Qt.alpha(dashMiniMedia.cardFg,0.15)
                                         Rectangle {
                                             height: 4; radius: 2; color: dashMiniMedia.cardFg
-                                            width: playerService.duration > 0 ? Math.min(1, Math.max(0, playerService.position/playerService.duration))*parent.width : 0
+                                            width: dash.hasMedia && playerService.duration > 0 ? Math.min(1, Math.max(0, playerService.position/playerService.duration))*parent.width : 0
                                             Behavior on width { NumberAnimation { duration: Motion.ms(240) } }
                                         }
                                     }
@@ -883,13 +883,16 @@ Item {
                                             width: parent.width - 196; anchors.verticalCenter: parent.verticalCenter; spacing: 2
                                             Text {
                                                 width: parent.width; elide: Text.ElideRight
-                                                text: dash.hasMedia ? (playerService.title || playerService.appName) : "Nothing playing"
+                                                text: dash.hasMedia ? (playerService.title || playerService.appName)
+                                                    : playerService.selection.blocked ? ("Waiting for " + (playerService.selection.mediaApp || "selected app"))
+                                                    : "Nothing playing"
                                                 textFormat: Text.PlainText
                                                 font: dash.kit.strongFont; color: dashMiniMedia.cardFg
                                             }
                                             Text {
                                                 width: parent.width; elide: Text.ElideRight
-                                                text: dash.hasMedia ? (playerService.artist || playerService.appName) : "~"
+                                                text: dash.hasMedia ? (playerService.artist || playerService.appName)
+                                                    : playerService.selection.blocked ? "Enforce rule active" : "~"
                                                 textFormat: Text.PlainText
                                                 font: dash.kit.smallFont; color: dashMiniMedia.cardSub
                                             }
@@ -971,14 +974,18 @@ Item {
                                         width: parent.width - 140; anchors.verticalCenter: parent.verticalCenter; spacing: 7
                                         Text {
                                             width: parent.width; elide: Text.ElideRight
-                                            text: dash.hasMedia ? (playerService.title || playerService.appName) : "No active media session"
+                                            text: dash.hasMedia ? (playerService.title || playerService.appName)
+                                                : playerService.selection.blocked ? ("Waiting for " + (playerService.selection.mediaApp || "selected app"))
+                                                : "No active media session"
                                             textFormat: Text.PlainText
                                             font.family: "Segoe UI"; font.pixelSize: 18; font.weight: Font.Black
                                             color: dashBigMedia.cardFg
                                         }
                                         Text {
                                             width: parent.width; elide: Text.ElideRight
-                                            text: dash.hasMedia ? ((playerService.artist || "Unknown artist") + (playerService.appName ? ("  ·  " + playerService.appName) : "")) : "Play music or video to see artwork and controls"
+                                            text: dash.hasMedia ? ((playerService.artist || "Unknown artist") + (playerService.appName ? ("  ·  " + playerService.appName) : ""))
+                                                : playerService.selection.blocked ? "Playback source rule is set to Enforce"
+                                                : "Play music or video to see artwork and controls"
                                             textFormat: Text.PlainText
                                             font: dash.kit.strongFont
                                             color: dashBigMedia.cardSub
@@ -1107,7 +1114,7 @@ Item {
                                     anchors { fill: parent; margins: 7 }
                                     maxHeight: Math.min(164, Math.max(96, dash.availableHeight - 338))
                                     mediaPlayer: playerService; ink: dash.kit.text
-                                    fetch: dash.visible && dash.currentTab === 1 && dash.lyricsConfig.dashboard && dash.hasMedia
+                                    fetch: dash.visible && dash.currentTab === 1 && dash.lyricsConfig.dashboard && (dash.hasMedia || !!dashLyrics.preferredApp)
                                     onInputFocused: dash.pinForInput()
                                 }
                             }

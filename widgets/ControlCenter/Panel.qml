@@ -145,7 +145,7 @@ MotionPopup {
         onArtistChanged: panel.refreshMediaArt(false)
         onAppIdChanged: panel.refreshMediaArt(false)
     }
-    readonly property bool hasMedia: player.available && !!(player.title || player.artist || player.playing)
+    readonly property bool hasMedia: player.available && player.selection.allowPlayback && !!(player.title || player.artist || player.playing)
     property bool mediaArtRefreshing: false
     property string lastMediaArtKey: ""
     property int mediaProbeRem: 0
@@ -831,7 +831,7 @@ MotionPopup {
                         onWheel: event => {
                             const delta = event.angleDelta.y || event.angleDelta.x
                             if (delta !== 0 && typeof player.switchSession === "function")
-                                player.switchSession(delta > 0 ? -1 : 1)
+                                player.selection.choose(delta > 0 ? -1 : 1)
                         }
                     }
 
@@ -870,7 +870,7 @@ MotionPopup {
                                 color: panel.kit.accent
                                 MouseArea {
                                     anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                    onClicked: if (typeof player.switchSession === "function") player.switchSession(1)
+                                    onClicked: if (typeof player.switchSession === "function") player.selection.choose(1)
                                 }
                             }
                         }

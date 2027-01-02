@@ -175,7 +175,10 @@ var normalizeHotzone = Hotzones.normalizeHotzone
 var hotzoneSettings = Hotzones.hotzoneSettings
 
 var lyricsSources = Lyrics.lyricsSources
+var lyricsSourceRules = Lyrics.lyricsSourceRules
 var lyricsUnderlineModes = Lyrics.lyricsUnderlineModes
+var commonMediaApps = Lyrics.commonMediaApps
+var matchesMediaApp = Lyrics.matchesMediaApp
 var lyricsProviders = Lyrics.lyricsProviders
 var lyricsProviderIds = Lyrics.lyricsProviderIds
 var lyricsEmptyModes = Lyrics.lyricsEmptyModes
