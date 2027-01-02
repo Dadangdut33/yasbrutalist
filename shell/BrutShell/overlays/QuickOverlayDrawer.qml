@@ -1017,7 +1017,7 @@ Window {
                                     width: noteListCol.width
                                     height: Math.max(44, nText.implicitHeight + 20)
                                     radius: 8
-                                    color: Model.resolvedColor(Skin.current, modelData.tone, "yellow")
+                                    color: Model.resolvedColor(Skin.live, modelData.tone, "yellow")
                                     border.width: 2; border.color: drawer.kit.ink
 
                                     Text {

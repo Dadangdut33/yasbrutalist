@@ -168,68 +168,178 @@ QtObject {
     property string currentId: "paper"
     readonly property var current: themes.find(entry => entry.id === currentId) ?? staticThemes[0]
     property bool _ready: false
-    readonly property int transitionMs: _ready ? Motion.ms(260) : 0
+    readonly property int transitionMs: _ready ? Motion.ms(300) : 0
+    readonly property var _tokenKeys: [
+        "paper", "frame", "face", "inset", "ink", "text", "secondary", "tertiary", "disabled",
+        "onFill", "accent", "highlight", "pressed", "success", "warning", "critical", "slab",
+        "yellow", "pink", "green", "purple", "coral", "sky", "teal", "orange", "lime", "tray", "trayText"
+    ]
+    property var _fromPalette: null
+    property var _toPalette: null
+    property bool _fromDark: false
+    property bool _toDark: false
+    property real blend: 1.0
 
-    // Animated palette tokens for live UI surfaces. Skin.current always holds the
-    // exact target palette immediately for exports, custom editing, and metadata.
+    function _paletteColors(entry) {
+        const src = entry ?? staticThemes[0]
+        const paper = Qt.color(src.paper)
+        const ink = Qt.color(src.ink)
+        const accent = Qt.color(src.accent)
+        const green = Qt.color(src.green)
+        const slab = Qt.color(src.slab)
+        return {
+            paper: paper,
+            frame: src.frame ? Qt.color(src.frame) : paper,
+            face: Qt.color(src.face),
+            inset: Qt.color(src.inset),
+            ink: ink,
+            text: Qt.color(src.text),
+            secondary: Qt.color(src.secondary),
+            tertiary: Qt.color(src.tertiary),
+            disabled: Qt.color(src.disabled),
+            onFill: Qt.color(src.onFill),
+            accent: accent,
+            highlight: Qt.color(src.highlight),
+            pressed: Qt.color(src.pressed),
+            success: Qt.color(src.success),
+            warning: Qt.color(src.warning),
+            critical: Qt.color(src.critical),
+            slab: slab,
+            yellow: Qt.color(src.yellow),
+            pink: Qt.color(src.pink),
+            green: green,
+            purple: Qt.color(src.purple),
+            coral: Qt.color(src.coral),
+            sky: src.sky ? Qt.color(src.sky) : accent,
+            teal: src.teal ? Qt.color(src.teal) : green,
+            orange: src.orange ? Qt.color(src.orange) : slab,
+            lime: src.lime ? Qt.color(src.lime) : green,
+            tray: src.tray ? Qt.color(src.tray) : ink,
+            trayText: src.trayText ? Qt.color(src.trayText) : paper
+        }
+    }
+
+    function _snapshotLive() {
+        const snap = {}
+        for (let i = 0; i < _tokenKeys.length; ++i) {
+            const k = _tokenKeys[i]
+            snap[k] = Qt.color(live[k])
+        }
+        return snap
+    }
+
+    function lerpColor(a, b, t) {
+        const c0 = Qt.color(a)
+        const c1 = Qt.color(b)
+        if (t <= 0) return c0
+        if (t >= 1) return c1
+        return Qt.rgba(
+            c0.r + (c1.r - c0.r) * t,
+            c0.g + (c1.g - c0.g) * t,
+            c0.b + (c1.b - c0.b) * t,
+            c0.a + (c1.a - c0.a) * t
+        )
+    }
+
+    function _applyBlend(t) {
+        const a = _fromPalette
+        const b = _toPalette
+        if (!a || !b) return
+        for (let i = 0; i < _tokenKeys.length; ++i) {
+            const k = _tokenKeys[i]
+            const next = lerpColor(a[k], b[k], t)
+            if (!Qt.colorEqual(live[k], next)) live[k] = next
+        }
+    }
+
+    function _isDarkPalette(entry) {
+        const cur = entry ?? staticThemes[0]
+        if (cur.dark !== undefined) return !!cur.dark
+        if (cur.mode) return cur.mode !== "light"
+        return ["night", "cyber", "frappe", "macchiato", "mocha", "gruvbox", "nord", "rosepine", "tokyonight"].includes(cur.id)
+    }
+
+    function _snapToCurrent() {
+        _themeAnim.stop()
+        const target = _paletteColors(current)
+        const dark = _isDarkPalette(current)
+        _fromPalette = target
+        _toPalette = target
+        _fromDark = dark
+        _toDark = dark
+        blend = 1.0
+        _applyBlend(1.0)
+    }
+
+    onCurrentChanged: {
+        if (!_ready || transitionMs <= 0) {
+            _snapToCurrent()
+            return
+        }
+        _themeAnim.stop()
+        _fromPalette = _fromPalette ? _snapshotLive() : _paletteColors(staticThemes[0])
+        _fromDark = _toDark
+        _toPalette = _paletteColors(current)
+        _toDark = _isDarkPalette(current)
+        blend = 0.0
+        _themeAnim.restart()
+    }
+
+    onBlendChanged: _applyBlend(blend)
+
+    readonly property NumberAnimation _themeAnim: NumberAnimation {
+        target: skin
+        property: "blend"
+        from: 0.0
+        to: 1.0
+        duration: skin.transitionMs
+        easing.type: Easing.OutCubic
+    }
+
+    // Animated palette tokens driven by a single shared NumberAnimation so theme
+    // switches render smoothly without cascading 28 independent animation ticks.
+    // Skin.current always holds the exact target palette immediately for exports & metadata.
     readonly property QtObject live: QtObject {
-        property color paper: skin.current.paper
-        property color frame: skin.current.frame ?? skin.current.paper
-        property color face: skin.current.face
-        property color inset: skin.current.inset
-        property color ink: skin.current.ink
-        property color text: skin.current.text
-        property color secondary: skin.current.secondary
-        property color tertiary: skin.current.tertiary
-        property color disabled: skin.current.disabled
-        property color onFill: skin.current.onFill
-        property color accent: skin.current.accent
-        property color highlight: skin.current.highlight
-        property color pressed: skin.current.pressed
-        property color success: skin.current.success
-        property color warning: skin.current.warning
-        property color critical: skin.current.critical
-        property color slab: skin.current.slab
-        property color yellow: skin.current.yellow
-        property color pink: skin.current.pink
-        property color green: skin.current.green
-        property color purple: skin.current.purple
-        property color coral: skin.current.coral
-        property color sky: skin.current.sky ?? skin.current.accent
-        property color teal: skin.current.teal ?? skin.current.green
-        property color orange: skin.current.orange ?? skin.current.slab
-        property color lime: skin.current.lime ?? skin.current.green
-        property color tray: skin.current.tray ?? skin.current.ink
-        property color trayText: skin.current.trayText ?? skin.current.paper
+        property color paper: "#F8EEE2"
+        property color frame: "#F8EEE2"
+        property color face: "#FFFAF3"
+        property color inset: "#EEDFCF"
+        property color ink: "#15110E"
+        property color text: "#15110E"
+        property color secondary: "#453D36"
+        property color tertiary: "#756A61"
+        property color disabled: "#A89C92"
+        property color onFill: "#15110E"
+        property color accent: "#8FBBFF"
+        property color highlight: "#FFE08A"
+        property color pressed: "#FFCF4D"
+        property color success: "#2F7A34"
+        property color warning: "#945F00"
+        property color critical: "#C0362C"
+        property color slab: "#FF7A45"
+        property color yellow: "#FFD24A"
+        property color pink: "#FFB7CD"
+        property color green: "#B4EA9F"
+        property color purple: "#CDBBFF"
+        property color coral: "#FF9D8C"
+        property color sky: "#7DD3FC"
+        property color teal: "#5EEAD4"
+        property color orange: "#FFA94D"
+        property color lime: "#C8F560"
+        property color tray: "#35302B"
+        property color trayText: "#F8EEE2"
 
-        Behavior on paper { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on frame { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on face { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on inset { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on ink { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on text { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on secondary { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on tertiary { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on disabled { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on onFill { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on accent { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on highlight { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on pressed { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on success { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on warning { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on critical { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on slab { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on yellow { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on pink { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on green { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on purple { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on coral { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on sky { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on teal { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on orange { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on lime { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on tray { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
-        Behavior on trayText { enabled: skin.transitionMs > 0; ColorAnimation { duration: skin.transitionMs; easing.type: Easing.OutCubic } }
+        // Smoothly interpolates light/dark role swaps (e.g. pink -> face) without
+        // snapping when Skin.isDark flips at the start of a transition.
+        function adaptive(lightKey, darkKey) {
+            const t = skin.blend
+            const a = skin._fromPalette
+            const b = skin._toPalette
+            if (!a || !b) return skin.live[skin.isDark ? darkKey : lightKey]
+            const c0 = a[skin._fromDark ? darkKey : lightKey] ?? a.face
+            const c1 = b[skin._toDark ? darkKey : lightKey] ?? b.face
+            return skin.lerpColor(c0, c1, t)
+        }
     }
 
     readonly property string dataConfigId: {
@@ -466,10 +576,7 @@ QtObject {
     property real barOpacity: 1.0
     property real popupOpacity: 1.0
     property real settingsOpacity: 1.0
-    readonly property bool isDark: current.dark !== undefined
-        ? !!current.dark
-        : (current.mode ? current.mode !== "light"
-            : ["night", "cyber", "frappe", "macchiato", "mocha", "gruvbox", "nord", "rosepine", "tokyonight"].includes(current.id))
+    readonly property bool isDark: _isDarkPalette(current)
 
     Component.onCompleted: {
         try {
@@ -500,6 +607,7 @@ QtObject {
             const saved = FileStore.read(file)
             if (saved) currentId = JSON.parse(saved).theme ?? "paper"
         } catch (_) {}
+        _snapToCurrent()
         Qt.callLater(() => { skin._ready = true })
     }
 }

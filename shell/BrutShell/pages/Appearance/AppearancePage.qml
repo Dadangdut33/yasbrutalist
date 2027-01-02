@@ -166,7 +166,7 @@ Column {
             spacing: 14
             Rectangle {
                 width: 48; height: 48; radius: 11
-                color: Skin.current.accent; border.width: 2; border.color: page.kit.ink
+                color: Skin.live.accent; border.width: 2; border.color: page.kit.ink
                 Text { anchors.centerIn: parent; text: "\ue790"; font.family: page.kit.iconFont.family; font.pixelSize: 22; color: page.kit.onFill }
             }
             Column {
@@ -185,7 +185,7 @@ Column {
                         delegate: Rectangle {
                             required property string modelData
                             width: 22; height: 14; radius: 4
-                            color: Skin.current[modelData] ?? Skin.current.accent
+                            color: Skin.live[modelData] ?? Skin.live.accent
                             border.width: 1.5; border.color: page.kit.ink
                         }
                     }

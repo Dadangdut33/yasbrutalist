@@ -708,7 +708,7 @@ Window {
                             id: resIconBox
                             x: 12; anchors.verticalCenter: parent.verticalCenter
                             width: 40; height: 40; radius: 10
-                            color: Model.resolvedColor(Skin.current, resBtn.modelData.tone, "accent")
+                            color: Model.resolvedColor(Skin.live, resBtn.modelData.tone, "accent")
                             border.width: 2; border.color: win.kit.ink
                             IconGlyph {
                                 anchors.centerIn: parent

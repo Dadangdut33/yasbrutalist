@@ -271,7 +271,7 @@ Column {
             id: thumbBox
             x: 7; anchors.verticalCenter: parent.verticalCenter
             width: 40; height: 40; radius: 7
-            color: Model.resolvedColor(Skin.current, fRow.meta.tone, "sky")
+            color: Model.resolvedColor(Skin.live, fRow.meta.tone, "sky")
             border.width: 1.5; border.color: panel.kit.ink
             clip: true
 
@@ -330,7 +330,7 @@ Column {
                 Rectangle {
                     visible: panel.activeCategory === "all" && panel.config.categories.length > 1
                     height: 17; width: Math.min(96, catBadgeTxt.implicitWidth + 10); radius: 4
-                    color: Model.resolvedColor(Skin.current, fRow.entry.categoryTone, "sky")
+                    color: Model.resolvedColor(Skin.live, fRow.entry.categoryTone, "sky")
                     border.width: 1; border.color: panel.kit.ink
                     Text {
                         id: catBadgeTxt
@@ -412,7 +412,7 @@ Column {
                 width: parent.width
                 height: Math.max(66, parent.height - 40)
                 radius: 7
-                color: Model.resolvedColor(Skin.current, gCard.meta.tone, "sky")
+                color: Model.resolvedColor(Skin.live, gCard.meta.tone, "sky")
                 border.width: 1.5
                 border.color: panel.kit.ink
                 clip: true
@@ -670,7 +670,7 @@ Column {
                                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                                 Tag {
                                     visible: !grp.section.isRoot && panel.activeCategory === "all" && implicitWidth < grp.width/3
-                                    look: panel.kit; fill: Model.resolvedColor(Skin.current, grp.section.categoryTone, "sky")
+                                    look: panel.kit; fill: Model.resolvedColor(Skin.live, grp.section.categoryTone, "sky")
                                     label: grp.section.categoryName
                                 }
                                 Tag { look: panel.kit; fill: panel.kit.yellow; label: String(grp.section.items.length) }

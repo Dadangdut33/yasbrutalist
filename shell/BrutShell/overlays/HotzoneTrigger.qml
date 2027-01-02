@@ -162,9 +162,9 @@ Window {
         anchors.fill: parent
         radius: (trigger.corner || trigger.isFree) ? 6 : 3
         // Use alpha >= 0.03 (~8/255) so Windows DWM reliably hit-tests hover on Free & Edge layered windows.
-        color: edgeHover.hovered ? Skin.current.accent : Qt.rgba(0, 0, 0, 0.03)
+        color: edgeHover.hovered ? Skin.live.accent : Qt.rgba(0, 0, 0, 0.03)
         border.width: edgeHover.hovered && (trigger.corner || trigger.isFree) ? 2 : 0
-        border.color: Skin.current.ink
+        border.color: Skin.live.ink
         opacity: edgeHover.hovered ? 0.94 : 1.0
         Behavior on color { enabled: Motion.speed > 0; ColorAnimation { duration: Motion.ms(90) } }
 

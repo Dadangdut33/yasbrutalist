@@ -225,7 +225,7 @@ Item {
                                 onClicked: root.draftTone = modelData
                                 background: Rectangle {
                                     radius: 6
-                                    color: Model.resolvedColor(Skin.current, sw.modelData, "yellow")
+                                    color: Model.resolvedColor(Skin.live, sw.modelData, "yellow")
                                     border.color: root.look.ink
                                     border.width: root.draftTone === sw.modelData ? 3 : 1
                                 }
@@ -237,7 +237,7 @@ Item {
                         width: parent.width
                         height: 196
                         radius: 10
-                        color: Model.resolvedColor(Skin.current, root.draftTone, "yellow")
+                        color: Model.resolvedColor(Skin.live, root.draftTone, "yellow")
                         border.width: 2
                         border.color: root.look.ink
                         Flickable {
@@ -334,7 +334,7 @@ Item {
                                     width: notesCol.width
                                     height: Math.max(58, noteColInner.implicitHeight + 18)
                                     radius: 9
-                                    color: Model.resolvedColor(Skin.current, modelData.tone || "yellow", "yellow")
+                                    color: Model.resolvedColor(Skin.live, modelData.tone || "yellow", "yellow")
                                     border.width: noteArea.containsMouse ? 3 : 2
                                     border.color: root.look.ink
 

@@ -69,17 +69,32 @@ Bar {
     }
 
     readonly property bool colorful: Shell.state?.colorfulWidgets === true
-    function chipFillFor(name) {
+    function chipFillFor(name, paletteOverride, darkOverride) {
+        const pal = paletteOverride ?? Skin.live
         const group = Model.groupOf(spec, name)
         const leader = mode === "frame" ? name : (group?.[0] ?? name)
         const leaderType = Model.widgetType(leader)
         const fill = spec?.paint?.[leader]?.background
-        if (fill) return Model.resolvedColor(Skin.live, fill, "face")
+        if (fill) return Model.resolvedColor(pal, fill, "face")
         const tone = colorful && Model.colorfulTone(leaderType)
-        return tone && Skin.live[tone] ? Skin.live[tone] : (chipColors[leaderType] ?? chipColor)
+        if (tone && pal[tone]) return pal[tone]
+        const specKey = chipToneKeys[leaderType]
+        if (!specKey) return paletteOverride ? (pal.face ?? chipColor) : chipColor
+        if (Array.isArray(specKey)) {
+            if (!paletteOverride) return Skin.live.adaptive(specKey[0], specKey[1])
+            const key = darkOverride ? specKey[1] : specKey[0]
+            return pal[key] ?? pal.face
+        }
+        return pal[specKey] ?? (paletteOverride ? pal.face : chipColor)
     }
 
     function autoForegroundFor(name) {
+        const t = Skin.blend
+        if (t < 1 && Skin._fromPalette && Skin._toPalette) {
+            const c0 = Skin.chipText(chipFillFor(name, Skin._fromPalette, Skin._fromDark))
+            const c1 = Skin.chipText(chipFillFor(name, Skin._toPalette, Skin._toDark))
+            return Skin.lerpColor(c0, c1, t)
+        }
         return Skin.chipText(chipFillFor(name))
     }
 
@@ -248,38 +263,41 @@ Bar {
     // where a black shadow is lost. Chips cast a plain ink shadow onto the paper.
     property color shadowColor: Skin.live.slab
     property color chipColor: theme.colors.control
-    property var chipColors: ({
-        PowerMenu: Skin.live.yellow,
-        BrutTheme: Skin.live.slab,
-        Systray: Skin.live.tray,
-        Media: Skin.live.pink,
-        Lyrics: Skin.isDark ? Skin.live.face : Skin.live.pink,
-        Cpu: Skin.live.green,
-        Memory: Skin.live.purple,
-        BrutClock: theme.colors.accent,
-        Notifications: Skin.live.coral,
-        Clipboard: Skin.isDark ? Skin.live.face : Skin.live.sky,
-        ClipboardPlus: Skin.isDark ? Skin.live.face : Skin.live.sky,
-        Dashboard: Skin.live.accent,
-        Launcher: Skin.live.yellow,
-        Notes: Skin.isDark ? Skin.live.face : Skin.live.yellow,
-        Tasks: Skin.isDark ? Skin.live.face : Skin.live.teal,
-        Weather: Skin.isDark ? Skin.live.face : Skin.live.sky,
-        WallpaperChooser: Skin.isDark ? Skin.live.face : Skin.live.teal,
-        Pomodoro: Skin.live.coral,
-        NetworkTraffic: Skin.isDark ? Skin.live.face : Skin.live.sky,
-        Privacy: Skin.live.coral,
-        PowerPlan: Skin.isDark ? Skin.live.face : Skin.live.yellow,
-        RecycleBin: Skin.isDark ? Skin.live.face : Skin.live.orange,
-        VolumeBrightness: Skin.isDark ? Skin.live.face : Skin.live.yellow,
-        ScreenTime: Skin.isDark ? Skin.live.face : Skin.live.teal,
-        FileShelf: Skin.isDark ? Skin.live.face : Skin.live.sky,
-        KeyboardInput: Skin.isDark ? Skin.live.face : Skin.live.teal,
-        ActiveKeys: Skin.isDark ? Skin.live.face : Skin.live.yellow,
-        KomorebiControl: Skin.isDark ? Skin.live.face : Skin.live.purple,
-        GlazeWmControl: Skin.isDark ? Skin.live.face : Skin.live.teal,
-        MotionWmControl: Skin.isDark ? Skin.live.face : Skin.live.teal,
-        MotionWmKeybinds: Skin.isDark ? Skin.live.face : Skin.live.yellow
+    // Static token-name map so individual chips only subscribe to their own color
+    // token and never trigger full-bar layout rebuilds during theme transitions.
+    // Array entries [lightKey, darkKey] crossfade directly via Skin.live.adaptive().
+    readonly property var chipToneKeys: ({
+        PowerMenu: "yellow",
+        BrutTheme: "slab",
+        Systray: "tray",
+        Media: "pink",
+        Lyrics: ["pink", "face"],
+        Cpu: "green",
+        Memory: "purple",
+        BrutClock: "accent",
+        Notifications: "coral",
+        Clipboard: ["sky", "face"],
+        ClipboardPlus: ["sky", "face"],
+        Dashboard: "accent",
+        Launcher: "yellow",
+        Notes: ["yellow", "face"],
+        Tasks: ["teal", "face"],
+        Weather: ["sky", "face"],
+        WallpaperChooser: ["teal", "face"],
+        Pomodoro: "coral",
+        NetworkTraffic: ["sky", "face"],
+        Privacy: "coral",
+        PowerPlan: ["yellow", "face"],
+        RecycleBin: ["orange", "face"],
+        VolumeBrightness: ["yellow", "face"],
+        ScreenTime: ["teal", "face"],
+        FileShelf: ["sky", "face"],
+        KeyboardInput: ["teal", "face"],
+        ActiveKeys: ["yellow", "face"],
+        KomorebiControl: ["purple", "face"],
+        GlazeWmControl: ["teal", "face"],
+        MotionWmControl: ["teal", "face"],
+        MotionWmKeybinds: ["yellow", "face"]
     })
     // Neighbors from this list share one chip, with a dot between them
     property list<string> capsule: ["Volume", "Network"]
@@ -405,17 +423,16 @@ Bar {
                 const background = spec?.paint?.[name]?.background
                 const group = Model.groupOf(spec, name)
                 const shared = group?.[0] ?? (!colorful && !background && mode !== "separated" && mode !== "frame" && capsule.includes(base) ? "system" : "")
-                const tone = chipFillFor(name)
                 const last = runs[runs.length - 1]
                 if (shared && last?.shared === shared) {
                     const joint = (last.to + from) / 2
                     // Keep the separator dot only on automatic system capsules, never on user-grouped widgets.
                     if (!group) dots.push(joint)
-                    if (mode === "frame") last.segments.push({start: joint - last.from + chipPadding, color: tone})
+                    if (mode === "frame") last.segments.push({start: joint - last.from + chipPadding, key: name})
                     last.to = from + size
                 } else {
                     runs.push({ from: from, to: from + size, shared: shared,
-                        segments: [], color: tone })
+                        segments: [], key: name })
                 }
             }
             if (runs.length === 0)
@@ -425,7 +442,7 @@ Bar {
                 to: runs[runs.length - 1].to + chipPadding + islandPadding
             })
             for (const run of runs)
-                chips.push({ from: run.from - chipPadding, to: run.to + chipPadding, color: run.color, segments: run.segments })
+                chips.push({ from: run.from - chipPadding, to: run.to + chipPadding, key: run.key, segments: run.segments })
         }
         if (mode === "connected")
             return { islands: [{ from: inset + startClearance, to: (vertical ? height : width) - islandShadow - inset - endClearance }], chips, dots }
@@ -467,7 +484,7 @@ Bar {
                     y: bar.vertical ? modelData.start : slab_.outline
                     width: slab_.width - x - slab_.outline
                     height: slab_.height - y - slab_.outline
-                    color: modelData.color
+                    color: bar.chipFillFor(modelData.key)
                     topRightRadius: bar.vertical ? 0 : Math.max(0, slab_.radius - slab_.outline)
                     bottomLeftRadius: bar.vertical ? Math.max(0, slab_.radius - slab_.outline) : 0
                     bottomRightRadius: Math.max(0, slab_.radius - slab_.outline)
@@ -594,7 +611,7 @@ Bar {
                 width: bar.vertical ? thickness : modelData.to - modelData.from
                 height: bar.vertical ? modelData.to - modelData.from : thickness
                 segments: modelData.segments
-                fill: modelData.color
+                fill: bar.chipFillFor(modelData.key)
                 slab: bar.mode === "separated" && bar.spec?.color ? bar.paper : bar.ink
                 ink: bar.ink
                 radius: bar.chipRadius
