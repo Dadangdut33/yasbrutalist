@@ -26,6 +26,7 @@ Item {
         property int span: 7
         property int selected: -1
         property bool infoDismissed: false
+        property bool showAllApps: false
         property string pickerAppId: ""
         property string pickerAppName: ""
         property int pickerCurrentMin: 0
@@ -40,7 +41,7 @@ Item {
             ? (log.recording ? "Recording" : "Paused")
             : "Paused"
         readonly property var dayApps: root.network ? [] : Activity.appsForDay(clock.apps, current.stamp, clock.timers)
-        readonly property var rankedApps: dayApps.slice(0, 15)
+        readonly property var rankedApps: showAllApps ? dayApps : dayApps.slice(0, 15)
         function loadIcons() {
             if (visible && !root.network && rankedApps.length) clock.icons.request(rankedApps)
         }
@@ -527,6 +528,19 @@ Item {
                         }
                     }
                 }
+            }
+
+            Raised {
+                objectName: "wellbeing-show-all-apps"
+                visible: summary.dayApps.length > 15
+                width: parent.width
+                height: 30
+                look: root.kit
+                fill: summary.showAllApps ? root.kit.face : root.kit.inset
+                label: summary.showAllApps
+                    ? "Show top 15 apps"
+                    : "Show all " + summary.dayApps.length + " apps (+" + (summary.dayApps.length - 15) + " more)"
+                onClicked: summary.showAllApps = !summary.showAllApps
             }
         }
 

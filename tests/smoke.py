@@ -4754,6 +4754,26 @@ for panel in [bar, bar2]:
             assert not chip.property("paused")
         if panel is bar and name == "ScreenTime":
             assert lookup("wellbeing-app-chrome", window) is not None
+            # Verify Show all toggle expands beyond the top-15 cap inside the bar popup
+            st_log = evaluate(chip, "log").toQObject()
+            orig_apps = st_log.property("apps")
+            st_day = str(int(st_log.property("todayStamp")))
+            many = {f"app{i:02d}": {"name": f"App {i:02d}", "ms": (20 - i) * 60000, "path": ""} for i in range(1, 19)}
+            st_log.setProperty("apps", {st_day: many})
+            QTest.qWait(50)
+            show_all_btn = lookup("wellbeing-show-all-apps", window)
+            assert show_all_btn is not None and show_all_btn.isVisible()
+            assert "18" in show_all_btn.property("label"), show_all_btn.property("label")
+            assert find_w(window.contentItem(), "wellbeing-app-app18") is None
+            evaluate(show_all_btn, "clicked()")
+            QTest.qWait(50)
+            assert find_w(window.contentItem(), "wellbeing-app-app18") is not None
+            assert show_all_btn.property("label") == "Show top 15 apps"
+            evaluate(show_all_btn, "clicked()")
+            QTest.qWait(40)
+            assert find_w(window.contentItem(), "wellbeing-app-app18") is None
+            st_log.setProperty("apps", orig_apps)
+            QTest.qWait(40)
         if panel is bar and name == "ActiveKeys":
             caps_sw = lookup("lock-toggle-capslock", window)
             assert caps_sw is not None

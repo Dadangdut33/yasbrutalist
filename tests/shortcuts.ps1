@@ -260,4 +260,17 @@ foreach ($exe in 'ShareX.exe', 'ScreenClippingHost.exe', 'SnippingTool.exe', 'Sn
 foreach ($exe in '', 'game.exe', 'ShareX-viewer.exe', 'C:\ShareX.exe\game.exe') {
     if ([YbBackdropDaemon]::IsCaptureOverlay($exe)) { throw "Ordinary fullscreen app excluded: $exe" }
 }
+# Verify no-handle foreground app fallback (anti-cheat / PPL process name & window title fallback)
+$selfProcName = [YbBackdropDaemon]::ResolveProcessName([uint32]$PID)
+if ([string]::IsNullOrWhiteSpace($selfProcName)) { throw 'ResolveProcessName failed for current PID' }
+[string]$aid = ''; [string]$aname = ''; [string]$apath = ''
+if (![YbBackdropDaemon]::ResolveAppIdentity('', 'GenshinImpact', 'Genshin Impact', [ref]$aid, [ref]$aname, [ref]$apath) -or $aid -ne 'genshinimpact' -or $aname -ne 'GenshinImpact' -or $apath -ne '') {
+    throw "No-handle process name fallback failed: id=$aid name=$aname path=$apath"
+}
+if (![YbBackdropDaemon]::ResolveAppIdentity('', '', 'Protected Game', [ref]$aid, [ref]$aname, [ref]$apath) -or $aid -ne 'win-protected-game' -or $aname -ne 'Protected Game') {
+    throw "Window title fallback failed: id=$aid name=$aname"
+}
+if ([YbBackdropDaemon]::ResolveAppIdentity('', 'yasb', 'Yasbrutalist', [ref]$aid, [ref]$aname, [ref]$apath)) {
+    throw 'Excluded shell process must not be tracked as an app'
+}
 Write-Output 'Shortcut and fullscreen overlay tests passed'

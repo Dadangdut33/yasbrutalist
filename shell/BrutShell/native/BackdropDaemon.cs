@@ -754,6 +754,50 @@ public static class YbBackdropDaemon {
         return "";
     }
 
+    // Fallback that reads the process name from the OS process table without opening a handle
+    // (succeeds even when anti-cheat drivers or PPL deny PROCESS_QUERY_LIMITED_INFORMATION).
+    public static string ResolveProcessName(uint pid) {
+        if (pid == 0) return "";
+        try {
+            using (var p = Process.GetProcessById((int)pid)) {
+                return (p.ProcessName ?? "").Trim();
+            }
+        } catch {
+            return "";
+        }
+    }
+
+    public static bool ResolveAppIdentity(string exePath, string processName, string windowTitle, out string appId, out string appName, out string appPath) {
+        appId = ""; appName = ""; appPath = "";
+        string exe = exePath ?? "";
+        string stem = !string.IsNullOrEmpty(exe)
+            ? Path.GetFileNameWithoutExtension(exe)
+            : (processName ?? "").Trim();
+        if (string.IsNullOrEmpty(stem)) {
+            string cleanTitle = (windowTitle ?? "").Trim();
+            if (string.IsNullOrEmpty(cleanTitle) || IsShellOverlay(cleanTitle)) return false;
+            if (cleanTitle.Length > 40) cleanTitle = cleanTitle.Substring(0, 40).Trim();
+            var slug = new StringBuilder(cleanTitle.Length);
+            foreach (char ch in cleanTitle.ToLowerInvariant()) {
+                if (char.IsLetterOrDigit(ch)) slug.Append(ch);
+                else if (slug.Length > 0 && slug[slug.Length - 1] != '-') slug.Append('-');
+            }
+            string id = slug.ToString().Trim('-');
+            if (string.IsNullOrEmpty(id)) return false;
+            appId = "win-" + id;
+            appName = cleanTitle;
+            appPath = "";
+            return true;
+        }
+        string low = stem.ToLowerInvariant();
+        if (low == "yasb" || low == "lockapp" || low == "shellexperiencehost" || low == "searchhost" || low == "startmenuexperiencehost" || low == "applicationframehost")
+            return false;
+        appId = low;
+        appPath = exe;
+        appName = FriendlyAppName(exe, stem);
+        return true;
+    }
+
     private static string FriendlyAppName(string exePath, string stem) {
         if (string.IsNullOrEmpty(stem)) return "";
         string cached;
@@ -795,14 +839,15 @@ public static class YbBackdropDaemon {
             if (fg == IntPtr.Zero) return;
             var titleBuf = new StringBuilder(256);
             GetWindowTextW(fg, titleBuf, titleBuf.Capacity);
-            if (IsShellOverlay(titleBuf.ToString())) return;
+            string title = titleBuf.ToString();
+            if (IsShellOverlay(title)) return;
             uint pid = 0;
             GetWindowThreadProcessId(fg, out pid);
             if (pid == 0) return;
             string exe = ResolveExePath(pid);
-            string stem = string.IsNullOrEmpty(exe) ? "" : Path.GetFileNameWithoutExtension(exe);
+            string procName = string.IsNullOrEmpty(exe) ? ResolveProcessName(pid) : Path.GetFileNameWithoutExtension(exe);
             // Resolve real UWP / WinUI app process hosted inside ApplicationFrameHost
-            if (stem.Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase)) {
+            if (procName.Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase)) {
                 uint childPid = 0;
                 EnumChildWindows(fg, delegate(IntPtr ch, IntPtr unused) {
                     uint cp = 0;
@@ -814,17 +859,17 @@ public static class YbBackdropDaemon {
                     string childExe = ResolveExePath(childPid);
                     if (!string.IsNullOrEmpty(childExe)) {
                         exe = childExe;
-                        stem = Path.GetFileNameWithoutExtension(exe);
+                        procName = Path.GetFileNameWithoutExtension(exe);
+                    } else {
+                        string childName = ResolveProcessName(childPid);
+                        if (!string.IsNullOrEmpty(childName)) {
+                            exe = "";
+                            procName = childName;
+                        }
                     }
                 }
             }
-            if (string.IsNullOrEmpty(stem)) return;
-            string low = stem.ToLowerInvariant();
-            if (low == "yasb" || low == "lockapp" || low == "shellexperiencehost" || low == "searchhost" || low == "startmenuexperiencehost" || low == "applicationframehost")
-                return;
-            appId = low;
-            appPath = exe;
-            appName = FriendlyAppName(exe, stem);
+            ResolveAppIdentity(exe, procName, title, out appId, out appName, out appPath);
         } catch {}
     }
 
