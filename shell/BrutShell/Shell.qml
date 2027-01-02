@@ -320,6 +320,25 @@ QtObject {
     property var imeState: ({ langId: 0, primary: 0, supported: false, open: false, conv: 0, hwnd: 0 })
     property int _imeWatchers: 0
     signal everythingSearchResult(string seq, var payload)
+    // Follow actual instances so hidden windows and missing monitors reserve no space.
+    property var barInstances: []
+    function visibleBarInsets(display) {
+        const result = { left: 0, right: 0, top: 0, bottom: 0 }
+        if (!display || screenCovered(display)) return result
+        for (const item of barInstances) {
+            if (!item?.visible || !item.spec) continue
+            const host = item.barWindow
+            if (!host?.visible || (item.screenName || host.screen?.name || Qt.application.screens[0]?.name) !== display.name) continue
+            const edge = item.edge
+            const x = host.x - display.virtualX
+            const y = host.y - display.virtualY
+            const extent = edge === "left" ? x + host.width : edge === "right" ? display.width - x
+                : edge === "top" ? y + host.height : display.height - y
+            result[edge] = Math.max(result[edge], Math.min(Model.depth(item.spec), extent))
+        }
+        return result
+    }
+
     property var coveredScreens: []
     function screenCovered(display) {
         if (!display || shuttingDown) return false

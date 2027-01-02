@@ -22,6 +22,29 @@ Column {
     property string placementKind: ""
     readonly property var activeOsd: Model.osdConfigFor(osd, placementKind)
     readonly property string placement: activeOsd.position
+    readonly property var axisMeta: Model.osdAxisMeta(placement)
+    readonly property string xValueSummary: {
+        if (axisMeta.xEdge === "left") return "Left " + activeOsd.offsetX + " px"
+        if (axisMeta.xEdge === "right") return "Right " + activeOsd.offsetX + " px"
+        const sx = activeOsd.shiftX ?? 0
+        return sx === 0 ? "Centered" : (sx < 0 ? ("Left " + Math.abs(sx) + " px") : ("Right " + sx + " px"))
+    }
+    readonly property string yValueSummary: {
+        if (axisMeta.yEdge === "top") return "Top " + activeOsd.offsetY + " px"
+        if (axisMeta.yEdge === "bottom") return "Bottom " + activeOsd.offsetY + " px"
+        const sy = activeOsd.shiftY ?? 0
+        return sy === 0 ? "Centered" : (sy < 0 ? ("Up " + Math.abs(sy) + " px") : ("Down " + sy + " px"))
+    }
+    readonly property string activeAnchorTag: {
+        const parts = []
+        if (axisMeta.xEdge === "left") parts.push("Left")
+        else if (axisMeta.xEdge === "right") parts.push("Right")
+        if (axisMeta.yEdge === "top") parts.push("Top")
+        else if (axisMeta.yEdge === "bottom") parts.push("Bottom")
+        if (axisMeta.xEdge === "center") parts.push("X Center")
+        if (axisMeta.yEdge === "center") parts.push("Y Center")
+        return parts.join(" · ")
+    }
     readonly property var kindLabels: ({
         "": "Default (All OSDs)",
         volume: "Volume",
@@ -37,6 +60,7 @@ Column {
         if (!placementKind) return false
         const ov = osd.overrides?.[placementKind]
         if (ov && ov[key] !== undefined) return true
+        if ((key === "offsetX" || key === "offsetY") && ov && ov.offset !== undefined) return true
         return key === "position" && !!osd.positions?.[placementKind]
     }
 
@@ -321,18 +345,62 @@ Column {
                     width: Math.min(500, parent.width - 36); height: 158; radius: 10
                     color: page.kit.paper; border.width: 3; border.color: page.kit.ink
 
+                    // Active edge margin highlight bars on the monitor diagram
+                    Rectangle {
+                        objectName: "osd-edge-indicator-left"
+                        visible: page.axisMeta.xEdge === "left"
+                        x: 3; y: 12; width: 4; height: parent.height - 24; radius: 2
+                        color: page.kit.accent
+                    }
+                    Rectangle {
+                        objectName: "osd-edge-indicator-right"
+                        visible: page.axisMeta.xEdge === "right"
+                        x: parent.width - 7; y: 12; width: 4; height: parent.height - 24; radius: 2
+                        color: page.kit.accent
+                    }
+                    Rectangle {
+                        objectName: "osd-edge-indicator-top"
+                        visible: page.axisMeta.yEdge === "top"
+                        x: 12; y: 3; width: parent.width - 24; height: 4; radius: 2
+                        color: page.kit.yellow
+                    }
+                    Rectangle {
+                        objectName: "osd-edge-indicator-bottom"
+                        visible: page.axisMeta.yEdge === "bottom"
+                        x: 12; y: parent.height - 7; width: parent.width - 24; height: 4; radius: 2
+                        color: page.kit.yellow
+                    }
+
                     Column {
                         anchors.centerIn: parent
-                        spacing: 3
-                        Text {
+                        spacing: 4
+                        Row {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: Model.osdPositions.find(p => p.id === page.placement)?.name ?? page.placement
-                            font: page.kit.strongFont; color: page.kit.secondary
+                            spacing: 6
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: Model.osdPositions.find(p => p.id === page.placement)?.name ?? page.placement
+                                font: page.kit.strongFont; color: page.kit.text
+                            }
+                            Tag {
+                                visible: page.fieldOverridden("position")
+                                anchors.verticalCenter: parent.verticalCenter
+                                look: page.kit; fill: page.kit.yellow; label: "Custom"
+                            }
                         }
-                        Tag {
-                            visible: page.fieldOverridden("position")
+                        Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            look: page.kit; fill: page.kit.yellow; label: "Custom"
+                            height: 22; width: mapMarginTxt.implicitWidth + 16; radius: 6
+                            color: page.kit.inset
+                            border.width: 1.5; border.color: page.kit.ink
+                            Text {
+                                id: mapMarginTxt
+                                objectName: "osd-map-margins"
+                                anchors.centerIn: parent
+                                text: "X: " + page.xValueSummary + "  ·  Y: " + page.yValueSummary
+                                font.family: "Cascadia Mono"; font.pixelSize: 10; font.weight: Font.Bold
+                                color: page.kit.secondary
+                            }
                         }
                     }
 
@@ -421,7 +489,7 @@ Column {
                 }
             }
 
-            // Duration & Offset sliders
+            // Duration slider
             Row {
                 width: parent.width; height: 32; spacing: 12
                 Text { width: 212; text: "Display duration · " + (page.activeOsd.duration / 1000).toFixed(1) + " s" + (page.fieldOverridden("duration") ? " •" : ""); font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight }
@@ -433,15 +501,240 @@ Column {
                     onMoved: page.setActiveOsd("duration", Math.round(value))
                 }
             }
-            Row {
-                width: parent.width; height: 32; spacing: 12
-                Text { width: 212; text: "Edge margin offset · " + page.activeOsd.offset + " px" + (page.fieldOverridden("offset") ? " •" : ""); font: page.kit.strongFont; color: page.kit.text; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight }
-                BrutSlider {
-                    objectName: "osd-offset-slider"
-                    width: parent.width - 226; anchors.verticalCenter: parent.verticalCenter
-                    look: page.kit; from: 8; to: 180; stepSize: 4
-                    value: page.activeOsd.offset
-                    onMoved: page.setActiveOsd("offset", Math.round(value))
+
+            // Explicit X (Left / Right) and Y (Top / Bottom) edge margin & offset controls
+            Rectangle {
+                width: parent.width
+                height: marginBoxCol.implicitHeight + 24
+                radius: 10
+                color: page.kit.inset
+                border.width: 2; border.color: page.kit.ink
+
+                Column {
+                    id: marginBoxCol
+                    x: 12; y: 12
+                    width: parent.width - 24
+                    spacing: 12
+
+                    Item {
+                        width: parent.width; height: 24
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Edge margins & position offset (X / Y)"
+                            font: page.kit.strongFont; color: page.kit.text
+                        }
+                        Tag {
+                            objectName: "osd-anchor-tag"
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            look: page.kit
+                            fill: page.kit.paper
+                            label: page.activeAnchorTag
+                        }
+                    }
+
+                    Item {
+                        width: parent.width
+                        height: 32
+                        Text {
+                            id: barMarginLabel
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Measure margins from visible bars" + (page.fieldOverridden("afterBars") ? " •" : "")
+                            font: page.kit.strongFont
+                            color: page.kit.text
+                        }
+                        BrutSwitch {
+                            id: barMarginSwitch
+                            objectName: "osd-after-bars"
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            look: page.kit
+                            Accessible.name: barMarginLabel.text
+                            activeFocusOnTab: true
+                            Keys.onSpacePressed: clicked()
+                            Keys.onReturnPressed: clicked()
+                            checked: page.activeOsd.afterBars
+                            onClicked: page.setActiveOsd("afterBars", !checked)
+                        }
+                    }
+
+                    // Horizontal (X) margin or center offset
+                    Column {
+                        width: parent.width; spacing: 5
+
+                        Item {
+                            width: parent.width; height: 26
+
+                            Rectangle {
+                                id: xAxisBadge
+                                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                                width: 82; height: 24; radius: 6
+                                color: page.axisMeta.xEdge === "center" ? page.kit.sky : page.kit.accent
+                                border.width: 2; border.color: page.kit.ink
+                                Text {
+                                    objectName: "osd-x-badge"
+                                    anchors.centerIn: parent
+                                    text: page.axisMeta.xBadge
+                                    font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black; font.letterSpacing: 0.4
+                                    color: Skin.readable(parent.color, page.kit.onFill)
+                                }
+                            }
+
+                            Text {
+                                objectName: "osd-x-label"
+                                anchors {
+                                    left: xAxisBadge.right; leftMargin: 10
+                                    right: xResetBtn.visible ? xResetBtn.left : parent.right
+                                    rightMargin: xResetBtn.visible ? 8 : 0
+                                    verticalCenter: parent.verticalCenter
+                                }
+                                text: page.axisMeta.xLabel + " · " + (page.axisMeta.xEdge === "center" ? page.xValueSummary : (page.activeOsd.offsetX + " px")) + (page.fieldOverridden(page.axisMeta.xField) ? " •" : "")
+                                font: page.kit.strongFont; color: page.kit.text
+                                elide: Text.ElideRight
+                            }
+
+                            Raised {
+                                id: xResetBtn
+                                objectName: "osd-shift-x-reset"
+                                visible: page.axisMeta.xEdge === "center" && (page.activeOsd.shiftX ?? 0) !== 0
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                look: page.kit; height: 24; label: "Center"
+                                fill: page.kit.paper
+                                onClicked: page.setActiveOsd("shiftX", 0)
+                            }
+                        }
+
+                        BrutSlider {
+                            objectName: "osd-offset-x-slider"
+                            visible: page.axisMeta.xEdge !== "center"
+                            width: parent.width
+                            look: page.kit; fill: page.kit.accent
+                            from: 0; to: 320; stepSize: 4
+                            value: page.activeOsd.offsetX
+                            onMoved: page.setActiveOsd("offsetX", Math.round(value))
+                        }
+
+                        BrutSlider {
+                            objectName: "osd-shift-x-slider"
+                            visible: page.axisMeta.xEdge === "center"
+                            width: parent.width
+                            look: page.kit; fill: page.kit.sky
+                            from: -320; to: 320; stepSize: 4
+                            value: page.activeOsd.shiftX
+                            onMoved: page.setActiveOsd("shiftX", Math.round(value))
+                        }
+
+                        Item {
+                            width: parent.width; height: 15
+                            Text {
+                                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                                text: page.axisMeta.xEdge === "center" ? "← Left (-320 px)" : "0 px (edge)"
+                                font: page.kit.smallFont; color: page.kit.secondary
+                            }
+                            Text {
+                                visible: page.axisMeta.xEdge === "center"
+                                anchors.centerIn: parent
+                                text: "Center (0)"
+                                font: page.kit.smallFont; color: page.kit.secondary
+                            }
+                            Text {
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                text: page.axisMeta.xEdge === "left" ? "Rightward → 320 px"
+                                    : page.axisMeta.xEdge === "right" ? "← Leftward 320 px"
+                                    : "Right (+320 px) →"
+                                font: page.kit.smallFont; color: page.kit.secondary
+                            }
+                        }
+                    }
+
+                    Rectangle { width: parent.width; height: 1; color: Qt.alpha(page.kit.ink, 0.14) }
+
+                    // Vertical (Y) margin or center offset
+                    Column {
+                        width: parent.width; spacing: 5
+
+                        Item {
+                            width: parent.width; height: 26
+
+                            Rectangle {
+                                id: yAxisBadge
+                                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                                width: 82; height: 24; radius: 6
+                                color: page.axisMeta.yEdge === "center" ? page.kit.sky : page.kit.yellow
+                                border.width: 2; border.color: page.kit.ink
+                                Text {
+                                    objectName: "osd-y-badge"
+                                    anchors.centerIn: parent
+                                    text: page.axisMeta.yBadge
+                                    font.family: "Segoe UI"; font.pixelSize: 10; font.weight: Font.Black; font.letterSpacing: 0.4
+                                    color: Skin.readable(parent.color, page.kit.onFill)
+                                }
+                            }
+
+                            Text {
+                                objectName: "osd-y-label"
+                                anchors {
+                                    left: yAxisBadge.right; leftMargin: 10
+                                    right: yResetBtn.visible ? yResetBtn.left : parent.right
+                                    rightMargin: yResetBtn.visible ? 8 : 0
+                                    verticalCenter: parent.verticalCenter
+                                }
+                                text: page.axisMeta.yLabel + " · " + (page.axisMeta.yEdge === "center" ? page.yValueSummary : (page.activeOsd.offsetY + " px")) + (page.fieldOverridden(page.axisMeta.yField) ? " •" : "")
+                                font: page.kit.strongFont; color: page.kit.text
+                                elide: Text.ElideRight
+                            }
+
+                            Raised {
+                                id: yResetBtn
+                                objectName: "osd-shift-y-reset"
+                                visible: page.axisMeta.yEdge === "center" && (page.activeOsd.shiftY ?? 0) !== 0
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                look: page.kit; height: 24; label: "Center"
+                                fill: page.kit.paper
+                                onClicked: page.setActiveOsd("shiftY", 0)
+                            }
+                        }
+
+                        BrutSlider {
+                            objectName: "osd-offset-y-slider"
+                            visible: page.axisMeta.yEdge !== "center"
+                            width: parent.width
+                            look: page.kit; fill: page.kit.yellow
+                            from: 0; to: 320; stepSize: 4
+                            value: page.activeOsd.offsetY
+                            onMoved: page.setActiveOsd("offsetY", Math.round(value))
+                        }
+
+                        BrutSlider {
+                            objectName: "osd-shift-y-slider"
+                            visible: page.axisMeta.yEdge === "center"
+                            width: parent.width
+                            look: page.kit; fill: page.kit.sky
+                            from: -320; to: 320; stepSize: 4
+                            value: page.activeOsd.shiftY
+                            onMoved: page.setActiveOsd("shiftY", Math.round(value))
+                        }
+
+                        Item {
+                            width: parent.width; height: 15
+                            Text {
+                                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                                text: page.axisMeta.yEdge === "center" ? "↑ Up (-320 px)" : "0 px (edge)"
+                                font: page.kit.smallFont; color: page.kit.secondary
+                            }
+                            Text {
+                                visible: page.axisMeta.yEdge === "center"
+                                anchors.centerIn: parent
+                                text: "Center (0)"
+                                font: page.kit.smallFont; color: page.kit.secondary
+                            }
+                            Text {
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                text: page.axisMeta.yEdge === "top" ? "Downward ↓ 320 px"
+                                    : page.axisMeta.yEdge === "bottom" ? "↑ Upward 320 px"
+                                    : "Down (+320 px) ↓"
+                                font: page.kit.smallFont; color: page.kit.secondary
+                            }
+                        }
+                    }
                 }
             }
 

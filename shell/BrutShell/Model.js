@@ -187,6 +187,7 @@ var lyricsSettings = Lyrics.lyricsSettings
 
 var osdKinds = Notifications.osdKinds
 var osdOverrideFields = Notifications.osdOverrideFields
+var osdAxisMeta = Notifications.osdAxisMeta
 var osdKindKey = Notifications.osdKindKey
 var osdPosition = Notifications.osdPosition
 var osdConfigFor = Notifications.osdConfigFor

@@ -1442,9 +1442,42 @@ assert.equal(volCfg.position, "right-center")
 assert.equal(volCfg.screen, "primary")
 assert.equal(volCfg.duration, 1200)
 assert.equal(volCfg.offset, 20)
+assert.equal(volCfg.afterBars, false)
+const barMargins = m.osdSettings({ osd: { afterBars: true, overrides: { volume: { afterBars: false } } } })
+assert.equal(m.osdConfigFor(barMargins, "volume").afterBars, false)
+assert.equal(m.osdConfigFor(barMargins, "brightness").afterBars, true)
+assert.match(m.validate({ ...m.defaults(), osd: { afterBars: 1 } }), /bar spacing/)
+assert.match(m.validate({ ...m.defaults(), osd: { overrides: { media: { afterBars: "yes" } } } }), /bar spacing/)
+assert.equal(volCfg.offsetX, 20)
+assert.equal(volCfg.offsetY, 20)
 assert.equal(volCfg.showPercent, false)
 assert.equal(volCfg.sound, true)
 assert.equal(volCfg.soundStyle, "glass")
+// Separate X/Y margins and center shifts with directional axis metadata
+const xyOsd = m.osdSettings({
+    osd: {
+        position: "bottom-center", offset: 48, offsetX: 72, offsetY: 36, shiftX: -24, shiftY: 16,
+        overrides: {
+            volume: { position: "top-right", offsetX: 96, offsetY: 28 },
+            brightness: { position: "left-center", offsetX: 60, shiftY: -40 }
+        }
+    }
+})
+assert.equal(m.validate({ ...m.defaults(), osd: xyOsd }), "")
+assert.equal(m.osdConfigFor(xyOsd, "volume").offsetX, 96)
+assert.equal(m.osdConfigFor(xyOsd, "volume").offsetY, 28)
+assert.equal(m.osdConfigFor(xyOsd, "brightness").offsetX, 60)
+assert.equal(m.osdConfigFor(xyOsd, "brightness").shiftY, -40)
+assert.equal(m.osdConfigFor(xyOsd, "media").offsetX, 72)
+assert.equal(m.osdConfigFor(xyOsd, "media").shiftX, -24)
+assert.equal(m.osdAxisMeta("top-left").xEdge, "left")
+assert.equal(m.osdAxisMeta("top-left").yEdge, "top")
+assert.equal(m.osdAxisMeta("bottom-center").xEdge, "center")
+assert.equal(m.osdAxisMeta("bottom-center").yEdge, "bottom")
+assert.equal(m.osdAxisMeta("right-center").xEdge, "right")
+assert.equal(m.osdAxisMeta("right-center").yEdge, "center")
+assert.match(m.validate({ ...m.defaults(), osd: { offsetX: 999 } }), /horizontal margin/)
+assert.match(m.validate({ ...m.defaults(), osd: { overrides: { volume: { shiftY: -999 } } } }), /vertical offset/)
 const mediaCfg = m.osdConfigFor(perKindOsd, "media")
 assert.equal(mediaCfg.style, "card")
 assert.equal(mediaCfg.position, "top-center")

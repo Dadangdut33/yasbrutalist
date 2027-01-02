@@ -2451,7 +2451,23 @@ QTest.qWait(40)
 hit("osd-pos-top-right")
 hit("osd-style-vertical")
 QTest.qWait(40)
+# Verify explicit X (Right) and Y (Top) directional badges and independent X/Y margin sliders
+assert lookup("osd-x-badge").property("text") == "← RIGHT", lookup("osd-x-badge").property("text")
+assert lookup("osd-y-badge").property("text") == "TOP ↓", lookup("osd-y-badge").property("text")
+assert lookup("osd-offset-x-slider") is not None and lookup("osd-offset-y-slider") is not None
+evaluate(lookup("osd-offset-x-slider"), "value = 88; subject.moved()")
+evaluate(lookup("osd-offset-y-slider"), "value = 24; subject.moved()")
+QTest.qWait(40)
+assert evaluate(editor, "draft.osd.overrides.volume.offsetX").toInt() == 88
+assert evaluate(editor, "draft.osd.overrides.volume.offsetY").toInt() == 24
+assert "Right margin (X) · 88 px" in lookup("osd-x-label").property("text") and "Top margin (Y) · 24 px" in lookup("osd-y-label").property("text")
+assert "X: Right 88 px" in lookup("osd-map-margins").property("text") and "Y: Top 24 px" in lookup("osd-map-margins").property("text")
 if os.environ.get("SHELL_PREVIEWS"):
+    scroll_to("osd-offset-y-slider")
+    QTest.qWait(40)
+    editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "page-12-osd-margins.png"))
+    lookup("settings-scroll").setProperty("contentY", 0)
+    QTest.qWait(40)
     editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "page-12-osd-per-kind.png"))
 hit("osd-test-volume")
 QTest.qWait(220)
@@ -2461,11 +2477,56 @@ assert osd_win.property("pos") == "top-right"
 assert osd_win.width() == 65 and osd_win.height() == 209, f"Volume vertical meter style should be 60+5 x 204+5, got {osd_win.width()}x{osd_win.height()}"
 if os.environ.get("SHELL_PREVIEWS"):
     osd_win.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "osd-vertical-volume.png"))
+osd_scr = osd_win.screen().geometry()
+assert osd_win.x() == osd_scr.x() + osd_scr.width() - osd_win.width() - 88, (osd_win.x(), osd_scr, osd_win.width())
+assert osd_win.y() == osd_scr.y() + 24, (osd_win.y(), osd_scr)
+# The same visible OSD follows the bar as fullscreen starts and ends.
+bar_host = QQuickWindow()
+bar_gap = evaluate(bar, "spec.gap ?? 0").toInt()
+bar_host.setGeometry(osd_scr.x(), osd_scr.y() + bar_gap, osd_scr.width(), 48)
+bar.setParentItem(bar_host.contentItem())
+bar_host.show()
+QTest.qWait(40)
+assert osd_win.y() == osd_scr.y() + 24
+evaluate(lookup("osd-after-bars"), "clicked()")
+assert evaluate(editor, "draft.osd.overrides.volume.afterBars").toBool()
+bar_depth = bar_gap + bar_host.height()
+osd_win = next(w for w in app.topLevelWindows() if w.objectName() == "yasbrutalist-osd" and w.isVisible())
+assert osd_win.y() == osd_scr.y() + 24 + bar_depth, (osd_win.y(), bar_depth)
+host.coverScreen(True)
+QTest.qWait(40)
+assert osd_win.y() == osd_scr.y() + 24
+host.coverScreen(False)
+QTest.qWait(40)
+assert osd_win.y() == osd_scr.y() + 24 + bar_depth
+bar_host.hide()
+assert osd_win.y() == osd_scr.y() + 24
+bar.setParentItem(None)
+bar_host.close()
 # Brightness must still use Default style (card = 324+5=329px) and Default position (top-center)
 hit("osd-test-brightness")
 QTest.qWait(160)
 osd_bri_win = next((w for w in app.topLevelWindows() if w.objectName() == "yasbrutalist-osd" and w.isVisible()), None)
 assert osd_bri_win is not None and osd_bri_win.property("pos") == "top-center" and osd_bri_win.width() == 329
+# Switching to top-center should reveal horizontal X shift slider (Left / Right) and keep Top Y margin
+evaluate(lookup("osd-placement-kind"), "activated(0)")
+QTest.qWait(40)
+assert lookup("osd-x-badge").property("text") == "← X →" and lookup("osd-y-badge").property("text") == "TOP ↓"
+evaluate(lookup("osd-shift-x-slider"), "value = 40; subject.moved()")
+QTest.qWait(40)
+hit("osd-test-brightness")
+QTest.qWait(120)
+bri_scr = osd_bri_win.screen().geometry()
+assert osd_bri_win.x() == bri_scr.x() + round((bri_scr.width() - osd_bri_win.width()) / 2) + 40, (osd_bri_win.x(), bri_scr)
+scroll_to("osd-shift-x-reset")
+QTest.qWait(40)
+hit("osd-shift-x-reset")
+QTest.qWait(40)
+assert evaluate(editor, "draft.osd.shiftX").toInt() == 0
+lookup("settings-scroll").setProperty("contentY", 0)
+QTest.qWait(40)
+evaluate(lookup("osd-placement-kind"), "activated(1)")
+QTest.qWait(40)
 # Card style for non-meter event (Media) must adapt height cleanly without empty meter void
 hit("osd-test-media")
 QTest.qWait(140)

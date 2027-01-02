@@ -376,7 +376,12 @@ QtObject {
             required property var modelData
             required property int index
             readonly property var scr: modelData ?? Qt.application.screens[0]
-            readonly property int off: Math.max(8, Math.min(180, ctrl.activeCfg.offset ?? 48))
+            readonly property var insets: ctrl.activeCfg.afterBars ? Shell.visibleBarInsets(scr)
+                : ({ left: 0, right: 0, top: 0, bottom: 0 })
+            readonly property int offX: Math.max(0, Math.min(320, ctrl.activeCfg.offsetX ?? ctrl.activeCfg.offset ?? 48))
+            readonly property int offY: Math.max(0, Math.min(320, ctrl.activeCfg.offsetY ?? ctrl.activeCfg.offset ?? 48))
+            readonly property int shiftX: Math.max(-320, Math.min(320, ctrl.activeCfg.shiftX ?? 0))
+            readonly property int shiftY: Math.max(-320, Math.min(320, ctrl.activeCfg.shiftY ?? 0))
             readonly property string pos: ctrl.activeCfg.position
 
             title: "Yasbrutalist OSD"
@@ -389,18 +394,22 @@ QtObject {
             width: ctrl.cardW + ctrl.shadowSize
             height: ctrl.cardH + ctrl.shadowSize
             x: {
-                const vx = scr?.virtualX ?? 0
-                const sw = scr?.width ?? 1280
-                if (pos === "top-left" || pos === "bottom-left" || pos === "left-center") return vx + off
-                if (pos === "top-right" || pos === "bottom-right" || pos === "right-center") return vx + sw - width - off
-                return vx + Math.round((sw - width) / 2)
+                const vx = (scr?.virtualX ?? 0) + insets.left
+                const sw = (scr?.width ?? 1280) - insets.left - insets.right
+                let target
+                if (pos === "top-left" || pos === "bottom-left" || pos === "left-center") target = vx + offX
+                else if (pos === "top-right" || pos === "bottom-right" || pos === "right-center") target = vx + sw - width - offX
+                else target = vx + Math.round((sw - width) / 2) + shiftX
+                return Math.max(vx, Math.min(vx + sw - width, target))
             }
             y: {
-                const vy = scr?.virtualY ?? 0
-                const sh = scr?.height ?? 720
-                if (pos.startsWith("top")) return vy + off
-                if (pos === "left-center" || pos === "right-center") return vy + Math.round((sh - height) / 2)
-                return vy + sh - height - off
+                const vy = (scr?.virtualY ?? 0) + insets.top
+                const sh = (scr?.height ?? 720) - insets.top - insets.bottom
+                let target
+                if (pos.startsWith("top")) target = vy + offY
+                else if (pos === "left-center" || pos === "right-center") target = vy + Math.round((sh - height) / 2) + shiftY
+                else target = vy + sh - height - offY
+                return Math.max(vy, Math.min(vy + sh - height, target))
             }
             visible: !!scr && ctrl.active && !Shell.shuttingDown
             Component.onCompleted: if (visible) raise()
