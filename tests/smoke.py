@@ -2658,6 +2658,8 @@ hit("wp-engine-shell")
 QTest.qWait(40)
 assert evaluate(editor, "draft.wallpaper.engine").toString() == "shell"
 assert lookup("wp-sync-windows").isVisible()
+assert lookup("wp-sync-windows").property("checked") is False
+assert lookup("wp-sync-windows-warning").isVisible()
 assert lookup("wp-cache-preview").property("checked")
 for expected in (False, True):
     hit("wp-cache-preview")
@@ -2668,10 +2670,11 @@ if os.environ.get("SHELL_PREVIEWS"):
     QTest.qWait(50)
     editor.grabWindow().save(str(Path(os.environ["SHELL_PREVIEWS"]) / "wallpapers-engine-shell.png"))
 hit("wp-sync-windows")
-assert evaluate(editor, "draft.wallpaper.syncWindows").toBool() is False
+assert evaluate(editor, "draft.wallpaper.syncWindows").toBool() is True
 hit("wp-fit-contain")
 assert evaluate(editor, "draft.wallpaper.fillMode").toString() == "contain"
 hit("wp-sync-windows")
+assert evaluate(editor, "draft.wallpaper.syncWindows").toBool() is False
 hit("wp-fit-cover")
 hit("wp-engine-windows")
 QTest.qWait(40)
@@ -4994,15 +4997,18 @@ for step, setting in enumerate(("colorfulWidgets", "pasteOnSelect", "dashboardCo
         evaluate(lookup("welcome-frame-cancel", ob_win), "clicked()")
         QTest.qWait(40)
         assert not ob_win.findChild(QObject, "welcome-frame-confirm").isVisible()
-    if step == 3:
-        tab = lookup("welcome-tab-1", ob_win)
-        evaluate(tab, "clicked()")
-        assert tab.property("current")
+        # Matugen, Wallpapers, and Popup animation preview now live on Appearance step
         sync_toggle = lookup("welcome-syncTransitions", ob_win)
         assert not sync_toggle.property("checked")
         for expected in (True, False):
             evaluate(sync_toggle, "clicked()")
             assert evaluate(ob_win, "currentState.matugen.syncTransitions").toBool() == expected
+        assert lookup("welcome-motion-preview-stage", ob_win).isVisible()
+        assert lookup("welcome-motion-replay-btn", ob_win).isVisible()
+        evaluate(lookup("welcome-animation-zoom", ob_win), "clicked()")
+        assert evaluate(ob_win, "currentState.popupEffect").toString() == "zoom"
+        evaluate(lookup("welcome-animation-slide", ob_win), "clicked()")
+        assert evaluate(ob_win, "currentState.popupEffect").toString() == "slide"
         # Exercise Onboarding wallpaper engine selection and live Shell Layer load/teardown
         evaluate(lookup("welcome-wp-engine-shell", ob_win), "clicked()")
         QTest.qWait(120)
@@ -5023,21 +5029,38 @@ for step, setting in enumerate(("colorfulWidgets", "pasteOnSelect", "dashboardCo
             assert time.monotonic() < deadline, "First Shell Layer image did not finish decoding and displaying"
             QTest.qWait(15)
         native_before = evaluate(host2, "wallpapers.sharedLib.lastSetPath").toString()
+        # With syncWindows off by default, wallpaper changes must not schedule a Windows accent sync
         step_data = dict(screen=0, path=str(sample_wp2), transition="circle", duration=60)
         assert evaluate(host2, f"wallpapers.enqueueSteps([Object.assign({json.dumps(step_data)}, {{ lib: subject.wallpapers.sharedLib }})])").toBool()
-        assert evaluate(host2, "wallpapers.accentSyncTimer.pendingPath").toString() == str(sample_wp2)
+        assert evaluate(host2, "wallpapers.accentSyncTimer.pendingPath").toString() == ""
+        assert evaluate(host2, "wallpapers.accentSyncTimer.running").toBool() is False
         deadline = time.time() + 2.0
         while time.time() < deadline and evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() != str(sample_wp2):
             QTest.qWait(40)
         assert evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() == str(sample_wp2), "Shell Layer must transition to second wallpaper"
         assert evaluate(host2, "wallpaperLayer.surfaces.objectAt(0).animating").toBool() is False
+        # When syncWindows is explicitly enabled, accent sync waits until the transition finishes
+        evaluate(ob_win, "applyQuickPatch(s => { const w = subject.currentState.wallpaper ? Object.assign({}, subject.currentState.wallpaper) : {}; w.syncWindows = true; s.wallpaper = w }, 'Enable sync')")
+        QTest.qWait(40)
+        step_back = dict(screen=0, path=str(sample_wp), transition="circle", duration=60)
+        assert evaluate(host2, f"wallpapers.enqueueSteps([Object.assign({json.dumps(step_back)}, {{ lib: subject.wallpapers.sharedLib }})])").toBool()
+        assert evaluate(host2, "wallpapers.accentSyncTimer.pendingPath").toString() == str(sample_wp)
+        deadline = time.time() + 2.5
+        while time.time() < deadline and evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() != str(sample_wp):
+            QTest.qWait(30)
+        assert evaluate(host2, "wallpaperLayer.currentPathFor('')").toString() == str(sample_wp)
         while evaluate(host2, "wallpapers.accentSyncTimer.running").toBool():
             assert time.time() < deadline
             QTest.qWait(20)
+        evaluate(ob_win, "applyQuickPatch(s => { const w = Object.assign({}, s.wallpaper); w.syncWindows = false; s.wallpaper = w }, 'Disable sync')")
         assert evaluate(host2, "wallpapers.sharedLib.lastSetPath").toString() == native_before
         evaluate(lookup("welcome-wp-engine-windows", ob_win), "clicked()")
         QTest.qWait(80)
         assert evaluate(host2, "wallpaperLayer === null").toBool(), "Shell Wallpaper Layer must unload when switching back to windows"
+    if step == 3:
+        tab = lookup("welcome-tab-1", ob_win)
+        evaluate(tab, "clicked()")
+        assert tab.property("current")
     switch = lookup("welcome-" + setting, ob_win)
     before = switch.property("checked")
     evaluate(switch, "clicked()")

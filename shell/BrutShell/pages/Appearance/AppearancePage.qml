@@ -5,6 +5,7 @@ import QtQuick.Dialogs
 import Yasb
 import Yasb.Common
 import "../.."
+import "../../components"
 import "../../../BrutKit"
 import "../../../BrutSkin"
 import "../../Model.js" as Model
@@ -1248,103 +1249,13 @@ Column {
         heading: "Live motion preview"
         subtitle: "Test how widget popups enter and exit using your chosen effect and animation speed."
 
-        property real demoReveal: 1
-        readonly property string eff: page.win.draft.popupEffect ?? "slide"
-        readonly property real spd: Model.speed(page.win.draft.animation ?? "Normal")
-        readonly property int effDuration: eff === "none" ? 0 : Math.round(215 * spd)
-        readonly property real demoSlide: (eff === "slide" || eff === "slideOnly") ? 18 * (1 - demoReveal) : 0
-        readonly property real demoZoom: eff === "zoom" ? (0.90 + 0.10 * demoReveal) : 1
-        readonly property real demoOpacity: eff === "slideOnly" ? (demoReveal > 0.01 ? 1 : 0) : demoReveal
-
-        function replayDemo() {
-            demoSeq.stop()
-            if (effDuration <= 0) {
-                demoReveal = 0
-                demoInstantTimer.restart()
-            } else {
-                demoReveal = 0
-                demoSeq.restart()
-            }
-        }
-
-        Timer { id: demoInstantTimer; interval: 90; onTriggered: motionPreviewCard.demoReveal = 1 }
-        SequentialAnimation {
-            id: demoSeq
-            PauseAnimation { duration: 60 }
-            NumberAnimation {
-                target: motionPreviewCard; property: "demoReveal"
-                from: 0; to: 1
-                duration: Math.max(1, motionPreviewCard.effDuration)
-                easing.type: Easing.OutQuart
-            }
-        }
-
-        Rectangle {
+        PopupMotionPreview {
+            id: motionPreview
             objectName: "motion-preview-stage"
-            width: parent.width; height: 146; radius: 11
-            color: page.kit.inset; border.width: 2; border.color: page.kit.ink
-            clip: true
-
-            // Mini top bar
-            Rectangle {
-                x: 16; y: 12; width: parent.width - 32; height: 26; radius: 7
-                color: page.kit.paper; border.width: 2; border.color: page.kit.ink
-                Row {
-                    x: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 6
-                    Rectangle { width: 34; height: 14; radius: 4; color: page.kit.yellow; border.width: 1; border.color: page.kit.ink }
-                    Rectangle { width: 50; height: 14; radius: 4; color: page.kit.pink; border.width: 1; border.color: page.kit.ink }
-                }
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: 48; height: 16; radius: 4
-                    color: page.kit.accent; border.width: 1.5; border.color: page.kit.ink
-                    Text { anchors.centerIn: parent; text: "19:42"; font.family: "Segoe UI"; font.pixelSize: 9; font.weight: Font.Black; color: page.kit.onFill }
-                }
-            }
-
-            // Animated mini popup card directly below bar center
-            Item {
-                anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 46 }
-                width: 210; height: 84
-                opacity: motionPreviewCard.demoOpacity
-                scale: motionPreviewCard.demoZoom
-                transform: Translate { y: -motionPreviewCard.demoSlide }
-
-                Rectangle { x: 4; y: 4; width: parent.width; height: parent.height; radius: 10; color: page.kit.slab; border.width: 2; border.color: page.kit.ink }
-                Rectangle {
-                    width: parent.width; height: parent.height; radius: 10
-                    color: page.kit.face; border.width: 2; border.color: page.kit.ink
-                    Column {
-                        anchors { fill: parent; margins: 10 }
-                        spacing: 6
-                        Row {
-                            spacing: 6
-                            Rectangle { width: 14; height: 14; radius: 4; color: page.kit.green; border.width: 1.5; border.color: page.kit.ink }
-                            Text {
-                                text: ({ slide: "Slide + fade", slideOnly: "Slide only", fade: "Fade", zoom: "Zoom + fade", none: "Instant" })[motionPreviewCard.eff] ?? "Popup"
-                                font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.Black; color: page.kit.text
-                            }
-                        }
-                        Rectangle { width: parent.width; height: 10; radius: 4; color: page.kit.inset; border.width: 1; border.color: page.kit.ink
-                            Rectangle { width: parent.width * 0.68; height: parent.height; radius: 4; color: page.kit.accent }
-                        }
-                        Row {
-                            spacing: 6
-                            Rectangle { width: 54; height: 20; radius: 5; color: page.kit.yellow; border.width: 1.5; border.color: page.kit.ink }
-                            Rectangle { width: 54; height: 20; radius: 5; color: page.kit.sky; border.width: 1.5; border.color: page.kit.ink }
-                            Rectangle { width: 54; height: 20; radius: 5; color: page.kit.paper; border.width: 1.5; border.color: page.kit.ink }
-                        }
-                    }
-                }
-            }
-
-            Raised {
-                objectName: "motion-replay-btn"
-                anchors { right: parent.right; bottom: parent.bottom; margins: 10 }
-                look: page.kit; height: 30; label: "Replay"; glyph: "\ue72c"
-                fill: page.kit.yellow
-                onClicked: motionPreviewCard.replayDemo()
-            }
+            width: parent.width
+            kit: page.kit
+            effect: page.win.draft.popupEffect ?? "slide"
+            animationSpeed: page.win.draft.animation ?? "Normal"
         }
     }
 
@@ -1366,7 +1277,7 @@ Column {
                     fill: (page.win.draft.popupEffect ?? "slide") === modelData ? page.kit.sky : page.kit.paper
                     onClicked: {
                         page.win.setValue(page.win.draft, "popupEffect", modelData)
-                        motionPreviewCard.replayDemo()
+                        motionPreview.replay()
                     }
                 }
             }
@@ -1394,7 +1305,7 @@ Column {
                     width: Math.floor((parent.width - 36) / 4); height: 78; padding: 0
                     onClicked: {
                         page.win.setValue(page.win.draft, "animation", modelData.id)
-                        motionPreviewCard.replayDemo()
+                        motionPreview.replay()
                     }
                     background: Rectangle {
                         radius: 11

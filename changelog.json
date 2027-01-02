@@ -15,15 +15,17 @@
           ]
         },
         {
-          "category": "Shell Layer startup",
+          "category": "Shell Layer & onboarding",
           "items": [
-            "Shell Layer now shows a cached preview of each display’s wallpaper while the full image loads. Local previews can be turned off in Wallpapers."
+            "Shell Layer now shows a cached preview of each display’s wallpaper while the full image loads. Local previews can be turned off in Wallpapers.",
+            "Improved Onboarding by grouping theme colors, Matugen, wallpaper engine comparisons with benefits, and the live popup animation preview together on the Appearance step."
           ]
         },
         {
           "category": "Fixes",
           "items": [
-            "Fixed a black screen at startup by keeping the desktop visible until an image is ready."
+            "Fixed a black screen at startup by keeping the desktop visible until an image is ready.",
+            "Reduced wallpaper-change stuttering when Sync Windows accent color is enabled by waiting until transitions finish, skipping unchanged colors, and removing a duplicate Windows broadcast. Sync Windows accent color is now off by default with a performance warning in Wallpapers."
           ]
         }
       ]
