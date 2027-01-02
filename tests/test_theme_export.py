@@ -54,6 +54,20 @@ class DiscordExportTests(unittest.TestCase):
                 self.assertIn("color: var(--yb-on-accent)", settings)
                 self.assertIn('[class*="selectedGameCheck_"]', settings)
                 self.assertIn('[class*="guildInviteContainer_"]', settings)
+                reactions = css.split('[class*="reactions_"] {', 1)[1].split("\n}", 1)[0]
+                self.assertIn("background: var(--yb-face)", reactions)
+                self.assertNotIn("--yb-yellow", reactions)
+                count = reactions.split('[class*="reactionMe_"] [class*="reactionCount_"]', 1)[1].split("}", 1)[0]
+                self.assertIn("background: var(--yb-accent)", count)
+                self.assertIn("color: var(--yb-on-accent)", count)
+                self.assertIn('[class*="permissionsForm_"]:has([class*="passthrough_"])', settings)
+                choices = settings.split('[class*="group_"]:has(> [class*="passthrough_"])', 1)[1]
+                for choice, tone in (("deny", "coral"), ("passthrough", "accent"), ("allow", "green")):
+                    rule = choices.split(f'& > [class*="{choice}_"]', 1)[1].split("}", 1)[0]
+                    self.assertIn(f"--yb-choice: var(--yb-{tone})", rule)
+                    self.assertIn(f"--yb-on-choice: var(--yb-on-{tone})", rule)
+                self.assertIn('[aria-checked="true"]', choices)
+                self.assertIn("color: var(--yb-on-choice)", choices)
                 colors = dict(re.findall(r"--yb-([a-z-]+): (#[0-9A-F]{6});", css))
                 for fill in ("yellow", "accent", "green", "coral", "paper"):
                     fg = "link" if fill == "paper" else "on-" + fill
