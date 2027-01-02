@@ -25,7 +25,7 @@ Item {
         readonly property var log: Shell.networkLog
         property int span: 7
         property int selected: -1
-        property bool infoDismissed: false
+        readonly property bool infoDismissed: !!clock.timerInfoDismissed
         property bool showAllApps: false
         property string pickerAppId: ""
         property string pickerAppName: ""
@@ -301,11 +301,12 @@ Item {
                         font: root.kit.strongFont; color: root.kit.text
                     }
                     Raised {
+                        objectName: "wellbeing-timer-info-open"
                         visible: summary.infoDismissed
                         anchors.verticalCenter: parent.verticalCenter
                         look: root.kit; width: 22; height: 22; label: "?"
                         Accessible.name: "About app timers"
-                        onClicked: summary.infoDismissed = false
+                        onClicked: summary.clock.setTimerInfoDismissed(false)
                     }
                 }
                 Raised {
@@ -367,7 +368,7 @@ Item {
                         anchors.top: parent.top
                         look: root.kit; width: 26; height: 26; glyph: "\ue8bb"; glyphSize: 12
                         Accessible.name: "Dismiss app timers info"
-                        onClicked: summary.infoDismissed = true
+                        onClicked: summary.clock.setTimerInfoDismissed(true)
                     }
                 }
             }

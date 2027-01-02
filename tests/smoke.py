@@ -1083,6 +1083,17 @@ for page in range(page_count):
         evaluate(lookup("wellbeing-timer-info-close"), "clicked()")
         QTest.qWait(30)
         assert not info_card.isVisible()
+        assert evaluate(activity, "timerInfoDismissed").toBool() is True
+        st_path = evaluate(activity, "path").toString()
+        assert json.loads(_stores[-1].data[st_path]).get("timerInfoDismissed") is True
+        evaluate(lookup("wellbeing-timer-info-open"), "clicked()")
+        QTest.qWait(30)
+        assert info_card.isVisible()
+        assert evaluate(activity, "timerInfoDismissed").toBool() is False
+        assert json.loads(_stores[-1].data[st_path]).get("timerInfoDismissed") is False
+        evaluate(lookup("wellbeing-timer-info-close"), "clicked()")
+        QTest.qWait(30)
+        assert not info_card.isVisible()
         # Verify browser-style scroll chaining from nested app list up to settings-scroll
         st_scroll = lookup("settings-scroll")
         st_scroll.setProperty("contentY", 0)

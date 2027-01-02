@@ -16,6 +16,7 @@ QtObject {
     property var hours: []
     property var apps: ({})
     property var timers: ({})
+    property bool timerInfoDismissed: false
     property var notifiedLimits: ({})
     property real now: Date.now()
     property real previous: 0
@@ -73,6 +74,14 @@ QtObject {
         }
     }
 
+    function setTimerInfoDismissed(dismissed) {
+        const next = !!dismissed
+        if (timerInfoDismissed === next) return
+        timerInfoDismissed = next
+        dirty = true
+        flush()
+    }
+
     function start() {
         if (started) return
         try {
@@ -83,6 +92,7 @@ QtObject {
                 hours = parsed.hours
                 apps = parsed.apps
                 timers = parsed.timers
+                timerInfoDismissed = !!parsed.timerInfoDismissed
             }
         } catch (_) {
             unreadable = true
@@ -137,7 +147,7 @@ QtObject {
         const keepApps = Activity.trimApps(apps, now, policy.days)
         if (Object.keys(keepApps).length !== Object.keys(apps || {}).length) { apps = keepApps; dirty = true }
         if (!dirty) return
-        const raw = JSON.stringify({ version: 2, hours: hours, apps: apps, timers: timers })
+        const raw = JSON.stringify({ version: 2, hours: hours, apps: apps, timers: timers, timerInfoDismissed: timerInfoDismissed })
         if (!FileStore.write(path, raw)) {
             problem = "Could not save screen time."
             return
@@ -148,7 +158,7 @@ QtObject {
     }
 
     function clear() {
-        const raw = JSON.stringify({ version: 2, hours: [], apps: {}, timers: timers })
+        const raw = JSON.stringify({ version: 2, hours: [], apps: {}, timers: timers, timerInfoDismissed: timerInfoDismissed })
         if (!FileStore.write(path, raw)) {
             problem = "Could not clear screen time."
             return
