@@ -27,7 +27,8 @@
             "Added optional network, volume, Bluetooth and battery indicators (with battery percentage) to the Control Center bar button, and wired its power button to the full-screen Power Menu.",
             "Added one-click pinning inside the System Tray popup so you can pin and unpin tray apps directly on the bar.",
             "Added a Gallery view toggle, thumbnail cache size reporting and Clear cache option to File Shelf.",
-            "Improved Media and Lyrics source selection with active Windows app pickers and Priority or Enforce playback rules in both Settings and the Media popup."
+            "Improved Media and Lyrics source selection with active Windows app pickers and Priority or Enforce playback rules in both Settings and the Media popup.",
+            "Can now control the seeker from the dashboard popup."
           ]
         },
         {
@@ -35,7 +36,9 @@
           "items": [
             "Fixed global Windows shortcuts occasionally firing without the Windows key after a restart or getting stuck after lock screens and focus switches.",
             "Fixed the Keyboard Input widget keeping a stale input-method badge when switching to languages without an input method.",
-            "Fixed bar widgets displaying hover tooltips directly on the bar and corrected the System Tray preview in Settings."
+            "Fixed bar widgets displaying hover tooltips directly on the bar and corrected the System Tray preview in Settings.",
+            "Fixed control center widgets not centered.",
+            "Fixed inherit sensor display style."
           ]
         }
       ]
